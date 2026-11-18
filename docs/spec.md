@@ -1,0 +1,437 @@
+# Flowkey — functional spec (v1)
+
+Flowkey helps an Ecstatic Dance DJ find fitting tracks quickly from a Spotify playlist and insert them into that
+playlist straight away. It works in two ways: suggestions by key and BPM from all her Liked songs, or other playlists
+(such as earlier sets) that already contain the selected track.
+
+The phasing of this scope is in [`roadmap.md`](roadmap.md). Terms are defined in [`glossary.md`](glossary.md).
+
+## Scope
+
+**In v1:**
+
+- Spotify login, open a playlist, select a track
+- Mode **Suggestions**: matching tracks from all Liked songs by key (Camelot) and BPM, with the rhythm shown and an
+  optional rhythm filter
+- Mode **Playlists**: every playlist that contains the selected track, alphabetically, with the 2 tracks before and
+  after it
+- A player bar that remote-controls her Spotify app; every track is playable, including in the source playlist
+- Insert a candidate above or below the selected track, and remove tracks from the source playlist; every change goes
+  to Spotify immediately
+- The source playlist refreshes automatically when she returns to the app, plus a refresh button
+- A local index of playlists, key and BPM, with a nightly and a manual sync
+
+**Not in v1:**
+
+- Multiple users (the data model is prepared for it)
+- Entering missing key/BPM by hand
+- Rhythm labels per track (rhythm comes from the rhythm playlists)
+- Building whole sets automatically
+- Copying tracks to Liked songs
+- Drag and drop, reordering
+
+## Terms
+
+| Term | Meaning |
+| --- | --- |
+| Source playlist | The playlist she opens and builds in. Tracks are inserted here. |
+| Selected track | The track in the source playlist the active mode is about. |
+| Candidate | The one track in the Suggestions list or an opened playlist she is considering. |
+| Liked songs | Her standard Liked list; the only source of suggestions. |
+| Rhythm playlist | One of the five playlists Flowing, Staccato, Chaos, Lyrisch and Stilte. A track between two rhythms is in both. |
+| Mode | Suggestions or Playlists: the two views next to the source playlist. |
+| Camelot code | Notation for key: 1–12 plus A (minor) or B (major), e.g. 8A. |
+| Match | A Liked song within the key and BPM limits of the selected track. |
+| Index | Local copy of all her playlists (about 1,000), the tracks in them, and key/BPM per track. |
+| Recording | The track itself, independent of any music source. |
+| Source reference | The id of a recording in one music source (v1: a Spotify track id). |
+
+## Screen and modes
+
+Two columns: the source playlist on the left, the active mode on the right. Clicking a track on the left makes it the
+selected track; the right column follows that selection. Every track in the source playlist has a play button and a
+remove button, and the list has its own refresh button.
+
+A player bar spans the bottom: title and artist, play/pause, −10 and +10 seconds, a progress bar she can click or
+drag, and the time in minutes and seconds. The bar is a one-way remote control: the sound comes from her Spotify app;
+the app only sends commands and counts the progress itself. When the app loses focus the player turns grey and
+freezes; when focus returns it is reset and stopped.
+
+**Mode Suggestions** shows matches from Liked songs (see Matching rules), with a multi-select rhythm filter on top.
+
+**Mode Playlists:**
+
+1. An alphabetical list of every playlist that contains the selected track, each with its name, the track's position
+   and the track count.
+2. Clicking a playlist shows the 2 tracks before and the 2 after the selected track, the selected track highlighted.
+   "Show all" shows the whole playlist.
+3. Every track shown has title, artist, key, BPM and rhythm ("–" when unknown), and a marker when it is already in
+   the source playlist.
+4. Every track has a play button and can become the candidate.
+5. After an insert, the inserted track becomes the selected track and the same playlist stays open around it, so she
+   can take over a sequence from an earlier set track by track.
+
+**Candidate and insert slots.** In the suggestions and in an opened playlist there is always at most one candidate.
+She makes a track the candidate by clicking it or playing it. While there is a candidate, the source playlist shows
+two dashed rows, "+ Insert here: <title>", directly above and directly below the selected track. Clicking one inserts
+the candidate at that spot. The lists on the right have no insert buttons.
+
+Mockups: [`plans/phase-1-interaction/mockups/`](plans/phase-1-interaction/mockups/).
+
+## User stories
+
+### US1 — Log in with Spotify
+
+As a DJ I want to log in with my Spotify account, so the app can read and change my playlists.
+
+```gherkin
+Scenario: First login
+  Given I am not logged in
+  When I log in with Spotify and grant access
+  Then I see my playlists
+  And the initial indexing starts in the background
+```
+
+### US2 — Set up rhythm playlists
+
+As a DJ I want to point out my five rhythm playlists once, so the app knows the rhythm of each track.
+
+```gherkin
+Scenario: Mark a rhythm playlist
+  Given I have a playlist "Flowing"
+  When I mark "Flowing" as a rhythm playlist with rhythm "Flowing"
+  Then "Flowing" is available in the rhythm filter
+  And tracks in "Flowing" show the rhythm "Flowing"
+```
+
+### US3 — Select a track
+
+As a DJ I want to pick a track in the source playlist, so the active mode is about that track.
+
+```gherkin
+Scenario: Select a track
+  Given I have opened the source playlist "Perjantaitanssit 42"
+  When I select the track "Track A" (8A, 110 BPM)
+  Then I see the key, BPM and rhythm of "Track A"
+  And the active mode shows results for "Track A"
+
+Scenario: Switch mode keeps the selection
+  Given "Track A" is selected in mode "Suggestions"
+  When I switch to mode "Playlists"
+  Then I see the playlists that contain "Track A"
+```
+
+### US4 — Mode Suggestions
+
+As a DJ I want to see tracks from all my Liked songs that fit harmonically and in tempo, with key, BPM and rhythm.
+
+```gherkin
+Scenario: Only matches within the limits
+  Given the selected track is 8A at 110 BPM
+  Then the suggestions only contain tracks in 8A, 7A, 9A or 8B
+  And only tracks between 100 and 120 BPM
+  And they are sorted by ascending BPM difference
+
+Scenario: Suggestions come from Liked songs
+  Given "Track H" matches but is not in my Liked songs
+  Then "Track H" is not in the suggestions
+
+Scenario: Tracks already in the source playlist are hidden
+  Given "Track B" is already in the source playlist
+  Then "Track B" is not in the suggestions
+
+Scenario: Tracks without key or BPM are excluded
+  Given the BPM of "Track C" is unknown
+  Then "Track C" is not in the suggestions
+```
+
+### US5 — Show and filter rhythm
+
+As a DJ I want to see the known rhythm of each suggestion, and limit suggestions to one or more rhythms.
+
+```gherkin
+Scenario: Rhythm known
+  Given "Track D" is in the rhythm playlist "Staccato"
+  Then the suggestion "Track D" shows the rhythm "Staccato"
+
+Scenario: Track between two rhythms
+  Given "Track G" is in "Flowing" and in "Lyrisch"
+  Then the suggestion "Track G" shows both rhythms
+
+Scenario: Rhythm unknown without filter
+  Given "Track F" is not in any rhythm playlist
+  And no rhythm filter is active
+  Then "Track F" is in the suggestions without a rhythm
+
+Scenario: Filter on multiple rhythms
+  When I select the rhythms "Flowing" and "Lyrisch" in the filter
+  Then the suggestions only contain tracks in "Flowing" or "Lyrisch"
+  And tracks without a known rhythm are hidden
+```
+
+### US6 — Mode Playlists
+
+As a DJ I want to see which playlists — mostly earlier sets — contain the selected track and what surrounded it, so I
+can reuse tracks that work well together.
+
+```gherkin
+Scenario: Playlists of a track, alphabetically
+  Given "Track A" is in "Perjantaitanssit 12.9.2025", "Flowing" and "Favourites"
+  When I select "Track A" in mode "Playlists"
+  Then I see 3 playlists in this order: "Favourites", "Flowing", "Perjantaitanssit 12.9.2025"
+  And each shows the position of "Track A" and its track count
+
+Scenario: Open a playlist around the selected track
+  Given "Track A" is at position 10 in "Perjantaitanssit 12.9.2025"
+  When I open "Perjantaitanssit 12.9.2025"
+  Then I see positions 8 to 12 with "Track A" highlighted
+  And each track shows key, BPM and rhythm
+  And tracks already in the source playlist are marked
+
+Scenario: Show the whole playlist
+  Given "Perjantaitanssit 12.9.2025" is open
+  When I click "Show all"
+  Then I see all tracks of "Perjantaitanssit 12.9.2025"
+
+Scenario: Take over a sequence from an earlier set
+  Given "Perjantaitanssit 12.9.2025" is open around "Track A"
+  And "Track E" and "Track F" follow "Track A" there
+  When I insert "Track E" below "Track A"
+  Then "Track E" is the selected track
+  And "Perjantaitanssit 12.9.2025" stays open around "Track E"
+  When I insert "Track F" below "Track E"
+  Then the source playlist contains "Track A", "Track E", "Track F" in that order
+
+Scenario: Track only in the source playlist
+  Given "Track J" is in no other playlist
+  When I select "Track J" in mode "Playlists"
+  Then I see the message that "Track J" is in no other playlist
+```
+
+### US7 — Control Spotify from the app
+
+As a DJ I want to play any track in my Spotify app from Flowkey and skip through it, so I quickly hear whether it
+fits, with the sound going through my usual setup.
+
+```gherkin
+Scenario: Play a track from the source playlist
+  Given Spotify is active on my laptop
+  When I click play on "Track A" in the source playlist
+  Then "Track A" plays in Spotify on my laptop
+  And the player bar shows title, artist, elapsed time and duration
+
+Scenario: Progress is counted locally
+  Given I started "Track D" in the app 30 seconds ago
+  Then the player bar shows 0:30
+  And the app has sent no request to Spotify since starting
+
+Scenario: Seek with the progress bar
+  Given "Track D" is playing
+  When I click at 75% of the progress bar
+  Then Spotify continues at 75% of "Track D"
+
+Scenario: Skip forward
+  Given "Track D" is playing at 1:20
+  When I click "+10 s"
+  Then Spotify continues at 1:30
+
+Scenario: End of track
+  Given "Track D" is playing
+  When "Track D" reaches its end
+  Then Spotify stops
+  And the player bar shows "Track D" as stopped
+
+Scenario: Focus lost
+  Given "Track D" is playing
+  When the app loses focus
+  Then the player bar turns grey and freezes
+
+Scenario: Focus back
+  Given the player bar is frozen
+  When the app gets focus again
+  Then the player bar is reset and stopped
+  And the app sends no request to Spotify
+
+Scenario: No active Spotify device
+  Given there is no active Spotify device
+  When I click play on "Track D"
+  Then I see a message to open Spotify
+  And a link that opens "Track D" in Spotify
+```
+
+### US8 — Insert and remove
+
+As a DJ I want to insert tracks into the source playlist and remove them, with every change in Spotify right away, so
+I can listen to the transition there immediately.
+
+```gherkin
+Scenario: Insert slots appear for a candidate
+  Given "Track A" is at position 5 and is selected
+  When I click play on "Track D" in the suggestions
+  Then "Track D" is the candidate
+  And the source playlist shows an insert slot directly above and below "Track A"
+
+Scenario: Select a candidate without playing
+  When I click on "Track E" in the suggestions
+  Then "Track E" is the candidate
+  And nothing starts playing
+
+Scenario: Insert below the selected track
+  Given "Track A" is at position 5 and is selected
+  And "Track D" is the candidate
+  When I click the insert slot below "Track A"
+  Then "Track D" is at position 6 in the Spotify playlist without a manual sync
+  And "Track D" is the selected track
+  And there is no candidate and no insert slot
+  And I see suggestions for "Track D"
+
+Scenario: Insert above the selected track
+  Given "Track A" is at position 5 and is selected
+  And "Track D" is the candidate
+  When I click the insert slot above "Track A"
+  Then "Track D" is at position 5 and "Track A" at position 6
+
+Scenario: Remove a track
+  Given "Track D" is in the source playlist
+  When I remove "Track D"
+  Then "Track D" is no longer in the Spotify playlist
+  And "Track D" can appear in the suggestions again
+
+Scenario: Remove the selected track
+  Given "Track D" is at position 6 and is selected
+  When I remove "Track D"
+  Then the track at position 5 is the selected track
+
+Scenario: Spotify refuses a change
+  Given Spotify refuses the change
+  When I click an insert slot
+  Then I see an error message
+  And the source playlist in the app equals the Spotify playlist
+```
+
+### US9 — Sync
+
+As a DJ I want changes I make in Spotify to come through by themselves, and to be able to refresh myself.
+
+```gherkin
+Scenario: Refresh the source playlist on return
+  Given I removed "Track D" from the source playlist in Spotify
+  When I switch back to the app
+  Then the app compares the playlist snapshot with Spotify
+  And "Track D" is no longer in the source playlist
+
+Scenario: No change, no reload
+  Given the source playlist did not change in Spotify
+  When I switch back to the app
+  Then the source playlist is not reloaded
+
+Scenario: Refresh button on the source playlist
+  When I click "Refresh" on the source playlist
+  Then the source playlist equals the Spotify playlist
+
+Scenario: Manual index refresh
+  Given I added a track to "Flowing" in Spotify
+  When I click "Refresh" in the header
+  Then the app shows "Flowing" for that track
+
+Scenario: Nightly sync
+  Given there are new tracks in my Liked songs
+  When the nightly sync runs
+  Then key and BPM are only fetched for tracks not yet in the index
+```
+
+## Matching rules
+
+A Liked song is a match when it passes every filter below; matches are sorted by ascending absolute BPM difference,
+then by artist and title. The rhythm is shown per match when the track is in a rhythm playlist.
+
+| # | Filter | Rule |
+| --- | --- | --- |
+| 1 | Key | Camelot neighbours: same code, ±1 on the wheel (12 borders 1), or the same number with the other letter. For 8A: 8A, 7A, 9A, 8B. |
+| 2 | BPM | Candidate BPM between selected −10 and +10 (absolute BPM, limits inclusive). |
+| 3 | Source | Candidate is in Liked songs. |
+| 4 | Not double | Candidate is not yet in the source playlist. |
+| 5 | Rhythm (optional) | When one or more rhythms are chosen: candidate is in at least one of the matching rhythm playlists. |
+
+Tracks without key or BPM are never a match, and get no suggestions themselves.
+
+## Data and sync
+
+All matching runs on the local index; Spotify is only contacted for sync, playback and playlist changes. Key and BPM
+are fetched once per recording and stored permanently.
+
+**Three syncs**
+
+| Sync | What | When | Direction |
+| --- | --- | --- | --- |
+| 1. Playlist index | All playlists, their tracks, key/BPM for new recordings | Nightly in the background, and via "Refresh" in the header | Spotify → app |
+| 2. Source playlist | The open source playlist, only when its snapshot id changed | When focus returns, and via the refresh button on the list | Spotify → app |
+| 3. Playback | Play, pause, seek | Only on an action in the app | App → Spotify |
+
+Insert and remove go to Spotify directly, apart from these. Spotify's rate limit applies per app across all requests
+(30-second window); sync 1 paces its requests and waits out `Retry-After` on a 429.
+
+**What the index holds**
+
+| Data | From | Scope |
+| --- | --- | --- |
+| Recording: own id, title, artist(s), duration, ISRC | Derived from the sources | Global |
+| Source reference per recording: source (e.g. `spotify`) and the id in that source | Spotify | Global |
+| Key (Camelot), BPM, origin per value, status (found / not found) | Key/BPM provider | Global, on the recording |
+| Playlist: source, id in that source, name, snapshot id, owner | Spotify | Per user |
+| Playlist items: source reference, position | Spotify | Per user |
+| Setting: rhythm per rhythm playlist | User | Per user |
+| Rhythms: name, order | User | Per user |
+
+**Source-independent.** Spotify is the only source in v1, but the model does not depend on it. Key, BPM and matching
+belong to the recording; playlists, playback and changes belong to a source. A playlist only holds tracks with a
+reference in its own source, so suggestions for a Spotify playlist always have a Spotify id. ISRC is the key for
+recognising the same recording across sources later.
+
+**Steps of sync 1**
+
+1. Fetch the user's playlists.
+2. Skip playlists whose snapshot id did not change.
+3. For changed playlists, fetch all items and update the links.
+4. Collect recordings without key/BPM status: Liked songs first, then the rest.
+5. Ask the provider chain for key and BPM, in batches, within each provider's limits.
+6. Store the result, "not found" included, so a recording is not asked for again.
+
+**Provider chain.** Providers sit behind one interface (e.g. `AudioFeatureProvider`) and are tried in order:
+candidates are AcousticBrainz (open dumps, via ISRC → MusicBrainz id), own analysis of a preview clip, FreqBlog,
+ReccoBeats, GetSongBPM. Each provider tracks its own quota; when it runs out, the sync continues with the next one or
+resumes the next night. The first indexing of about 10,000 tracks can take days to weeks on free tiers, so the app is
+usable in the meantime with the tracks that already have key and BPM, and shows the progress.
+
+## Constraints
+
+| Topic | Requirement or limit |
+| --- | --- |
+| Spotify API | Audio features are closed to new apps; key/BPM always come from other providers. |
+| Playlist contents | Since February 2026 the API only returns the items of playlists she owns or collaborates on; followed playlists give metadata only. |
+| Spotify development mode | The app is registered with a Premium account; at most 5 test users. |
+| Playback | One-way remote control through the Web API player endpoints; the sound comes from her Spotify app. Needs Premium and an active Spotify device. The app never polls player state. If she pauses Spotify on another device while the app has focus, the player bar is wrong until her next action in the app; accepted. |
+| Changes made in Spotify | Spotify has no webhooks; the app compares the playlist's snapshot id when focus returns and on the refresh button. |
+| Insert and remove | Only in playlists she owns or collaborates on; every change goes to Spotify immediately. Targeted changes only (insert one track at a position, remove one track), with the snapshot id; never replace the whole list, so the mix transitions of the other tracks stay. Removing by URI removes every occurrence: a duplicate track needs handling. |
+| Multiple users | v1 has one user; the data model separates global recording data from user data. |
+| Sources | Import, playback and changes behind one adapter per source, so other sources (streaming services, local files) can follow. |
+| Device | Designed for laptop/desktop. |
+| Hosting | Own VPS with Docker; HTTPS required for the Spotify login. |
+
+## Open questions
+
+- [ ] Terms of FreqBlog and other providers: may key/BPM be stored permanently?
+- [ ] Actual free limits per provider, and whether paying for the first download is acceptable.
+- [ ] How well do providers match her (often niche) catalogue? Test with a sample of 100 tracks.
+- [ ] Mix transitions: a test playlist with a few transitions, insert and remove a track via the API, check which
+      transitions survive (phase 1 spike).
+
+## Later
+
+- Drag and drop: a candidate to any spot in the source playlist, reordering the source playlist, several consecutive
+  tracks from an earlier set at once
+- Entering key/BPM by hand for recordings without a match
+- Live assistant: "this plays now, I want to go to rhythm X, BPM up/down"
+- Half/double tempo as a match, and a configurable BPM margin
+- Other sources than Spotify (streaming services, local files); multiple users with their own Spotify client id, plus
+  global and personal rhythm ratings

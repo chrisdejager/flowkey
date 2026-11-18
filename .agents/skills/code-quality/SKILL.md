@@ -1,0 +1,37 @@
+---
+name: code-quality
+description: Chris's rules for how code is written and verified on every change, after Uncle Bob's ub-mode — test first, illegal states impossible, idempotent operations, honest behaviour tests, a domain glossary, and objective gates (static analysis, CRAP, mutation testing) behind `make quality`. Use for every code change in projects that use software-factory; in autopilot mode these gates replace the user's step-by-step review.
+---
+
+# Code Quality
+
+After Uncle Bob's ub-mode. Every change: make it work → make it right → commit.
+
+## Make it work
+
+- **Test first.** See it fail for the reason you expect, then make the smallest change that passes. A test that would still pass if every function returned nothing gets thrown out. If an honest test is impractical, say so instead of writing a bad one. Never comment out, skip or weaken a test to get to green: fix the code, or stop and ask.
+- **Data shape before logic.** Make illegal states and values impossible to construct. Parse outside input once at the boundary and trust it inside. Keep business logic pure.
+- **One decision in one place.** Smallest edit that solves the problem — but don't bolt a new requirement onto an old design: design it as if it had been there from the start, and deliver that in pieces. Take complexity out before adding any.
+- **Idempotent operations.** A retry, or a rerun after a crash halfway, ends in the same state.
+- **One writer** per piece of shared mutable state, enforced by the structure.
+- **Glossary.** Keep `docs/glossary.md` with the domain terms as used in code and conversation.
+- **Build the lever.** For repetitive, non-obvious work, do one unit by hand, then build the script that does the rest the same way.
+
+## Make it right
+
+- **Root causes.** Reproduce the bug in a test, fix the cause. A guard that hides the crash is not a fix.
+- **Attack the premise.** When two fixes resting on the same assumption fail, stop. State the assumption in one sentence, find which component holds a responsibility it shouldn't, and move it. Only then try again.
+- **Refactor under pinned behaviour**: tests first, then structure, then proof nothing changed.
+- **`make quality` is green** before a unit counts as done:
+  - static analysis at the strictest level — no ignores, no baseline additions;
+  - CRAP < 10 per method: split it, test it, or both;
+  - no surviving mutants in changed code: cover them, or delete the code as dead;
+  - real duplication removed — but don't merge code that only looks alike;
+  - every Mermaid diagram in `docs/` parses (`make docs-check`, Mermaid's own parser; it proves the diagram renders, not that it matches the code — that is the rule above).
+
+## Commit
+
+- Small, ordered commits. Each message says why, what changed, and how it was proven.
+- **Docs travel with the code.** Docs that describe the changed code — plan docs, `docs/architecture.md`, `docs/glossary.md`, `docs/debugging.md`, their Mermaid diagrams — are updated in the same commit. A unit is not done while a doc describes the old code.
+- Keep a log of actions and their reasons; report it when done.
+- When to commit and push: guided mode — when the user asks; autopilot — on the feature branch; push it only in a cloud session (see software-factory).
