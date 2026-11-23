@@ -10,14 +10,15 @@ on fixture data). Target: half the time. Baseline: open question — see `00-sta
 
 ## Announcement — the blog post before the feature
 Flowkey is here. Open the set you are working on, click a track, and Flowkey shows which of your Liked songs fit next
-by key and tempo — with the rhythm you gave them. Or switch to Playlists and see every earlier set the track was in,
-with what you played around it. Play any track with one click, and drop it in right above or below; it is in your
+by key and tempo — your newest finds first, with the labels you gave them, like your rhythms. Or switch to Playlists
+and see every earlier set the track was in, with what you played around it. Play any track with one click, and drop it in right above or below; it is in your
 Spotify playlist at once, ready for you to shape the transition.
 
 ## Scope
-**In:** the two-column screen; source playlist with play, remove and refresh; selecting a track; mode Suggestions
-with rhythm shown and the multi-select rhythm filter; mode Playlists with the alphabetical list, 2 tracks before and
-after, and "Show all"; candidate and insert slots; the player bar (play/pause, ±10 s, seek, local time, grey and frozen
+**In:** the two-column screen; source playlist with play, remove and refresh; defining labels and linking playlists
+to them; selecting a track; mode Suggestions with labels, found year and release year shown, the multi-select label
+filter and the sort choice (newest found, newest release or closest BPM); mode Playlists with the alphabetical list,
+2 tracks before and after, and "Show all"; candidate and insert slots; the player bar (play/pause, ±10 s, seek, local time, grey and frozen
 without focus); messages for "no active device", "in no other playlist" and a refused change. All of it on fake
 sources and fixtures, offline.
 
@@ -28,7 +29,8 @@ sources and fixtures, offline.
 - After inserting, the inserted track is the selected track, and an opened playlist stays open around it.
 - Removing the selected track selects the track before it.
 - Suggestions never show tracks that are already in the set.
-- A track without a known rhythm still shows in the suggestions — unless she filters on rhythm.
+- A track without a label still shows in the suggestions — unless she filters on labels.
+- A track keeps the year she first found it, also when she puts it in this year's playlist as a classic.
 - Losing focus freezes the player; coming back resets it. The app never asks Spotify what is playing.
 
 ## Screens

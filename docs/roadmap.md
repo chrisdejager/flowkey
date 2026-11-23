@@ -11,9 +11,9 @@ of the phase. The whole v1 scope is in [`spec.md`](spec.md).
 
 ## Phase 1 details
 
-- **Fixtures from her real data.** A one-off export of a handful of her playlists (her Liked songs sample, the five
-  rhythm playlists, a few Perjantaitanssit sets) with key/BPM filled in, so the interaction is tested on music she
-  knows.
+- **Fixtures from her real data.** A one-off export of a handful of her playlists (her Liked songs sample, her
+  rhythm playlists, one per rhythm per year, a few Perjantaitanssit sets) with key/BPM filled in and the original
+  added-at dates, so the interaction is tested on music she knows.
 - **Spike** (throwaway code, findings in `docs/plans/phase-1-interaction/spike.md`):
   1. insert a track at a position in her own playlist via the API;
   2. insert and remove in a *mixed* playlist and check which transitions survive;
@@ -23,4 +23,4 @@ of the phase. The whole v1 scope is in [`spec.md`](spec.md).
 ## Later (after v1)
 
 Drag and drop and reordering, other sources (streaming services, local files), more users, manual key/BPM entry,
-half/double tempo matches, a live assistant ("this plays now, I want to go to rhythm X").
+half/double tempo matches, a live assistant ("this plays now, I want to go to label X"), suggesting new label playlists during sync, label groups.

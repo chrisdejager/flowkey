@@ -1,8 +1,9 @@
 # Flowkey — functional spec (v1)
 
-Flowkey helps an Ecstatic Dance DJ find fitting tracks quickly from a Spotify playlist and insert them into that
-playlist straight away. It works in two ways: suggestions by key and BPM from all her Liked songs, or other playlists
-(such as earlier sets) that already contain the selected track.
+Flowkey helps a DJ find fitting tracks quickly from a Spotify playlist and insert them into that playlist straight
+away. It works in two ways: suggestions by key and BPM from all her Liked songs, or other playlists (such as earlier
+sets) that already contain the selected track. Our first user is an Ecstatic Dance DJ; nothing in the model is
+specific to Ecstatic Dance — her rhythms are labels she defines herself.
 
 The phasing of this scope is in [`roadmap.md`](roadmap.md). Terms are defined in [`glossary.md`](glossary.md).
 
@@ -11,8 +12,10 @@ The phasing of this scope is in [`roadmap.md`](roadmap.md). Terms are defined in
 **In v1:**
 
 - Spotify login, open a playlist, select a track
-- Mode **Suggestions**: matching tracks from all Liked songs by key (Camelot) and BPM, with the rhythm shown and an
-  optional rhythm filter
+- Labels she defines herself (e.g. her rhythms), each fed by one or more playlists
+- Mode **Suggestions**: matching tracks from all Liked songs by key (Camelot) and BPM, with labels and the year she
+  found the track shown, an optional label filter, and a sort choice: newest found (default), newest release or
+  closest BPM
 - Mode **Playlists**: every playlist that contains the selected track, alphabetically, with the 2 tracks before and
   after it
 - A player bar that remote-controls her Spotify app; every track is playable, including in the source playlist
@@ -25,7 +28,9 @@ The phasing of this scope is in [`roadmap.md`](roadmap.md). Terms are defined in
 
 - Multiple users (the data model is prepared for it)
 - Entering missing key/BPM by hand
-- Rhythm labels per track (rhythm comes from the rhythm playlists)
+- Labels set by hand per track (a label always comes from its label playlists)
+- Suggesting new label playlists during sync (e.g. "Flowing 2027" for the label Flowing)
+- Label groups (e.g. rhythm and energy, filtered with "or" inside a group and "and" across groups)
 - Building whole sets automatically
 - Copying tracks to Liked songs
 - Drag and drop, reordering
@@ -38,7 +43,9 @@ The phasing of this scope is in [`roadmap.md`](roadmap.md). Terms are defined in
 | Selected track | The track in the source playlist the active mode is about. |
 | Candidate | The one track in the Suggestions list or an opened playlist she is considering. |
 | Liked songs | Her standard Liked list; the only source of suggestions. |
-| Rhythm playlist | One of the five playlists Flowing, Staccato, Chaos, Lyrisch and Stilte. A track between two rhythms is in both. |
+| Label | A name she defines, e.g. her rhythms Flowing, Staccato, Chaos, Lyrisch and Stilte. A track can have several. |
+| Label playlist | A playlist linked to a label; its tracks have that label. A label can have several, e.g. "Flowing 2025" and "Flowing 2026". |
+| Found on | The date she first added a recording to any of her playlists or Liked songs. |
 | Mode | Suggestions or Playlists: the two views next to the source playlist. |
 | Camelot code | Notation for key: 1–12 plus A (minor) or B (major), e.g. 8A. |
 | Match | A Liked song within the key and BPM limits of the selected track. |
@@ -57,7 +64,9 @@ drag, and the time in minutes and seconds. The bar is a one-way remote control: 
 the app only sends commands and counts the progress itself. When the app loses focus the player turns grey and
 freezes; when focus returns it is reset and stopped.
 
-**Mode Suggestions** shows matches from Liked songs (see Matching rules), with a multi-select rhythm filter on top.
+**Mode Suggestions** shows matches from Liked songs (see Matching rules). On top: a multi-select label filter and the
+sort order: newest found (default), newest release or closest BPM. Each match shows title, artist, key, BPM, labels,
+the year it was found and the release year.
 
 **Mode Playlists:**
 
@@ -65,8 +74,8 @@ freezes; when focus returns it is reset and stopped.
    and the track count.
 2. Clicking a playlist shows the 2 tracks before and the 2 after the selected track, the selected track highlighted.
    "Show all" shows the whole playlist.
-3. Every track shown has title, artist, key, BPM and rhythm ("–" when unknown), and a marker when it is already in
-   the source playlist.
+3. Every track shown has title, artist, key, BPM, labels and the year it was found ("–" when unknown), and a marker
+   when it is already in the source playlist.
 4. Every track has a play button and can become the candidate.
 5. After an insert, the inserted track becomes the selected track and the same playlist stays open around it, so she
    can take over a sequence from an earlier set track by track.
@@ -92,16 +101,27 @@ Scenario: First login
   And the initial indexing starts in the background
 ```
 
-### US2 — Set up rhythm playlists
+### US2 — Define labels
 
-As a DJ I want to point out my five rhythm playlists once, so the app knows the rhythm of each track.
+As a DJ I want to define my own labels and link playlists to them, so the app shows how I classify each track — for
+example my rhythms, which I keep in one playlist per rhythm per year.
 
 ```gherkin
-Scenario: Mark a rhythm playlist
-  Given I have a playlist "Flowing"
-  When I mark "Flowing" as a rhythm playlist with rhythm "Flowing"
-  Then "Flowing" is available in the rhythm filter
-  And tracks in "Flowing" show the rhythm "Flowing"
+Scenario: Define a label with a playlist
+  Given I have a playlist "Flowing 2026"
+  When I create the label "Flowing" and link "Flowing 2026" to it
+  Then "Flowing" is available in the label filter
+  And tracks in "Flowing 2026" show the label "Flowing"
+
+Scenario: Several playlists feed one label
+  Given the label "Flowing" is linked to "Flowing 2025" and "Flowing 2026"
+  And "Track K" is only in "Flowing 2025"
+  Then "Track K" shows the label "Flowing"
+
+Scenario: Unlink a playlist
+  Given "Track K" is only in "Flowing 2025"
+  When I unlink "Flowing 2025" from "Flowing"
+  Then "Track K" no longer shows the label "Flowing"
 ```
 
 ### US3 — Select a track
@@ -112,7 +132,7 @@ As a DJ I want to pick a track in the source playlist, so the active mode is abo
 Scenario: Select a track
   Given I have opened the source playlist "Perjantaitanssit 42"
   When I select the track "Track A" (8A, 110 BPM)
-  Then I see the key, BPM and rhythm of "Track A"
+  Then I see the key, BPM and labels of "Track A"
   And the active mode shows results for "Track A"
 
 Scenario: Switch mode keeps the selection
@@ -123,14 +143,35 @@ Scenario: Switch mode keeps the selection
 
 ### US4 — Mode Suggestions
 
-As a DJ I want to see tracks from all my Liked songs that fit harmonically and in tempo, with key, BPM and rhythm.
+As a DJ I want to see tracks from all my Liked songs that fit harmonically and in tempo, with key, BPM and labels,
+my most recent finds first.
 
 ```gherkin
 Scenario: Only matches within the limits
   Given the selected track is 8A at 110 BPM
   Then the suggestions only contain tracks in 8A, 7A, 9A or 8B
   And only tracks between 100 and 120 BPM
-  And they are sorted by ascending BPM difference
+
+Scenario: Newest finds first
+  Given "Track L" was found on 3 March 2026 and "Track M" on 12 October 2026
+  And both match the selected track
+  Then "Track M" is above "Track L"
+  And "Track M" shows the year 2026
+
+Scenario: Sort by closest BPM
+  Given the selected track is at 110 BPM
+  And "Track L" is at 112 BPM and "Track M" at 117 BPM
+  When I sort by closest BPM
+  Then "Track L" is above "Track M"
+
+Scenario: Sort by newest release
+  Given "Track L" was released in 2019 and "Track M" in 2024
+  When I sort by newest release
+  Then "Track M" is above "Track L"
+
+Scenario: A classic keeps the year it was found
+  Given "Track N" was added to "Flowing 2023" in 2023 and to "Flowing 2026" in 2026
+  Then "Track N" shows the year 2023
 
 Scenario: Suggestions come from Liked songs
   Given "Track H" matches but is not in my Liked songs
@@ -145,28 +186,28 @@ Scenario: Tracks without key or BPM are excluded
   Then "Track C" is not in the suggestions
 ```
 
-### US5 — Show and filter rhythm
+### US5 — Show and filter labels
 
-As a DJ I want to see the known rhythm of each suggestion, and limit suggestions to one or more rhythms.
+As a DJ I want to see the labels of each suggestion, and limit suggestions to one or more labels.
 
 ```gherkin
-Scenario: Rhythm known
-  Given "Track D" is in the rhythm playlist "Staccato"
-  Then the suggestion "Track D" shows the rhythm "Staccato"
+Scenario: Label known
+  Given "Track D" is in a label playlist of "Staccato"
+  Then the suggestion "Track D" shows the label "Staccato"
 
-Scenario: Track between two rhythms
-  Given "Track G" is in "Flowing" and in "Lyrisch"
-  Then the suggestion "Track G" shows both rhythms
+Scenario: Track with two labels
+  Given "Track G" is in a label playlist of "Flowing" and one of "Lyrisch"
+  Then the suggestion "Track G" shows both labels
 
-Scenario: Rhythm unknown without filter
-  Given "Track F" is not in any rhythm playlist
-  And no rhythm filter is active
-  Then "Track F" is in the suggestions without a rhythm
+Scenario: No label without filter
+  Given "Track F" is in no label playlist
+  And no label filter is active
+  Then "Track F" is in the suggestions without a label
 
-Scenario: Filter on multiple rhythms
-  When I select the rhythms "Flowing" and "Lyrisch" in the filter
-  Then the suggestions only contain tracks in "Flowing" or "Lyrisch"
-  And tracks without a known rhythm are hidden
+Scenario: Filter on multiple labels
+  When I select the labels "Flowing" and "Lyrisch" in the filter
+  Then the suggestions only contain tracks with "Flowing" or "Lyrisch"
+  And tracks without a label are hidden
 ```
 
 ### US6 — Mode Playlists
@@ -185,7 +226,7 @@ Scenario: Open a playlist around the selected track
   Given "Track A" is at position 10 in "Perjantaitanssit 12.9.2025"
   When I open "Perjantaitanssit 12.9.2025"
   Then I see positions 8 to 12 with "Track A" highlighted
-  And each track shows key, BPM and rhythm
+  And each track shows key, BPM, labels and the year it was found
   And tracks already in the source playlist are marked
 
 Scenario: Show the whole playlist
@@ -330,9 +371,9 @@ Scenario: Refresh button on the source playlist
   Then the source playlist equals the Spotify playlist
 
 Scenario: Manual index refresh
-  Given I added a track to "Flowing" in Spotify
+  Given I added a track to "Flowing 2026" in Spotify, a label playlist of "Flowing"
   When I click "Refresh" in the header
-  Then the app shows "Flowing" for that track
+  Then the app shows the label "Flowing" for that track
 
 Scenario: Nightly sync
   Given there are new tracks in my Liked songs
@@ -342,8 +383,17 @@ Scenario: Nightly sync
 
 ## Matching rules
 
-A Liked song is a match when it passes every filter below; matches are sorted by ascending absolute BPM difference,
-then by artist and title. The rhythm is shown per match when the track is in a rhythm playlist.
+A Liked song is a match when it passes every filter below. Labels are shown per match when the track is in one or
+more label playlists.
+
+**Sort order.** She picks one; ties are broken by ascending absolute BPM difference, then artist, then title.
+Recordings without the sorted date go last.
+
+| Sort | Rule |
+| --- | --- |
+| Newest found (default) | Latest found on first. |
+| Newest release | Latest release date first (as precise as the source gives it: year, month or day). |
+| Closest BPM | Ascending absolute BPM difference, then latest found on first. |
 
 | # | Filter | Rule |
 | --- | --- | --- |
@@ -351,7 +401,7 @@ then by artist and title. The rhythm is shown per match when the track is in a r
 | 2 | BPM | Candidate BPM between selected −10 and +10 (absolute BPM, limits inclusive). |
 | 3 | Source | Candidate is in Liked songs. |
 | 4 | Not double | Candidate is not yet in the source playlist. |
-| 5 | Rhythm (optional) | When one or more rhythms are chosen: candidate is in at least one of the matching rhythm playlists. |
+| 5 | Label (optional) | When one or more labels are chosen: candidate has at least one of them. |
 
 Tracks without key or BPM are never a match, and get no suggestions themselves.
 
@@ -375,13 +425,15 @@ Insert and remove go to Spotify directly, apart from these. Spotify's rate limit
 
 | Data | From | Scope |
 | --- | --- | --- |
-| Recording: own id, title, artist(s), duration, ISRC | Derived from the sources | Global |
+| Recording: own id, title, artist(s), duration, ISRC, release date (with precision) | Derived from the sources | Global |
 | Source reference per recording: source (e.g. `spotify`) and the id in that source | Spotify | Global |
 | Key (Camelot), BPM, origin per value, status (found / not found) | Key/BPM provider | Global, on the recording |
 | Playlist: source, id in that source, name, snapshot id, owner | Spotify | Per user |
-| Playlist items: source reference, position | Spotify | Per user |
-| Setting: rhythm per rhythm playlist | User | Per user |
-| Rhythms: name, order | User | Per user |
+| Playlist items: source reference, position, added at | Spotify | Per user |
+| Liked songs: source reference, added at | Spotify | Per user |
+| Labels: name, order | User | Per user |
+| Label playlists: which playlists feed which label | User | Per user |
+| Found on per recording: the earliest added at over her playlists and Liked songs | Derived | Per user |
 
 **Source-independent.** Spotify is the only source in v1, but the model does not depend on it. Key, BPM and matching
 belong to the recording; playlists, playback and changes belong to a source. A playlist only holds tracks with a
@@ -392,7 +444,7 @@ recognising the same recording across sources later.
 
 1. Fetch the user's playlists.
 2. Skip playlists whose snapshot id did not change.
-3. For changed playlists, fetch all items and update the links.
+3. For changed playlists, fetch all items (with added at) and update the links and found on.
 4. Collect recordings without key/BPM status: Liked songs first, then the rest.
 5. Ask the provider chain for key and BPM, in batches, within each provider's limits.
 6. Store the result, "not found" included, so a recording is not asked for again.
@@ -431,7 +483,10 @@ usable in the meantime with the tracks that already have key and BPM, and shows 
 - Drag and drop: a candidate to any spot in the source playlist, reordering the source playlist, several consecutive
   tracks from an earlier set at once
 - Entering key/BPM by hand for recordings without a match
-- Live assistant: "this plays now, I want to go to rhythm X, BPM up/down"
+- Live assistant: "this plays now, I want to go to label X, BPM up/down"
+- Sync suggests linking a new playlist whose name starts with an existing label (e.g. "Flowing 2027"); she confirms
+- Label groups, for DJs who classify along several dimensions (rhythm, energy, genre)
+- A found-on year per label playlist as a fallback, if added at turns out wrong for re-created playlists
 - Half/double tempo as a match, and a configurable BPM margin
 - Other sources than Spotify (streaming services, local files); multiple users with their own Spotify client id, plus
-  global and personal rhythm ratings
+  global and personal label ratings
