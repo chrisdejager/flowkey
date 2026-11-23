@@ -102,11 +102,11 @@ to `Playback` or link to Spotify.
 | `GET /api/playlists/{id}/items/{position}/playlists` | The other playlists containing that track: name, first position, track count, alphabetical |
 | `GET /api/labels` | Labels with their linked playlists |
 | `GET /api/index` | Index status for the header: tracks with key/BPM of all tracks |
-| `POST /api/commands/insert-track` | `{playlistId, snapshotId, position, recordingId}`: insert one track at a position |
-| `POST /api/commands/remove-track` | `{playlistId, snapshotId, position, recordingId}`: remove the one item at that position |
+| `POST /api/commands/insert-track` | `{playlistId, snapshotId, position, source, reference}`: insert one track at a position |
+| `POST /api/commands/remove-track` | `{playlistId, snapshotId, position, source, reference}`: remove the one item at that position |
 | `POST /api/commands/refresh-source-playlist` | `{playlistId}`: sync 2, reload only when the snapshot id changed |
 | `POST /api/commands/refresh-index` | Sync 1 for all her playlists and Liked songs, synchronous in phase 1 |
-| `POST /api/commands/create-label` | `{name}` |
+| `POST /api/commands/create-label` | `{labelId, name}`, the id made by the client so a retry is a no-op |
 | `POST /api/commands/link-label-playlist` / `unlink-label-playlist` | `{labelId, playlistId}` |
 | `POST /api/commands/play` | `{source, reference, positionMs}`; `409 no_active_device` when there is none |
 | `POST /api/commands/pause` / `seek` | `{}` / `{positionMs}` |
@@ -234,7 +234,7 @@ sequenceDiagram
     participant Source as MusicSource (Fake)
 
     DJ->>Web: click "+ Insert here" below the selected track
-    Web->>Api: POST /api/commands/insert-track {playlistId, snapshotId, position, recordingId}
+    Web->>Api: POST /api/commands/insert-track {playlistId, snapshotId, position, source, reference}
     Api->>Bus: dispatch(InsertTrack)
     Bus->>Handler: InsertTrack
     Handler->>Repo: get(playlistId)

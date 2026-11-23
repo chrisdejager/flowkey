@@ -2,13 +2,13 @@
 
 - Gate 1 — Product: APPROVED 2026-11-23
 - Gate 2 — Architecture: APPROVED 2026-11-23
-- Gate 3 — Program Design: pending
+- Gate 3 — Program Design: in progress (draft in `03-program-design.md`, waiting for Chris)
 - Gate 4 — Slice plan: pending
 
 Mode: autopilot (chosen in advance by Chris; confirm at Gate 4)
 
 ## Resume here
-Write Gate 3 (program design) in `03-program-design.md`, then ask Chris to approve it. Chris continues later.
+Ask Chris to approve Gate 3 or say what should change. Open first: its *Least confident decisions*.
 
 ## Slices
 Not planned yet (Gate 4).
@@ -19,7 +19,8 @@ Not planned yet (Gate 4).
    Format, read from Exportify's source (2026-11-23): one CSV per playlist, rows in playlist order (duplicates kept),
    columns include Track URI, names, Album Release Date (`2019`, `2019-03` or `2019-03-15`), Track Duration (ms),
    ISRC, Added At; Key, Mode and Tempo only when "audio features" is ticked in its settings. No snapshot id, owner or
-   collaborative flag: the converter fills those in.
+   collaborative flag: the converter fills those in. Until her export: a fictional sample in that format,
+   `fixtures/exportify-sample/` (Chris, 2026-11-23).
 
 ## Decisions during the gates
 - 2026-11-23: rhythms became generic **labels** (user-defined, each fed by one or more playlists), because her rhythm

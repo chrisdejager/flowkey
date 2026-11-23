@@ -1,0 +1,503 @@
+# Program Design: phase 1 — interaction (offline)
+
+Built on Gate 2 (`02-architecture.md`). Positions are 0-based in code and in the API, like Spotify's; the UI shows
+them 1-based. "Insert above the item at `p`" is an insert at `p`, "below" an insert at `p + 1`.
+
+## Files
+
+Repo root: the stack and its interface.
+
+| File | Why there |
+| --- | --- |
+| `compose.yaml` | `php` (FPM), `nginx`, `db`, `web` (Angular dev server); dev defaults |
+| `compose.vps.yaml` | VPS override: nginx serves the built web app, port on `127.0.0.1:${FLOWKEY_HTTP_PORT}`, no `web` dev server, named volume for the fake source |
+| `Makefile` | The only interface: `up`, `down`, `setup`, `test`, `quality`, `fe-quality`, `docs-check`, `fixtures`, `deploy`, `php-image`, `audit` |
+| `docker/php/Dockerfile`, `docker/nginx/default.conf` | Dev image (built in CI, GHCR) and the stack's nginx |
+| `deploy/nginx-host.conf.example` | The server block for the VPS's own nginx: HTTPS, `auth_basic`, `proxy_pass` |
+| `fixtures/exportify-sample/` | Fictional Exportify export in the real format; replaced by a subset of hers later |
+| `tools/docs-check/` | Node script: parses every Mermaid block in `docs/` with Mermaid itself (mermaid + jsdom) |
+| `spike/` | Throwaway scripts against the real Spotify API, outside `make quality`; removed at the end of the phase |
+| `docs/debugging.md` | Request ids, logs, Xdebug, reproducing with fixtures |
+
+`api/src/` — one folder per context, layers inside (`php-ddd-stack`).
+
+```text
+Shared/                          technical only
+  Application/CommandBus.php                 interface
+  Infrastructure/MessengerCommandBus.php     Messenger sync transport behind it
+  Infrastructure/Messenger/CommandLoggingMiddleware.php
+  Infrastructure/RequestId/RequestIdSubscriber.php, RequestIdProcessor.php
+  UI/ErrorCodeMap.php, UI/ApiExceptionSubscriber.php   exception → status + code, tagged per context
+Library/
+  Domain/
+    UserId.php, RecordingId.php, PlaylistId.php, LabelId.php
+    Source.php (enum), TrackReference.php, PlaylistReference.php, SnapshotId.php, Position.php
+    CamelotKey.php, Bpm.php, BpmWindow.php, ReleaseDate.php, ReleasePrecision.php (enum)
+    Playlist/Playlist.php, PlaylistItem.php, PlaylistRepository.php, exceptions
+    Label/Label.php, LabelName.php, LabelRepository.php, exceptions
+    Matching/Candidate.php, LabelFilter.php, SuggestionSort.php (enum), Matcher.php
+  Application/
+    Port/MusicSource.php, AudioFeatureProvider.php, CurrentUser.php, SourceTrack.php, SourcePlaylist.php, ChangeRefused.php
+    Command/  InsertTrack(+Handler), RemoveTrack, RefreshSourcePlaylist, RefreshIndex, CreateLabel, LinkLabelPlaylist, UnlinkLabelPlaylist
+    Sync/PlaylistIndexSync.php, RecordingResolver.php, AudioFeatureFill.php
+    Query/ GetSuggestions.php (handler) + read-side interfaces: SuggestionCandidates, PlaylistsQuery, PlaylistDetailQuery,
+           PlaylistsOfTrackQuery, LabelsQuery, IndexStatusQuery, and their view classes
+  Infrastructure/
+    Dbal/ DbalPlaylistRepository, DbalLabelRepository, DbalRecordingStore, DbalLikedSongStore, DbalFoundOnStore, DbalAudioFeatureStore
+    Dbal/Query/ one class per query interface (plain SQL)
+    Fake/ FakeMusicSource, FakeAudioFeatureProvider, FakeSourceState, FakeSourceStore (interface),
+          JsonFileFakeSourceStore, InMemoryFakeSourceStore, ExportifyImporter
+    SeededCurrentUser.php
+    Console/ SeedFakeSourceCommand (flowkey:fake-source:seed), RefreshIndexCommand (flowkey:index:refresh)
+  UI/Http/ one invokable controller per endpoint, LibraryErrorCodes.php
+Playback/
+  Domain/TrackReference.php, PositionMs.php
+  Application/Port/Player.php, NoActiveDevice.php; Command/ Play, Pause, Seek (+Handlers)
+  Infrastructure/Fake/FakePlayer.php
+  UI/Http/ PlayController, PauseController, SeekController, PlaybackErrorCodes.php
+```
+
+`api/migrations/` holds one migration per slice that changes tables. `api/tests/` mirrors `src/` (`Unit`,
+`Integration` for DBAL against the real database, `Api` through the container) plus `api/features/` for Behat.
+
+`web/src/app/`:
+
+```text
+api/flowkey-api.ts, api/types.ts        HttpClient wrapper and the response/command types
+playlists/playlist-picker.component.ts  open a source playlist (route /)
+set/set-page.component.ts               the two columns (route /set/:playlistId)
+set/set.store.ts                        signals: playlist, selected position, mode, candidate, label filter, sort, opened playlist
+set/source-playlist.component.ts, insert-slot.component.ts, selected-track.component.ts
+set/suggestions.component.ts, playlists-mode.component.ts
+set/playlist-window.ts                  pure: the 2-before/2-after window of an opened playlist
+player/player-bar.component.ts, player.store.ts
+player/player-clock.ts                  pure: elapsed time from start instant, offset and now
+player/focus.service.ts                 window blur / focus / visibilitychange as a signal
+labels/labels-page.component.ts, labels.store.ts   (route /labels)
+```
+
+```mermaid
+flowchart LR
+    subgraph web[web]
+        pages[pages and components] --> stores[stores]
+        stores --> client[flowkey-api]
+    end
+    client -- HTTP --> ui
+    subgraph api[api]
+        ui[Library UI / Playback UI] --> bus[CommandBus]
+        ui --> queries[query handlers]
+        bus --> handlers[command handlers]
+        handlers --> domain[Library Domain]
+        handlers --> ports[ports: MusicSource, AudioFeatureProvider, Player]
+        handlers --> repos[DBAL repositories]
+        queries --> domain
+        queries --> sql[DBAL queries]
+        fakes[Fake adapters] -. implement .-> ports
+        repos --> db[(PostgreSQL)]
+        sql --> db
+    end
+```
+
+## Types & signatures
+
+Library domain — value objects reject illegal values in their constructor or named constructor.
+
+```php
+final readonly class CamelotKey {
+    public static function fromString(string $code): self;           // "8A"; throws InvalidCamelotKey
+    public function number(): int;                                    // 1..12
+    public function isMinor(): bool;                                  // A
+    /** @return list<CamelotKey> same, ±1 (12 borders 1), other letter */
+    public function neighbours(): array;
+    public function toString(): string;
+}
+final readonly class Bpm {
+    public function __construct(float $value);                        // > 0, else InvalidBpm
+    public function window(): BpmWindow;                              // value −10 … +10, inclusive
+    public function distanceTo(Bpm $other): float;
+}
+final readonly class BpmWindow { public function __construct(float $low, float $high); }
+enum ReleasePrecision: string { case Year = 'year'; case Month = 'month'; case Day = 'day'; }
+final readonly class ReleaseDate {
+    public static function fromSourceString(string $raw): self;      // "2019", "2019-03", "2019-03-15"
+    public function compareTo(ReleaseDate $other): int;              // a year sorts as its first day
+}
+enum Source: string { case Fake = 'fake'; case Spotify = 'spotify'; }
+final readonly class TrackReference { public function __construct(Source $source, string $externalId); }
+final readonly class PlaylistReference { public function __construct(Source $source, string $externalId); }
+final readonly class Position { public function __construct(int $value); }   // >= 0
+final readonly class SnapshotId { public function __construct(string $value); }
+
+final readonly class PlaylistItem {
+    public function __construct(Position $position, TrackReference $track, ?DateTimeImmutable $addedAt);
+}
+final class Playlist {
+    /** @param list<PlaylistItem> $items */
+    public static function fromSource(PlaylistId $id, UserId $user, PlaylistReference $ref, string $name,
+        SnapshotId $snapshot, bool $editable, bool $itemsKnown, array $items): self;
+    /** Guards only; the source applies the change. Throws PlaylistChanged, PlaylistNotEditable, ForeignTrack, PositionOutOfRange */
+    public function assertCanInsert(Position $at, TrackReference $track, SnapshotId $expected): void;
+    /** Throws as above, plus ItemMismatch when the item at $at is not $track */
+    public function assertCanRemove(Position $at, TrackReference $track, SnapshotId $expected): void;
+    public function inserted(Position $at, TrackReference $track, DateTimeImmutable $addedAt, SnapshotId $new): void;
+    public function removed(Position $at, SnapshotId $new): void;
+    /** @param list<PlaylistItem> $items */
+    public function replacedBySource(string $name, SnapshotId $snapshot, bool $editable, array $items): void;
+}
+interface PlaylistRepository {
+    public function get(UserId $user, PlaylistId $id): Playlist;                       // throws UnknownPlaylist
+    public function byReference(UserId $user, PlaylistReference $ref): ?Playlist;
+    public function save(Playlist $playlist): void;    // rewrites its items in one transaction
+}
+
+final readonly class LabelName { public function __construct(string $value); }    // trimmed, 1..40 chars
+final class Label {
+    public static function create(LabelId $id, UserId $user, LabelName $name, int $sortOrder): self;
+    public function link(PlaylistId $playlist): void;      // idempotent
+    public function unlink(PlaylistId $playlist): void;    // idempotent
+}
+interface LabelRepository {
+    public function find(UserId $user, LabelId $id): ?Label;
+    public function nameTaken(UserId $user, LabelName $name, LabelId $except): bool;
+    public function nextSortOrder(UserId $user): int;
+    public function save(Label $label): void;
+}
+
+final readonly class Candidate {
+    /** @param list<LabelId> $labels */
+    public function __construct(RecordingId $recording, string $title, string $artists, CamelotKey $key, Bpm $bpm,
+        ?DateTimeImmutable $foundOn, ?ReleaseDate $released, array $labels);
+}
+final readonly class LabelFilter { /** @param list<LabelId> $labels empty = no filter */ public function __construct(array $labels); }
+enum SuggestionSort: string { case NewestFound = 'found'; case NewestRelease = 'release'; case ClosestBpm = 'bpm'; }
+final class Matcher {
+    /** Key and BPM are already applied by the SQL pre-filter, from CamelotKey::neighbours() and Bpm::window().
+     *  @param list<Candidate> $candidates @return list<Candidate> filtered by label, sorted with the tie-breaks */
+    public function rank(Bpm $selected, array $candidates, LabelFilter $filter, SuggestionSort $sort): array;
+}
+```
+
+Library application — ports and the sync.
+
+```php
+interface MusicSource {
+    /** @return list<SourcePlaylist> name, reference, snapshot, editable, itemsKnown, trackCount */
+    public function playlists(): array;
+    /** @return list<SourceTrack> in order, with addedAt; empty when items are not known */
+    public function items(PlaylistReference $playlist): array;
+    /** @return list<SourceTrack> */
+    public function likedSongs(): array;
+    public function snapshotOf(PlaylistReference $playlist): SnapshotId;
+    public function insert(PlaylistReference $playlist, Position $at, TrackReference $track): SnapshotId;          // throws ChangeRefused
+    public function remove(PlaylistReference $playlist, Position $at, TrackReference $track, SnapshotId $expected): SnapshotId; // throws ChangeRefused
+}
+final readonly class SourceTrack {
+    /** @param list<string> $artists */
+    public function __construct(TrackReference $ref, string $title, array $artists, int $durationMs, ?string $isrc,
+        ?ReleaseDate $released, ?DateTimeImmutable $addedAt);
+}
+interface AudioFeatureProvider {
+    public function name(): string;                                          // stored as origin
+    /** @param list<RecordingLookup> $recordings @return array<string, AudioFeatureResult> by recording id; missing = not found */
+    public function lookup(array $recordings): array;
+}
+interface CurrentUser { public function id(): UserId; }
+
+final class RecordingResolver {      // one-way door 1: by source reference, else by ISRC, else new
+    public function resolve(SourceTrack $track): RecordingId;
+}
+final class PlaylistIndexSync {
+    public function syncAll(UserId $user): SyncReport;                       // playlists, changed items, Liked songs, found on, then AudioFeatureFill
+    public function syncOne(UserId $user, PlaylistReference $ref): Playlist; // sync 2 and the reload after a refused change
+}
+final class AudioFeatureFill { public function fillMissing(UserId $user): int; }   // Liked songs first; stores not-found too
+
+final readonly class InsertTrack { public function __construct(string $playlistId, string $snapshotId, int $position, string $source, string $reference); }
+final readonly class RemoveTrack { public function __construct(string $playlistId, string $snapshotId, int $position, string $source, string $reference); }
+final readonly class RefreshSourcePlaylist { public function __construct(string $playlistId); }
+final readonly class RefreshIndex {}
+final readonly class CreateLabel { public function __construct(string $labelId, string $name); }   // client id: a retry is a no-op
+final readonly class LinkLabelPlaylist { public function __construct(string $labelId, string $playlistId); }
+final readonly class UnlinkLabelPlaylist { public function __construct(string $labelId, string $playlistId); }
+
+final class GetSuggestions {
+    public function __invoke(UserId $user, PlaylistId $source, Position $selected, LabelFilter $filter, SuggestionSort $sort): SuggestionsView;
+}
+interface SuggestionCandidates {
+    /** Liked songs in the source playlist's source, key in $keys, BPM in $window, not in $source, with labels and found on */
+    public function find(UserId $user, PlaylistId $source, array $keys, BpmWindow $window): array;
+}
+interface PlaylistsQuery { public function forUser(UserId $user): array; }
+interface PlaylistDetailQuery { public function get(UserId $user, PlaylistId $id): PlaylistDetailView; }
+interface PlaylistsOfTrackQuery { public function at(UserId $user, PlaylistId $playlist, Position $position): array; }
+interface LabelsQuery { public function forUser(UserId $user): array; }
+interface IndexStatusQuery { public function forUser(UserId $user): IndexStatusView; }
+```
+
+Fakes and fixtures.
+
+```php
+final class ExportifyImporter {
+    /** Reads playlists.csv + one CSV per playlist (liked_songs.csv = Liked songs); Key/Mode/Tempo become fake key/BPM */
+    public function import(string $directory): FakeSourceState;
+}
+interface FakeSourceStore {
+    public function load(): FakeSourceState;
+    public function save(FakeSourceState $state): void;   // JsonFileFakeSourceStore: one file, flock, atomic rename
+}
+final class FakeMusicSource implements MusicSource {
+    public function __construct(FakeSourceStore $store, LoggerInterface $logger);
+    public function refuseNextChange(): void;              // tests and the "refused change" scenario
+}
+final class FakeAudioFeatureProvider implements AudioFeatureProvider { public function __construct(FakeSourceStore $store); }
+```
+
+Playback.
+
+```php
+interface Player {
+    public function play(TrackReference $track, PositionMs $at): void;    // throws NoActiveDevice
+    public function pause(): void;
+    public function seek(PositionMs $to): void;
+}
+final readonly class Play { public function __construct(string $source, string $reference, int $positionMs); }
+final readonly class Seek { public function __construct(int $positionMs); }
+final readonly class Pause {}
+final class FakePlayer implements Player { public function __construct(LoggerInterface $logger, bool $activeDevice); } // FAKE_PLAYER_ACTIVE_DEVICE
+```
+
+Web — the pure parts and the stores.
+
+```ts
+export function playlistWindow(items: readonly Item[], selected: number, radius = 2, all = false): readonly Item[];
+export function elapsedMs(startedAt: number, offsetMs: number, now: number, durationMs: number): number;
+
+export class SetStore {
+  readonly playlist: Signal<PlaylistDetail | null>;
+  readonly selected: Signal<number | null>;           // position
+  readonly mode: Signal<'suggestions' | 'playlists'>;
+  readonly candidate: Signal<Track | null>;
+  readonly labelFilter: Signal<readonly string[]>;
+  readonly sort: Signal<'found' | 'release' | 'bpm'>;
+  readonly openedPlaylist: Signal<string | null>;
+  open(playlistId: string): Promise<void>;
+  select(position: number): void;                       // clears the candidate
+  setCandidate(track: Track): void;
+  insert(where: 'above' | 'below'): Promise<void>;      // selects the inserted track, keeps the opened playlist
+  remove(position: number): Promise<void>;              // selects the track before when the selected one goes
+  refresh(): Promise<void>;                             // refresh-source-playlist, then reload when the snapshot changed
+}
+export class PlayerStore {
+  readonly state: Signal<'stopped' | 'playing' | 'paused' | 'frozen'>;
+  play(track: Track, atMs?: number): Promise<void>;
+  pause(): Promise<void>;
+  seek(toMs: number): Promise<void>;                    // also −10 / +10 s
+  freeze(): void;                                       // on blur
+  reset(): void;                                        // on focus: stopped, no request
+}
+```
+
+## Call stack
+
+**Open the set and get suggestions** (the selected track has key and BPM):
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Store as SetStore
+    participant C as SuggestionsController
+    participant H as GetSuggestions
+    participant D as PlaylistDetailQuery
+    participant Q as SuggestionCandidates (DBAL)
+    participant M as Matcher
+
+    Store->>C: GET /api/playlists/{id}/items/{position}/suggestions?labels=&sort=found
+    C->>H: (user, playlist, position, LabelFilter, SuggestionSort)
+    H->>D: get(user, playlist)
+    D-->>H: item at position with CamelotKey and Bpm
+    alt no key or no BPM
+        H-->>C: SuggestionsView(reason: no_key_or_bpm, [])
+    else both known
+        H->>Q: find(user, playlist, key.neighbours(), bpm.window())
+        Q-->>H: list of Candidate
+        H->>M: rank(bpm, candidates, filter, sort)
+        M-->>H: filtered and sorted
+        H-->>C: SuggestionsView
+    end
+    C-->>Store: 200 JSON
+```
+
+**Insert**: as in Gate 2, *Flow*: `InsertTrackController` → `CommandBus` → `InsertTrackHandler` →
+`PlaylistRepository::get` → `Playlist::assertCanInsert` → `MusicSource::insert` → `Playlist::inserted` →
+`PlaylistRepository::save` + `FoundOnStore::recordEarliest`. On `ChangeRefused`: `PlaylistIndexSync::syncOne`, then
+throw `ChangeRefusedBySource` → `409 change_refused`. Remove is the same with `assertCanRemove` / `removed`.
+
+**Refresh index** (header button and `make fixtures`):
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant H as RefreshIndexHandler
+    participant S as PlaylistIndexSync
+    participant Src as MusicSource
+    participant R as RecordingResolver
+    participant P as PlaylistRepository
+    participant F as FoundOnStore
+    participant A as AudioFeatureFill
+
+    H->>S: syncAll(user)
+    S->>Src: playlists()
+    loop each playlist whose snapshot changed or is new
+        S->>Src: items(ref)
+        S->>R: resolve(track) for each item
+        S->>P: save(playlist replaced by source)
+    end
+    S->>Src: likedSongs()
+    S->>R: resolve(track) for each Liked song
+    S->>F: recordEarliest(user, earliest added at per recording)
+    S->>A: fillMissing(user)
+    A->>A: AudioFeatureProvider.lookup in batches, store found and not found
+    S-->>H: SyncReport
+```
+
+Every step is idempotent: an unchanged snapshot is skipped, found on only moves earlier, and a recording with a key/BPM
+status is not looked up again.
+
+**Player bar** (web only, no API calls except the commands): `PlayerBarComponent` → `PlayerStore.play` →
+`POST play` → state `playing`, `startedAt = now`; a 250 ms timer reads `elapsedMs(...)`; at the duration the state
+becomes `stopped`. `FocusService` blur → `freeze()`; focus → `reset()` and `SetStore.refresh()`.
+
+## Test plan
+
+PHPUnit unless marked. Names are the test methods; each line says what it asserts.
+
+`tests/Unit/Library/Domain/CamelotKeyTest`
+- `neighbours_of_8A_are_8A_7A_9A_8B` — exact set
+- `twelve_borders_one` — 12A gives 11A and 1A; 1B gives 12B and 2B
+- `rejects_codes_outside_1_to_12_or_A_B` — "0A", "13B", "8C", "" throw
+
+`tests/Unit/Library/Domain/BpmTest`
+- `window_is_ten_below_and_above_inclusive` — 110 gives 100..120, both limits contained
+- `rejects_zero_and_negative`
+
+`tests/Unit/Library/Domain/ReleaseDateTest`
+- `parses_year_month_and_day_with_precision`, `year_sorts_before_a_later_day_of_that_year`, `rejects_other_formats`
+
+`tests/Unit/Library/Domain/Playlist/PlaylistTest`
+- `insert_allowed_at_any_position_from_0_to_count`
+- `insert_refused_when_snapshot_differs` — PlaylistChanged
+- `insert_refused_when_not_editable`, `insert_refused_for_a_track_from_another_source`
+- `inserted_shifts_later_items_down` — positions renumbered, new snapshot
+- `remove_refused_when_the_item_at_position_is_another_track` — ItemMismatch
+- `removed_shifts_later_items_up`
+- `duplicate_track_keeps_both_positions`
+
+`tests/Unit/Library/Domain/Label/LabelTest`
+- `link_twice_links_once`, `unlink_of_unlinked_playlist_is_a_no_op`, `name_is_trimmed_and_limited_to_40`
+
+`tests/Unit/Library/Domain/Matching/MatcherTest`
+- `newest_found_first_by_default`
+- `unknown_found_on_goes_last`
+- `newest_release_compares_by_precision`
+- `closest_bpm_then_newest_found`
+- `ties_break_on_bpm_distance_then_artist_then_title`
+- `label_filter_keeps_tracks_with_any_chosen_label_and_drops_unlabelled`
+- `no_filter_keeps_unlabelled_tracks`
+
+`tests/Unit/Library/Infrastructure/Fake/ExportifyImporterTest` (on `fixtures/exportify-sample`)
+- `reads_every_playlist_from_the_manifest_in_row_order`
+- `liked_songs_file_becomes_liked_songs`
+- `splits_artists_on_comma_but_not_on_escaped_comma`
+- `maps_spotify_key_and_mode_to_camelot` — key 2, mode 0 → 7A
+- `empty_tempo_or_key_means_unknown`
+- `release_date_keeps_its_precision`
+
+`tests/Unit/Library/Infrastructure/Fake/FakeMusicSourceTest`
+- `insert_changes_the_snapshot_and_the_order`, `refused_change_leaves_state_untouched`,
+  `remove_takes_only_the_item_at_position`
+
+`tests/Integration/Library/Sync/PlaylistIndexSyncTest` (real PostgreSQL, fake source in memory)
+- `first_sync_indexes_playlists_items_and_liked_songs`
+- `unchanged_snapshot_is_not_fetched_again` — counts `items()` calls
+- `same_isrc_under_two_ids_is_one_recording`
+- `found_on_is_the_earliest_added_at_and_never_moves_later` — remove the early item, sync, year stays
+- `audio_features_are_looked_up_once_and_not_found_is_stored`
+- `second_sync_changes_nothing` — row counts and found on equal
+
+`tests/Integration/Library/Dbal/SuggestionCandidatesTest`
+- `only_liked_songs_in_the_key_set_and_bpm_window`
+- `excludes_recordings_already_in_the_source_playlist_also_under_another_id`
+- `excludes_recordings_without_key_or_bpm`
+- `collects_labels_over_all_linked_playlists`
+
+`tests/Integration/Library/Dbal/PlaylistsOfTrackQueryTest`
+- `alphabetical_with_first_position_and_track_count`, `excludes_the_source_playlist`, `empty_when_only_in_source`
+
+`tests/Api/Library/InsertTrackTest` (through the container)
+- `insert_below_answers_204_and_the_fake_source_has_the_track_there`
+- `stale_snapshot_answers_409_playlist_changed`
+- `refused_change_answers_409_and_the_index_equals_the_source`
+- `double_submit_inserts_once`
+
+`tests/Api/Library/RemoveTrackTest`, `RefreshSourcePlaylistTest` (`unchanged_snapshot_does_not_reload`),
+`LabelsTest` (`create_is_idempotent_with_the_same_id`, `taken_name_answers_409`), `SuggestionsTest`
+(`no_key_or_bpm_answers_reason`), `ErrorBodyTest` (`error_body_and_header_carry_the_request_id`).
+
+`tests/Api/Playback/PlayTest`
+- `play_answers_204_and_logs_the_command`, `no_active_device_answers_409_no_active_device`
+
+`tests/Unit/Architecture/DomainIsPlainPhpTest`
+- `domain_uses_no_symfony_or_doctrine`, `library_and_playback_do_not_depend_on_each_other`
+
+**Behat** (`api/features/`, readable by her; the spec's wording, on the fixture sample):
+1. US4 Only matches within the limits
+2. US4 Newest finds first
+3. US4 A classic keeps the year it was found
+4. US5 Filter on multiple labels
+5. US2 Several playlists feed one label
+6. US6 Playlists of a track, alphabetically
+7. US6 Take over a sequence from an earlier set
+8. US8 Insert below the selected track
+9. US8 Spotify refuses a change
+10. US9 Refresh the source playlist on return
+
+The other spec scenarios are covered by the PHPUnit tests above or by the web tests below.
+
+**Web** (Vitest; components through the DOM with `HttpTestingController`):
+- `playlist-window.spec.ts` — two before and after, clipped at both ends, `all` returns everything
+- `player-clock.spec.ts` — elapsed from start and offset, capped at the duration
+- `set.store.spec.ts` — `select` clears the candidate; `insert('below')` posts position + 1 and selects it;
+  removing the selected track selects the one before; `refresh` reloads only on a new snapshot
+- `source-playlist.component.spec.ts` — insert slots only with a candidate, directly above and below the selection
+- `suggestions.component.spec.ts` — label filter and sort send the right query; "–" for unknown found year
+- `player-bar.component.spec.ts` — `+10` seeks to elapsed + 10 s; blur greys and freezes; focus resets and sends no
+  request; `409 no_active_device` shows the message with the link
+- `labels-page.component.spec.ts` — create, link, unlink
+
+**Playwright** (two flows on the VPS-like build): select → candidate → insert below → the inserted track is
+selected; play → blur → focus resets the bar.
+
+## Least confident decisions
+
+1. **DBAL instead of Doctrine ORM** for the write side (deviation from `php-ddd-stack`). Items are keyed by position
+   and renumbered on every insert, which fights ORM identity; a repository that rewrites a playlist's items in one
+   transaction is explicit and small. Cost: our own mapping code; no ORM package.
+2. **Commands carry the track's source reference, not a recording id** (`insert-track` and `remove-track` take
+   `source` + `reference`; Gate 2's endpoint table is updated). A recording can have several Spotify ids; the UI
+   already holds the exact one it shows. Cost: Spotify ids pass through the HTTP API, never into the domain model.
+3. **The key/BPM rules live once in PHP**: `CamelotKey::neighbours()` and `Bpm::window()` feed the SQL as
+   parameters, and `Matcher` only filters labels and sorts. Alternative: re-check key and BPM in PHP as well.
+4. **Recordings merge by ISRC at sync time**, never split. A wrong ISRC from a source would join two songs; we see
+   it only when a duplicate shows up.
+5. **The fake source is one JSON file**, rewritten whole on every change under a lock — fine for one DJ and a few
+   thousand tracks, wrong for anything concurrent.
+6. **`playlists.csv` is a hand-kept manifest** next to the export, because Exportify's file names lose the real
+   playlist names and the editable flag.
+7. **`create-label` takes a client-generated id**, so a retry is a no-op (code-quality: idempotent operations).
+8. **One `SetStore`** for the whole set screen instead of a store per column — the columns share selection,
+   candidate and the opened playlist.
+9. **Packages** (each justified): `symfony/framework-bundle`, `console`, `messenger`, `monolog-bundle`, `uid`
+   (UUIDv7), `doctrine/dbal` + `doctrine/doctrine-migrations-bundle` (migrations); dev: `phpunit`, `phpstan`,
+   `infection`, `behat` + `friends-of-behat/symfony-extension`, `symfony/browser-kit` (API tests). No CSV library:
+   `fgetcsv` plus our escaped-comma split. Web: Angular, Vitest + `@analogjs/vite-plugin-angular`, Stryker,
+   `angular-eslint`, Playwright; `tools/docs-check`: `mermaid` + `jsdom`.
