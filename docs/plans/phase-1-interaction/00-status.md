@@ -3,12 +3,12 @@
 - Gate 1 — Product: APPROVED 2026-11-23
 - Gate 2 — Architecture: APPROVED 2026-11-23
 - Gate 3 — Program Design: APPROVED 2026-11-23
-- Gate 4 — Slice plan: in progress (draft in `04-slices.md`, waiting for Chris)
+- Gate 4 — Slice plan: APPROVED 2026-11-23
 
-Mode: autopilot (chosen in advance by Chris; confirm at Gate 4)
+Mode: autopilot (since 2026-11-23, slices 1–10, branch `phase-1-interaction/01-10` from `00-gates`; slice 11 guided)
 
 ## Resume here
-Ask Chris to approve Gate 4 and confirm autopilot for slices 1–10 (slice 11, the spike, is guided).
+Build the first open slice in autopilot (one fresh subagent per slice, see software-factory).
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
