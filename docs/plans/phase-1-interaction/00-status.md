@@ -1,14 +1,14 @@
 # Status: phase 1 — interaction (offline)
 
 - Gate 1 — Product: APPROVED 2026-11-23
-- Gate 2 — Architecture: in progress (draft in `02-architecture.md`, waiting for Chris)
+- Gate 2 — Architecture: APPROVED 2026-11-23
 - Gate 3 — Program Design: pending
 - Gate 4 — Slice plan: pending
 
 Mode: autopilot (chosen in advance by Chris; confirm at Gate 4)
 
 ## Resume here
-Ask Chris to approve Gate 2 or say what should change. Open first: question 2 below.
+Write Gate 3 (program design) in `03-program-design.md`, then ask Chris to approve it. Chris continues later.
 
 ## Slices
 Not planned yet (Gate 4).
