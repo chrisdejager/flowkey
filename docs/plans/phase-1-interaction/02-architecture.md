@@ -171,10 +171,12 @@ erDiagram
         bool editable "she owns or collaborates"
         bool items_known "false for followed playlists"
         int track_count
+        int version "optimistic lock"
     }
     playlist_item {
-        uuid playlist_id PK
-        int position PK
+        uuid id PK
+        uuid playlist_id FK
+        int position "unique per playlist, deferrable"
         text source FK
         text external_id FK
         timestamptz added_at "nullable"
@@ -190,6 +192,7 @@ erDiagram
         uuid user_id FK
         text name "unique per user"
         int sort_order
+        int version "optimistic lock"
     }
     label_playlist {
         uuid label_id PK
@@ -300,8 +303,10 @@ a converter turns a chosen subset into `fixtures/`.
    one provider's values if its terms require it. Cheapest form: one row per recording, no history.
 5. **Release date with its precision** (year, month or day). Spotify gives all three; the precision cannot be
    recovered once a date is stored as a full date. Protects: sort by newest release.
-6. **Items keyed by position, not by recording.** A playlist can hold a track twice, and Spotify's targeted changes
-   work on positions. Protects: remove one occurrence; insert relative to the selected item.
+6. **Items addressed by position, not by recording.** A playlist can hold a track twice, and Spotify's targeted
+   changes work on positions. An item row has its own id and a position that is unique per playlist (a deferred
+   constraint, so an insert can shift the positions after it in one transaction). Protects: remove one occurrence;
+   insert relative to the selected item.
 
 Two-way doors, deliberately light: the HTTP API (only our own web client uses it), the Angular state, the fake
 adapters, the synchronous index refresh, the fixture format, the host nginx config and the deploy.

@@ -43,7 +43,8 @@ Library/
     Query/ GetSuggestions.php (handler) + read-side interfaces: SuggestionCandidates, PlaylistsQuery, PlaylistDetailQuery,
            PlaylistsOfTrackQuery, LabelsQuery, IndexStatusQuery, and their view classes
   Infrastructure/
-    Dbal/ DbalPlaylistRepository, DbalLabelRepository, DbalRecordingStore, DbalLikedSongStore, DbalFoundOnStore, DbalAudioFeatureStore
+    Doctrine/ DoctrinePlaylistRepository, DoctrineLabelRepository, Mapping/*.orm.xml (XML, outside the domain), Types/ for the value objects
+    Dbal/ DbalRecordingStore, DbalLikedSongStore, DbalFoundOnStore, DbalAudioFeatureStore (bulk upserts of the sync)
     Dbal/Query/ one class per query interface (plain SQL)
     Fake/ FakeMusicSource, FakeAudioFeatureProvider, FakeSourceState, FakeSourceStore (interface),
           JsonFileFakeSourceStore, InMemoryFakeSourceStore, ExportifyImporter
@@ -58,7 +59,7 @@ Playback/
 ```
 
 `api/migrations/` holds one migration per slice that changes tables. `api/tests/` mirrors `src/` (`Unit`,
-`Integration` for DBAL against the real database, `Api` through the container) plus `api/features/` for Behat.
+`Integration` for Doctrine and DBAL against the real database, `Api` through the container) plus `api/features/` for Behat.
 
 `web/src/app/`:
 
@@ -128,7 +129,7 @@ final readonly class PlaylistReference { public function __construct(Source $sou
 final readonly class Position { public function __construct(int $value); }   // >= 0
 final readonly class SnapshotId { public function __construct(string $value); }
 
-final readonly class PlaylistItem {
+final class PlaylistItem {           // entity with its own id; position shifts on insert and remove
     public function __construct(Position $position, TrackReference $track, ?DateTimeImmutable $addedAt);
 }
 final class Playlist {
@@ -147,7 +148,7 @@ final class Playlist {
 interface PlaylistRepository {
     public function get(UserId $user, PlaylistId $id): Playlist;                       // throws UnknownPlaylist
     public function byReference(UserId $user, PlaylistReference $ref): ?Playlist;
-    public function save(Playlist $playlist): void;    // rewrites its items in one transaction
+    public function save(Playlist $playlist): void;    // ORM flush; optimistic lock on version
 }
 
 final readonly class LabelName { public function __construct(string $value); }    // trimmed, 1..40 chars
@@ -430,6 +431,11 @@ PHPUnit unless marked. Names are the test methods; each line says what it assert
 - `excludes_recordings_without_key_or_bpm`
 - `collects_labels_over_all_linked_playlists`
 
+`tests/Integration/Library/Doctrine/DoctrinePlaylistRepositoryTest`
+- `insert_in_the_middle_shifts_later_positions_in_one_flush` — the deferred unique constraint holds
+- `replaced_by_source_removes_items_that_are_gone`
+- `concurrent_save_with_an_old_version_fails`
+
 `tests/Integration/Library/Dbal/PlaylistsOfTrackQueryTest`
 - `alphabetical_with_first_position_and_track_count`, `excludes_the_source_playlist`, `empty_when_only_in_source`
 
@@ -479,9 +485,12 @@ selected; play → blur → focus resets the bar.
 
 ## Least confident decisions
 
-1. **DBAL instead of Doctrine ORM** for the write side (deviation from `php-ddd-stack`). Items are keyed by position
-   and renumbered on every insert, which fights ORM identity; a repository that rewrites a playlist's items in one
-   transaction is explicit and small. Cost: our own mapping code; no ORM package.
+1. **Doctrine ORM for the aggregates `Playlist` and `Label`** (Chris, 2026-11-23), XML mapping outside the domain.
+   An item is an entity with its own id; its position is a column that shifts. Inserts and removes only happen in
+   a set (about 20 tracks), so shifting a few rows is cheap; the big playlists are only replaced by the sync. The
+   sync's bulk tables (recordings, Liked songs, found on, key/BPM) use DBAL upserts, and the read side stays plain
+   SQL. Risk: replacing a playlist of several hundred items through the ORM is slow on a full sync; if it is, that
+   one path moves to DBAL.
 2. **Commands carry the track's source reference, not a recording id** (`insert-track` and `remove-track` take
    `source` + `reference`; Gate 2's endpoint table is updated). A recording can have several Spotify ids; the UI
    already holds the exact one it shows. Cost: Spotify ids pass through the HTTP API, never into the domain model.
@@ -497,7 +506,7 @@ selected; play → blur → focus resets the bar.
 8. **One `SetStore`** for the whole set screen instead of a store per column — the columns share selection,
    candidate and the opened playlist.
 9. **Packages** (each justified): `symfony/framework-bundle`, `console`, `messenger`, `monolog-bundle`, `uid`
-   (UUIDv7), `doctrine/dbal` + `doctrine/doctrine-migrations-bundle` (migrations); dev: `phpunit`, `phpstan`,
+   (UUIDv7), `doctrine/orm` + `doctrine/doctrine-bundle` (aggregates), `doctrine/doctrine-migrations-bundle`; dev: `phpunit`, `phpstan`,
    `infection`, `behat` + `friends-of-behat/symfony-extension`, `symfony/browser-kit` (API tests). No CSV library:
    `fgetcsv` plus our escaped-comma split. Web: Angular, Vitest + `@analogjs/vite-plugin-angular`, Stryker,
    `angular-eslint`, Playwright; `tools/docs-check`: `mermaid` + `jsdom`.
