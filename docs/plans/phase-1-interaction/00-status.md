@@ -16,6 +16,10 @@ Not planned yet (Gate 4).
 ## Assumptions and open questions
 1. Fixtures: waiting for her Exportify export (see decision 2026-11-23 below). Gate 1 does not wait for it; the
    fixtures are needed from the first slice that shows real tracks.
+   Format, read from Exportify's source (2026-11-23): one CSV per playlist, rows in playlist order (duplicates kept),
+   columns include Track URI, names, Album Release Date (`2019`, `2019-03` or `2019-03-15`), Track Duration (ms),
+   ISRC, Added At; Key, Mode and Tempo only when "audio features" is ticked in its settings. No snapshot id, owner or
+   collaborative flag: the converter fills those in.
 
 ## Decisions during the gates
 - 2026-11-23: rhythms became generic **labels** (user-defined, each fed by one or more playlists), because her rhythm
