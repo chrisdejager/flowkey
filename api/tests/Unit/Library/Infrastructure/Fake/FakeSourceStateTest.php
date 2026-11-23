@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Library\Infrastructure\Fake;
 
+use App\Library\Infrastructure\Fake\FakeItem;
 use App\Library\Infrastructure\Fake\FakePlaylist;
 use App\Library\Infrastructure\Fake\FakeSourceState;
+use App\Library\Infrastructure\Fake\FakeTrack;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -15,37 +17,82 @@ final class FakeSourceStateTest extends TestCase
     #[Test]
     public function to_array_and_back_gives_the_same_state(): void
     {
-        $state = new FakeSourceState([
-            new FakePlaylist('flowing_2025', 'Flowing 2025', true, 's1', ['t1', 't2', 't1']),
-            new FakePlaylist('afterglow', 'Afterglow', false, 's2', []),
-        ]);
+        $state = self::state();
 
         self::assertSame(
-            ['playlists' => [
-                ['id' => 'flowing_2025', 'name' => 'Flowing 2025', 'editable' => true, 'snapshot' => 's1', 'tracks' => ['t1', 't2', 't1']],
-                ['id' => 'afterglow', 'name' => 'Afterglow', 'editable' => false, 'snapshot' => 's2', 'tracks' => []],
-            ]],
+            [
+                'playlists' => [
+                    ['id' => 'flowing_2025', 'name' => 'Flowing 2025', 'editable' => true, 'snapshot' => 's1', 'items' => [
+                        ['track' => 't1', 'addedAt' => '2025-03-21T20:25:09+00:00'], ['track' => 't2', 'addedAt' => null],
+                    ]],
+                    ['id' => 'afterglow', 'name' => 'Afterglow', 'editable' => false, 'snapshot' => 's2', 'items' => []],
+                ],
+                'tracks' => [
+                    ['id' => 't1', 'title' => 'Warm Field', 'artists' => ['Ilse Dun'], 'durationMs' => 301000, 'isrc' => 'ZZFK2510002',
+                        'released' => '2025-02', 'key' => '5A', 'bpm' => 100.88],
+                    ['id' => 't2', 'title' => 'Unknown Signal', 'artists' => ['Bram Oost', 'Lune'], 'durationMs' => 1, 'isrc' => null,
+                        'released' => null, 'key' => null, 'bpm' => null],
+                ],
+                'likedSongs' => [['track' => 't1', 'addedAt' => '2025-03-20T10:00:00+00:00']],
+            ],
             $state->toArray(),
         );
         self::assertEquals($state, FakeSourceState::fromArray($state->toArray()));
     }
 
+    #[Test]
+    public function a_whole_bpm_read_back_from_json_is_a_float(): void
+    {
+        $data = self::state()->toArray();
+        $data['tracks'][0]['bpm'] = 112;
+
+        self::assertSame(112.0, FakeSourceState::fromArray($data)->tracks[0]->bpm);
+    }
+
+    #[Test]
+    public function finds_a_playlist_and_a_track_by_id_or_names_the_missing_one(): void
+    {
+        self::assertSame('Afterglow', self::state()->playlist('afterglow')->name);
+        self::assertSame('Unknown Signal', self::state()->track('t2')->title);
+
+        try {
+            self::state()->playlist('t1');
+            self::fail('found a playlist that is not there');
+        } catch (\RuntimeException $e) {
+            self::assertSame('The fake source has no playlist "t1".', $e->getMessage());
+        }
+        $this->expectExceptionMessage('The fake source has no track "flowing_2025".');
+        self::state()->track('flowing_2025');
+    }
+
     /** @return iterable<string, array{mixed, string}> */
     public static function corrupt(): iterable
     {
-        $playlist = ['id' => 'a', 'name' => 'A', 'editable' => true, 'snapshot' => 's', 'tracks' => []];
+        $valid = self::state()->toArray();
+        $with = static function (array $change) use ($valid): array {
+            return array_replace_recursive($valid, $change);
+        };
 
         yield 'not an object' => ['nonsense', 'playlists is missing'];
         yield 'no playlists' => [[], 'playlists is missing'];
-        yield 'playlists not a list' => [['playlists' => ['a' => $playlist]], 'playlists is not a list'];
-        yield 'playlists a string' => [['playlists' => 'a'], 'playlists is not a list'];
-        yield 'playlist not an object' => [['playlists' => ['a']], 'id is missing'];
-        yield 'name missing' => [['playlists' => [array_diff_key($playlist, ['name' => 0])]], 'name is missing'];
-        yield 'id not a string' => [['playlists' => [['id' => 1] + $playlist]], 'id is not a string'];
-        yield 'editable not a boolean' => [['playlists' => [['editable' => 'true'] + $playlist]], 'editable is not a boolean'];
-        yield 'tracks not a list' => [['playlists' => [['tracks' => ['x' => 't1']] + $playlist]], 'tracks is not a list'];
-        yield 'tracks a string' => [['playlists' => [['tracks' => 't1'] + $playlist]], 'tracks is not a list'];
-        yield 'track not a string' => [['playlists' => [['tracks' => ['t1', 2]] + $playlist]], 'tracks holds a non-string'];
+        yield 'playlists not a list' => [['playlists' => ['a' => $valid['playlists'][0]]] + $valid, 'playlists is not a list'];
+        yield 'playlists a string' => [['playlists' => 'a'] + $valid, 'playlists is not a list'];
+        yield 'playlist not an object' => [['playlists' => ['a']] + $valid, 'id is missing'];
+        yield 'name missing' => [['playlists' => [array_diff_key($valid['playlists'][0], ['name' => 0])]] + $valid, 'name is missing'];
+        yield 'id not a string' => [$with(['playlists' => [['id' => 1]]]), 'id is not a string'];
+        yield 'snapshot null' => [$with(['playlists' => [['snapshot' => null]]]), 'snapshot is not a string'];
+        yield 'editable not a boolean' => [$with(['playlists' => [['editable' => 'true']]]), 'editable is not a boolean'];
+        yield 'items a string' => [$with(['playlists' => [['items' => 't1']]]), 'items is not a list'];
+        yield 'item track not a string' => [$with(['playlists' => [['items' => [['track' => 2]]]]]), 'track is not a string'];
+        yield 'added at not a string' => [$with(['likedSongs' => [['addedAt' => 1]]]), 'addedAt is not a string or null'];
+        yield 'no tracks' => [array_diff_key($valid, ['tracks' => 0]), 'tracks is missing'];
+        yield 'no liked songs' => [array_diff_key($valid, ['likedSongs' => 0]), 'likedSongs is missing'];
+        yield 'artists not a list' => [$with(['tracks' => [['artists' => ['x' => 'Lune']]]]), 'artists is not a list'];
+        yield 'artist not a string' => [$with(['tracks' => [['artists' => [1]]]]), 'artists holds a non-string'];
+        yield 'duration a string' => [$with(['tracks' => [['durationMs' => '301000']]]), 'durationMs is not an integer'];
+        yield 'duration a float' => [$with(['tracks' => [['durationMs' => 301000.0]]]), 'durationMs is not an integer'];
+        yield 'bpm a string' => [$with(['tracks' => [['bpm' => '100.88']]]), 'bpm is not a number or null'];
+        yield 'key a number' => [$with(['tracks' => [['key' => 5]]]), 'key is not a string or null'];
     }
 
     #[Test]
@@ -58,11 +105,18 @@ final class FakeSourceStateTest extends TestCase
         FakeSourceState::fromArray($data);
     }
 
-    #[Test]
-    public function a_null_field_is_present_but_of_the_wrong_type(): void
+    private static function state(): FakeSourceState
     {
-        $this->expectExceptionMessage('(snapshot is not a string)');
-
-        FakeSourceState::fromArray(['playlists' => [['id' => 'a', 'name' => 'A', 'editable' => true, 'snapshot' => null, 'tracks' => []]]]);
+        return new FakeSourceState(
+            [
+                new FakePlaylist('flowing_2025', 'Flowing 2025', true, 's1', [new FakeItem('t1', '2025-03-21T20:25:09+00:00'), new FakeItem('t2')]),
+                new FakePlaylist('afterglow', 'Afterglow', false, 's2', []),
+            ],
+            [
+                new FakeTrack('t1', 'Warm Field', ['Ilse Dun'], 301000, 'ZZFK2510002', '2025-02', '5A', 100.88),
+                new FakeTrack('t2', 'Unknown Signal', ['Bram Oost', 'Lune'], 1, null, null, null, null),
+            ],
+            [new FakeItem('t1', '2025-03-20T10:00:00+00:00')],
+        );
     }
 }

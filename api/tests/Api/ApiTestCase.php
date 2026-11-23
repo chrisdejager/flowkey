@@ -4,6 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Api;
 
+use App\Library\Application\Command\RefreshIndex;
+use App\Library\Infrastructure\Fake\ExportifyImporter;
+use App\Library\Infrastructure\Fake\FakeSourceStore;
+use App\Shared\Application\CommandBus;
+use App\Tests\Support\Database;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -19,7 +24,7 @@ abstract class ApiTestCase extends WebTestCase
     protected function setUp(): void
     {
         $this->client = static::createClient();
-        $this->service(Connection::class)->executeStatement('TRUNCATE playlist');
+        Database::empty($this->service(Connection::class));
     }
 
     /**
@@ -35,6 +40,21 @@ abstract class ApiTestCase extends WebTestCase
         self::assertInstanceOf($id, $service);
 
         return $service;
+    }
+
+    /** The fictional Exportify sample in the fake source, indexed by refresh-index as `make fixtures` does. */
+    protected function givenTheSample(): void
+    {
+        $this->service(FakeSourceStore::class)->save(new ExportifyImporter()->import(__DIR__.'/../../../fixtures/exportify-sample'));
+        $this->service(CommandBus::class)->dispatch(new RefreshIndex());
+    }
+
+    protected function playlistId(string $name): string
+    {
+        $id = $this->service(Connection::class)->fetchOne('SELECT id FROM playlist WHERE name = :name', ['name' => $name]);
+        self::assertIsString($id, $name);
+
+        return $id;
     }
 
     /** @return array<mixed> */

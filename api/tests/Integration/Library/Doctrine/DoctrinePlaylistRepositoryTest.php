@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Library\Doctrine;
 
+use App\Library\Domain\Playlist\PlaylistItem;
 use App\Library\Domain\PlaylistReference;
+use App\Library\Domain\Position;
 use App\Library\Domain\SnapshotId;
 use App\Library\Domain\Source;
+use App\Library\Domain\TrackReference;
 use App\Library\Domain\UserId;
 use App\Library\Infrastructure\Doctrine\DoctrinePlaylistRepository;
 use App\Library\Infrastructure\SeededCurrentUser;
@@ -65,7 +68,7 @@ final class DoctrinePlaylistRepositoryTest extends DatabaseTestCase
         $playlist = self::playlist(self::ID, 'flowing_2025');
         $this->repository->save($playlist);
 
-        $playlist->replacedBySource('Flowing 25', new SnapshotId('s2'), true, true, 5);
+        $playlist->replacedBySource('Flowing 25', new SnapshotId('s2'), true, true, 5, []);
         $this->repository->save($playlist);
         $this->entityManager()->clear();
 
@@ -82,10 +85,50 @@ final class DoctrinePlaylistRepositoryTest extends DatabaseTestCase
         $this->repository->save($playlist);
         $this->connection()->executeStatement('UPDATE playlist SET version = version + 1'); // another process saved meanwhile
 
-        $playlist->replacedBySource('Flowing 25', new SnapshotId('s2'), true, true, 5);
+        $playlist->replacedBySource('Flowing 25', new SnapshotId('s2'), true, true, 5, []);
 
         $this->expectException(OptimisticLockException::class);
         $this->repository->save($playlist);
+    }
+
+    #[Test]
+    public function items_are_saved_and_loaded_in_position_order(): void
+    {
+        $this->givenTracks('t1', 't2');
+        $playlist = self::playlist(self::ID, 'flowing_2025', trackCount: 3);
+        $playlist->replacedBySource('Flowing 2025', new SnapshotId('s2'), true, true, 3, [
+            self::item(0, 't2', '2025-03-21T20:25:09+00:00'), self::item(1, 't1', null), self::item(2, 't2', '2025-07-05T20:16:05+00:00'),
+        ]);
+        $this->repository->save($playlist);
+        $this->connection()->executeStatement('UPDATE playlist_item SET added_at = added_at WHERE position = 0'); // first row last on disk
+        $this->entityManager()->clear();
+
+        $found = $this->repository->byReference(UserId::fromString(SeededCurrentUser::ID), new PlaylistReference(Source::Fake, 'flowing_2025'));
+
+        self::assertNotNull($found);
+        self::assertSame(
+            [[0, 't2', '2025-03-21T20:25:09+00:00'], [1, 't1', null], [2, 't2', '2025-07-05T20:16:05+00:00']],
+            array_map(static fn (PlaylistItem $item): array => [$item->position()->value, $item->track()->externalId, $item->addedAt()?->format(\DATE_ATOM)], $found->items()),
+        );
+        self::assertSame($found, $found->items()[0]->playlist);
+        self::assertIsInt($found->items()[0]->id);
+    }
+
+    #[Test]
+    public function replaced_by_source_removes_items_that_are_gone(): void
+    {
+        $this->givenTracks('t1', 't2', 't3');
+        $playlist = self::playlist(self::ID, 'flowing_2025');
+        $playlist->replacedBySource('Flowing 2025', new SnapshotId('s2'), true, true, 2, [self::item(0, 't1'), self::item(1, 't2')]);
+        $this->repository->save($playlist);
+        $this->entityManager()->clear();
+        $loaded = $this->repository->byReference(UserId::fromString(SeededCurrentUser::ID), new PlaylistReference(Source::Fake, 'flowing_2025'));
+        self::assertNotNull($loaded);
+
+        $loaded->replacedBySource('Flowing 2025', new SnapshotId('s3'), true, true, 2, [self::item(0, 't3'), self::item(1, 't1')]);
+        $this->repository->save($loaded);
+
+        self::assertSame([[0, 't3'], [1, 't1']], $this->connection()->fetchAllNumeric('SELECT position, external_id FROM playlist_item ORDER BY position'));
     }
 
     #[Test]
@@ -96,5 +139,19 @@ final class DoctrinePlaylistRepositoryTest extends DatabaseTestCase
 
         self::assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-7/', $first);
         self::assertNotSame($first, $second);
+    }
+
+    private function givenTracks(string ...$ids): void
+    {
+        foreach ($ids as $n => $id) {
+            $recording = \sprintf('019ab0c0-3333-7000-8000-%012d', $n);
+            $this->connection()->executeStatement("INSERT INTO recording (id, title, artists, duration_ms) VALUES (:id, :id, '{}', 1)", ['id' => $recording]);
+            $this->connection()->insert('source_reference', ['source' => 'fake', 'external_id' => $id, 'recording_id' => $recording]);
+        }
+    }
+
+    private static function item(int $position, string $track, ?string $addedAt = null): PlaylistItem
+    {
+        return new PlaylistItem(new Position($position), new TrackReference(Source::Fake, $track), null === $addedAt ? null : new \DateTimeImmutable($addedAt));
     }
 }

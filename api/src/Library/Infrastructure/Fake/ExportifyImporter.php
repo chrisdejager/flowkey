@@ -4,42 +4,87 @@ declare(strict_types=1);
 
 namespace App\Library\Infrastructure\Fake;
 
+use App\Library\Domain\ReleaseDate;
+
 /**
  * Reads an Exportify "Export all" (one CSV per playlist, rows in playlist order) plus our playlists.csv manifest
  * (File, Name, Editable: Exportify's file names lose the real name and the export has no editable flag) into the
- * fake source's state. liked_songs.csv is her Liked songs, not a playlist (imported in slice 2).
+ * fake source's state. liked_songs.csv is her Liked songs, not a playlist. Every value is parsed here, once.
  *
  * The export has no playlist id or snapshot id, so the file name (without .csv) is the playlist's id in the fake
- * source, and the snapshot is a hash of its track ids: the same export always gives the same state.
+ * source, and the snapshot is a hash of its track ids: the same export always gives the same state. A track's details
+ * come from its first row in manifest order. Key, Mode and Tempo (the export's audio features) become the Camelot key
+ * and BPM the fake audio feature provider hands out.
  */
 final class ExportifyImporter
 {
     private const string MANIFEST = 'playlists.csv';
     private const string LIKED_SONGS = 'liked_songs.csv';
 
+    /** Camelot number per Spotify pitch class (0 = C … 11 = B), for minor (A) and major (B). */
+    private const array CAMELOT_MINOR = [5, 12, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10];
+    private const array CAMELOT_MAJOR = [8, 3, 10, 5, 12, 7, 2, 9, 4, 11, 6, 1];
+
     public function import(string $directory): FakeSourceState
     {
+        $tracks = [];
         $playlists = [];
+        $likedSongs = [];
         foreach ($this->rows($directory.'/'.self::MANIFEST) as $entry) {
             $file = self::column($entry, 'File');
+            $items = $this->items($directory.'/'.$file, $tracks);
             if (self::LIKED_SONGS === $file) {
+                $likedSongs = $items;
                 continue;
             }
 
-            $tracks = array_map(
-                static fn (array $row): string => self::trackId(self::column($row, 'Track URI')),
-                $this->rows($directory.'/'.$file),
-            );
             $playlists[] = new FakePlaylist(
                 basename($file, '.csv'),
                 self::column($entry, 'Name'),
                 self::flag(self::column($entry, 'Editable')),
-                substr(hash('sha256', implode("\n", $tracks)), 0, 16),
-                $tracks,
+                substr(hash('sha256', implode("\n", array_map(static fn (FakeItem $item): string => $item->track, $items))), 0, 16),
+                $items,
             );
         }
 
-        return new FakeSourceState($playlists);
+        return new FakeSourceState($playlists, array_values($tracks), $likedSongs);
+    }
+
+    /**
+     * @param array<string, FakeTrack> $tracks by track id, in order of first appearance; a new track is added
+     *
+     * @return list<FakeItem>
+     */
+    private function items(string $path, array &$tracks): array
+    {
+        $items = [];
+        foreach ($this->rows($path) as $row) {
+            $id = self::trackId(self::column($row, 'Track URI'));
+            $tracks[$id] ??= self::track($id, $row);
+            $addedAt = self::column($row, 'Added At');
+            $items[] = new FakeItem($id, '' === $addedAt ? null : self::timestamp($addedAt));
+        }
+
+        return $items;
+    }
+
+    /** @param array<string, string> $row */
+    private static function track(string $id, array $row): FakeTrack
+    {
+        $isrc = self::column($row, 'ISRC');
+        $released = self::column($row, 'Album Release Date');
+        $tempo = self::column($row, 'Tempo');
+
+        return new FakeTrack(
+            $id,
+            self::column($row, 'Track Name'),
+            self::artists(self::column($row, 'Artist Name(s)')),
+            self::number(self::column($row, 'Track Duration (ms)')),
+            '' === $isrc ? null : $isrc,
+            '' === $released ? null : ReleaseDate::fromSourceString($released)->toSourceString(),
+            self::camelot(self::column($row, 'Key'), self::column($row, 'Mode')),
+            '' === $tempo ? null : (float) $tempo,
+        );
     }
 
     /** @return list<array<string, string>> every data row, keyed by the header row */
@@ -91,6 +136,45 @@ final class ExportifyImporter
         $id = false === $colon ? $uri : substr($uri, $colon + 1);
 
         return '' !== $id ? $id : throw new \RuntimeException(\sprintf('"%s" is not a track URI.', $uri));
+    }
+
+    /**
+     * Exportify joins the artists with a comma and escapes a comma inside a name as "\,".
+     *
+     * @return list<string>
+     */
+    private static function artists(string $names): array
+    {
+        return array_map(
+            static fn (string $name): string => str_replace('\,', ',', trim($name)),
+            preg_split('/(?<!\\\\),/', $names) ?: [],
+        );
+    }
+
+    /** Spotify's pitch class (0–11, -1 when it found none) and mode (1 major, 0 minor) as a Camelot code. */
+    private static function camelot(string $key, string $mode): ?string
+    {
+        $numbers = match ($mode) {
+            '0' => self::CAMELOT_MINOR,
+            '1' => self::CAMELOT_MAJOR,
+            default => null,
+        };
+        $number = null === $numbers ? null : ($numbers[(int) $key] ?? null);
+
+        return null === $number || '' === $key ? null : $number.('0' === $mode ? 'A' : 'B');
+    }
+
+    private static function number(string $value): int
+    {
+        return 1 === preg_match('/^\d+$/D', $value) ? (int) $value : throw new \RuntimeException(\sprintf('"%s" is not a duration in ms.', $value));
+    }
+
+    /** "2026-11-20T20:24:31Z" → "2026-11-20T20:24:31+00:00" (DATE_ATOM) */
+    private static function timestamp(string $value): string
+    {
+        $time = \DateTimeImmutable::createFromFormat('!Y-m-d\TH:i:sP', $value);
+
+        return false !== $time ? $time->format(\DATE_ATOM) : throw new \RuntimeException(\sprintf('"%s" is not an Added At timestamp.', $value));
     }
 
     private static function flag(string $value): bool

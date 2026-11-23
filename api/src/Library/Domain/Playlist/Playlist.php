@@ -11,8 +11,8 @@ use App\Library\Domain\SnapshotId;
 use App\Library\Domain\UserId;
 
 /**
- * One of the DJ's playlists in a source, as indexed. The source is leading: the index takes over its name, snapshot
- * and editable flag on every sync (replacedBySource). Its items follow in slice 2.
+ * One of the DJ's playlists in a source, as indexed, with its items. The source is leading: the index takes over its
+ * name, snapshot, editable flag and items on every sync (replacedBySource).
  */
 final class Playlist
 {
@@ -22,6 +22,15 @@ final class Playlist
      */
     private int $version = 0;
 
+    /**
+     * In position order (Doctrine loads them ordered by position). A plain list in the domain; Doctrine swaps in its
+     * own collection when it saves or loads the playlist, so only iterate it.
+     *
+     * @var iterable<PlaylistItem>
+     */
+    private iterable $items;
+
+    /** @param list<PlaylistItem> $items */
     private function __construct(
         private readonly PlaylistId $id,
         private readonly UserId $userId,
@@ -31,23 +40,28 @@ final class Playlist
         private bool $editable,
         private bool $itemsKnown,
         private int $trackCount,
+        array $items,
     ) {
-        self::assertTrackCount($trackCount);
+        $this->items = $this->taken($itemsKnown, $trackCount, $items);
     }
 
     /**
-     * @param bool $editable   she owns it or collaborates on it, so Flowkey may insert and remove
-     * @param bool $itemsKnown false when the source does not hand out the items (followed playlists)
+     * @param bool              $editable   she owns it or collaborates on it, so Flowkey may insert and remove
+     * @param bool              $itemsKnown false when the source does not hand out the items (followed playlists)
+     * @param int               $trackCount from the source, also when the items are not known
+     * @param list<PlaylistItem> $items     at positions 0, 1, 2, … in that order, all of the playlist's own source
      */
     public static function fromSource(PlaylistId $id, UserId $user, PlaylistReference $reference, string $name,
-        SnapshotId $snapshot, bool $editable, bool $itemsKnown, int $trackCount): self
+        SnapshotId $snapshot, bool $editable, bool $itemsKnown, int $trackCount, array $items): self
     {
-        return new self($id, $user, $reference, $name, $snapshot, $editable, $itemsKnown, $trackCount);
+        return new self($id, $user, $reference, $name, $snapshot, $editable, $itemsKnown, $trackCount, $items);
     }
 
-    public function replacedBySource(string $name, SnapshotId $snapshot, bool $editable, bool $itemsKnown, int $trackCount): void
+    /** @param list<PlaylistItem> $items as for fromSource; they replace the current items */
+    public function replacedBySource(string $name, SnapshotId $snapshot, bool $editable, bool $itemsKnown, int $trackCount,
+        array $items): void
     {
-        self::assertTrackCount($trackCount);
+        $this->items = $this->taken($itemsKnown, $trackCount, $items);
         $this->name = $name;
         $this->snapshot = $snapshot;
         $this->editable = $editable;
@@ -95,16 +109,51 @@ final class Playlist
         return $this->trackCount;
     }
 
+    /** @return list<PlaylistItem> in position order */
+    public function items(): array
+    {
+        $items = [];
+        foreach ($this->items as $item) {
+            $items[] = $item;
+        }
+
+        return $items;
+    }
+
     /** 0 until the first save; every save that changes the playlist increments it. */
     public function version(): int
     {
         return $this->version;
     }
 
-    private static function assertTrackCount(int $trackCount): void
+    /**
+     * Checks the items before anything changes, then makes them this playlist's.
+     *
+     * @param list<PlaylistItem> $items
+     *
+     * @return list<PlaylistItem>
+     */
+    private function taken(bool $itemsKnown, int $trackCount, array $items): array
     {
         if ($trackCount < 0) {
             throw new InvalidValue(\sprintf('A track count cannot be negative, got %d.', $trackCount));
         }
+        if (!$itemsKnown && [] !== $items) {
+            throw new InvalidValue('A playlist whose items are not known has no items.');
+        }
+        foreach ($items as $index => $item) {
+            if ($item->position()->value !== $index) {
+                throw new InvalidValue(\sprintf('Items are numbered 0, 1, 2, … in order; item %d has position %d.', $index, $item->position()->value));
+            }
+            if ($item->track()->source !== $this->reference->source) {
+                throw new InvalidValue(\sprintf('A %s playlist only holds %s tracks, got one from %s.', $this->reference->source->value,
+                    $this->reference->source->value, $item->track()->source->value));
+            }
+        }
+        foreach ($items as $item) {
+            $item->belongTo($this);
+        }
+
+        return $items;
     }
 }

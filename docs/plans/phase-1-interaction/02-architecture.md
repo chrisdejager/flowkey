@@ -174,7 +174,7 @@ erDiagram
         int version "optimistic lock"
     }
     playlist_item {
-        uuid id PK
+        int id PK "identity, never leaves the database"
         uuid playlist_id FK
         int position "unique per playlist, deferrable"
         text source FK
@@ -185,7 +185,7 @@ erDiagram
         uuid user_id PK
         text source PK
         text external_id PK
-        timestamptz added_at
+        timestamptz added_at "nullable"
     }
     label {
         uuid id PK

@@ -37,7 +37,18 @@ services:
         arguments:
             $path: '%kernel.project_dir%/var/fake-source/state.json'
 
+    # Key/BPM lookups per provider call; a real provider's rate limit decides it in phase 2.
+    App\Library\Application\Sync\AudioFeatureFill:
+        arguments:
+            $batchSize: 50
+
 when@test:
     services:
+        # Behat contexts are services (FriendsOfBehat SymfonyExtension), so they get the test container's services.
+        App\Tests\Behat\:
+            resource: '../tests/Behat/'
+            autowire: true
+            autoconfigure: true
+
         # Tests use the same fake source on an in-memory store (architecture, decision 2).
         App\Library\Infrastructure\Fake\FakeSourceStore: '@App\Library\Infrastructure\Fake\InMemoryFakeSourceStore'

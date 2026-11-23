@@ -1,0 +1,259 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Integration\Library\Sync;
+
+use App\Library\Application\Port\AudioFeatureProvider;
+use App\Library\Application\Port\RecordingLookup;
+use App\Library\Application\Sync\AudioFeatureFill;
+use App\Library\Application\Sync\PlaylistIndexSync;
+use App\Library\Application\Sync\RecordingResolver;
+use App\Library\Application\Sync\SyncReport;
+use App\Library\Domain\UserId;
+use App\Library\Infrastructure\Dbal\DbalAudioFeatureStore;
+use App\Library\Infrastructure\Dbal\DbalFoundOnStore;
+use App\Library\Infrastructure\Dbal\DbalLikedSongStore;
+use App\Library\Infrastructure\Dbal\DbalRecordingStore;
+use App\Library\Infrastructure\Doctrine\DoctrinePlaylistRepository;
+use App\Library\Infrastructure\Fake\FakeAudioFeatureProvider;
+use App\Library\Infrastructure\Fake\FakeMusicSource;
+use App\Library\Infrastructure\Fake\FakePlaylist;
+use App\Library\Infrastructure\Fake\FakeSourceState;
+use App\Library\Infrastructure\Fake\InMemoryFakeSourceStore;
+use App\Library\Infrastructure\SeededCurrentUser;
+use App\Tests\Integration\DatabaseTestCase;
+use App\Tests\Support\FakeSource;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
+use PHPUnit\Framework\Attributes\Test;
+
+/** Sync 1 against the real test database, on the fake source in memory. */
+final class PlaylistIndexSyncTest extends DatabaseTestCase
+{
+    private InMemoryFakeSourceStore $source;
+    private TestHandler $sourceLog;
+    private PlaylistIndexSync $sync;
+    private UserId $user;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->source = new InMemoryFakeSourceStore();
+        $this->sourceLog = new TestHandler();
+        $this->sync = $this->sync(new FakeAudioFeatureProvider($this->source));
+        $this->user = UserId::fromString(SeededCurrentUser::ID);
+    }
+
+    #[Test]
+    public function first_sync_indexes_playlists_items_and_liked_songs(): void
+    {
+        $this->source->save(new FakeSourceState(
+            [
+                new FakePlaylist('set', 'Perjantaitanssit', true, 's1', FakeSource::items([['b', '2026-11-20T20:00:00+00:00'], ['a', null], ['b', '2026-11-20T20:05:00+00:00']])),
+                new FakePlaylist('empty', 'Empty', false, 's2', []),
+            ],
+            [FakeSource::track('a', isrc: 'ZZ1', title: 'Warm Field'), FakeSource::track('b', title: 'Copper Wire')],
+            FakeSource::items(['a'], '2025-03-20T10:00:00+00:00'),
+        ));
+
+        $report = $this->sync->syncAll($this->user);
+
+        self::assertEquals(new SyncReport(added: 2, changed: 0, unchanged: 0, likedSongs: 1, lookedUp: 2), $report);
+        self::assertSame(
+            [['Perjantaitanssit', 0, 'b', '2026-11-20 20:00:00+00'], ['Perjantaitanssit', 1, 'a', null], ['Perjantaitanssit', 2, 'b', '2026-11-20 20:05:00+00']],
+            $this->connection()->fetchAllNumeric('SELECT p.name, i.position, i.external_id, i.added_at FROM playlist_item i JOIN playlist p ON p.id = i.playlist_id ORDER BY i.position'),
+        );
+        self::assertSame([['fake', 'a', '2025-03-20 10:00:00+00']], $this->connection()->fetchAllNumeric('SELECT source, external_id, added_at FROM liked_song'));
+        self::assertSame(
+            [['Copper Wire', '{"Ilse Dun"}', 200000, null, '2025-02-01', 'month'], ['Warm Field', '{"Ilse Dun"}', 200000, 'ZZ1', '2025-02-01', 'month']],
+            $this->connection()->fetchAllNumeric('SELECT title, artists, duration_ms, isrc, release_date, release_precision FROM recording ORDER BY title'),
+        );
+    }
+
+    #[Test]
+    public function an_artist_name_with_a_comma_or_quote_stays_one_artist(): void
+    {
+        $this->source->save(new FakeSourceState([], [FakeSource::track('a', artist: 'Crosby, "Stills" & Nash')], FakeSource::items(['a'])));
+
+        $this->sync->syncAll($this->user);
+
+        self::assertSame(['["Crosby, \"Stills\" & Nash"]'], $this->connection()->fetchFirstColumn('SELECT array_to_json(artists) FROM recording'));
+    }
+
+    #[Test]
+    public function unchanged_snapshot_is_not_fetched_again(): void
+    {
+        $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1', FakeSource::items(['a']))], [FakeSource::track('a')]));
+        $this->sync->syncAll($this->user);
+
+        $report = $this->sync->syncAll($this->user);
+
+        self::assertEquals(new SyncReport(added: 0, changed: 0, unchanged: 1, likedSongs: 0, lookedUp: 0), $report);
+        self::assertCount(1, array_filter($this->sourceLog->getRecords(), static fn ($record): bool => 'fake_source.items' === $record->message));
+    }
+
+    #[Test]
+    public function a_new_snapshot_replaces_the_items(): void
+    {
+        $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1', FakeSource::items(['a', 'b']))],
+            [FakeSource::track('a'), FakeSource::track('b'), FakeSource::track('c')]));
+        $this->sync->syncAll($this->user);
+        $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set 2', true, 's2', FakeSource::items(['c', 'a']))], $this->source->load()->tracks));
+
+        $report = $this->sync->syncAll($this->user);
+
+        self::assertEquals(new SyncReport(added: 0, changed: 1, unchanged: 0, likedSongs: 0, lookedUp: 1), $report);
+        self::assertSame([[0, 'c'], [1, 'a']], $this->connection()->fetchAllNumeric('SELECT position, external_id FROM playlist_item ORDER BY position'));
+        self::assertSame(['Set 2'], $this->connection()->fetchFirstColumn('SELECT name FROM playlist'));
+    }
+
+    #[Test]
+    public function same_isrc_under_two_ids_is_one_recording(): void
+    {
+        $this->source->save(new FakeSourceState(
+            [new FakePlaylist('set', 'Set', true, 's1', FakeSource::items(['old']))],
+            [FakeSource::track('new', isrc: 'ZZFK2510007'), FakeSource::track('old', isrc: 'ZZFK2510007'), FakeSource::track('other', isrc: 'ZZOTHER')],
+            FakeSource::items(['new', 'other']),
+        ));
+
+        $this->sync->syncAll($this->user);
+
+        self::assertSame(2, $this->connection()->fetchOne('SELECT count(*) FROM recording'));
+        self::assertSame(['new,old', 'other'], $this->connection()->fetchFirstColumn(
+            "SELECT string_agg(external_id, ',' ORDER BY external_id) FROM source_reference GROUP BY recording_id ORDER BY 1",
+        ));
+    }
+
+    #[Test]
+    public function found_on_is_the_earliest_added_at_and_never_moves_later(): void
+    {
+        $tracks = [FakeSource::track('classic'), FakeSource::track('new')];
+        $this->source->save(new FakeSourceState(
+            [
+                new FakePlaylist('flowing_2023', 'Flowing 2023', true, 's1', FakeSource::items([['classic', '2023-04-10T10:00:00+00:00']])),
+                new FakePlaylist('flowing_2026', 'Flowing 2026', true, 's2', FakeSource::items([['classic', '2026-02-14T10:00:00+00:00'], ['new', null]])),
+            ],
+            $tracks,
+            FakeSource::items([['classic', '2023-06-01T10:00:00+00:00'], ['new', '2026-10-12T10:00:00+00:00']]),
+        ));
+        $this->sync->syncAll($this->user);
+        self::assertSame(['2023-04-10 10:00:00+00', '2026-10-12 10:00:00+00'], $this->foundOn());
+
+        // She removes the classic from Flowing 2023: the source forgets the early date, the index does not.
+        $this->source->save(new FakeSourceState(
+            [
+                new FakePlaylist('flowing_2023', 'Flowing 2023', true, 's3', []),
+                new FakePlaylist('flowing_2026', 'Flowing 2026', true, 's2', FakeSource::items([['classic', '2026-02-14T10:00:00+00:00'], ['new', null]])),
+            ],
+            $tracks,
+            FakeSource::items([['new', '2026-10-01T10:00:00+00:00']]),
+        ));
+        $this->sync->syncAll($this->user);
+
+        self::assertSame(['2023-04-10 10:00:00+00', '2026-10-01 10:00:00+00'], $this->foundOn());
+    }
+
+    #[Test]
+    public function audio_features_are_looked_up_once_and_not_found_is_stored(): void
+    {
+        $this->source->save(new FakeSourceState(
+            [new FakePlaylist('set', 'Set', true, 's1', FakeSource::items(['copper', 'half', 'unknown']))],
+            [FakeSource::track('copper', '8A', 112.11), FakeSource::track('half', '8A', null), FakeSource::track('unknown', null, null)],
+        ));
+
+        self::assertSame(3, $this->sync->syncAll($this->user)->lookedUp);
+        $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's2', FakeSource::items(['unknown', 'copper']))], $this->source->load()->tracks));
+
+        self::assertSame(0, $this->sync->syncAll($this->user)->lookedUp);
+        self::assertSame(
+            [['copper', 'found', '8A', '112.110', 'fake', 'fake'], ['half', 'found', '8A', null, 'fake', 'fake'], ['unknown', 'not_found', null, null, 'fake', 'fake']],
+            $this->connection()->fetchAllNumeric(<<<'SQL'
+                SELECT r.title, af.status, af.camelot_key, af.bpm, af.key_origin, af.bpm_origin
+                FROM audio_features af JOIN recording r ON r.id = af.recording_id ORDER BY r.title
+                SQL),
+        );
+    }
+
+    #[Test]
+    public function liked_songs_are_looked_up_first_in_batches(): void
+    {
+        $this->source->save(new FakeSourceState(
+            [new FakePlaylist('set', 'Set', true, 's1', FakeSource::items(['a', 'b', 'c']))],
+            [FakeSource::track('a'), FakeSource::track('b'), FakeSource::track('c')],
+            FakeSource::items(['c']),
+        ));
+        $provider = new class implements AudioFeatureProvider {
+            /** @var list<list<string>> */
+            public array $batches = [];
+
+            public function name(): string
+            {
+                return 'spy';
+            }
+
+            public function lookup(array $recordings): array
+            {
+                $this->batches[] = array_map(static fn (RecordingLookup $lookup): string => $lookup->reference->externalId, $recordings);
+
+                return [];
+            }
+        };
+
+        $this->sync($provider)->syncAll($this->user);
+
+        self::assertCount(2, $provider->batches);
+        self::assertSame('c', $provider->batches[0][0]);
+        self::assertCount(2, $provider->batches[0]);
+        self::assertCount(1, $provider->batches[1]);
+        self::assertSame(['spy'], $this->connection()->fetchFirstColumn('SELECT DISTINCT key_origin FROM audio_features'));
+    }
+
+    #[Test]
+    public function second_sync_changes_nothing(): void
+    {
+        $this->source->save(new FakeSourceState(
+            [new FakePlaylist('set', 'Set', true, 's1', FakeSource::items(['a', 'b']))],
+            [FakeSource::track('a', isrc: 'ZZ1'), FakeSource::track('b', null, null)],
+            FakeSource::items(['a', 'b']),
+        ));
+        $this->sync->syncAll($this->user);
+        $before = $this->everything();
+
+        $this->sync->syncAll($this->user);
+
+        self::assertSame($before, $this->everything());
+    }
+
+    private function sync(AudioFeatureProvider $provider): PlaylistIndexSync
+    {
+        $connection = $this->connection();
+
+        return new PlaylistIndexSync(
+            new FakeMusicSource($this->source, new Logger('test', [$this->sourceLog])),
+            new DoctrinePlaylistRepository($this->entityManager()),
+            new RecordingResolver(new DbalRecordingStore($connection)),
+            new DbalLikedSongStore($connection),
+            new DbalFoundOnStore($connection),
+            new AudioFeatureFill($provider, new DbalAudioFeatureStore($connection), 2),
+        );
+    }
+
+    /** @return list<string> */
+    private function foundOn(): array
+    {
+        /** @var list<string> */
+        return $this->connection()->fetchFirstColumn('SELECT found_on FROM found_on ORDER BY found_on');
+    }
+
+    /** @return array<string, mixed> every row the sync writes */
+    private function everything(): array
+    {
+        $rows = [];
+        foreach (['playlist', 'playlist_item', 'recording', 'source_reference', 'liked_song', 'found_on', 'audio_features'] as $table) {
+            $rows[$table] = $this->connection()->fetchAllAssociative("SELECT * FROM {$table} ORDER BY 1, 2");
+        }
+
+        return $rows;
+    }
+}

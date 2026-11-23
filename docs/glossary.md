@@ -29,4 +29,8 @@ Domain terms as used in code and conversation. Keep in sync with the code.
 | Fake source | The music source of phase 1 (`FakeMusicSource`): a real adapter of `MusicSource` whose state is one JSON file, seeded from the fixtures. Stands in for Spotify. |
 | Fixtures | An Exportify export (one CSV per playlist) plus our `playlists.csv` manifest; `make fixtures` resets the fake source to it and refreshes the index. |
 | Refresh index | Sync 1: brings the index in line with the source (`RefreshIndex`, `PlaylistIndexSync::syncAll`); a playlist with an unchanged snapshot id is skipped. |
+| Playlist item | One entry of a playlist: a source reference at a position (`PlaylistItem`). Addressed by position, since a playlist can hold a track twice. |
+| Key/BPM status | Per recording: found (with the key and BPM the provider knew, each with its origin) or not found. A recording with a status is never looked up again (`audio_features`, `AudioFeatureFill`). |
+| Audio feature provider | Where key and BPM come from (`AudioFeatureProvider`); phase 1: the fake one, which knows the fixtures' Key, Mode and Tempo. |
+| Suggestion candidate | In code `Matching\Candidate`: a Liked song that passed the SQL pre-filter (key, BPM, source, not double), before the `Matcher` sorts it. Not the same as *Candidate* above, the one track she is considering. |
 | Request id | The id of one HTTP request (`X-Request-Id`), in the response, the error body and every log line of that request. |

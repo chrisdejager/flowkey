@@ -11,6 +11,7 @@ use App\Library\Domain\SnapshotId;
 use App\Library\Domain\Source;
 use App\Library\Domain\UserId;
 use App\Library\Infrastructure\SeededCurrentUser;
+use App\Tests\Support\Database;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -26,8 +27,7 @@ abstract class DatabaseTestCase extends KernelTestCase
     protected function setUp(): void
     {
         self::bootKernel();
-        $this->connection()->executeStatement('TRUNCATE playlist');
-        $this->connection()->executeStatement('DELETE FROM app_user WHERE id <> :seeded', ['seeded' => SeededCurrentUser::ID]);
+        Database::empty($this->connection());
     }
 
     protected function connection(): Connection
@@ -47,6 +47,6 @@ abstract class DatabaseTestCase extends KernelTestCase
         int $trackCount = 4, bool $editable = true): Playlist
     {
         return Playlist::fromSource(PlaylistId::fromString($id), UserId::fromString($user), new PlaylistReference(Source::Fake, $externalId),
-            $name, new SnapshotId('s1'), $editable, true, $trackCount);
+            $name, new SnapshotId('s1'), $editable, true, $trackCount, []);
     }
 }

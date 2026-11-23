@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Library\Infrastructure\Fake;
 
+use App\Library\Infrastructure\Fake\FakeItem;
 use App\Library\Infrastructure\Fake\FakePlaylist;
 use App\Library\Infrastructure\Fake\FakeSourceState;
 use App\Library\Infrastructure\Fake\InMemoryFakeSourceStore;
@@ -71,9 +72,11 @@ final class StoresTest extends TestCase
                         "name": "Perjantaitanssit 6.3.2026 / ä",
                         "editable": true,
                         "snapshot": "s",
-                        "tracks": []
+                        "items": []
                     }
-                ]
+                ],
+                "tracks": [],
+                "likedSongs": []
             }
 
             JSON, file_get_contents($path));
@@ -120,6 +123,6 @@ final class StoresTest extends TestCase
 
     private static function state(): FakeSourceState
     {
-        return new FakeSourceState([new FakePlaylist('flowing_2025', 'Flowing 2025', true, 's1', ['t1', 't2'])]);
+        return new FakeSourceState([new FakePlaylist('flowing_2025', 'Flowing 2025', true, 's1', [new FakeItem('t1'), new FakeItem('t2', '2026-01-01T00:00:00+00:00')])]);
     }
 }

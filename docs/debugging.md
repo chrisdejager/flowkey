@@ -38,8 +38,8 @@ sequenceDiagram
 - Every command through the `CommandBus` logs one line, `command handled` or `command failed`, with `command`,
   `payload`, `outcome`, `duration_ms` (and `exception` when it failed) — `CommandLoggingMiddleware`. With the payload
   a command can be replayed.
-- The fake adapters log every call at info (`fake_source.playlists`, later `fake_source.insert`, `fake_player.play`),
-  so a session's log shows what Spotify would have received.
+- The fake adapters log every call at info (`fake_source.playlists`, `fake_source.items`, `fake_source.liked_songs`,
+  later `fake_source.insert`, `fake_player.play`), so a session's log shows what Spotify would have received.
 - Dev logs at `info` and leaves out the noisy channels `event`, `doctrine`, `messenger` and `deprecation`
   (`api/config/packages/monolog.yaml`). To see every SQL query, set `level: debug` and remove `"!doctrine"` there.
 - Tests log warnings and up to `api/var/log/test.log` only, so the test output stays clean.
@@ -65,6 +65,9 @@ normal requests and test runs pay nothing.
   `docker compose exec php bin/console flowkey:index:refresh` to see what the sync does with a change in the source.
 - The index is plain PostgreSQL: `make psql` (dev database `flowkey`; the tests use `flowkey_test`, rebuilt by
   `make db-test-reset`).
+  Why a track gets no suggestions: its key/BPM status is in `audio_features` (`not_found`, or a null `bpm`), found on in
+  `found_on`, the recording behind a Spotify id in `source_reference`. A suggestion's SQL pre-filter is
+  `DbalSuggestionCandidates`; the keys and BPM window it gets are in the response (`keys`, `bpm`).
 - On the VPS (slice 10): take the request id from the error message, then `docker compose logs php nginx | grep <id>`
   shows the request and the command lines with their payload; replay them locally on the fixtures.
 

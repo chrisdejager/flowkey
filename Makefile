@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup up down sh logs psql php-image fixtures test phpunit phpstan coverage crap infection infection-all \
+.PHONY: help setup up down sh logs psql php-image fixtures test phpunit behat phpstan coverage crap infection infection-all \
 	quality audit db-migrate db-test-reset docs-check fe-sh fe-test fe-build fe-lint fe-mutation fe-mutation-all fe-quality
 
 export UID := $(shell id -u)
@@ -59,10 +59,14 @@ fixtures: ## Reset the fake source to fixtures/exportify-sample and refresh the 
 	docker compose exec php bin/console flowkey:fake-source:seed ../fixtures/exportify-sample
 	docker compose exec php bin/console flowkey:index:refresh
 
-test: phpunit fe-test ## Run all tests (backend PHPUnit, frontend Vitest)
+test: phpunit behat fe-test ## Run all tests (backend PHPUnit and Behat, frontend Vitest)
 
 phpunit: ## Run PHPUnit (unit, integration against the test database, API through the kernel)
 	docker compose exec php vendor/bin/phpunit
+
+# The few scenarios she reads (api/features/, the spec's wording), in-process through the kernel on the test database.
+behat: ## Run the Behat scenarios (api/features/)
+	docker compose exec php vendor/bin/behat --strict --no-snippets
 
 phpstan: ## Static analysis (PHPStan at max level)
 	docker compose exec php vendor/bin/phpstan analyse --memory-limit=512M --no-progress
@@ -105,7 +109,7 @@ docs-check: ## Check that every Mermaid diagram in docs/ parses with Mermaid's o
 	docker compose run --rm --no-deps -w /tools/docs-check web sh -c "node --test --test-reporter=dot && node check.mjs /docs"
 
 # Cheapest first; make stops at the first red gate.
-quality: phpstan crap infection fe-quality docs-check ## Every quality gate: backend (PHPStan max, CRAP < 10, MSI 100 on changed files), frontend (fe-quality), Mermaid parses
+quality: phpstan crap infection behat fe-quality docs-check ## Every quality gate: backend (PHPStan max, CRAP < 10, MSI 100 on changed files, Behat), frontend (fe-quality), Mermaid parses
 
 # Not part of quality: it needs the internet and can turn red without a change of ours. Reads only the lock files, so
 # it runs in throw-away containers and needs no running stack. Both always run, so one report shows everything.

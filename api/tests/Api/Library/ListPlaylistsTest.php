@@ -10,6 +10,7 @@ use App\Library\Infrastructure\Fake\FakeSourceState;
 use App\Library\Infrastructure\Fake\FakeSourceStore;
 use App\Shared\Application\CommandBus;
 use App\Tests\Api\ApiTestCase;
+use App\Tests\Support\FakeSource;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -21,10 +22,10 @@ final class ListPlaylistsTest extends ApiTestCase
     public function lists_the_indexed_playlists_by_name_with_track_count_and_editable(): void
     {
         $this->service(FakeSourceStore::class)->save(new FakeSourceState([
-            new FakePlaylist('stilte_2026', 'Stilte 2026', true, 'snap-1', ['t1', 't2', 't3']),
-            new FakePlaylist('afterglow', 'afterglow favourites', false, 'snap-2', ['t4']),
+            new FakePlaylist('stilte_2026', 'Stilte 2026', true, 'snap-1', FakeSource::items(['t1', 't2', 't3'])),
+            new FakePlaylist('afterglow', 'afterglow favourites', false, 'snap-2', FakeSource::items(['t4'])),
             new FakePlaylist('flowing_2025', 'Flowing 2025', true, 'snap-3', []),
-        ]));
+        ], array_map(FakeSource::track(...), ['t1', 't2', 't3', 't4'])));
         $this->service(CommandBus::class)->dispatch(new RefreshIndex());
 
         $this->client->request('GET', '/api/playlists');

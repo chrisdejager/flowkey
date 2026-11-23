@@ -33,20 +33,21 @@ Library/
     UserId.php, RecordingId.php, PlaylistId.php, LabelId.php
     Source.php (enum), TrackReference.php, PlaylistReference.php, SnapshotId.php, Position.php
     CamelotKey.php, Bpm.php, BpmWindow.php, ReleaseDate.php, ReleasePrecision.php (enum)
-    Playlist/Playlist.php, PlaylistItem.php, PlaylistRepository.php, exceptions
+    Playlist/Playlist.php, PlaylistItem.php, PlaylistRepository.php, exceptions (UnknownPlaylist, NoItemAtPosition, …)
     Label/Label.php, LabelName.php, LabelRepository.php, exceptions
     Matching/Candidate.php, LabelFilter.php, SuggestionSort.php (enum), Matcher.php
   Application/
     Port/MusicSource.php, AudioFeatureProvider.php, CurrentUser.php, SourceTrack.php, SourcePlaylist.php, ChangeRefused.php
     Command/  InsertTrack(+Handler), RemoveTrack, RefreshSourcePlaylist, RefreshIndex, CreateLabel, LinkLabelPlaylist, UnlinkLabelPlaylist
-    Sync/PlaylistIndexSync.php, RecordingResolver.php, AudioFeatureFill.php
+    Sync/PlaylistIndexSync.php, RecordingResolver.php, AudioFeatureFill.php, EarliestAddedAt.php, SyncReport.php,
+         the stores it writes through: RecordingStore, LikedSongStore, FoundOnStore, AudioFeatureStore (interfaces)
     Query/ GetSuggestions.php (handler) + read-side interfaces: SuggestionCandidates, PlaylistsQuery, PlaylistDetailQuery,
            PlaylistsOfTrackQuery, LabelsQuery, IndexStatusQuery, and their view classes
   Infrastructure/
     Doctrine/ DoctrinePlaylistRepository, DoctrineLabelRepository, Mapping/*.orm.xml (XML, outside the domain), Types/ for the value objects
     Dbal/ DbalRecordingStore, DbalLikedSongStore, DbalFoundOnStore, DbalAudioFeatureStore (bulk upserts of the sync)
     Dbal/Query/ one class per query interface (plain SQL)
-    Fake/ FakeMusicSource, FakeAudioFeatureProvider, FakeSourceState, FakeSourceStore (interface),
+    Fake/ FakeMusicSource, FakeAudioFeatureProvider, FakeSourceState (FakePlaylist, FakeItem, FakeTrack), FakeSourceStore (interface),
           JsonFileFakeSourceStore, InMemoryFakeSourceStore, ExportifyImporter
     SeededCurrentUser.php
     Console/ SeedFakeSourceCommand (flowkey:fake-source:seed), RefreshIndexCommand (flowkey:index:refresh)
@@ -129,7 +130,7 @@ final readonly class PlaylistReference { public function __construct(Source $sou
 final readonly class Position { public function __construct(int $value); }   // >= 0
 final readonly class SnapshotId { public function __construct(string $value); }
 
-final class PlaylistItem {           // entity with its own id; position shifts on insert and remove
+final class PlaylistItem {           // entity with its own id (an identity column); position shifts on insert and remove
     public function __construct(Position $position, TrackReference $track, ?DateTimeImmutable $addedAt);
 }
 final class Playlist {
@@ -166,10 +167,10 @@ interface LabelRepository {
     public function save(Label $label): void;
 }
 
-final readonly class Candidate {
-    /** @param list<LabelId> $labels */
-    public function __construct(RecordingId $recording, string $title, string $artists, CamelotKey $key, Bpm $bpm,
-        ?DateTimeImmutable $foundOn, ?ReleaseDate $released, array $labels);
+final readonly class Candidate {     // the reference is the one in her Liked songs; labels arrive in slice 5
+    /** @param list<string> $artists */
+    public function __construct(RecordingId $recording, TrackReference $reference, string $title, array $artists, CamelotKey $key,
+        Bpm $bpm, ?DateTimeImmutable $foundOn, ?ReleaseDate $released);
 }
 final readonly class LabelFilter { /** @param list<LabelId> $labels empty = no filter */ public function __construct(array $labels); }
 enum SuggestionSort: string { case NewestFound = 'found'; case NewestRelease = 'release'; case ClosestBpm = 'bpm'; }
@@ -177,6 +178,7 @@ final class Matcher {
     /** Key and BPM are already applied by the SQL pre-filter, from CamelotKey::neighbours() and Bpm::window().
      *  @param list<Candidate> $candidates @return list<Candidate> filtered by label, sorted with the tie-breaks */
     public function rank(Bpm $selected, array $candidates, LabelFilter $filter, SuggestionSort $sort): array;
+    // slice 2 has rank(Bpm $selected, array $candidates): newest found with the tie-breaks; filter and sort in slice 6
 }
 ```
 
@@ -201,7 +203,7 @@ final readonly class SourceTrack {
 }
 interface AudioFeatureProvider {
     public function name(): string;                                          // stored as origin
-    /** @param list<RecordingLookup> $recordings @return array<string, AudioFeatureResult> by recording id; missing = not found */
+    /** @param list<RecordingLookup> $recordings @return array<string, AudioFeatures> by recording id; missing = not found */
     public function lookup(array $recordings): array;
 }
 interface CurrentUser { public function id(): UserId; }
@@ -213,7 +215,17 @@ final class PlaylistIndexSync {
     public function syncAll(UserId $user): SyncReport;                       // playlists, changed items, Liked songs, found on, then AudioFeatureFill
     public function syncOne(UserId $user, PlaylistReference $ref): Playlist; // sync 2 and the reload after a refused change
 }
-final class AudioFeatureFill { public function fillMissing(UserId $user): int; }   // Liked songs first; stores not-found too
+final readonly class RecordingLookup { /* RecordingId, one TrackReference, ?isrc, title, artists */ }
+final readonly class AudioFeatures { public function __construct(?CamelotKey $key, ?Bpm $bpm); }   // one may be unknown
+final class AudioFeatureFill {                                  // Liked songs first; stores not-found too
+    public function __construct(AudioFeatureProvider $provider, AudioFeatureStore $store, int $batchSize);   // 50, services.yaml
+    public function fillMissing(UserId $user): int;
+}
+// The sync's stores (Application/Sync, DBAL in Infrastructure/Dbal):
+interface RecordingStore { nextId(); byReference(TrackReference); byIsrc(string); add(RecordingId, SourceTrack); addReference(TrackReference, RecordingId); }
+interface LikedSongStore { public function replace(UserId $user, array $likedSongs): void; }       // v1: one source, so all of hers
+interface FoundOnStore { public function recordEarliest(UserId $user, array $earliest): void; }    // least(): only moves earlier
+interface AudioFeatureStore { missing(UserId, int $limit): list<RecordingLookup>; save(string $origin, array $lookedUp, array $found); }
 
 final readonly class InsertTrack { public function __construct(string $playlistId, string $snapshotId, int $position, string $source, string $reference); }
 final readonly class RemoveTrack { public function __construct(string $playlistId, string $snapshotId, int $position, string $source, string $reference); }
@@ -225,6 +237,7 @@ final readonly class UnlinkLabelPlaylist { public function __construct(string $l
 
 final class GetSuggestions {
     public function __invoke(UserId $user, PlaylistId $source, Position $selected, LabelFilter $filter, SuggestionSort $sort): SuggestionsView;
+    // slice 2: __invoke(UserId, PlaylistId, Position); SuggestionsView {reason, keys, bpm {low, high}, suggestions}
 }
 interface SuggestionCandidates {
     /** Liked songs in the source playlist's source, key in $keys, BPM in $window, not in $source, with labels and found on */
@@ -331,6 +344,9 @@ sequenceDiagram
     C-->>Store: 200 JSON
 ```
 
+Slice 2 builds this without labels and sort (no query string; `rank(bpm, candidates)` sorts newest found); an unknown
+playlist answers `404 unknown_playlist`, a position past the end `404 no_item_at_position`.
+
 **Insert**: as in Gate 2, *Flow*: `InsertTrackController` → `CommandBus` → `InsertTrackHandler` →
 `PlaylistRepository::get` → `Playlist::assertCanInsert` → `MusicSource::insert` → `Playlist::inserted` →
 `PlaylistRepository::save` + `FoundOnStore::recordEarliest`. On `ChangeRefused`: `PlaylistIndexSync::syncOne`, then
@@ -358,6 +374,7 @@ sequenceDiagram
     end
     S->>Src: likedSongs()
     S->>R: resolve(track) for each Liked song
+    S->>S: LikedSongStore.replace(user, Liked songs)
     S->>F: recordEarliest(user, earliest added at per recording)
     S->>A: fillMissing(user)
     A->>A: AudioFeatureProvider.lookup in batches, store found and not found
@@ -427,6 +444,8 @@ PHPUnit unless marked. Names are the test methods; each line says what it assert
 - `found_on_is_the_earliest_added_at_and_never_moves_later` — remove the early item, sync, year stays
 - `audio_features_are_looked_up_once_and_not_found_is_stored`
 - `second_sync_changes_nothing` — row counts and found on equal
+- also: `a_new_snapshot_replaces_the_items`, `liked_songs_are_looked_up_first_in_batches`,
+  `an_artist_name_with_a_comma_or_quote_stays_one_artist` (slice 2)
 
 `tests/Integration/Library/Dbal/SuggestionCandidatesTest`
 - `only_liked_songs_in_the_key_set_and_bpm_window`
