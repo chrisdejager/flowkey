@@ -63,6 +63,8 @@ Each with its cost to change; details in the slice logs.
 - 2026-11-23 (Gate 2): she tries phase 1 on the VPS behind basic auth, so a minimal deploy (HTTPS, basic auth,
   `make deploy`) moves from phase 3 to phase 1. The VPS already runs nginx: it does HTTPS and basic auth in front of
   the stack (Gate 2, decision 11; a doc edit inside the approved decision).
+- 2026-11-23 (autopilot, to save usage): slices 4–10 are built by Sonnet subagents in bundles (4+5, 6+7, 8+9, 10)
+  with short briefs; mutation testing only on the changed files (`INFECTION_BASE`, default uncommitted), no full runs.
 
 ## Notes for a fresh session
 - Chat with Chris in Dutch; number open questions. The repo is English.

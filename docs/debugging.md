@@ -80,6 +80,6 @@ normal requests and test runs pay nothing.
 - One test: `docker compose exec php vendor/bin/phpunit --filter <name>`; the frontend:
   `docker compose exec web npx ng test --watch=false`.
 - `make quality` runs every gate, cheapest first, and stops at the first red one: PHPStan (max), CRAP < 10 per
-  method, Infection (every mutant killed in the PHP files changed since `origin/main`), the frontend gates
+  method, Infection (every mutant killed in the PHP files changed since `INFECTION_BASE`, by default the uncommitted ones), the frontend gates
   (`make fe-quality`) and `make docs-check`. Reports: `api/var/coverage/html`, `api/var/infection/`,
   `web/reports/mutation/`.

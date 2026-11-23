@@ -80,8 +80,11 @@ coverage: ## PHPUnit with coverage: HTML in api/var/coverage/html, plus the repo
 crap: coverage ## Fail when any method has a CRAP score of 10 or more
 	docker compose exec php php tools/crap-check.php var/coverage/crap4j.xml
 
-# What make infection and make fe-mutation compare against: everything not yet on this ref counts as changed.
-INFECTION_BASE ?= origin/main
+# What make infection and make fe-mutation compare against: only files changed since this ref are mutated. The
+# default HEAD means the work not yet committed: run make quality before committing a step. A slice with several
+# commits passes the commit it started from: make quality INFECTION_BASE=<commit>. infection-all and
+# fe-mutation-all mutate everything; nobody needs them for a slice (Chris, 2026-11-23: changed files only).
+INFECTION_BASE ?= HEAD
 
 # Infection reuses the coverage of make coverage instead of running PHPUnit itself. Make builds a prerequisite once
 # per run, so make quality runs PHPUnit with coverage once for crap and infection. --ignore-msi-with-no-mutations: a
@@ -92,7 +95,7 @@ INFECTION := docker compose exec php vendor/bin/infection --threads=max --no-pro
 # The changed files are found with git on the host: the php container has no git and only sees api/. Changed = added
 # or modified since the merge base with INFECTION_BASE (committed or not), plus new files git does not track yet.
 # --with-uncovered --min-msi=100: changed code must be covered by PHPUnit too, so a new file without a test fails.
-infection: coverage ## Mutation testing on the PHP files changed since origin/main: every mutant must be killed
+infection: coverage ## Mutation testing on the PHP files changed since INFECTION_BASE (default: uncommitted): every mutant must be killed
 	@files=$$( { git diff --name-only --diff-filter=AM $$(git merge-base $(INFECTION_BASE) HEAD) -- api/src; \
 		git ls-files --others --exclude-standard -- api/src; } | grep '\.php$$' | grep -v '^api/src/Kernel\.php$$' \
 		| sed 's|^api/||' | sort -u ); \
@@ -147,7 +150,7 @@ STRYKER := docker compose exec web npx stryker run tools/stryker/stryker.config.
 # Same rule as make infection: the TypeScript files in web/src added or modified since the merge base with
 # INFECTION_BASE (committed or not) plus untracked new files; specs, their *.testing.ts helpers and main.ts
 # excluded. Every mutant must be killed, covered or not (thresholds.break 100 in the config).
-fe-mutation: ## Mutation testing (Stryker) on the frontend files changed since origin/main: every mutant must be killed
+fe-mutation: ## Mutation testing (Stryker) on the frontend files changed since INFECTION_BASE (default: uncommitted): every mutant must be killed
 	@files=$$( { git diff --name-only --diff-filter=AM $$(git merge-base $(INFECTION_BASE) HEAD) -- web/src; \
 		git ls-files --others --exclude-standard -- web/src; } | grep '\.ts$$' | grep -v '\.spec\.ts$$' | grep -v '\.testing\.ts$$' \
 		| grep -v '^web/src/main\.ts$$' | sed 's|^web/||' | sort -u ); \
