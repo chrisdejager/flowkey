@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flowkey – Labels</title>
+<style>
+body{margin:0;background:#111316;color:#e8eaed;font-family:Inter,system-ui,sans-serif}
+.wrap{min-height:100vh;display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;padding:16px 28px;border-bottom:1px solid #252930}
+.brand{font-size:20px;font-weight:600}
+.muted{color:#9aa1ab}.mono{font-variant-numeric:tabular-nums}
+.btn{font:inherit;font-size:13px;font-weight:500;color:#e8eaed;background:#262a31;border:1px solid #363b44;border-radius:8px;min-height:36px;padding:0 12px;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.icon{width:36px;height:36px;padding:0;justify-content:center;border-radius:50%}
+a.btn{text-decoration:none}.ghost{background:transparent;border-color:transparent;color:#9aa1ab}
+main{display:flex;flex-wrap:wrap;gap:24px;padding:24px 28px;align-items:flex-start}
+.card{background:#181b20;border:1px solid #252930;border-radius:12px;overflow:hidden}
+.left{flex:1 1 420px;min-width:0}.right{flex:1.5 1 560px;min-width:0;display:flex;flex-direction:column;gap:16px}
+.cardhead{padding:16px 18px;border-bottom:1px solid #252930;display:flex;justify-content:space-between;align-items:center;gap:12px}
+h2{margin:0;font-size:15px}
+.scroll{overflow-x:auto}
+.src{display:grid;grid-template-columns:36px 20px minmax(0,1fr) 36px 36px 130px 36px;gap:10px;align-items:center;padding:8px 14px;border-bottom:1px solid #20242a;min-width:520px;box-sizing:border-box}
+.sel{background:#1f3447;box-shadow:inset 3px 0 0 #7cc4f5}
+.cand{background:#252a31;box-shadow:inset 3px 0 0 #f2a541}
+.title{font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub{font-size:12px}
+.slotwrap{padding:6px 14px;border-bottom:1px solid #20242a;min-width:520px;box-sizing:border-box}
+.slot{font:inherit;font-size:13px;font-weight:500;width:100%;min-height:44px;display:flex;align-items:center;gap:8px;padding:0 14px;border:1.5px dashed #f2a541;border-radius:8px;background:#2a2114;color:#f7c27a;cursor:pointer;text-align:left}
+.chip{display:inline-flex;font-size:12px;font-weight:500;padding:2px 8px;border-radius:999px;margin:1px 2px 1px 0}
+.r-flowing{background:#16324a;color:#9fd2fa}.r-staccato{background:#3d2a10;color:#f7c27a}.r-chaos{background:#43191c;color:#f5a3a8}.r-lyrisch{background:#2e2147;color:#cfb6fa}.r-stilte{background:#2a2e34;color:#c3cbd4}
+.selcard{padding:18px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px}
+.big{font-size:22px;font-weight:600;margin-top:4px}.val{font-size:20px;font-weight:600}
+nav{display:flex;gap:4px;border-bottom:1px solid #252930}
+nav a,nav span{padding:10px 16px;font-size:14px;text-decoration:none}
+nav .on{font-weight:600;border-bottom:2px solid #7cc4f5;color:#e8eaed}nav a{color:#9aa1ab}
+.filters{display:flex;flex-wrap:wrap;gap:8px}
+.sortsel{font:inherit;font-size:13px;min-height:36px;padding:0 10px;border-radius:8px;border:1px solid #3a3f48;background:#181b20;color:#e8eaed}.filter{font:inherit;font-size:13px;min-height:36px;padding:0 14px;border-radius:999px;border:1px solid #3a3f48;background:transparent;color:#c3c8cf}
+.sug{display:grid;grid-template-columns:44px minmax(0,1fr) 64px 64px 56px 64px 150px;gap:12px;align-items:center;padding:6px 16px;border-bottom:1px solid #20242a;min-height:56px;min-width:680px;box-sizing:border-box}
+.plrow{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:12px;align-items:center;padding:14px 18px;border-bottom:1px solid #20242a;font-size:14px}
+.ctx{display:grid;grid-template-columns:36px 36px minmax(0,1fr) 44px 44px 150px;gap:12px;align-items:center;padding:8px 14px;border-bottom:1px solid #1d2025;min-width:560px;box-sizing:border-box}
+.open{background:#14171b}
+.link{font:inherit;font-size:13px;color:#7cc4f5;background:transparent;border:0;min-height:44px;padding:0 14px}
+footer{margin-top:auto;position:sticky;bottom:0;background:#181b20;border-top:1px solid #2a2f37;padding:12px 28px;display:flex;flex-wrap:wrap;align-items:center;gap:16px 24px}
+.prog{flex:1 1 320px;display:flex;align-items:center;gap:12px;min-width:0}
+.prog input{flex:1;min-width:0;accent-color:#7cc4f5}
+
+.labels{flex:1 1 640px;min-width:0}
+.lrow{display:grid;grid-template-columns:120px minmax(0,1fr);gap:16px;align-items:start;padding:16px 18px;border-bottom:1px solid #20242a}
+.lrow:last-child{border-bottom:0}
+.links{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pl{display:inline-flex;align-items:center;gap:4px;font-size:13px;background:#20242a;border:1px solid #2f343c;border-radius:8px;padding:0 0 0 10px;min-height:36px}
+.pl .muted{font-size:12px}
+.x{font:inherit;width:36px;height:36px;border:0;background:transparent;color:#9aa1ab;cursor:pointer}
+.add{font:inherit;font-size:13px;min-height:36px;padding:0 12px;border-radius:8px;border:1.5px dashed #3a3f48;background:transparent;color:#7cc4f5;cursor:pointer}
+.picker{flex-basis:100%;background:#14171b;border:1px solid #2f343c;border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:6px}
+.picker input,.newlabel input{font:inherit;font-size:14px;min-height:40px;padding:0 12px;border-radius:8px;border:1px solid #3a3f48;background:#111316;color:#e8eaed}
+.opt{font:inherit;font-size:13px;text-align:left;min-height:40px;padding:0 10px;border:0;border-radius:6px;background:transparent;color:#e8eaed;display:flex;justify-content:space-between;align-items:center;cursor:pointer}
+.opt:hover{background:#20242a}
+.newlabel{display:flex;flex-wrap:wrap;gap:10px;padding:16px 18px;border-top:1px solid #252930}
+.newlabel input{flex:1 1 220px;min-width:0}
+.note{font-size:13px;max-width:62ch;line-height:1.5}
+@media (max-width:560px){header,main{padding-left:16px;padding-right:16px}.lrow{grid-template-columns:1fr;gap:10px}}
+</style>
+</head>
+<body>
+<!-- Gate 1 mockup: static, fake data. Labels and label playlists are described in ../../../spec.md (US2). -->
+<div class="wrap">
+<header><div style="display:flex;align-items:center;gap:12px"><a class="btn ghost" href="suggestions.html">← Back to set</a><span class="brand">Labels</span></div></header>
+<main>
+<section class="card labels" aria-label="Labels"><div class="cardhead"><h2>Your labels</h2><span class="muted sub">5 labels</span></div>
+<div style="padding:14px 18px;border-bottom:1px solid #252930"><p class="note muted" style="margin:0">A track gets a label when it is in one of the label's playlists. Link this year's playlist next to last year's: a track keeps the label as long as one of them holds it.</p></div>
+<div class="lrow"><div><span class="chip r-flowing" style="font-size:13px;padding:4px 10px">Flowing</span></div><div class="links"><span class="pl">Flowing 2024 <span class="muted mono">187</span><button type="button" class="x" aria-label="Unlink Flowing 2024 from Flowing">×</button></span><span class="pl">Flowing 2025 <span class="muted mono">212</span><button type="button" class="x" aria-label="Unlink Flowing 2025 from Flowing">×</button></span><span class="pl">Flowing 2026 <span class="muted mono">148</span><button type="button" class="x" aria-label="Unlink Flowing 2026 from Flowing">×</button></span><button type="button" class="add">+ Link playlist</button></div></div><div class="lrow"><div><span class="chip r-staccato" style="font-size:13px;padding:4px 10px">Staccato</span></div><div class="links"><span class="pl">Staccato 2025 <span class="muted mono">164</span><button type="button" class="x" aria-label="Unlink Staccato 2025 from Staccato">×</button></span><span class="pl">Staccato 2026 <span class="muted mono">121</span><button type="button" class="x" aria-label="Unlink Staccato 2026 from Staccato">×</button></span><button type="button" class="add">+ Link playlist</button></div></div><div class="lrow"><div><span class="chip r-chaos" style="font-size:13px;padding:4px 10px">Chaos</span></div><div class="links"><span class="pl">Chaos 2025 <span class="muted mono">98</span><button type="button" class="x" aria-label="Unlink Chaos 2025 from Chaos">×</button></span><span class="pl">Chaos 2026 <span class="muted mono">73</span><button type="button" class="x" aria-label="Unlink Chaos 2026 from Chaos">×</button></span><button type="button" class="add">+ Link playlist</button></div></div><div class="lrow"><div><span class="chip r-lyrisch" style="font-size:13px;padding:4px 10px">Lyrisch</span></div><div class="links"><span class="pl">Lyrisch 2026 <span class="muted mono">90</span><button type="button" class="x" aria-label="Unlink Lyrisch 2026 from Lyrisch">×</button></span><button type="button" class="add" aria-expanded="true">+ Link playlist</button><div class="picker"><input type="search" value="lyr" aria-label="Find a playlist to link to Lyrisch"><button type="button" class="opt">Lyrisch 2025 <span class="muted mono">104 tracks</span></button><button type="button" class="opt">Lyrisch 2024 <span class="muted mono">77 tracks</span></button></div></div></div><div class="lrow"><div><span class="chip r-stilte" style="font-size:13px;padding:4px 10px">Stilte</span></div><div class="links"><span class="muted" style="font-size:13px">No playlists yet — no track shows this label.</span><button type="button" class="add">+ Link playlist</button></div></div>
+<form class="newlabel" onsubmit="return false"><input type="text" placeholder="New label, e.g. Energy" aria-label="Name of the new label"><button class="btn" type="submit">Create label</button></form>
+</section>
+</main>
+</div>
+</body>
+</html>
