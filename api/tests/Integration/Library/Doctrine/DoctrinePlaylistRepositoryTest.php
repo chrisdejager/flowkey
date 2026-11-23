@@ -159,6 +159,28 @@ final class DoctrinePlaylistRepositoryTest extends DatabaseTestCase
     }
 
     #[Test]
+    public function remove_in_the_middle_deletes_one_row_and_shifts_later_positions_in_one_flush(): void
+    {
+        $this->givenTracks('t1', 't2', 't3');
+        $playlist = self::playlist(self::ID, 'flowing_2025');
+        $playlist->replacedBySource('Flowing 2025', new SnapshotId('s2'), true, true, 3, [self::item(0, 't1'), self::item(1, 't2'), self::item(2, 't3')]);
+        $this->repository->save($playlist);
+        $ids = $this->connection()->fetchFirstColumn('SELECT id FROM playlist_item ORDER BY position');
+        $this->entityManager()->clear();
+        $loaded = $this->repository->get(UserId::fromString(SeededCurrentUser::ID), PlaylistId::fromString(self::ID));
+
+        $loaded->removed(new Position(1), new SnapshotId('s3'));
+        $this->repository->save($loaded);
+
+        self::assertSame(
+            [[0, 't1', $ids[0]], [1, 't3', $ids[2]]],
+            $this->connection()->fetchAllNumeric('SELECT position, external_id, id FROM playlist_item ORDER BY position'),
+            'the old rows moved, one row went',
+        );
+        self::assertSame(['snapshot_id' => 's3', 'track_count' => 2], $this->connection()->fetchAssociative('SELECT snapshot_id, track_count FROM playlist'));
+    }
+
+    #[Test]
     public function get_finds_her_playlist_by_id_and_nobody_elses(): void
     {
         $this->connection()->insert('app_user', ['id' => self::OTHER_USER]);

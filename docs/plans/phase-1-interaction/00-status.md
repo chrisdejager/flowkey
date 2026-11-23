@@ -8,9 +8,9 @@
 Mode: autopilot (since 2026-11-23, slices 1–10, branch `phase-1-interaction/01-10` from `00-gates`; slice 11 guided)
 
 ## Resume here
-Build slice 4 (Remove) in autopilot (one fresh subagent per slice, see software-factory).
-The stack runs with `make setup && make fixtures`; decisions so far are in the logs in `slices/` (slice 3: insert,
-`CommandBody`, `FakeSourceStore::change`, `syncOne`; remove mirrors them).
+Build slice 5 (Labels) in autopilot (one fresh subagent per slice, see software-factory).
+The stack runs with `make setup && make fixtures`; decisions so far are in the logs in `slices/` (slice 4: remove
+mirrors insert; `SetStore.change()` is the shared path for both).
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
@@ -18,7 +18,7 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - [x] 1. Tracer bullet — [log](slices/01-tracer-bullet.md)
 - [x] 2. Source playlist and suggestions — [log](slices/02-source-playlist-and-suggestions.md)
 - [x] 3. Insert — [log](slices/03-insert.md)
-- [ ] 4. Remove
+- [x] 4. Remove — [log](slices/04-remove.md)
 - [ ] 5. Labels
 - [ ] 6. Label filter and sort
 - [ ] 7. Mode Playlists

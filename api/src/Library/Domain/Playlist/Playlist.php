@@ -14,7 +14,7 @@ use App\Library\Domain\UserId;
 
 /**
  * One of the DJ's playlists in a source, as indexed, with its items. The source is leading: the index takes over its
- * name, snapshot, editable flag and items on every sync (replacedBySource). A targeted change (insert) is checked
+ * name, snapshot, editable flag and items on every sync (replacedBySource). A targeted change (insert, remove) is checked
  * here first, applied by the source, then recorded here with the source's new snapshot.
  */
 final class Playlist
@@ -27,10 +27,10 @@ final class Playlist
 
     /**
      * A plain list in the domain; Doctrine swaps in its own collection when it saves or loads the playlist. So only
-     * iterate it or append to it ([] works on both): replacing it in a targeted change would make Doctrine delete
-     * every row. Not kept in order after an insert; items() sorts.
+     * iterate it, append to it ([] works on both) or unset one item: replacing it in a targeted change would make
+     * Doctrine delete every row. Not kept in order or without gaps after a change; items() sorts.
      *
-     * @var list<PlaylistItem>|(\ArrayAccess<int|null, PlaylistItem>&\Traversable<int, PlaylistItem>)
+     * @var array<int, PlaylistItem>|(\ArrayAccess<int|null, PlaylistItem>&\Traversable<int, PlaylistItem>)
      */
     private array|\ArrayAccess $items;
 
@@ -91,6 +91,27 @@ final class Playlist
         $this->assertPlaceable($at, $track);
     }
 
+    /**
+     * Guards only; the source applies the change.
+     *
+     * @throws PlaylistNotEditable when she may not change it, or its items are not known
+     * @throws PlaylistChanged     when the index holds another snapshot than the one the change was made for
+     * @throws NoItemAtPosition|ItemMismatch
+     */
+    public function assertCanRemove(Position $at, TrackReference $track, SnapshotId $expected): void
+    {
+        if (!$this->editable || !$this->itemsKnown) {
+            throw new PlaylistNotEditable($this->id);
+        }
+        if (!$this->snapshot->equals($expected)) {
+            throw new PlaylistChanged($this->id, $this->snapshot, $expected);
+        }
+        $found = $this->itemAt($at);
+        if ($found->track()->source !== $track->source || $found->track()->externalId !== $track->externalId) {
+            throw new ItemMismatch($this->id, $at, $found->track(), $track);
+        }
+    }
+
     /** The source inserted the track at $at (items from there on move one down) and handed out its new snapshot. */
     public function inserted(Position $at, TrackReference $track, \DateTimeImmutable $addedAt, SnapshotId $new): void
     {
@@ -105,6 +126,21 @@ final class Playlist
         $this->items[] = $item;
         $this->snapshot = $new;
         ++$this->trackCount;
+    }
+
+    /** The source removed the item at $at (the items after it move one up) and handed out its new snapshot. */
+    public function removed(Position $at, SnapshotId $new): void
+    {
+        $removed = $this->itemAt($at);
+        foreach ($this->items as $key => $item) {
+            if ($item === $removed) {
+                unset($this->items[$key]); // orphan removal deletes the row
+            } elseif ($item->position()->value > $at->value) {
+                $item->movedTo(new Position($item->position()->value - 1));
+            }
+        }
+        $this->snapshot = $new;
+        --$this->trackCount;
     }
 
     public function id(): PlaylistId
@@ -163,6 +199,17 @@ final class Playlist
     public function version(): int
     {
         return $this->version;
+    }
+
+    private function itemAt(Position $at): PlaylistItem
+    {
+        foreach ($this->items as $item) {
+            if ($item->position()->value === $at->value) {
+                return $item;
+            }
+        }
+
+        throw new NoItemAtPosition($this->id, $at);
     }
 
     private function assertPlaceable(Position $at, TrackReference $track): void

@@ -184,6 +184,55 @@ final class FakeMusicSourceTest extends TestCase
     }
 
     #[Test]
+    public function remove_takes_only_the_item_at_position(): void
+    {
+        $snapshot = $this->source->remove(self::flowing(), new Position(2), new TrackReference(Source::Fake, 't1'), new SnapshotId('s1'));
+
+        $playlist = $this->store->load()->playlist('flowing_2025');
+        self::assertSame(['t1', 't2'], array_map(static fn (FakeItem $item): string => $item->track, $playlist->items), 'the other t1 stays');
+        self::assertSame($playlist->snapshot, $snapshot->value);
+        self::assertNotSame('s1', $snapshot->value);
+        self::assertSame(FakePlaylist::snapshotOf($playlist->items), $snapshot->value, 'the same rule as the import');
+        self::assertSame('2025-03-21T20:25:09+00:00', $playlist->items[0]->addedAt, 'the others keep theirs');
+        self::assertSame('afterglow', $this->store->load()->playlists[1]->id, 'the other playlists stay where they are');
+        $this->assertLogged('fake_source.remove', ['playlist' => 'flowing_2025', 'position' => 2, 'track' => 't1', 'snapshot' => $snapshot->value]);
+    }
+
+    /** @return iterable<string, array{string, int, string, string, string}> */
+    public static function removalsSpotifyRefuses(): iterable
+    {
+        yield 'a playlist she cannot edit' => ['afterglow', 0, 't1', 's2', 'Playlist afterglow is not hers to change.'];
+        yield 'a position past the end' => ['flowing_2025', 3, 't1', 's1', 'Playlist flowing_2025 has 3 items, no item at position 3.'];
+        yield 'another track at that position' => ['flowing_2025', 1, 't1', 's1', 'Playlist flowing_2025 holds t2 at position 1, not t1.'];
+        yield 'another snapshot' => ['flowing_2025', 0, 't1', 's0', 'Playlist flowing_2025 is at snapshot s1, not s0.'];
+    }
+
+    #[Test]
+    #[\PHPUnit\Framework\Attributes\DataProvider('removalsSpotifyRefuses')]
+    public function refuses_a_removal_spotify_would_refuse(string $playlist, int $at, string $track, string $snapshot, string $reason): void
+    {
+        $state = $this->store->load();
+
+        try {
+            $this->source->remove(new PlaylistReference(Source::Fake, $playlist), new Position($at), new TrackReference(Source::Fake, $track), new SnapshotId($snapshot));
+            self::fail('accepted');
+        } catch (ChangeRefused $refused) {
+            self::assertSame($reason, $refused->getMessage());
+        }
+        self::assertSame($state, $this->store->load());
+        $this->assertLogged('fake_source.refused', ['playlist' => $playlist, 'reason' => $reason]);
+    }
+
+    #[Test]
+    public function refuses_the_next_removal_when_asked(): void
+    {
+        $this->source->refuseNextChange();
+
+        $this->expectException(ChangeRefused::class);
+        $this->source->remove(self::flowing(), new Position(0), new TrackReference(Source::Fake, 't1'), new SnapshotId('s1'));
+    }
+
+    #[Test]
     public function snapshot_of_a_playlist_is_its_current_one(): void
     {
         self::assertEquals(new SnapshotId('s2'), $this->source->snapshotOf(new PlaylistReference(Source::Fake, 'afterglow')));

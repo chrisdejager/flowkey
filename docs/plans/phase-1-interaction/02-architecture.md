@@ -103,7 +103,7 @@ to `Playback` or link to Spotify.
 | `GET /api/labels` | Labels with their linked playlists |
 | `GET /api/index` | Index status for the header: tracks with key/BPM of all tracks |
 | `POST /api/commands/insert-track` | `{playlistId, snapshotId, position, source, reference}`: insert one track at a position; `409 playlist_changed` / `playlist_not_editable` / `change_refused`, `400 invalid_command` for a malformed body |
-| `POST /api/commands/remove-track` | `{playlistId, snapshotId, position, source, reference}`: remove the one item at that position |
+| `POST /api/commands/remove-track` | `{playlistId, snapshotId, position, source, reference}`: remove the one item at that position (the track must be the one there); `409 playlist_changed` / `playlist_not_editable` / `change_refused`, `404 no_item_at_position` |
 | `POST /api/commands/refresh-source-playlist` | `{playlistId}`: sync 2, reload only when the snapshot id changed |
 | `POST /api/commands/refresh-index` | Sync 1 for all her playlists and Liked songs, synchronous in phase 1 |
 | `POST /api/commands/create-label` | `{labelId, name}`, the id made by the client so a retry is a no-op |

@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { InsertTrack, PlaylistDetail, PlaylistSummary, Suggestions } from './types';
+import { InsertTrack, PlaylistDetail, PlaylistSummary, RemoveTrack, Suggestions } from './types';
 
 /** The one place that knows the API's URLs. Every call is a promise: one request, one answer. */
 @Injectable({ providedIn: 'root' })
@@ -25,5 +25,10 @@ export class FlowkeyApi {
   /** Answers 204 without a body; a refusal is an HttpErrorResponse with ApiError. */
   async insertTrack(command: InsertTrack): Promise<void> {
     await firstValueFrom(this.http.post('/api/commands/insert-track', command));
+  }
+
+  /** Answers 204 without a body; a refusal is an HttpErrorResponse with ApiError. */
+  async removeTrack(command: RemoveTrack): Promise<void> {
+    await firstValueFrom(this.http.post('/api/commands/remove-track', command));
   }
 }

@@ -11,7 +11,7 @@ use App\Library\Domain\TrackReference;
 
 /**
  * A source of the DJ's playlists, one adapter per source (phase 1: FakeMusicSource; phase 2: Spotify). Changes are
- * targeted: one track at a position, never a whole playlist (AGENTS.md, Domain constraints). Remove follows in slice 4.
+ * targeted: one track at a position, never a whole playlist (AGENTS.md, Domain constraints).
  */
 interface MusicSource
 {
@@ -35,4 +35,14 @@ interface MusicSource
      * @throws ChangeRefused when the source refuses; nothing changed then
      */
     public function insert(PlaylistReference $playlist, Position $at, TrackReference $track): SnapshotId;
+
+    /**
+     * Removes the one item at a position, which must hold $track in the playlist version $expected; the items after it
+     * move one up. Never every copy of the track: a set can hold it twice.
+     *
+     * @return SnapshotId the playlist's new version
+     *
+     * @throws ChangeRefused when the source refuses; nothing changed then
+     */
+    public function remove(PlaylistReference $playlist, Position $at, TrackReference $track, SnapshotId $expected): SnapshotId;
 }

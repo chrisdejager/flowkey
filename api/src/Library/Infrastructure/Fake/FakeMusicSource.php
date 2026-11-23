@@ -103,8 +103,45 @@ final class FakeMusicSource implements MusicSource
         return new SnapshotId($snapshot);
     }
 
+    public function remove(PlaylistReference $playlist, Position $at, TrackReference $track, SnapshotId $expected): SnapshotId
+    {
+        self::assertOwn($playlist);
+        try {
+            $state = $this->store->change(function (FakeSourceState $state) use ($playlist, $at, $track, $expected): FakeSourceState {
+                $current = $state->playlist($playlist->externalId);
+                $this->assertAcceptsRemoval($current, $at, $track, $expected);
+
+                return $state->withPlaylist($current->withoutItemAt($at->value));
+            });
+        } catch (ChangeRefused $refused) {
+            $this->logger->info('fake_source.refused', ['playlist' => $playlist->externalId, 'reason' => $refused->getMessage()]);
+
+            throw $refused;
+        }
+        $snapshot = $state->playlist($playlist->externalId)->snapshot;
+
+        $this->logger->info('fake_source.remove', ['playlist' => $playlist->externalId, 'position' => $at->value, 'track' => $track->externalId,
+            'snapshot' => $snapshot]);
+
+        return new SnapshotId($snapshot);
+    }
+
     /** @throws ChangeRefused */
-    private function assertAccepts(FakeSourceState $state, FakePlaylist $playlist, Position $at, TrackReference $track): void
+    private function assertAcceptsRemoval(FakePlaylist $playlist, Position $at, TrackReference $track, SnapshotId $expected): void
+    {
+        $this->assertMayChange($playlist);
+        if ($playlist->snapshot !== $expected->value) {
+            throw new ChangeRefused(\sprintf('Playlist %s is at snapshot %s, not %s.', $playlist->id, $playlist->snapshot, $expected->value));
+        }
+        $item = $playlist->items[$at->value] ?? throw new ChangeRefused(
+            \sprintf('Playlist %s has %d items, no item at position %d.', $playlist->id, \count($playlist->items), $at->value));
+        if (Source::Fake !== $track->source || $item->track !== $track->externalId) {
+            throw new ChangeRefused(\sprintf('Playlist %s holds %s at position %d, not %s.', $playlist->id, $item->track, $at->value, $track->externalId));
+        }
+    }
+
+    /** @throws ChangeRefused */
+    private function assertMayChange(FakePlaylist $playlist): void
     {
         if ($this->refuseNext) {
             $this->refuseNext = false;
@@ -113,6 +150,12 @@ final class FakeMusicSource implements MusicSource
         if (!$playlist->editable) {
             throw new ChangeRefused(\sprintf('Playlist %s is not hers to change.', $playlist->id));
         }
+    }
+
+    /** @throws ChangeRefused */
+    private function assertAccepts(FakeSourceState $state, FakePlaylist $playlist, Position $at, TrackReference $track): void
+    {
+        $this->assertMayChange($playlist);
         if ($at->value > \count($playlist->items)) {
             throw new ChangeRefused(\sprintf('Playlist %s has %d items, no position %d.', $playlist->id, \count($playlist->items), $at->value));
         }

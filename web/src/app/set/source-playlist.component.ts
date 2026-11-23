@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { SetStore } from './set.store';
 
 /**
- * The left column: the source playlist, one row per item; a click selects the track. While there is a candidate and
+ * The left column: the source playlist, one row per item; a click selects the track, and an editable playlist has a remove button per row. While there is a candidate and
  * the playlist is editable, two dashed insert slots sit directly above and below the selected track.
  */
 @Component({
@@ -11,7 +11,7 @@ import { SetStore } from './set.store';
   template: `
     @if (store.playlist(); as playlist) {
       <h2>Source playlist <span class="count">{{ playlist.items.length }} {{ playlist.items.length === 1 ? 'track' : 'tracks' }}</span></h2>
-      @if (store.insertError(); as failure) {
+      @if (store.changeError(); as failure) {
         <p role="alert">
           {{ message(failure.code) }}
           @if (failure.requestId; as requestId) {
@@ -24,11 +24,11 @@ import { SetStore } from './set.store';
           @let slots = playlist.editable && item.position === store.selected() ? store.candidate() : null;
           @if (slots) {
             <li class="slot-row">
-              <button type="button" class="slot" [disabled]="store.inserting()" [attr.aria-label]="'Insert ' + slots.title + ' above ' + item.title"
+              <button type="button" class="slot" [disabled]="store.changing()" [attr.aria-label]="'Insert ' + slots.title + ' above ' + item.title"
                 (click)="store.insert('above')">+ Insert here: <strong>{{ slots.title }}</strong></button>
             </li>
           }
-          <li>
+          <li class="item">
             <button type="button" class="row" [class.selected]="item.position === store.selected()" [attr.aria-pressed]="item.position === store.selected()"
               (click)="store.select(item.position)">
               <span class="number">{{ item.position + 1 }}</span>
@@ -36,10 +36,14 @@ import { SetStore } from './set.store';
               <span class="key">{{ item.key ?? '–' }}</span>
               <span class="bpm">{{ item.bpm === null ? '–' : round(item.bpm) }}</span>
             </button>
+            @if (playlist.editable) {
+              <button type="button" class="remove" [disabled]="store.changing()" [attr.aria-label]="'Remove ' + item.title"
+                (click)="store.remove(item.position)"></button>
+            }
           </li>
           @if (slots) {
             <li class="slot-row">
-              <button type="button" class="slot" [disabled]="store.inserting()" [attr.aria-label]="'Insert ' + slots.title + ' below ' + item.title"
+              <button type="button" class="slot" [disabled]="store.changing()" [attr.aria-label]="'Insert ' + slots.title + ' below ' + item.title"
                 (click)="store.insert('below')">+ Insert here: <strong>{{ slots.title }}</strong></button>
             </li>
           }
@@ -58,8 +62,13 @@ import { SetStore } from './set.store';
       background: #fff7ec; color: #8a5200; font: inherit; text-align: left; cursor: pointer;
     }
     .slot:disabled { opacity: 0.6; cursor: wait; }
+    .item { display: flex; align-items: stretch; }
+    .remove { width: 2.5rem; border: 0; border-bottom: 1px solid #eee; background: none; color: #a33; font: inherit; font-size: 1.2rem; cursor: pointer; }
+    .remove::before { content: '×'; }
+    .remove:hover { background: #fdecec; }
+    .remove:disabled { opacity: 0.6; cursor: wait; }
     .row {
-      display: grid; grid-template-columns: 2rem 1fr 3rem 3rem; gap: 0.5rem; align-items: baseline; width: 100%;
+      flex: 1; display: grid; grid-template-columns: 2rem 1fr 3rem 3rem; gap: 0.5rem; align-items: baseline; width: 100%;
       padding: 0.4rem 0.5rem; border: 0; border-bottom: 1px solid #eee; background: none; font: inherit; text-align: left; cursor: pointer;
     }
     .row:hover { background: #f6f6f6; }
@@ -81,7 +90,7 @@ export class SourcePlaylistComponent {
       case 'playlist_changed':
         return 'The playlist changed in Spotify. It now shows what Spotify has; try again.';
       default:
-        return 'Could not insert the track.';
+        return 'Could not change the playlist.';
     }
   }
 }

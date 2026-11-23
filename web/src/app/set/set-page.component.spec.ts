@@ -270,7 +270,55 @@ describe('SetPageComponent', () => {
     await settle();
     http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Ochre Morning', '4A', 91.88), item(5, 'Copper Wire', '8A', 112.11)]));
     await settle();
-    expect(text('app-source-playlist [role=alert]')).toBe('Could not insert the track.');
+    expect(text('app-source-playlist [role=alert]')).toBe('Could not change the playlist.');
+  });
+
+  const removeButtons = (): HTMLButtonElement[] => Array.from(root().querySelectorAll<HTMLButtonElement>('app-source-playlist button.remove'));
+
+  it('shows a remove button per row in an editable playlist', async () => {
+    await open();
+
+    expect(removeButtons().map((b) => b.getAttribute('aria-label'))).toEqual(['Remove Ochre Morning', 'Remove Lantern Steps', 'Remove Copper Wire']);
+  });
+
+  it('shows no remove buttons in a read-only playlist', async () => {
+    await open(false);
+
+    expect(removeButtons()).toEqual([]);
+  });
+
+  it('removing the selected track selects the track before it and shows its suggestions', async () => {
+    await open();
+    await select(2, suggestions([]));
+
+    removeButtons()[2]?.click();
+    await fixture.whenStable();
+    const post = http.expectOne({ method: 'POST', url: '/api/commands/remove-track' });
+    expect(post.request.body).toEqual({ playlistId: 'p-1', snapshotId: 's1', position: 5, source: 'fake', reference: 'ref-Copper Wire' });
+    expect(removeButtons().map((b) => b.disabled)).toEqual([true, true, true]);
+    post.flush(null, { status: 204, statusText: 'No Content' });
+    await settle();
+    http.expectOne('/api/playlists/p-1').flush({ ...playlist([item(0, 'Ochre Morning', '4A', 91.88), item(1, 'Lantern Steps', null, null), item(4, 'Glass Feathers')]), snapshotId: 's2' });
+    await settle();
+    http.expectOne('/api/playlists/p-1/items/4/suggestions').flush(suggestions([]));
+    await settle();
+
+    expect(rows().map((r) => r.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
+    expect(text('app-selected-track')).toContain('#5 Glass Feathers');
+  });
+
+  it('a refused removal shows the message and the playlist as the source has it', async () => {
+    await open();
+
+    removeButtons()[0]?.click();
+    await fixture.whenStable();
+    http.expectOne('/api/commands/remove-track').flush({ error: 'change_refused', requestId: 'r-10' }, { status: 409, statusText: 'Conflict' });
+    await settle();
+    http.expectOne('/api/playlists/p-1').flush({ ...playlist([item(0, 'Copper Wire')]), snapshotId: 's3' });
+    await settle();
+
+    expect(text('app-source-playlist [role=alert]')).toBe('Spotify refused the change. The playlist now shows what Spotify has. Request id: r-10');
+    expect(rows().map(words)).toEqual(['1 Copper Wire Nordvik Collective 8A 112']);
   });
 
   it('shows the request id when the playlist cannot be opened', async () => {

@@ -36,4 +36,13 @@ final readonly class FakePlaylist
 
         return new self($this->id, $this->name, $this->editable, self::snapshotOf($items), $items);
     }
+
+    /** This playlist without the item at $at (0 … count - 1), the items after it one up, and its new snapshot. */
+    public function withoutItemAt(int $at): self
+    {
+        $items = $this->items;
+        array_splice($items, $at, 1);
+
+        return new self($this->id, $this->name, $this->editable, self::snapshotOf($items), $items);
+    }
 }

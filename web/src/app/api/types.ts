@@ -65,6 +65,9 @@ export interface InsertTrack {
   readonly reference: string;
 }
 
+/** POST /api/commands/remove-track: remove the one item at a position; the track must be the one the page shows there. */
+export type RemoveTrack = InsertTrack;
+
 /** The body of every API error (Shared\UI\ApiExceptionSubscriber). */
 export interface ApiError {
   readonly error: string;

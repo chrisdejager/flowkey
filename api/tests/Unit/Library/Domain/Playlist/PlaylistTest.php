@@ -6,6 +6,8 @@ namespace App\Tests\Unit\Library\Domain\Playlist;
 
 use App\Library\Domain\InvalidValue;
 use App\Library\Domain\Playlist\ForeignTrack;
+use App\Library\Domain\Playlist\ItemMismatch;
+use App\Library\Domain\Playlist\NoItemAtPosition;
 use App\Library\Domain\Playlist\Playlist;
 use App\Library\Domain\Playlist\PlaylistChanged;
 use App\Library\Domain\Playlist\PlaylistItem;
@@ -230,6 +232,90 @@ final class PlaylistTest extends TestCase
             $playlist->inserted(new Position(0), new TrackReference(Source::Spotify, 't9'), new \DateTimeImmutable(), new SnapshotId('s2'));
             self::fail('accepted');
         } catch (ForeignTrack) {
+        }
+
+        self::assertSame([[0, 't0']], self::positions($playlist));
+        self::assertSame('s1', $playlist->snapshot()->value);
+        self::assertSame(1, $playlist->trackCount());
+    }
+
+    #[Test]
+    public function remove_allowed_for_the_track_at_the_position(): void
+    {
+        $playlist = self::playlist(2, [self::item(0, 't1'), self::item(1, 't2')]);
+
+        $playlist->assertCanRemove(new Position(1), self::track('t2'), new SnapshotId('s1'));
+        $this->expectNotToPerformAssertions();
+    }
+
+    #[Test]
+    public function remove_refused_when_the_item_at_position_is_another_track(): void
+    {
+        $this->expectException(ItemMismatch::class);
+        $this->expectExceptionMessage('Playlist 019ab0c0-1111-7000-8000-000000000001 holds t1 at position 0, not t2.');
+
+        self::playlist(2, [self::item(0, 't1'), self::item(1, 't2')])->assertCanRemove(new Position(0), self::track('t2'), new SnapshotId('s1'));
+    }
+
+    #[Test]
+    public function remove_refused_when_there_is_no_item_at_the_position(): void
+    {
+        $this->expectException(NoItemAtPosition::class);
+
+        self::playlist(1, [self::item(0, 't1')])->assertCanRemove(new Position(1), self::track('t1'), new SnapshotId('s1'));
+    }
+
+    #[Test]
+    public function remove_refused_when_snapshot_differs_or_not_editable(): void
+    {
+        $items = [self::item(0, 't1')];
+        try {
+            self::playlist(1, $items)->assertCanRemove(new Position(0), self::track('t1'), new SnapshotId('s0'));
+            self::fail('accepted');
+        } catch (PlaylistChanged) {
+        }
+        try {
+            self::playlist(1, $items, editable: false)->assertCanRemove(new Position(0), self::track('t1'), new SnapshotId('s1'));
+            self::fail('accepted');
+        } catch (PlaylistNotEditable) {
+        }
+        $this->expectException(PlaylistNotEditable::class);
+        self::playlist(3, itemsKnown: false)->assertCanRemove(new Position(0), self::track('t1'), new SnapshotId('s1'));
+    }
+
+    #[Test]
+    public function removed_shifts_later_items_up(): void
+    {
+        $items = [self::item(0, 't0'), self::item(1, 't1'), self::item(2, 't2')];
+        $playlist = self::playlist(3, $items);
+
+        $playlist->removed(new Position(1), new SnapshotId('s2'));
+
+        self::assertSame([[0, 't0'], [1, 't2']], self::positions($playlist));
+        self::assertSame([$items[0], $items[2]], $playlist->items(), 'the same items, moved');
+        self::assertSame('s2', $playlist->snapshot()->value);
+        self::assertSame(2, $playlist->trackCount());
+    }
+
+    #[Test]
+    public function removed_takes_one_of_two_equal_tracks(): void
+    {
+        $playlist = self::playlist(3, [self::item(0, 't1'), self::item(1, 't2'), self::item(2, 't1')]);
+
+        $playlist->removed(new Position(2), new SnapshotId('s2'));
+
+        self::assertSame([[0, 't1'], [1, 't2']], self::positions($playlist));
+    }
+
+    #[Test]
+    public function removed_refuses_a_place_without_an_item_and_changes_nothing(): void
+    {
+        $playlist = self::playlist(1, [self::item(0, 't0')]);
+
+        try {
+            $playlist->removed(new Position(1), new SnapshotId('s2'));
+            self::fail('accepted');
+        } catch (NoItemAtPosition) {
         }
 
         self::assertSame([[0, 't0']], self::positions($playlist));

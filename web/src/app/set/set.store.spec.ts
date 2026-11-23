@@ -23,9 +23,9 @@ describe('SetStore', () => {
     await new Promise((resolve) => setTimeout(resolve));
   }
 
-  async function opened(): Promise<void> {
+  async function opened(titles: readonly string[] = ['Warm Field', 'Copper Wire']): Promise<void> {
     const opening = store.open('p-1');
-    http.expectOne({ method: 'GET', url: '/api/playlists/p-1' }).flush(playlist([item(0, 'Warm Field'), item(1, 'Copper Wire')]));
+    http.expectOne({ method: 'GET', url: '/api/playlists/p-1' }).flush(playlist(titles.map((title, position) => item(position, title))));
     await opening;
   }
 
@@ -135,7 +135,7 @@ describe('SetStore', () => {
     await withACandidate();
 
     const inserting = store.insert('below');
-    expect(store.inserting()).toBe(true);
+    expect(store.changing()).toBe(true);
     const post = http.expectOne({ method: 'POST', url: '/api/commands/insert-track' });
     expect(post.request.body).toEqual({ playlistId: 'p-1', snapshotId: 's1', position: 2, source: 'fake', reference: 'ref-Basalt Choir' });
     post.flush(null, { status: 204, statusText: 'No Content' });
@@ -151,8 +151,8 @@ describe('SetStore', () => {
     expect(store.selected()).toBe(2);
     expect(store.selectedItem()?.title).toBe('Basalt Choir');
     expect(store.candidate()).toBeNull();
-    expect(store.inserting()).toBe(false);
-    expect(store.insertError()).toBeNull();
+    expect(store.changing()).toBe(false);
+    expect(store.changeError()).toBeNull();
     expect(store.suggestions()?.suggestions.map((s) => s.title)).toEqual(['Iron Lattice']);
   });
 
@@ -194,9 +194,9 @@ describe('SetStore', () => {
     http.expectOne('/api/playlists/p-1').flush({ ...playlist([item(0, 'Copper Wire')]), snapshotId: 's3' });
     await inserting;
 
-    expect(store.insertError()).toEqual({ code: 'change_refused', requestId: 'r-5' });
+    expect(store.changeError()).toEqual({ code: 'change_refused', requestId: 'r-5' });
     expect(store.playlist()?.snapshotId).toBe('s3');
-    expect(store.inserting()).toBe(false);
+    expect(store.changing()).toBe(false);
     expect(store.candidate()?.title).toBe('Basalt Choir');
   });
 
@@ -208,10 +208,10 @@ describe('SetStore', () => {
     await settled();
     http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Warm Field'), item(1, 'Copper Wire')]));
     await failing;
-    expect(store.insertError()).toEqual({ code: null, requestId: null });
+    expect(store.changeError()).toEqual({ code: null, requestId: null });
 
     void store.insert('below');
-    expect(store.insertError()).toBeNull();
+    expect(store.changeError()).toBeNull();
     http.expectOne('/api/commands/insert-track');
   });
 
@@ -222,11 +222,143 @@ describe('SetStore', () => {
     await settled();
     http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Warm Field'), item(1, 'Copper Wire')]));
     await failing;
-    expect(store.insertError()?.code).toBe('playlist_changed');
+    expect(store.changeError()?.code).toBe('playlist_changed');
 
     void store.select(0);
-    expect(store.insertError()).toBeNull();
+    expect(store.changeError()).toBeNull();
     http.expectOne('/api/playlists/p-1/items/0/suggestions');
+  });
+
+  /** Selects a track of the open playlist, answered with no suggestions. */
+  async function selected(position: number): Promise<void> {
+    const selecting = store.select(position);
+    http.expectOne(`/api/playlists/p-1/items/${position}/suggestions`).flush(suggestions([]));
+    await selecting;
+  }
+
+  /**
+   * Removes the track at a position: the API answers 204, the playlist reloads with the remaining titles, and the
+   * suggestions of the track selected afterwards (if any) come in. Returns the command that was posted.
+   */
+  async function removed(position: number, remaining: readonly string[], suggestionsFor: number | null): Promise<unknown> {
+    const removing = store.remove(position);
+    expect(store.changing()).toBe(true);
+    const post = http.expectOne({ method: 'POST', url: '/api/commands/remove-track' });
+    post.flush(null, { status: 204, statusText: 'No Content' });
+    await settled();
+    http
+      .expectOne({ method: 'GET', url: '/api/playlists/p-1' })
+      .flush({ ...playlist(remaining.map((title, at) => item(at, title))), snapshotId: 's2' });
+    await settled();
+    if (suggestionsFor !== null) {
+      http.expectOne(`/api/playlists/p-1/items/${suggestionsFor}/suggestions`).flush(suggestions([suggestion('Iron Lattice', '9A', 117.02, 2025)]));
+    }
+    await removing;
+    expect(store.changing()).toBe(false);
+    expect(store.changeError()).toBeNull();
+    return post.request.body;
+  }
+
+  it('removing the selected track posts it and selects the one before it, with its suggestions', async () => {
+    await opened(['Ochre Morning', 'Warm Field', 'Copper Wire']);
+    await selected(2);
+
+    const body = await removed(2, ['Ochre Morning', 'Warm Field'], 1);
+
+    expect(body).toEqual({ playlistId: 'p-1', snapshotId: 's1', position: 2, source: 'fake', reference: 'ref-Copper Wire' });
+    expect(store.playlist()?.snapshotId).toBe('s2');
+    expect(store.selected()).toBe(1);
+    expect(store.selectedItem()?.title).toBe('Warm Field');
+    expect(store.suggestions()?.suggestions.map((s) => s.title)).toEqual(['Iron Lattice']);
+  });
+
+  it('removing the first track, selected, selects the one that is now first', async () => {
+    await opened(['Ochre Morning', 'Warm Field']);
+    await selected(0);
+
+    await removed(0, ['Warm Field'], 0);
+
+    expect(store.selectedItem()?.title).toBe('Warm Field');
+  });
+
+  it('removing a track before the selected one keeps the selected track, and reloads its suggestions', async () => {
+    await opened(['Ochre Morning', 'Warm Field', 'Copper Wire']);
+    await selected(2);
+
+    await removed(0, ['Warm Field', 'Copper Wire'], 1);
+
+    expect(store.selectedItem()?.title).toBe('Copper Wire');
+  });
+
+  it('removing a track after the selected one keeps the selected track, and reloads its suggestions', async () => {
+    await opened(['Ochre Morning', 'Warm Field', 'Copper Wire']);
+    await selected(0);
+
+    await removed(2, ['Ochre Morning', 'Warm Field'], 0);
+
+    expect(store.selectedItem()?.title).toBe('Ochre Morning');
+  });
+
+  it('removing a track further after the selected one keeps the selected track too', async () => {
+    await opened(['Ochre Morning', 'Warm Field', 'Copper Wire']);
+    await selected(1);
+
+    await removed(2, ['Ochre Morning', 'Warm Field'], 1);
+
+    expect(store.selectedItem()?.title).toBe('Warm Field');
+  });
+
+  it('removing the only track leaves nothing selected', async () => {
+    await opened(['Ochre Morning']);
+    await selected(0);
+
+    await removed(0, [], null);
+
+    expect(store.selected()).toBeNull();
+    expect(store.suggestions()).toBeNull();
+    expect(store.playlist()?.items).toEqual([]);
+  });
+
+  it('removing with nothing selected selects nothing', async () => {
+    await opened(['Ochre Morning', 'Warm Field']);
+
+    await removed(1, ['Ochre Morning'], null);
+
+    expect(store.selected()).toBeNull();
+  });
+
+  it('removing drops the candidate with the new selection', async () => {
+    await withACandidate();
+
+    await removed(0, ['Copper Wire'], 0);
+
+    expect(store.candidate()).toBeNull();
+  });
+
+  it('removes nothing before the playlist is open, for a position it does not show, or while a change is on its way', async () => {
+    await store.remove(0);
+    await opened(['Ochre Morning', 'Warm Field']);
+    await store.remove(2);
+    void store.remove(0);
+    await store.remove(1);
+
+    expect(http.match('/api/commands/remove-track')).toHaveLength(1);
+  });
+
+  it('a refused removal shows the error, reloads the playlist and keeps the selection', async () => {
+    await opened(['Ochre Morning', 'Warm Field']);
+    await selected(1);
+
+    const removing = store.remove(0);
+    http.expectOne('/api/commands/remove-track').flush({ error: 'change_refused', requestId: 'r-9' }, { status: 409, statusText: 'Conflict' });
+    await settled();
+    http.expectOne('/api/playlists/p-1').flush({ ...playlist([item(0, 'Warm Field')]), snapshotId: 's3' });
+    await removing;
+
+    expect(store.changeError()).toEqual({ code: 'change_refused', requestId: 'r-9' });
+    expect(store.playlist()?.snapshotId).toBe('s3');
+    expect(store.changing()).toBe(false);
+    expect(store.selected()).toBe(1);
   });
 
   it('selects nothing before the playlist is open', async () => {
