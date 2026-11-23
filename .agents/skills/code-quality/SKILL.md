@@ -23,9 +23,9 @@ After Uncle Bob's ub-mode. Every change: make it work → make it right → comm
 - **Attack the premise.** When two fixes resting on the same assumption fail, stop. State the assumption in one sentence, find which component holds a responsibility it shouldn't, and move it. Only then try again.
 - **Refactor under pinned behaviour**: tests first, then structure, then proof nothing changed.
 - **`make quality` is green** before a unit counts as done:
-  - static analysis at the strictest level — no ignores, no baseline additions;
+  - static analysis at the strictest level — no ignores, no baseline additions; for TypeScript: a strict build and the typed lint rules;
   - CRAP < 10 per method: split it, test it, or both;
-  - no surviving mutants in changed code: cover them, or delete the code as dead;
+  - no surviving mutants in changed code, backend and frontend: cover them, or delete the code as dead;
   - real duplication removed — but don't merge code that only looks alike;
   - every Mermaid diagram in `docs/` parses (`make docs-check`, Mermaid's own parser; it proves the diagram renders, not that it matches the code — that is the rule above).
 
