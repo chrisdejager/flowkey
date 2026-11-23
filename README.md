@@ -8,4 +8,20 @@ what came before and after. Insert a track with one click; the change lands in S
 - Where it is going: [`docs/roadmap.md`](docs/roadmap.md)
 - How we work on it: [`AGENTS.md`](AGENTS.md)
 
-Status: phase 1 (interaction, offline) — product gate.
+Status: phase 1 (interaction, offline) — building the slices.
+
+## Run it
+
+Needs only Docker and make. Start the stack with make, not with `docker compose` directly: the Makefile sets the
+php image tag.
+
+```sh
+make setup      # fresh clone or after a pull: php image, dependencies, containers, migrations
+make fixtures   # reset the fake source to fixtures/exportify-sample and index it
+```
+
+Then open http://localhost:4300 (`FLOWKEY_WEB_PORT`; the API via nginx is on `FLOWKEY_HTTP_PORT`, default 8080).
+`make help` lists every command; `make quality` runs every gate. Debugging: [`docs/debugging.md`](docs/debugging.md).
+
+The php dev image is built in CI and pulled from GHCR (`ghcr.io/chrisdejager/flowkey-php`, private); without a GHCR
+login `make` builds it locally. See [`docs/external/`](docs/external/README.md).

@@ -1,0 +1,157 @@
+.DEFAULT_GOAL := help
+.PHONY: help setup up down sh logs psql php-image fixtures test phpunit phpstan coverage crap infection infection-all \
+	quality audit db-migrate db-test-reset docs-check fe-sh fe-test fe-build fe-lint fe-mutation fe-mutation-all fe-quality
+
+export UID := $(shell id -u)
+export GID := $(shell id -g)
+
+# The php dev image is built in CI (.github/workflows/php-image.yml) and tagged by a hash of docker/php/, so the
+# tag always matches the Dockerfile on disk. compose.yaml reads PHP_IMAGE and PHP_IMAGE_TAG.
+export PHP_IMAGE := ghcr.io/chrisdejager/flowkey-php
+export PHP_IMAGE_TAG := $(shell sh docker/php-image-tag.sh)
+ifeq ($(PHP_IMAGE_TAG),)
+$(error docker/php-image-tag.sh printed no tag, see its message above)
+endif
+
+help: ## Show this list
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
+
+# Idempotent: on a fresh clone and after every pull (new packages, migrations, Dockerfile changes). Dependencies are
+# installed in throw-away containers before the stack starts, so the dev server finds node_modules. web is stopped
+# first: npm ci replaces node_modules and must not do that under a running dev server. The dev database is migrated
+# (its data stays), the test database rebuilt.
+setup: php-image ## Fresh clone or after a pull: get the php image, install dependencies, start, migrate both databases
+	docker compose stop web
+	docker compose run --rm --no-deps php composer install --no-interaction
+	docker compose run --rm --no-deps web npm ci --no-audit --no-fund
+	docker compose run --rm --no-deps -w /tools/docs-check web npm ci --no-audit --no-fund
+	docker compose up -d --wait
+	@$(MAKE) --no-print-directory db-migrate db-test-reset
+
+# --wait: returns once every container runs and db passes its healthcheck, so a command right after up (a migration,
+# a test) does not hit a database that is still starting.
+up: php-image ## Start all containers, wait until the database and the dev server are ready
+	docker compose up -d --wait
+	@echo "Flowkey: http://localhost:$${FLOWKEY_WEB_PORT:-4300}"
+
+# Uses the image if it is local, else pulls exactly this tag from GHCR (needs a login: the package is private), else
+# builds it here. A changed docker/php/ gives a new tag, so it is never stale.
+php-image: ## Get the php dev image for the current docker/php/: local, else pull from GHCR, else build
+	@docker image inspect $(PHP_IMAGE):$(PHP_IMAGE_TAG) > /dev/null 2>&1 \
+		|| docker pull $(PHP_IMAGE):$(PHP_IMAGE_TAG) \
+		|| { echo "Could not pull $(PHP_IMAGE):$(PHP_IMAGE_TAG) (not built by CI yet, or no GHCR login): building it here."; docker compose build php; }
+
+down: ## Stop all containers
+	docker compose down
+
+sh: ## Shell in the php container
+	docker compose exec php bash
+
+logs: ## Follow the logs of all containers (JSON lines from Symfony, access lines with request_id from nginx)
+	docker compose logs -f
+
+psql: ## psql on the dev database
+	docker compose exec db psql -U flowkey flowkey
+
+# Resets the fake source to the fixture state (var/fake-source/state.json) and indexes it through the real sync, as
+# phase 2 will do against Spotify (architecture, decision 3).
+fixtures: ## Reset the fake source to fixtures/exportify-sample and refresh the index from it
+	docker compose exec php bin/console flowkey:fake-source:seed ../fixtures/exportify-sample
+	docker compose exec php bin/console flowkey:index:refresh
+
+test: phpunit fe-test ## Run all tests (backend PHPUnit, frontend Vitest)
+
+phpunit: ## Run PHPUnit (unit, integration against the test database, API through the kernel)
+	docker compose exec php vendor/bin/phpunit
+
+phpstan: ## Static analysis (PHPStan at max level)
+	docker compose exec php vendor/bin/phpstan analyse --memory-limit=512M --no-progress
+
+coverage: ## PHPUnit with coverage: HTML in api/var/coverage/html, plus the reports make crap and make infection read
+	docker compose exec -e XDEBUG_MODE=coverage php vendor/bin/phpunit \
+		--coverage-html var/coverage/html --coverage-crap4j var/coverage/crap4j.xml \
+		--coverage-xml var/coverage/coverage-xml --log-junit var/coverage/junit.xml \
+		--coverage-text --only-summary-for-coverage-text
+
+crap: coverage ## Fail when any method has a CRAP score of 10 or more
+	docker compose exec php php tools/crap-check.php var/coverage/crap4j.xml
+
+# What make infection and make fe-mutation compare against: everything not yet on this ref counts as changed.
+INFECTION_BASE ?= origin/main
+
+# Infection reuses the coverage of make coverage instead of running PHPUnit itself. Make builds a prerequisite once
+# per run, so make quality runs PHPUnit with coverage once for crap and infection. --ignore-msi-with-no-mutations: a
+# change with nothing to mutate (an interface) is not a 0% MSI failure.
+INFECTION := docker compose exec php vendor/bin/infection --threads=max --no-progress \
+	--coverage=var/coverage --skip-initial-tests --ignore-msi-with-no-mutations
+
+# The changed files are found with git on the host: the php container has no git and only sees api/. Changed = added
+# or modified since the merge base with INFECTION_BASE (committed or not), plus new files git does not track yet.
+# --with-uncovered --min-msi=100: changed code must be covered by PHPUnit too, so a new file without a test fails.
+infection: coverage ## Mutation testing on the PHP files changed since origin/main: every mutant must be killed
+	@files=$$( { git diff --name-only --diff-filter=AM $$(git merge-base $(INFECTION_BASE) HEAD) -- api/src; \
+		git ls-files --others --exclude-standard -- api/src; } | grep '\.php$$' | grep -v '^api/src/Kernel\.php$$' \
+		| sed 's|^api/||' | sort -u ); \
+	if [ -z "$$files" ]; then echo "No changed PHP files in api/src since $(INFECTION_BASE): nothing to mutate."; exit 0; fi; \
+	echo "Mutating the files changed since $(INFECTION_BASE):"; echo "$$files" | sed 's/^/  /'; \
+	$(INFECTION) --with-uncovered --min-msi=100 --filter="$$(echo $$files | tr ' ' ',')"
+
+infection-all: coverage ## Mutation testing on all of api/src (run now and then; report in api/var/infection)
+	$(INFECTION)
+
+# Mermaid's own parser (tools/docs-check, a small Node package), run in the web container, which mounts tools/ and
+# docs/ (read-only).
+docs-check: ## Check that every Mermaid diagram in docs/ parses with Mermaid's own parser
+	docker compose run --rm --no-deps -w /tools/docs-check web sh -c "node --test --test-reporter=dot && node check.mjs /docs"
+
+# Cheapest first; make stops at the first red gate.
+quality: phpstan crap infection fe-quality docs-check ## Every quality gate: backend (PHPStan max, CRAP < 10, MSI 100 on changed files), frontend (fe-quality), Mermaid parses
+
+# Not part of quality: it needs the internet and can turn red without a change of ours. Reads only the lock files, so
+# it runs in throw-away containers and needs no running stack. Both always run, so one report shows everything.
+audit: php-image ## Known security advisories in the locked backend and frontend dependencies (needs internet)
+	@status=0; \
+	docker compose run --rm --no-deps php composer audit --locked || status=1; \
+	docker compose run --rm --no-deps web npm audit || status=1; \
+	exit $$status
+
+db-migrate: ## Run the database migrations (dev database)
+	docker compose exec php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
+
+db-test-reset: ## Recreate the test database from the migrations
+	docker compose exec php bin/console doctrine:database:drop --env=test --force --if-exists
+	docker compose exec php bin/console doctrine:database:create --env=test
+	docker compose exec php bin/console doctrine:migrations:migrate --env=test --no-interaction --allow-no-migration
+
+fe-sh: ## Shell in the web container
+	docker compose exec web sh
+
+fe-test: ## Run the frontend unit and component tests (Vitest, once)
+	docker compose exec web npx ng test --watch=false
+
+# strict and strictTemplates are stated in tsconfig.json, so a changed default cannot switch them off. ng build does
+# not compile the specs, so tsc type-checks those separately.
+fe-build: ## Strict production build of the frontend, plus a type check of the specs
+	docker compose exec web npx ng build
+	docker compose exec web npx tsc -p tsconfig.spec.json --noEmit
+
+fe-lint: ## Lint the frontend (angular-eslint, typed rules: recommendedTypeChecked + stylisticTypeChecked)
+	docker compose exec web npx ng lint
+
+STRYKER := docker compose exec web npx stryker run tools/stryker/stryker.config.mjs
+
+# Same rule as make infection: the TypeScript files in web/src added or modified since the merge base with
+# INFECTION_BASE (committed or not) plus untracked new files; specs and main.ts excluded. Every mutant must be killed,
+# covered or not (thresholds.break 100 in the config).
+fe-mutation: ## Mutation testing (Stryker) on the frontend files changed since origin/main: every mutant must be killed
+	@files=$$( { git diff --name-only --diff-filter=AM $$(git merge-base $(INFECTION_BASE) HEAD) -- web/src; \
+		git ls-files --others --exclude-standard -- web/src; } | grep '\.ts$$' | grep -v '\.spec\.ts$$' \
+		| grep -v '^web/src/main\.ts$$' | sed 's|^web/||' | sort -u ); \
+	if [ -z "$$files" ]; then echo "No changed TypeScript files in web/src since $(INFECTION_BASE): nothing to mutate."; exit 0; fi; \
+	echo "Mutating the files changed since $(INFECTION_BASE):"; echo "$$files" | sed 's/^/  /'; \
+	$(STRYKER) --mutate "$$(echo $$files | tr ' ' ',')"
+
+fe-mutation-all: ## Mutation testing on all of web/src (run now and then; report in web/reports/mutation)
+	$(STRYKER)
+
+fe-quality: fe-build fe-lint fe-test fe-mutation ## The frontend gates: strict build, typed lint, tests, every mutant in the changed files killed

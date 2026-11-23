@@ -1,0 +1,78 @@
+# Debugging
+
+How to follow one request, read the logs, step through the code and reproduce a problem locally. Start the stack
+with `make up` (or `make setup` after a pull); `make help` lists every command.
+
+## Follow one request: the request id
+
+Every request gets an id, decided at the edge so it exists even when PHP never answers:
+
+```mermaid
+sequenceDiagram
+    participant B as Browser (web, Angular)
+    participant N as nginx
+    participant S as Symfony (php)
+    participant L as Logs (stderr)
+
+    B->>N: GET /api/playlists (optional X-Request-Id)
+    Note over N: keeps a well-formed X-Request-Id,<br/>else its own random $request_id
+    N->>L: access line ... request_id=<id>
+    N->>S: fastcgi, X-Request-Id: <id>
+    Note over S: RequestIdSubscriber keeps it<br/>(or makes a UUIDv7 without nginx, e.g. in tests)
+    S->>L: JSON lines with extra.request_id
+    S-->>N: response, error body {"error", "requestId"}
+    N-->>B: X-Request-Id: <id> (also on nginx's own 502/504)
+```
+
+- Well-formed means letters, digits and dashes, at most 64 (`docker/nginx/default.conf` and `RequestIdSubscriber` use
+  the same rule).
+- An error answer from the API is always `{"error": "<code>", "requestId": "<id>"}`; the codes per context are in the
+  `ErrorCodeMap` implementations (architecture, decision 7). The UI shows the id with the error message ("Request id:
+  …"), taken from the body, or from the header when PHP never answered.
+- Find everything about one request: `docker compose logs php nginx | grep <id>`.
+
+## Logs
+
+- `make logs` follows all containers. Symfony (Monolog) writes one JSON object per line to stderr; nginx writes its
+  access line with `request_id=`.
+- Every command through the `CommandBus` logs one line, `command handled` or `command failed`, with `command`,
+  `payload`, `outcome`, `duration_ms` (and `exception` when it failed) — `CommandLoggingMiddleware`. With the payload
+  a command can be replayed.
+- The fake adapters log every call at info (`fake_source.playlists`, later `fake_source.insert`, `fake_player.play`),
+  so a session's log shows what Spotify would have received.
+- Dev logs at `info` and leaves out the noisy channels `event`, `doctrine`, `messenger` and `deprecation`
+  (`api/config/packages/monolog.yaml`). To see every SQL query, set `level: debug` and remove `"!doctrine"` there.
+- Tests log warnings and up to `api/var/log/test.log` only, so the test output stays clean.
+
+## Step through the code: Xdebug
+
+Xdebug is in the php dev image in **trigger** mode (`docker/php/conf.d/xdebug.ini`): it only connects when asked, so
+normal requests and test runs pay nothing.
+
+- PhpStorm: a server named `flowkey` (compose sets `PHP_IDE_CONFIG=serverName=flowkey`) with the path mapping
+  `api/` → `/app`, listening on port 9003.
+- Browser requests: set the `XDEBUG_SESSION` cookie (a browser extension or `?XDEBUG_SESSION_START=1`).
+- CLI and tests: `docker compose exec -e XDEBUG_TRIGGER=1 php vendor/bin/phpunit --filter <test>`, or
+  `docker compose exec -e XDEBUG_TRIGGER=1 php bin/console flowkey:index:refresh`.
+- `XDEBUG_MODE=off make up` switches it off completely; coverage (`make coverage`) sets `XDEBUG_MODE=coverage`
+  itself. No rebuild is needed for any of this.
+
+## Reproduce a problem locally
+
+- `make fixtures` resets the fake source to `fixtures/exportify-sample/` and refreshes the index from it through the
+  real sync, so every session starts from the same state.
+- The fake source's whole state is `api/var/fake-source/state.json`, readable JSON: look at it, or edit it and run
+  `docker compose exec php bin/console flowkey:index:refresh` to see what the sync does with a change in the source.
+- The index is plain PostgreSQL: `make psql` (dev database `flowkey`; the tests use `flowkey_test`, rebuilt by
+  `make db-test-reset`).
+- On the VPS (slice 10): take the request id from the error message, then `docker compose logs php nginx | grep <id>`
+  shows the request and the command lines with their payload; replay them locally on the fixtures.
+
+## Tests and gates
+
+- One test: `docker compose exec php vendor/bin/phpunit --filter <name>`; the frontend:
+  `docker compose exec web npx ng test --watch=false`.
+- `make quality` runs every gate, cheapest first, and stops at the first red one: PHPStan (max), CRAP < 10 per
+  method, Infection (every mutant killed in the PHP files changed since `origin/main`), the frontend gates
+  (`make fe-quality`) and `make docs-check`. Reports: `api/var/coverage/html`, `api/var/infection/`,
+  `web/reports/mutation/`.

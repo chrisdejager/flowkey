@@ -133,9 +133,9 @@ final class PlaylistItem {           // entity with its own id; position shifts 
     public function __construct(Position $position, TrackReference $track, ?DateTimeImmutable $addedAt);
 }
 final class Playlist {
-    /** @param list<PlaylistItem> $items */
+    /** @param list<PlaylistItem> $items; $trackCount from the source, also when the items are not known */
     public static function fromSource(PlaylistId $id, UserId $user, PlaylistReference $ref, string $name,
-        SnapshotId $snapshot, bool $editable, bool $itemsKnown, array $items): self;
+        SnapshotId $snapshot, bool $editable, bool $itemsKnown, int $trackCount, array $items): self;
     /** Guards only; the source applies the change. Throws PlaylistChanged, PlaylistNotEditable, ForeignTrack, PositionOutOfRange */
     public function assertCanInsert(Position $at, TrackReference $track, SnapshotId $expected): void;
     /** Throws as above, plus ItemMismatch when the item at $at is not $track */
@@ -143,9 +143,11 @@ final class Playlist {
     public function inserted(Position $at, TrackReference $track, DateTimeImmutable $addedAt, SnapshotId $new): void;
     public function removed(Position $at, SnapshotId $new): void;
     /** @param list<PlaylistItem> $items */
-    public function replacedBySource(string $name, SnapshotId $snapshot, bool $editable, array $items): void;
+    public function replacedBySource(string $name, SnapshotId $snapshot, bool $editable, bool $itemsKnown, int $trackCount,
+        array $items): void;
 }
 interface PlaylistRepository {
+    public function nextId(): PlaylistId;                                              // UUIDv7, for a newly indexed playlist
     public function get(UserId $user, PlaylistId $id): Playlist;                       // throws UnknownPlaylist
     public function byReference(UserId $user, PlaylistReference $ref): ?Playlist;
     public function save(Playlist $playlist): void;    // ORM flush; optimistic lock on version
@@ -244,7 +246,8 @@ final class ExportifyImporter {
 }
 interface FakeSourceStore {
     public function load(): FakeSourceState;
-    public function save(FakeSourceState $state): void;   // JsonFileFakeSourceStore: one file, flock, atomic rename
+    public function save(FakeSourceState $state): void;   // JsonFileFakeSourceStore: one file, atomic rename; flock around
+                                                          // a read-modify-write from slice 3 (insert)
 }
 final class FakeMusicSource implements MusicSource {
     public function __construct(FakeSourceStore $store, LoggerInterface $logger);

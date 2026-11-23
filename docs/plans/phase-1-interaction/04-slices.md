@@ -7,7 +7,7 @@ she or Chris can click through on the fixture sample (`fixtures/exportify-sample
    (`make quality`, `make fe-quality`, `make docs-check`), request ids and command logging, `docs/debugging.md`.
    End to end, thin: `make fixtures` imports the sample into the fake source and runs `refresh-index` for playlist
    names only; `GET /api/playlists`; the picker page lists them. Proof: `make setup && make fixtures`, the picker
-   shows the 13 sample playlists; an API test and one component test; all gates green.
+   shows the 12 sample playlists (the manifest's 13 rows minus Liked songs, which is not a playlist); an API test and one component test; all gates green.
 2. **Source playlist and suggestions** — the real index sync (recordings by ISRC, items, Liked songs, found on,
    key/BPM from the fake provider), the set page with the source playlist, selecting a track, mode Suggestions with
    the Matcher's default sort (newest found), "no key or BPM". Proof: open "Perjantaitanssit 21.11.2026", select

@@ -1,0 +1,43 @@
+# yaml-language-server: $schema=../vendor/symfony/dependency-injection/Loader/schema/services.schema.json
+
+# Services are autowired from src/. Everything that is not obvious from a constructor is wired here, visibly.
+services:
+    _defaults:
+        autowire: true
+        autoconfigure: true
+
+    App\:
+        resource: '../src/'
+        exclude:
+            # Plain value objects and entities, never services.
+            - '../src/*/Domain/'
+            - '../src/Kernel.php'
+
+    # Domain interfaces are excluded above with the rest of the domain, so their implementation is named here.
+    App\Library\Domain\Playlist\PlaylistRepository: '@App\Library\Infrastructure\Doctrine\DoctrinePlaylistRepository'
+
+    # Command handlers stay free of framework attributes; registering them for the command bus happens here.
+    # Messenger reads the handled command from the type of __invoke().
+    App\Library\Application\Command\:
+        resource: '../src/Library/Application/Command/*Handler.php'
+        tags: [{ name: messenger.message_handler, bus: command.bus }]
+
+    # Every context's error code map (e.g. LibraryErrorCodes) is handed to ApiExceptionSubscriber.
+    _instanceof:
+        App\Shared\UI\ErrorCodeMap:
+            tags: [app.error_code_map]
+
+    App\Shared\UI\ApiExceptionSubscriber:
+        arguments:
+            $maps: !tagged_iterator app.error_code_map
+
+    # Phase 1: the fake source keeps its state in one JSON file, seeded by `make fixtures`.
+    App\Library\Infrastructure\Fake\FakeSourceStore: '@App\Library\Infrastructure\Fake\JsonFileFakeSourceStore'
+    App\Library\Infrastructure\Fake\JsonFileFakeSourceStore:
+        arguments:
+            $path: '%kernel.project_dir%/var/fake-source/state.json'
+
+when@test:
+    services:
+        # Tests use the same fake source on an in-memory store (architecture, decision 2).
+        App\Library\Infrastructure\Fake\FakeSourceStore: '@App\Library\Infrastructure\Fake\InMemoryFakeSourceStore'

@@ -1,0 +1,98 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Shared\Infrastructure\Messenger;
+
+use App\Shared\Infrastructure\Messenger\CommandLoggingMiddleware;
+use App\Tests\Unit\HandlerStack;
+use App\Tests\Unit\Shared\SampleCommand;
+use Monolog\Handler\TestHandler;
+use Monolog\Level;
+use Monolog\Logger;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\Exception\HandlerFailedException;
+
+final class CommandLoggingMiddlewareTest extends TestCase
+{
+    private TestHandler $log;
+    private CommandLoggingMiddleware $middleware;
+
+    protected function setUp(): void
+    {
+        $this->log = new TestHandler();
+        $this->middleware = new CommandLoggingMiddleware(new Logger('test', [$this->log]));
+    }
+
+    #[Test]
+    public function a_handled_command_is_logged_with_name_payload_outcome_and_duration(): void
+    {
+        $handled = new Envelope(new SampleCommand('p-1', 3));
+
+        $result = $this->middleware->handle($handled, HandlerStack::running(static fn () => null));
+
+        self::assertSame($handled, $result);
+        self::assertCount(1, $this->log->getRecords());
+        $record = $this->log->getRecords()[0];
+        self::assertSame(Level::Info, $record->level);
+        self::assertSame('command handled', $record->message);
+        self::assertSame('SampleCommand', $record->context['command']);
+        self::assertSame(['playlistId' => 'p-1', 'position' => 3], $record->context['payload']);
+        self::assertSame('handled', $record->context['outcome']);
+        self::assertIsFloat($record->context['duration_ms']);
+    }
+
+    #[Test]
+    public function the_duration_is_measured_in_milliseconds(): void
+    {
+        $this->middleware->handle(new Envelope(new SampleCommand('p-1', 3)), HandlerStack::running(static fn () => usleep(20_000)));
+
+        $duration = $this->log->getRecords()[0]->context['duration_ms'];
+        self::assertIsFloat($duration);
+        self::assertGreaterThanOrEqual(20.0, $duration);
+        self::assertLessThan(2000.0, $duration);
+    }
+
+    #[Test]
+    public function a_failing_command_is_logged_and_the_exception_rethrown_unchanged(): void
+    {
+        $failure = new \DomainException('stale snapshot');
+
+        try {
+            $this->middleware->handle(new Envelope(new SampleCommand('p-1', 3)), HandlerStack::running(static fn () => throw $failure));
+            self::fail('The exception should have been rethrown.');
+        } catch (\DomainException $caught) {
+            self::assertSame($failure, $caught);
+        }
+
+        self::assertCount(1, $this->log->getRecords());
+        $record = $this->log->getRecords()[0];
+        self::assertSame(Level::Info, $record->level);
+        self::assertSame('command failed', $record->message);
+        self::assertSame('SampleCommand', $record->context['command']);
+        self::assertSame(['playlistId' => 'p-1', 'position' => 3], $record->context['payload']);
+        self::assertSame('failed', $record->context['outcome']);
+        self::assertSame(\DomainException::class, $record->context['exception']);
+        self::assertIsFloat($record->context['duration_ms']);
+    }
+
+    #[Test]
+    public function the_exception_the_handler_threw_is_logged_not_messengers_wrapper(): void
+    {
+        $envelope = new Envelope(new SampleCommand('p-1', 3));
+
+        try {
+            $this->middleware->handle(
+                $envelope,
+                HandlerStack::running(static fn () => throw new HandlerFailedException($envelope, [new \DomainException()])),
+            );
+            self::fail('The wrapper should have been rethrown.');
+        } catch (HandlerFailedException) {
+            // rethrown as-is; MessengerCommandBus unwraps it for the caller
+        }
+
+        self::assertSame(\DomainException::class, $this->log->getRecords()[0]->context['exception']);
+    }
+}

@@ -1,0 +1,125 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Library\Infrastructure\Fake;
+
+use App\Library\Infrastructure\Fake\FakePlaylist;
+use App\Library\Infrastructure\Fake\FakeSourceState;
+use App\Library\Infrastructure\Fake\InMemoryFakeSourceStore;
+use App\Library\Infrastructure\Fake\JsonFileFakeSourceStore;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+
+final class StoresTest extends TestCase
+{
+    private string $directory;
+
+    protected function setUp(): void
+    {
+        $this->directory = sys_get_temp_dir().'/fake-source-'.bin2hex(random_bytes(4));
+    }
+
+    protected function tearDown(): void
+    {
+        if (is_dir($this->directory.'/var')) {
+            chmod($this->directory.'/var', 0o775);
+            array_map(unlink(...), glob($this->directory.'/var/*') ?: []);
+            rmdir($this->directory.'/var');
+        }
+        if (is_dir($this->directory)) {
+            rmdir($this->directory);
+        }
+    }
+
+    #[Test]
+    public function the_in_memory_store_starts_empty_and_keeps_the_last_state(): void
+    {
+        $store = new InMemoryFakeSourceStore();
+        self::assertEquals(new FakeSourceState([]), $store->load());
+
+        $store->save(self::state());
+
+        self::assertEquals(self::state(), $store->load());
+    }
+
+    #[Test]
+    public function the_json_file_store_creates_its_directory_and_reads_back_what_it_wrote(): void
+    {
+        $path = $this->directory.'/var/state.json';
+        $store = new JsonFileFakeSourceStore($path);
+
+        $store->save(self::state());
+
+        self::assertEquals(self::state(), new JsonFileFakeSourceStore($path)->load());
+        self::assertSame([$path], glob($this->directory.'/var/*'), 'no temporary file is left behind');
+        self::assertSame(0o775 & ~umask(), fileperms($this->directory.'/var') & 0o777, 'group-writable, like var/');
+    }
+
+    #[Test]
+    public function the_json_file_is_readable_for_debugging(): void
+    {
+        $path = $this->directory.'/var/state.json';
+
+        new JsonFileFakeSourceStore($path)->save(new FakeSourceState([new FakePlaylist('p', 'Perjantaitanssit 6.3.2026 / ä', true, 's', [])]));
+
+        self::assertSame(<<<'JSON'
+            {
+                "playlists": [
+                    {
+                        "id": "p",
+                        "name": "Perjantaitanssit 6.3.2026 / ä",
+                        "editable": true,
+                        "snapshot": "s",
+                        "tracks": []
+                    }
+                ]
+            }
+
+            JSON, file_get_contents($path));
+    }
+
+    #[Test]
+    public function saving_again_replaces_the_state(): void
+    {
+        $path = $this->directory.'/var/state.json';
+        $store = new JsonFileFakeSourceStore($path);
+        $store->save(self::state());
+
+        $store->save(new FakeSourceState([]));
+
+        self::assertEquals(new FakeSourceState([]), $store->load());
+    }
+
+    #[Test]
+    public function a_store_without_a_file_says_to_seed_it(): void
+    {
+        $this->expectExceptionMessage('The fake source has no state at /nonexistent/state.json yet: run make fixtures.');
+
+        new JsonFileFakeSourceStore('/nonexistent/state.json')->load();
+    }
+
+    #[Test]
+    public function a_directory_is_not_a_state_file(): void
+    {
+        $this->expectExceptionMessage('The fake source has no state at '.sys_get_temp_dir().' yet: run make fixtures.');
+
+        new JsonFileFakeSourceStore(sys_get_temp_dir())->load();
+    }
+
+    #[Test]
+    public function a_write_that_fails_says_where(): void
+    {
+        mkdir($this->directory.'/var', 0o775, true);
+        chmod($this->directory.'/var', 0o555);
+
+        $this->expectExceptionMessage('Cannot write the fake source state to '.$this->directory.'/var/state.json.tmp.');
+
+        new JsonFileFakeSourceStore($this->directory.'/var/state.json')->save(self::state());
+    }
+
+    private static function state(): FakeSourceState
+    {
+        return new FakeSourceState([new FakePlaylist('flowing_2025', 'Flowing 2025', true, 's1', ['t1', 't2'])]);
+    }
+}
