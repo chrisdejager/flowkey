@@ -5,9 +5,9 @@ of the phase. The whole v1 scope is in [`spec.md`](spec.md).
 
 | Phase | Goal | Done when |
 | --- | --- | --- |
-| 1. Interaction (offline) | The DJ can work with the real screens against fake sources and fixtures: source playlist, Suggestions mode, Playlists mode, candidate + insert slots, remove, player bar, refresh. Plus a spike against the real Spotify API for the risky assumptions. | She has built a set end to end on fixture data and the spike's findings are written up. |
+| 1. Interaction (offline) | The DJ can work with the real screens against fake sources and fixtures: source playlist, Suggestions mode, Playlists mode, candidate + insert slots, remove, player bar, refresh. Runs on the VPS behind basic auth. Plus a spike against the real Spotify API for the risky assumptions. | She has built a set end to end on fixture data on the VPS and the spike's findings are written up. |
 | 2. Spotify | Real Spotify adapter: login, playlist index sync, insert/remove, playback remote control, refresh on focus. | She builds a real Friday set with Flowkey, without key/BPM suggestions yet. |
-| 3. Key/BPM and operations | Key/BPM provider chain with local cache, Suggestions mode on real data, nightly sync, deploy to the VPS. | Suggestions run on her real library from the VPS. |
+| 3. Key/BPM and operations | Key/BPM provider chain with local cache, Suggestions mode on real data, nightly sync, production hardening of the VPS deploy. | Suggestions run on her real library from the VPS. |
 
 ## Phase 1 details
 

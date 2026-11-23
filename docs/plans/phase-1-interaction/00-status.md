@@ -16,9 +16,9 @@ Not planned yet (Gate 4).
 ## Assumptions and open questions
 1. Fixtures: waiting for her Exportify export (see decision 2026-11-23 below). Gate 1 does not wait for it; the
    fixtures are needed from the first slice that shows real tracks.
-2. Where does she try phase 1 — on Chris's laptop, or does it need a reachable host before phase 3's VPS?
+2. Does the VPS already run a reverse proxy (nginx, Traefik, Caddy)? If so, `edge` plugs into it (Gate 2, decision 11).
 
-## Decisions during Gate 1
+## Decisions during the gates
 - 2026-11-23: rhythms became generic **labels** (user-defined, each fed by one or more playlists), because her rhythm
   playlists are per year ("Flowing 2026") and Flowkey should suit other DJs too. **Found on** = earliest `added_at`
   over her playlists and Liked songs; suggestions sort newest found first by default; newest release and closest
@@ -33,6 +33,8 @@ Not planned yet (Gate 4).
   subset of it (repo is private). Key/BPM in the fixtures: from the export if it has them, otherwise filled in.
 - 2026-11-23: mockups updated: labels instead of rhythms, found and release year, sort choice, and a labels screen
   (`mockups/labels.html`). The interactive Design canvas in claude.ai is not updated; the static copies are leading.
+- 2026-11-23 (Gate 2): she tries phase 1 on the VPS behind basic auth, so a minimal deploy (HTTPS, basic auth,
+  `make deploy`) moves from phase 3 to phase 1.
 
 ## Notes for a fresh session
 - Chat with Chris in Dutch; number open questions. The repo is English.

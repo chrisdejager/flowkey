@@ -6,13 +6,14 @@ only the ports they plug into and the one-way doors below.
 
 ## Fit
 
-Three containers in docker compose. The API talks to three ports; in this phase every port has a fake adapter only.
+Three containers in docker compose, plus an `edge` proxy on the VPS, where she tries phase 1. The API talks to three ports; in this phase every port has a fake adapter only.
 The spike against the real Spotify API is throwaway code in `spike/`, outside the app.
 
 ```mermaid
 flowchart LR
     dj([DJ in her browser])
-    subgraph compose[docker compose]
+    subgraph compose[docker compose, on the VPS and locally]
+        edge[edge<br/>Caddy: HTTPS + basic auth, VPS only]
         web[web<br/>Angular 22]
         api[api<br/>nginx + PHP-FPM, Symfony 8.1]
         db[(db<br/>PostgreSQL 18)]
@@ -26,8 +27,9 @@ flowchart LR
     spike[spike/<br/>throwaway scripts]
     spotify[(Spotify Web API)]
 
-    dj --> web
-    web -- /api --> api
+    dj -- HTTPS --> edge
+    edge --> web
+    edge -- /api --> api
     api --> db
     api -- MusicSource --> src
     api -- Player --> player
@@ -37,7 +39,11 @@ flowchart LR
     spike -.-> spotify
 ```
 
-- `web/` is served by the Angular dev server in development and proxies `/api` to nginx; production serving is phase 3.
+- On the VPS, `edge` (Caddy) terminates HTTPS with an automatic certificate, asks for basic auth, serves the built
+  `web/` and forwards `/api` to the api's nginx. Locally, the Angular dev server serves `web/` and proxies `/api`;
+  there is no `edge` and no basic auth. A compose override file (`compose.vps.yaml`) adds `edge` and the built web.
+- Deploy in this phase: on the VPS, `make deploy` pulls `main`, builds the images, runs the migrations and restarts
+  the stack. The fake source's state lives in a named volume, so it survives a deploy; `make fixtures` resets it.
 - No scheduler container yet: the nightly sync is phase 3. Phase 1 runs the index sync on "Refresh" and from
   `make fixtures`.
 - No login: one user is seeded and `CurrentUser` returns them. Spotify login is phase 2.
@@ -263,11 +269,13 @@ playing.
 - The fake adapters log every call at `info` (`fake_source.insert`, `fake_player.play`), so a session shows what
   Spotify would have received.
 - Xdebug in trigger mode, on by default in dev. `docs/debugging.md` is written in slice 1.
-- A problem is reproduced locally from the fixtures: `make fixtures` resets the fake source to the fixture state.
+- A problem is reproduced locally from the fixtures: `make fixtures` resets the fake source to the fixture state. On
+  the VPS, `docker compose logs api` with the request id from the error message finds the request.
 
 ## External
 
-None at runtime in this phase. The spike only, from `spike/` with a local `.env` that is never committed:
+At runtime only the VPS edge, with env var names `FLOWKEY_HOST`, `BASIC_AUTH_USER` and `BASIC_AUTH_PASSWORD_HASH`
+(a bcrypt hash; the password itself is never stored on the VPS). No third-party API at runtime. The spike only, from `spike/` with a local `.env` that is never committed:
 `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_REDIRECT_URI`. Her Exportify export stays outside the repo;
 a converter turns a chosen subset into `fixtures/`.
 
@@ -292,7 +300,7 @@ a converter turns a chosen subset into `fixtures/`.
    work on positions. Protects: remove one occurrence; insert relative to the selected item.
 
 Two-way doors, deliberately light: the HTTP API (only our own web client uses it), the Angular state, the fake
-adapters, the synchronous index refresh, the fixture format.
+adapters, the synchronous index refresh, the fixture format, the edge proxy and the deploy.
 
 ## Decisions
 
@@ -321,3 +329,8 @@ adapters, the synchronous index refresh, the fixture format.
    record.
 10. Opening a source playlist: a plain list of her editable playlists (`GET /api/playlists`), not mocked at Gate 1 —
     the smallest screen that lets her pick one.
+11. She tries phase 1 on the VPS behind basic auth (Chris, 2026-11-23), so a minimal deploy moves forward from phase 3:
+    Caddy in front for HTTPS and basic auth, `make deploy` by hand. Caddy because it does certificates and basic auth
+    in one small config file; alternative: nginx plus certbot, two moving parts. If the VPS already runs a reverse
+    proxy, `edge` plugs into that instead. Phase 2's Spotify login replaces basic auth as the way in, but basic auth
+    may stay as an outer gate while the app is in Spotify's development mode.
