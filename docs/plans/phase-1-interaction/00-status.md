@@ -8,12 +8,13 @@
 Mode: autopilot (since 2026-11-23, slices 1–10, branch `phase-1-interaction/01-10` from `00-gates`; slice 11 guided)
 
 ## Resume here
-Build the first open slice in autopilot (one fresh subagent per slice, see software-factory).
+Build slice 2 (Source playlist and suggestions) in autopilot (one fresh subagent per slice, see software-factory).
+The stack runs with `make setup && make fixtures`; slice 1's decisions are in `slices/01-tracer-bullet.md`.
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 
-- [ ] 1. Tracer bullet
+- [x] 1. Tracer bullet — [log](slices/01-tracer-bullet.md)
 - [ ] 2. Source playlist and suggestions
 - [ ] 3. Insert
 - [ ] 4. Remove
@@ -33,6 +34,20 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
    ISRC, Added At; Key, Mode and Tempo only when "audio features" is ticked in its settings. No snapshot id, owner or
    collaborative flag: the converter fills those in. Until her export: a fictional sample in that format,
    `fixtures/exportify-sample/` (Chris, 2026-11-23).
+
+2. Slice 1 (2026-11-23): the slice plan said the picker shows "13 sample playlists"; the manifest has 13 rows, one of
+   them Liked songs, which is not a playlist. The picker shows the 12 playlists, the read-only "Afterglow favourites"
+   marked. Why: Liked songs is a separate list in the model (`MusicSource::likedSongs`). Cost to change: none.
+3. Slice 1: Messenger "on the sync transport" is read as "handled synchronously": no transport is routed, so a
+   command is handled at once in the same process. Why: `sync://` does the same with a second pass through the
+   middleware, which would log every command twice. Cost to change: one line in `api/config/packages/messenger.yaml`.
+4. Slice 1: the picker lists read-only playlists too (marked), since `GET /api/playlists` carries `editable`. Slice 2
+   decides whether a read-only one can be opened. Cost to change: a filter in `DbalPlaylistsQuery` or the template.
+5. Slice 1: host ports 8080 (nginx) and 4300 (web dev server), db not published, so Flowkey runs next to other
+   stacks (Taskmaster holds 80, 4200, 5432). Override with `FLOWKEY_HTTP_PORT` / `FLOWKEY_WEB_PORT`. Cost: none.
+6. Slice 1: `AGENTS.md` points at `docs/dependencies.md` for `make audit`, which does not exist yet. `make audit`
+   exists (composer audit + npm audit, both clean now); the doc and a CI audit workflow are left for whoever owns
+   the harness. Cost: a short doc.
 
 ## Decisions during the gates
 - 2026-11-23: rhythms became generic **labels** (user-defined, each fed by one or more playlists), because her rhythm
