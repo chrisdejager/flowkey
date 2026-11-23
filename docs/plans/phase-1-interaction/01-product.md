@@ -6,7 +6,8 @@ around it before? I jump between my rhythm playlists, old sets and the Spotify s
 
 ## Success metric
 Time to build a two-hour Friday set, measured by her own stopwatch for one set before Flowkey and one with it (phase 1:
-on fixture data). Target: half the time. Baseline: open question — see `00-status.md`.
+on fixture data). Her estimate today: about 8 hours. Target: half, about 4 hours. Not measured before phase 1 — she
+is sure it saves her a lot of time, and that is enough to start.
 
 ## Announcement — the blog post before the feature
 Flowkey is here. Open the set you are working on, click a track, and Flowkey shows which of your Liked songs fit next
@@ -34,5 +35,7 @@ sources and fixtures, offline.
 - Losing focus freezes the player; coming back resets it. The app never asks Spotify what is playing.
 
 ## Screens
-- `mockups/suggestions.html` — source playlist with insert slots, selected track, mode Suggestions, player bar.
+- `mockups/suggestions.html` — source playlist with insert slots, selected track, mode Suggestions with the label
+  filter, the sort choice and the found and release years, player bar.
 - `mockups/playlists.html` — the same screen in mode Playlists, one playlist opened around the selected track.
+- `mockups/labels.html` — her labels, each with its linked playlists; linking, unlinking and creating a label.
