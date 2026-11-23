@@ -2,7 +2,10 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { bpmDifference, keyRelation } from './matching';
 import { SetStore } from './set.store';
 
-/** Mode Suggestions: the matches of the selected track, newest found first (label filter and sort: slice 6). */
+/**
+ * Mode Suggestions: the matches of the selected track, newest found first (label filter and sort: slice 6). A click on
+ * a match makes it the candidate without playing it (play buttons: slice 8).
+ */
 @Component({
   selector: 'app-suggestions',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -30,8 +33,13 @@ import { SetStore } from './set.store';
               </thead>
               <tbody>
                 @for (suggestion of result.suggestions; track suggestion.reference) {
-                  <tr>
-                    <td><span class="title">{{ suggestion.title }}</span> <span class="artists">{{ suggestion.artists.join(', ') }}</span></td>
+                  @let isCandidate = suggestion.reference === store.candidate()?.reference;
+                  <tr [class.candidate]="isCandidate">
+                    <td>
+                      <button type="button" [attr.aria-pressed]="isCandidate" (click)="store.setCandidate(suggestion)">
+                        <span class="title">{{ suggestion.title }}</span> <span class="artists">{{ suggestion.artists.join(', ') }}</span>
+                      </button>
+                    </td>
                     <td>{{ suggestion.key }} <span class="relation">{{ relation(selected.key, suggestion.key) }}</span></td>
                     <td>{{ round(suggestion.bpm) }} <span class="relation">{{ difference(selected.bpm, suggestion.bpm) }}</span></td>
                     <td>{{ suggestion.foundYear ?? '–' }}</td>
@@ -54,6 +62,8 @@ import { SetStore } from './set.store';
     th { text-align: left; color: #666; font-weight: normal; font-size: 0.85em; border-bottom: 1px solid #ddd; }
     td { padding: 0.4rem 0.5rem 0.4rem 0; border-bottom: 1px solid #eee; font-variant-numeric: tabular-nums; }
     .title { font-weight: 500; display: block; }
+    button { padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; width: 100%; }
+    tr.candidate { background: #fff7ec; box-shadow: inset 3px 0 0 #e0912b; }
   `,
 })
 export class SuggestionsComponent {

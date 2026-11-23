@@ -1,5 +1,5 @@
 import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
-import { requestIdOf } from './request-id';
+import { errorCodeOf, requestIdOf } from './request-id';
 
 describe('requestIdOf', () => {
   it('is null for anything but an HTTP error', () => {
@@ -27,5 +27,18 @@ describe('requestIdOf', () => {
 
   it('is null when neither has one', () => {
     expect(requestIdOf(new HttpErrorResponse({ error: null, status: 0 }))).toBeNull();
+  });
+});
+
+describe('errorCodeOf', () => {
+  it('is the code of an API error body', () => {
+    expect(errorCodeOf(new HttpErrorResponse({ error: { error: 'change_refused', requestId: 'r-1' }, status: 409 }))).toBe('change_refused');
+  });
+
+  it('is null for anything but an HTTP error with a string code', () => {
+    expect(errorCodeOf({ error: { error: 'change_refused' } })).toBeNull();
+    for (const error of [null, 'change_refused', { error: 7 }, { requestId: 'r-1' }]) {
+      expect(errorCodeOf(new HttpErrorResponse({ error, status: 409 }))).toBeNull();
+    }
   });
 });

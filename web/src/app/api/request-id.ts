@@ -14,3 +14,12 @@ export function requestIdOf(failure: unknown): string | null {
   }
   return failure.headers.get('X-Request-Id');
 }
+
+/** The error code of a refused API call ({"error": …}), or null when the body has none. */
+export function errorCodeOf(failure: unknown): string | null {
+  if (!(failure instanceof HttpErrorResponse)) {
+    return null;
+  }
+  const body: unknown = failure.error;
+  return typeof body === 'object' && body !== null && 'error' in body && typeof body.error === 'string' ? body.error : null;
+}

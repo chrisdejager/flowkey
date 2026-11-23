@@ -55,6 +55,16 @@ export interface Suggestion {
   readonly reference: string;
 }
 
+/** POST /api/commands/insert-track: insert one track at a position (0-based; below the item at p is p + 1). */
+export interface InsertTrack {
+  readonly playlistId: string;
+  /** The snapshot the page shows: when the playlist changed meanwhile, the API answers 409 playlist_changed. */
+  readonly snapshotId: string;
+  readonly position: number;
+  readonly source: string;
+  readonly reference: string;
+}
+
 /** The body of every API error (Shared\UI\ApiExceptionSubscriber). */
 export interface ApiError {
   readonly error: string;

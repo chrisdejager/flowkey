@@ -37,7 +37,7 @@ describe('SetPageComponent', () => {
   };
   const text = (selector: string): string => words(root().querySelector(selector));
   const all = (selector: string): string[] => Array.from(root().querySelectorAll(selector), words);
-  const rows = (): HTMLButtonElement[] => Array.from(root().querySelectorAll<HTMLButtonElement>('app-source-playlist button'));
+  const rows = (): HTMLButtonElement[] => Array.from(root().querySelectorAll<HTMLButtonElement>('app-source-playlist button.row'));
 
   async function settle(): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve));
@@ -153,6 +153,124 @@ describe('SetPageComponent', () => {
     await settle();
 
     expect(text('app-suggestions [role=alert]')).toBe('Could not load the suggestions.');
+  });
+
+  /** The source playlist as she reads it: rows and insert slots in order. */
+  const left = (): string[] => all('app-source-playlist li');
+  const slots = (): HTMLButtonElement[] => Array.from(root().querySelectorAll<HTMLButtonElement>('app-source-playlist button.slot'));
+  const suggestionButtons = (): HTMLButtonElement[] => Array.from(root().querySelectorAll<HTMLButtonElement>('app-suggestions tbody button'));
+
+  /** Copper Wire selected, its matches Basalt Choir and Iron Lattice; Basalt Choir clicked. */
+  async function candidate(editable = true): Promise<void> {
+    await open(editable);
+    await select(2, suggestions([suggestion('Basalt Choir', '8A', 110.55, 2025), suggestion('Iron Lattice', '9A', 117.02, 2025)]));
+    suggestionButtons()[0]?.click();
+    await fixture.whenStable();
+  }
+
+  it('a click on a suggestion makes it the candidate, plays nothing, and shows the insert slots around the selected track', async () => {
+    await open();
+    await select(2, suggestions([suggestion('Basalt Choir', '8A', 110.55, 2025), suggestion('Iron Lattice', '9A', 117.02, 2025)]));
+    expect(slots()).toEqual([]);
+
+    suggestionButtons()[0]?.click();
+    await fixture.whenStable();
+
+    expect(suggestionButtons().map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+    expect(Array.from(root().querySelectorAll('app-suggestions tbody tr'), (tr) => tr.classList.contains('candidate'))).toEqual([true, false]);
+    expect(left()).toEqual([
+      '1 Ochre Morning Nordvik Collective 4A 92',
+      '2 Lantern Steps Nordvik Collective – –',
+      '+ Insert here: Basalt Choir',
+      '6 Copper Wire Nordvik Collective 8A 112',
+      '+ Insert here: Basalt Choir',
+    ]);
+    expect(slots().map((b) => b.getAttribute('aria-label'))).toEqual(['Insert Basalt Choir above Copper Wire', 'Insert Basalt Choir below Copper Wire']);
+    // http.verify() in afterEach: nothing was sent, so nothing plays.
+  });
+
+  it('another click changes the candidate; one candidate at most', async () => {
+    await candidate();
+
+    suggestionButtons()[1]?.click();
+    await fixture.whenStable();
+
+    expect(suggestionButtons().map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
+    expect(all('app-source-playlist .slot')).toEqual(['+ Insert here: Iron Lattice', '+ Insert here: Iron Lattice']);
+  });
+
+  it('shows no insert slots in a read-only playlist', async () => {
+    await candidate(false);
+
+    expect(suggestionButtons()[0]?.getAttribute('aria-pressed')).toBe('true');
+    expect(slots()).toEqual([]);
+  });
+
+  it('the slot below inserts there; the inserted track is selected, without candidate and slots, with its suggestions', async () => {
+    await candidate();
+
+    slots()[1]?.click();
+    await fixture.whenStable();
+    const post = http.expectOne({ method: 'POST', url: '/api/commands/insert-track' });
+    expect(post.request.body).toEqual({ playlistId: 'p-1', snapshotId: 's1', position: 6, source: 'fake', reference: 'ref-Basalt Choir' });
+    expect(slots().map((b) => b.disabled)).toEqual([true, true]);
+    post.flush(null, { status: 204, statusText: 'No Content' });
+    await settle();
+    http.expectOne('/api/playlists/p-1').flush({
+      ...playlist([item(0, 'Ochre Morning', '4A', 91.88), item(5, 'Copper Wire', '8A', 112.11), item(6, 'Basalt Choir', '8A', 110.55)]),
+      snapshotId: 's2',
+    });
+    await settle();
+    http.expectOne('/api/playlists/p-1/items/6/suggestions').flush(suggestions([suggestion('Iron Lattice', '9A', 117.02, 2025)]));
+    await settle();
+
+    expect(rows().map((r) => r.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
+    expect(text('app-selected-track')).toBe('Selected · #7 Basalt Choir Nordvik Collective Key 8A BPM 111');
+    expect(slots()).toEqual([]);
+    expect(all('app-suggestions tbody tr')).toEqual(['Iron Lattice Mika Holm, Lune 9A +1 117 +6 2025 2024']);
+    expect(suggestionButtons()[0]?.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('the slot above inserts at the selected position', async () => {
+    await candidate();
+
+    slots()[0]?.click();
+    await fixture.whenStable();
+
+    expect(http.expectOne('/api/commands/insert-track').request.body).toMatchObject({ position: 5 });
+  });
+
+  it('a refused change shows the message and the playlist as the source has it', async () => {
+    await candidate();
+
+    slots()[1]?.click();
+    await fixture.whenStable();
+    http.expectOne('/api/commands/insert-track').flush({ error: 'change_refused', requestId: 'r-7' }, { status: 409, statusText: 'Conflict' });
+    await settle();
+    http.expectOne('/api/playlists/p-1').flush({ ...playlist([item(0, 'Lantern Steps', null, null), item(1, 'Copper Wire')]), snapshotId: 's3' });
+    await settle();
+
+    expect(text('app-source-playlist [role=alert]')).toBe('Spotify refused the change. The playlist now shows what Spotify has. Request id: r-7');
+    expect(rows().map(words)).toEqual(['1 Lantern Steps Nordvik Collective – –', '2 Copper Wire Nordvik Collective 8A 112']);
+  });
+
+  it('a changed playlist says so; another failure says it could not insert', async () => {
+    await candidate();
+    slots()[1]?.click();
+    await fixture.whenStable();
+    http.expectOne('/api/commands/insert-track').flush({ error: 'playlist_changed', requestId: 'r-8' }, { status: 409, statusText: 'Conflict' });
+    await settle();
+    http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Ochre Morning', '4A', 91.88), item(5, 'Copper Wire', '8A', 112.11)]));
+    await settle();
+    expect(text('app-source-playlist [role=alert]')).toBe('The playlist changed in Spotify. It now shows what Spotify has; try again. Request id: r-8');
+
+    slots()[1]?.click();
+    await fixture.whenStable();
+    http.expectOne('/api/commands/insert-track').flush(null, { status: 502, statusText: 'Bad Gateway' });
+    await settle();
+    http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Ochre Morning', '4A', 91.88), item(5, 'Copper Wire', '8A', 112.11)]));
+    await settle();
+    expect(text('app-source-playlist [role=alert]')).toBe('Could not insert the track.');
   });
 
   it('shows the request id when the playlist cannot be opened', async () => {
