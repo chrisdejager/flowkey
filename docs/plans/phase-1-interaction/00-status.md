@@ -1,14 +1,14 @@
 # Status: phase 1 — interaction (offline)
 
 - Gate 1 — Product: APPROVED 2026-11-23
-- Gate 2 — Architecture: pending
+- Gate 2 — Architecture: in progress (draft in `02-architecture.md`, waiting for Chris)
 - Gate 3 — Program Design: pending
 - Gate 4 — Slice plan: pending
 
 Mode: autopilot (chosen in advance by Chris; confirm at Gate 4)
 
 ## Resume here
-Write Gate 2 (architecture) in `02-architecture.md`, then ask Chris to approve it.
+Ask Chris to approve Gate 2 or say what should change. Open first: question 2 below.
 
 ## Slices
 Not planned yet (Gate 4).
@@ -16,6 +16,7 @@ Not planned yet (Gate 4).
 ## Assumptions and open questions
 1. Fixtures: waiting for her Exportify export (see decision 2026-11-23 below). Gate 1 does not wait for it; the
    fixtures are needed from the first slice that shows real tracks.
+2. Where does she try phase 1 — on Chris's laptop, or does it need a reachable host before phase 3's VPS?
 
 ## Decisions during Gate 1
 - 2026-11-23: rhythms became generic **labels** (user-defined, each fed by one or more playlists), because her rhythm
