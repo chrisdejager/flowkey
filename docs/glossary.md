@@ -13,8 +13,10 @@ Domain terms as used in code and conversation. Keep in sync with the code.
 | Candidate | The one track in Suggestions or an opened playlist the DJ is considering. |
 | Insert slot | A dashed row above or below the selected track that inserts the candidate there. |
 | Liked songs | The DJ's standard Spotify Liked list; the only source of suggestions. |
-| Rhythm | One of Flowing, Staccato, Chaos, Lyrisch, Stilte. A recording can have two (it sits between rhythms). |
-| Rhythm playlist | A playlist the DJ links to a rhythm; its tracks have that rhythm. |
+| Label | A name the DJ defines to classify tracks, e.g. a rhythm (Flowing, Staccato, Chaos, Lyrisch, Stilte). A recording can have several. |
+| Label playlist | A playlist the DJ links to a label; its tracks have that label. A label can have several (e.g. one per year). |
+| Found on | The earliest date the DJ added a recording to any of her playlists or Liked songs (Spotify's `added_at`). |
+| Rhythm | Our first user's labels for how a track moves. Not a code term: in code it is a label. |
 | Set | A playlist the DJ played at an event, e.g. "Perjantaitanssit 12.9.2025" (Friday dances). |
 | Camelot key | Harmonic key as 1–12 plus A (minor) or B (major), e.g. 8A. |
 | Camelot neighbours | Same code, ±1 number, or the same number with the other letter. |

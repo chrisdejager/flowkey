@@ -18,6 +18,17 @@ Not planned yet (Gate 4).
 2. Fixtures: a one-off export of a few of her real playlists needs Spotify access — part of the spike, or Chris
    exports them by hand?
 
+3. Mockups in `mockups/` still say "rhythm" and show no found year or sort choice; update them before Gate 1 is
+   approved, or accept the spec as leading.
+
+## Decisions during Gate 1
+- 2026-11-23: rhythms became generic **labels** (user-defined, each fed by one or more playlists), because her rhythm
+  playlists are per year ("Flowing 2026") and Flowkey should suit other DJs too. **Found on** = earliest `added_at`
+  over her playlists and Liked songs; suggestions sort newest found first by default; newest release and closest
+  BPM are the other choices. No "found this year" filter (Chris: sorting is enough). No fallback year per playlist
+  for now. Suggesting new label
+  playlists during sync and label groups: later.
+
 ## Notes for a fresh session
 - Chat with Chris in Dutch; number open questions. The repo is English.
 - The whole v1 scope is in `docs/spec.md`; this phase only builds the interaction, offline, on fakes and fixtures.
