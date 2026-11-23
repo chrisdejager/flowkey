@@ -5,8 +5,12 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Library\Domain\Playlist;
 
 use App\Library\Domain\InvalidValue;
+use App\Library\Domain\Playlist\ForeignTrack;
 use App\Library\Domain\Playlist\Playlist;
+use App\Library\Domain\Playlist\PlaylistChanged;
 use App\Library\Domain\Playlist\PlaylistItem;
+use App\Library\Domain\Playlist\PlaylistNotEditable;
+use App\Library\Domain\Playlist\PositionOutOfRange;
 use App\Library\Domain\PlaylistId;
 use App\Library\Domain\PlaylistReference;
 use App\Library\Domain\Position;
@@ -136,13 +140,121 @@ final class PlaylistTest extends TestCase
             new PlaylistReference(Source::Fake, 'x'), 'X', new SnapshotId('s1'), true, $itemsKnown, 2, $items);
     }
 
+    #[Test]
+    public function insert_allowed_at_any_position_from_0_to_count(): void
+    {
+        $playlist = self::playlist(2, [self::item(0, 't1'), self::item(1, 't2')]);
+
+        foreach ([0, 1, 2] as $at) {
+            $playlist->assertCanInsert(new Position($at), self::track('t9'), new SnapshotId('s1'));
+        }
+
+        $this->expectException(PositionOutOfRange::class);
+        $this->expectExceptionMessage('Playlist 019ab0c0-1111-7000-8000-000000000001 has 2 items: a track goes at position 0 to 2, not 3.');
+        $playlist->assertCanInsert(new Position(3), self::track('t9'), new SnapshotId('s1'));
+    }
+
+    #[Test]
+    public function insert_refused_when_snapshot_differs(): void
+    {
+        $this->expectException(PlaylistChanged::class);
+        $this->expectExceptionMessage('Playlist 019ab0c0-1111-7000-8000-000000000001 is at snapshot s1, not s0: it changed in the source.');
+
+        self::playlist(0)->assertCanInsert(new Position(0), self::track('t9'), new SnapshotId('s0'));
+    }
+
+    #[Test]
+    public function insert_refused_when_not_editable(): void
+    {
+        $this->expectException(PlaylistNotEditable::class);
+        $this->expectExceptionMessage('Playlist 019ab0c0-1111-7000-8000-000000000001 cannot be changed from Flowkey.');
+
+        self::playlist(0, editable: false)->assertCanInsert(new Position(0), self::track('t9'), new SnapshotId('s1'));
+    }
+
+    #[Test]
+    public function insert_refused_when_the_items_are_not_known(): void
+    {
+        $this->expectException(PlaylistNotEditable::class);
+
+        self::playlist(3, itemsKnown: false)->assertCanInsert(new Position(0), self::track('t9'), new SnapshotId('s1'));
+    }
+
+    #[Test]
+    public function insert_refused_for_a_track_from_another_source(): void
+    {
+        $this->expectException(ForeignTrack::class);
+        $this->expectExceptionMessage('A fake playlist only holds fake tracks, got one from spotify.');
+
+        self::playlist(0)->assertCanInsert(new Position(0), new TrackReference(Source::Spotify, 't9'), new SnapshotId('s1'));
+    }
+
+    #[Test]
+    public function inserted_shifts_later_items_down(): void
+    {
+        $items = [self::item(0, 't0'), self::item(1, 't1'), self::item(2, 't2')];
+        $playlist = self::playlist(3, $items);
+
+        $playlist->inserted(new Position(1), self::track('t9'), new \DateTimeImmutable('2026-11-23T10:00:00+00:00'), new SnapshotId('s2'));
+
+        self::assertSame([[0, 't0'], [1, 't9'], [2, 't1'], [3, 't2']], self::positions($playlist));
+        self::assertSame([$items[0], $items[1], $items[2]], [$playlist->items()[0], $playlist->items()[2], $playlist->items()[3]], 'the same items, moved');
+        self::assertEquals(new \DateTimeImmutable('2026-11-23T10:00:00+00:00'), $playlist->items()[1]->addedAt());
+        self::assertSame($playlist, $playlist->items()[1]->playlist);
+        self::assertSame('s2', $playlist->snapshot()->value);
+        self::assertSame(4, $playlist->trackCount());
+    }
+
+    #[Test]
+    public function inserted_at_the_start_and_at_the_end(): void
+    {
+        $playlist = self::playlist(1, [self::item(0, 't0')]);
+
+        $playlist->inserted(new Position(0), self::track('t8'), new \DateTimeImmutable(), new SnapshotId('s2'));
+        $playlist->inserted(new Position(2), self::track('t9'), new \DateTimeImmutable(), new SnapshotId('s3'));
+
+        self::assertSame([[0, 't8'], [1, 't0'], [2, 't9']], self::positions($playlist));
+    }
+
+    #[Test]
+    public function inserted_refuses_a_place_that_does_not_exist_and_changes_nothing(): void
+    {
+        $playlist = self::playlist(1, [self::item(0, 't0')]);
+
+        try {
+            $playlist->inserted(new Position(2), self::track('t9'), new \DateTimeImmutable(), new SnapshotId('s2'));
+            self::fail('accepted');
+        } catch (PositionOutOfRange) {
+        }
+        try {
+            $playlist->inserted(new Position(0), new TrackReference(Source::Spotify, 't9'), new \DateTimeImmutable(), new SnapshotId('s2'));
+            self::fail('accepted');
+        } catch (ForeignTrack) {
+        }
+
+        self::assertSame([[0, 't0']], self::positions($playlist));
+        self::assertSame('s1', $playlist->snapshot()->value);
+        self::assertSame(1, $playlist->trackCount());
+    }
+
+    /** @return list<array{int, string}> */
+    private static function positions(Playlist $playlist): array
+    {
+        return array_map(static fn (PlaylistItem $item): array => [$item->position()->value, $item->track()->externalId], $playlist->items());
+    }
+
+    private static function track(string $id): TrackReference
+    {
+        return new TrackReference(Source::Fake, $id);
+    }
+
     private static function item(int $position, string $track): PlaylistItem
     {
         return new PlaylistItem(new Position($position), new TrackReference(Source::Fake, $track), null);
     }
 
     /** @param list<PlaylistItem> $items */
-    private static function playlist(int $trackCount, array $items = []): Playlist
+    private static function playlist(int $trackCount, array $items = [], bool $editable = true, bool $itemsKnown = true): Playlist
     {
         return Playlist::fromSource(
             PlaylistId::fromString('019ab0c0-1111-7000-8000-000000000001'),
@@ -150,8 +262,8 @@ final class PlaylistTest extends TestCase
             new PlaylistReference(Source::Fake, 'flowing_2025'),
             'Flowing 2025',
             new SnapshotId('s1'),
-            true,
-            true,
+            $editable,
+            $itemsKnown,
             $trackCount,
             $items,
         );

@@ -13,6 +13,9 @@ interface PlaylistRepository
     /** A new, unused id for a playlist that is indexed for the first time. */
     public function nextId(): PlaylistId;
 
+    /** Her playlist with this id; throws UnknownPlaylist when the index has none (or it is someone else's). */
+    public function get(UserId $user, PlaylistId $id): Playlist;
+
     public function byReference(UserId $user, PlaylistReference $reference): ?Playlist;
 
     /** Writes the playlist right away; a save with an outdated version fails (optimistic lock). */

@@ -5,6 +5,7 @@ declare(strict_types=1);
 // Behat: the few scenarios she reads and confirms (php-ddd-stack, Tests), in the spec's wording. One suite, through
 // the Symfony kernel in-process (FriendsOfBehat SymfonyExtension), on the test database and the in-memory fake source.
 
+use App\Tests\Behat\InsertContext;
 use App\Tests\Behat\SuggestionsContext;
 use Behat\Config\Config;
 use Behat\Config\Extension;
@@ -14,7 +15,7 @@ use FriendsOfBehat\SymfonyExtension\ServiceContainer\SymfonyExtension;
 
 return new Config()->withProfile(
     new Profile('default')
-        ->withSuite(new Suite('api')->withPaths('%paths.base%/features')->withContexts(SuggestionsContext::class))
+        ->withSuite(new Suite('api')->withPaths('%paths.base%/features')->withContexts(SuggestionsContext::class, InsertContext::class))
         ->withExtension(new Extension(SymfonyExtension::class, [
             'bootstrap' => 'tests/bootstrap.php',
             'kernel' => ['class' => App\Kernel::class, 'environment' => 'test'],

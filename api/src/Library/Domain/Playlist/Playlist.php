@@ -7,12 +7,15 @@ namespace App\Library\Domain\Playlist;
 use App\Library\Domain\InvalidValue;
 use App\Library\Domain\PlaylistId;
 use App\Library\Domain\PlaylistReference;
+use App\Library\Domain\Position;
 use App\Library\Domain\SnapshotId;
+use App\Library\Domain\TrackReference;
 use App\Library\Domain\UserId;
 
 /**
  * One of the DJ's playlists in a source, as indexed, with its items. The source is leading: the index takes over its
- * name, snapshot, editable flag and items on every sync (replacedBySource).
+ * name, snapshot, editable flag and items on every sync (replacedBySource). A targeted change (insert) is checked
+ * here first, applied by the source, then recorded here with the source's new snapshot.
  */
 final class Playlist
 {
@@ -23,12 +26,13 @@ final class Playlist
     private int $version = 0;
 
     /**
-     * In position order (Doctrine loads them ordered by position). A plain list in the domain; Doctrine swaps in its
-     * own collection when it saves or loads the playlist, so only iterate it.
+     * A plain list in the domain; Doctrine swaps in its own collection when it saves or loads the playlist. So only
+     * iterate it or append to it ([] works on both): replacing it in a targeted change would make Doctrine delete
+     * every row. Not kept in order after an insert; items() sorts.
      *
-     * @var iterable<PlaylistItem>
+     * @var list<PlaylistItem>|(\ArrayAccess<int|null, PlaylistItem>&\Traversable<int, PlaylistItem>)
      */
-    private iterable $items;
+    private array|\ArrayAccess $items;
 
     /** @param list<PlaylistItem> $items */
     private function __construct(
@@ -67,6 +71,40 @@ final class Playlist
         $this->editable = $editable;
         $this->itemsKnown = $itemsKnown;
         $this->trackCount = $trackCount;
+    }
+
+    /**
+     * Guards only; the source applies the change.
+     *
+     * @throws PlaylistNotEditable when she may not change it, or its items are not known
+     * @throws PlaylistChanged     when the index holds another snapshot than the one the change was made for
+     * @throws ForeignTrack|PositionOutOfRange
+     */
+    public function assertCanInsert(Position $at, TrackReference $track, SnapshotId $expected): void
+    {
+        if (!$this->editable || !$this->itemsKnown) {
+            throw new PlaylistNotEditable($this->id);
+        }
+        if (!$this->snapshot->equals($expected)) {
+            throw new PlaylistChanged($this->id, $this->snapshot, $expected);
+        }
+        $this->assertPlaceable($at, $track);
+    }
+
+    /** The source inserted the track at $at (items from there on move one down) and handed out its new snapshot. */
+    public function inserted(Position $at, TrackReference $track, \DateTimeImmutable $addedAt, SnapshotId $new): void
+    {
+        $this->assertPlaceable($at, $track);
+        foreach ($this->items as $item) {
+            if ($item->position()->value >= $at->value) {
+                $item->movedTo(new Position($item->position()->value + 1));
+            }
+        }
+        $item = new PlaylistItem($at, $track, $addedAt);
+        $item->belongTo($this);
+        $this->items[] = $item;
+        $this->snapshot = $new;
+        ++$this->trackCount;
     }
 
     public function id(): PlaylistId
@@ -116,6 +154,7 @@ final class Playlist
         foreach ($this->items as $item) {
             $items[] = $item;
         }
+        usort($items, static fn (PlaylistItem $a, PlaylistItem $b): int => $a->position()->value <=> $b->position()->value);
 
         return $items;
     }
@@ -124,6 +163,17 @@ final class Playlist
     public function version(): int
     {
         return $this->version;
+    }
+
+    private function assertPlaceable(Position $at, TrackReference $track): void
+    {
+        if ($track->source !== $this->reference->source) {
+            throw new ForeignTrack($this->reference->source, $track->source);
+        }
+        $count = \count($this->items());
+        if ($at->value > $count) {
+            throw new PositionOutOfRange($this->id, $count, $at);
+        }
     }
 
     /**

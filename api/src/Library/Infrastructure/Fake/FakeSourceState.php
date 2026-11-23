@@ -30,6 +30,23 @@ final readonly class FakeSourceState
         throw new \RuntimeException(\sprintf('The fake source has no playlist "%s".', $id));
     }
 
+    /** This state with $playlist in place of the playlist with its id. */
+    public function withPlaylist(FakePlaylist $playlist): self
+    {
+        $this->playlist($playlist->id); // throws when there is none
+
+        return new self(
+            array_map(static fn (FakePlaylist $old): FakePlaylist => $old->id === $playlist->id ? $playlist : $old, $this->playlists),
+            $this->tracks,
+            $this->likedSongs,
+        );
+    }
+
+    public function hasTrack(string $id): bool
+    {
+        return array_any($this->tracks, static fn (FakeTrack $track): bool => $track->id === $id);
+    }
+
     public function track(string $id): FakeTrack
     {
         foreach ($this->tracks as $track) {

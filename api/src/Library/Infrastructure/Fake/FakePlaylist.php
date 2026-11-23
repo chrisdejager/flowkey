@@ -16,4 +16,24 @@ final readonly class FakePlaylist
         public array $items,
     ) {
     }
+
+    /**
+     * The fake's snapshot rule: the first 16 hex characters of a SHA-256 over the track ids in order, so the same
+     * export always gives the same state and a changed playlist gets a new snapshot.
+     *
+     * @param list<FakeItem> $items
+     */
+    public static function snapshotOf(array $items): string
+    {
+        return substr(hash('sha256', implode("\n", array_map(static fn (FakeItem $item): string => $item->track, $items))), 0, 16);
+    }
+
+    /** This playlist with $item at $at (0 … the item count), the items from there on one down, and its new snapshot. */
+    public function withInserted(int $at, FakeItem $item): self
+    {
+        $items = $this->items;
+        array_splice($items, $at, 0, [$item]);
+
+        return new self($this->id, $this->name, $this->editable, self::snapshotOf($items), $items);
+    }
 }

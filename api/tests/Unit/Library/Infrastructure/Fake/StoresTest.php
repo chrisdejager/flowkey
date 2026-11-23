@@ -95,6 +95,68 @@ final class StoresTest extends TestCase
     }
 
     #[Test]
+    public function the_in_memory_store_changes_its_state(): void
+    {
+        $store = new InMemoryFakeSourceStore();
+        $store->save(self::state());
+
+        $changed = $store->change(static fn (FakeSourceState $state): FakeSourceState => new FakeSourceState([], likedSongs: [new FakeItem(\count($state->playlists).' playlist')]));
+
+        self::assertEquals(new FakeSourceState([], likedSongs: [new FakeItem('1 playlist')]), $changed);
+        self::assertSame($changed, $store->load());
+    }
+
+    #[Test]
+    public function the_json_file_store_changes_the_state_on_disk_under_a_lock(): void
+    {
+        $path = $this->directory.'/var/state.json';
+        new JsonFileFakeSourceStore($path)->save(new FakeSourceState([]));
+        $store = new JsonFileFakeSourceStore($path);
+        new JsonFileFakeSourceStore($path)->save(self::state()); // another process wrote after this store was made
+        $lockedDuringTheChange = null;
+
+        $changed = $store->change(function (FakeSourceState $state) use ($path, &$lockedDuringTheChange): FakeSourceState {
+            $lockedDuringTheChange = !self::lockable($path.'.lock');
+
+            return new FakeSourceState([], likedSongs: [new FakeItem(\count($state->playlists).' playlist')]);
+        });
+
+        self::assertTrue($lockedDuringTheChange, 'a second writer waits');
+        self::assertTrue(self::lockable($path.'.lock'), 'the lock is released afterwards');
+        self::assertEquals(new FakeSourceState([], likedSongs: [new FakeItem('1 playlist')]), $changed, 'the change saw the state on disk');
+        self::assertEquals($changed, new JsonFileFakeSourceStore($path)->load());
+    }
+
+    #[Test]
+    public function a_failed_change_writes_nothing_and_releases_the_lock(): void
+    {
+        $path = $this->directory.'/var/state.json';
+        $store = new JsonFileFakeSourceStore($path);
+        $store->save(self::state());
+
+        try {
+            $store->change(static fn (): FakeSourceState => throw new \RuntimeException('refused'));
+            self::fail('no exception');
+        } catch (\RuntimeException $e) {
+            self::assertSame('refused', $e->getMessage());
+        }
+
+        self::assertEquals(self::state(), $store->load());
+        self::assertTrue(self::lockable($path.'.lock'));
+    }
+
+    #[Test]
+    public function a_change_that_cannot_lock_says_where(): void
+    {
+        mkdir($this->directory.'/var', 0o775, true);
+        chmod($this->directory.'/var', 0o555);
+
+        $this->expectExceptionMessage('Cannot lock '.$this->directory.'/var/state.json.lock.');
+
+        new JsonFileFakeSourceStore($this->directory.'/var/state.json')->change(static fn (FakeSourceState $state): FakeSourceState => $state);
+    }
+
+    #[Test]
     public function a_store_without_a_file_says_to_seed_it(): void
     {
         $this->expectExceptionMessage('The fake source has no state at /nonexistent/state.json yet: run make fixtures.');
@@ -119,6 +181,18 @@ final class StoresTest extends TestCase
         $this->expectExceptionMessage('Cannot write the fake source state to '.$this->directory.'/var/state.json.tmp.');
 
         new JsonFileFakeSourceStore($this->directory.'/var/state.json')->save(self::state());
+    }
+
+    /** Whether another open file could take the lock now (flock locks belong to the open file, also within one process). */
+    private static function lockable(string $path): bool
+    {
+        $handle = fopen($path, 'c');
+        self::assertNotFalse($handle);
+        try {
+            return flock($handle, \LOCK_EX | \LOCK_NB);
+        } finally {
+            fclose($handle);
+        }
     }
 
     private static function state(): FakeSourceState

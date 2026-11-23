@@ -39,7 +39,10 @@ sequenceDiagram
   `payload`, `outcome`, `duration_ms` (and `exception` when it failed) — `CommandLoggingMiddleware`. With the payload
   a command can be replayed.
 - The fake adapters log every call at info (`fake_source.playlists`, `fake_source.items`, `fake_source.liked_songs`,
-  later `fake_source.insert`, `fake_player.play`), so a session's log shows what Spotify would have received.
+  `fake_source.insert` with position, track and new snapshot, `fake_source.refused` with the reason; later
+  `fake_player.play`), so a session's log shows what Spotify would have received.
+- A refusal the API answers (`409 playlist_changed`, `change_refused`, `400 invalid_command`, …) is one info line,
+  `request refused`, with the error code and exception class.
 - Dev logs at `info` and leaves out the noisy channels `event`, `doctrine`, `messenger` and `deprecation`
   (`api/config/packages/monolog.yaml`). To see every SQL query, set `level: debug` and remove `"!doctrine"` there.
 - Tests log warnings and up to `api/var/log/test.log` only, so the test output stays clean.
@@ -63,6 +66,7 @@ normal requests and test runs pay nothing.
   real sync, so every session starts from the same state.
 - The fake source's whole state is `api/var/fake-source/state.json`, readable JSON: look at it, or edit it and run
   `docker compose exec php bin/console flowkey:index:refresh` to see what the sync does with a change in the source.
+  An insert changes it under an exclusive `flock` on `state.json.lock` next to it.
 - The index is plain PostgreSQL: `make psql` (dev database `flowkey`; the tests use `flowkey_test`, rebuilt by
   `make db-test-reset`).
   Why a track gets no suggestions: its key/BPM status is in `audio_features` (`not_found`, or a null `bpm`), found on in

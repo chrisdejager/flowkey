@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Library\Infrastructure\Fake;
 
+use App\Library\Application\Port\ChangeRefused;
 use App\Library\Application\Port\SourcePlaylist;
 use App\Library\Application\Port\SourceTrack;
 use App\Library\Domain\PlaylistReference;
+use App\Library\Domain\Position;
 use App\Library\Domain\ReleaseDate;
 use App\Library\Domain\SnapshotId;
 use App\Library\Domain\Source;
@@ -27,11 +29,12 @@ use PHPUnit\Framework\TestCase;
 final class FakeMusicSourceTest extends TestCase
 {
     private TestHandler $log;
+    private InMemoryFakeSourceStore $store;
     private FakeMusicSource $source;
 
     protected function setUp(): void
     {
-        $store = new InMemoryFakeSourceStore();
+        $this->store = $store = new InMemoryFakeSourceStore();
         $store->save(new FakeSourceState(
             [
                 new FakePlaylist('flowing_2025', 'Flowing 2025', true, 's1', [new FakeItem('t1', '2025-03-21T20:25:09+00:00'), new FakeItem('t2'), new FakeItem('t1', null)]),
@@ -89,6 +92,106 @@ final class FakeMusicSourceTest extends TestCase
         $this->expectExceptionMessage('The fake source has no spotify playlists.');
 
         $this->source->items(new PlaylistReference(Source::Spotify, 'flowing_2025'));
+    }
+
+    #[Test]
+    public function insert_changes_the_snapshot_and_the_order(): void
+    {
+        $before = new \DateTimeImmutable('-1 second');
+
+        $snapshot = $this->source->insert(self::flowing(), new Position(1), new TrackReference(Source::Fake, 't2'));
+
+        $playlist = $this->store->load()->playlist('flowing_2025');
+        self::assertSame(['t1', 't2', 't2', 't1'], array_map(static fn (FakeItem $item): string => $item->track, $playlist->items));
+        self::assertSame($playlist->snapshot, $snapshot->value);
+        self::assertNotSame('s1', $snapshot->value);
+        self::assertSame(FakePlaylist::snapshotOf($playlist->items), $snapshot->value, 'the same rule as the import');
+        self::assertEquals($snapshot, $this->source->snapshotOf(self::flowing()));
+        $addedAt = new \DateTimeImmutable((string) $playlist->items[1]->addedAt);
+        self::assertGreaterThanOrEqual($before, $addedAt);
+        self::assertLessThanOrEqual(new \DateTimeImmutable('+1 second'), $addedAt);
+        self::assertSame('2025-03-21T20:25:09+00:00', $playlist->items[0]->addedAt, 'the others keep theirs');
+        self::assertSame('afterglow', $this->store->load()->playlists[1]->id, 'the other playlists stay where they are');
+        $this->assertLogged('fake_source.insert', ['playlist' => 'flowing_2025', 'position' => 1, 'track' => 't2', 'snapshot' => $snapshot->value]);
+    }
+
+    #[Test]
+    public function insert_at_the_end(): void
+    {
+        $this->source->insert(self::flowing(), new Position(3), new TrackReference(Source::Fake, 't2'));
+
+        self::assertSame(['t1', 't2', 't1', 't2'], array_map(static fn (FakeItem $item): string => $item->track, $this->store->load()->playlist('flowing_2025')->items));
+    }
+
+    #[Test]
+    public function refused_change_leaves_state_untouched(): void
+    {
+        $state = $this->store->load();
+        $this->source->refuseNextChange();
+
+        try {
+            $this->source->insert(self::flowing(), new Position(0), new TrackReference(Source::Fake, 't2'));
+            self::fail('accepted');
+        } catch (ChangeRefused $refused) {
+            self::assertSame('The fake source refuses this change, as asked (refuseNextChange).', $refused->getMessage());
+        }
+
+        self::assertSame($state, $this->store->load());
+        $this->assertLogged('fake_source.refused', ['playlist' => 'flowing_2025', 'reason' => $refused->getMessage()]);
+        $this->source->insert(self::flowing(), new Position(0), new TrackReference(Source::Fake, 't2'));
+        self::assertCount(4, $this->store->load()->playlist('flowing_2025')->items, 'only the next change is refused');
+    }
+
+    /** @return iterable<string, array{string, int, string, string}> */
+    public static function changesSpotifyRefuses(): iterable
+    {
+        yield 'a playlist she cannot edit' => ['afterglow', 0, 't1', 'Playlist afterglow is not hers to change.'];
+        yield 'a position past the end' => ['flowing_2025', 4, 't1', 'Playlist flowing_2025 has 3 items, no position 4.'];
+        yield 'a track it does not know' => ['flowing_2025', 0, 't7', 'The fake source has no track "t7".'];
+    }
+
+    #[Test]
+    #[\PHPUnit\Framework\Attributes\DataProvider('changesSpotifyRefuses')]
+    public function refuses_what_spotify_would_refuse(string $playlist, int $at, string $track, string $reason): void
+    {
+        $state = $this->store->load();
+
+        try {
+            $this->source->insert(new PlaylistReference(Source::Fake, $playlist), new Position($at), new TrackReference(Source::Fake, $track));
+            self::fail('accepted');
+        } catch (ChangeRefused $refused) {
+            self::assertSame($reason, $refused->getMessage());
+        }
+        self::assertSame($state, $this->store->load());
+    }
+
+    #[Test]
+    public function refuses_a_track_of_another_source(): void
+    {
+        $this->expectException(ChangeRefused::class);
+        $this->expectExceptionMessage('The fake source has no track "t1".');
+
+        $this->source->insert(self::flowing(), new Position(0), new TrackReference(Source::Spotify, 't1'));
+    }
+
+    #[Test]
+    public function changes_only_its_own_source(): void
+    {
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('The fake source has no spotify playlists.');
+
+        $this->source->insert(new PlaylistReference(Source::Spotify, 'flowing_2025'), new Position(0), new TrackReference(Source::Fake, 't1'));
+    }
+
+    #[Test]
+    public function snapshot_of_a_playlist_is_its_current_one(): void
+    {
+        self::assertEquals(new SnapshotId('s2'), $this->source->snapshotOf(new PlaylistReference(Source::Fake, 'afterglow')));
+    }
+
+    private static function flowing(): PlaylistReference
+    {
+        return new PlaylistReference(Source::Fake, 'flowing_2025');
     }
 
     /** @param array<string, mixed> $context */

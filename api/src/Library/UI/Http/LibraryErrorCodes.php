@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Library\UI\Http;
 
+use App\Library\Application\Port\ChangeRefused;
 use App\Library\Domain\Playlist\NoItemAtPosition;
+use App\Library\Domain\Playlist\PlaylistChanged;
+use App\Library\Domain\Playlist\PlaylistNotEditable;
 use App\Library\Domain\Playlist\UnknownPlaylist;
 use App\Shared\UI\ErrorCodeMap;
 
@@ -16,6 +19,9 @@ final class LibraryErrorCodes implements ErrorCodeMap
         return [
             UnknownPlaylist::class => [404, 'unknown_playlist'],
             NoItemAtPosition::class => [404, 'no_item_at_position'],
+            PlaylistChanged::class => [409, 'playlist_changed'],
+            PlaylistNotEditable::class => [409, 'playlist_not_editable'],
+            ChangeRefused::class => [409, 'change_refused'],
         ];
     }
 }

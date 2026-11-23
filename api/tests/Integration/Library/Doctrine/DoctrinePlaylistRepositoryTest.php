@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Library\Doctrine;
 
 use App\Library\Domain\Playlist\PlaylistItem;
+use App\Library\Domain\Playlist\UnknownPlaylist;
+use App\Library\Domain\PlaylistId;
 use App\Library\Domain\PlaylistReference;
 use App\Library\Domain\Position;
 use App\Library\Domain\SnapshotId;
@@ -129,6 +131,44 @@ final class DoctrinePlaylistRepositoryTest extends DatabaseTestCase
         $this->repository->save($loaded);
 
         self::assertSame([[0, 't3'], [1, 't1']], $this->connection()->fetchAllNumeric('SELECT position, external_id FROM playlist_item ORDER BY position'));
+    }
+
+    #[Test]
+    public function insert_in_the_middle_shifts_later_positions_in_one_flush(): void
+    {
+        $this->givenTracks('t1', 't2', 't3', 't9');
+        $playlist = self::playlist(self::ID, 'flowing_2025');
+        $playlist->replacedBySource('Flowing 2025', new SnapshotId('s2'), true, true, 3, [self::item(0, 't1'), self::item(1, 't2'), self::item(2, 't3')]);
+        $this->repository->save($playlist);
+        $ids = $this->connection()->fetchFirstColumn('SELECT id FROM playlist_item ORDER BY position');
+        $this->entityManager()->clear();
+        $loaded = $this->repository->get(UserId::fromString(SeededCurrentUser::ID), PlaylistId::fromString(self::ID));
+
+        $loaded->inserted(new Position(1), new TrackReference(Source::Fake, 't9'), new \DateTimeImmutable('2026-11-23T10:00:00+00:00'), new SnapshotId('s3'));
+        $this->repository->save($loaded);
+
+        self::assertSame(
+            [[0, 't1', $ids[0]], [1, 't9', null], [2, 't2', $ids[1]], [3, 't3', $ids[2]]],
+            array_map(
+                static fn (array $row): array => [$row[0], $row[1], \in_array($row[2], $ids, true) ? $row[2] : null],
+                $this->connection()->fetchAllNumeric('SELECT position, external_id, id FROM playlist_item ORDER BY position'),
+            ),
+            'the old rows moved, one row was added',
+        );
+        self::assertSame(['snapshot_id' => 's3', 'track_count' => 4], $this->connection()->fetchAssociative('SELECT snapshot_id, track_count FROM playlist'));
+    }
+
+    #[Test]
+    public function get_finds_her_playlist_by_id_and_nobody_elses(): void
+    {
+        $this->connection()->insert('app_user', ['id' => self::OTHER_USER]);
+        $this->repository->save(self::playlist(self::ID, 'flowing_2025', user: self::OTHER_USER));
+        $this->entityManager()->clear();
+
+        self::assertSame('flowing_2025', $this->repository->get(UserId::fromString(self::OTHER_USER), PlaylistId::fromString(self::ID))->reference()->externalId);
+
+        $this->expectException(UnknownPlaylist::class);
+        $this->repository->get(UserId::fromString(SeededCurrentUser::ID), PlaylistId::fromString(self::ID));
     }
 
     #[Test]

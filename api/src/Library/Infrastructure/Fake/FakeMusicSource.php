@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Library\Infrastructure\Fake;
 
+use App\Library\Application\Port\ChangeRefused;
 use App\Library\Application\Port\MusicSource;
 use App\Library\Application\Port\SourcePlaylist;
 use App\Library\Application\Port\SourceTrack;
 use App\Library\Domain\PlaylistReference;
+use App\Library\Domain\Position;
 use App\Library\Domain\ReleaseDate;
 use App\Library\Domain\SnapshotId;
 use App\Library\Domain\Source;
@@ -16,12 +18,22 @@ use Psr\Log\LoggerInterface;
 
 /**
  * The music source of phase 1: a real adapter of the port, on a FakeSourceStore. Every call is logged at info
- * (fake_source.*), so a session's log shows what Spotify would have received.
+ * (fake_source.*), so a session's log shows what Spotify would have received. A change refuses what Spotify would
+ * refuse (a playlist she cannot edit, a position past the end, an unknown track), and the next change when a test
+ * asked for it (refuseNextChange).
  */
-final readonly class FakeMusicSource implements MusicSource
+final class FakeMusicSource implements MusicSource
 {
-    public function __construct(private FakeSourceStore $store, private LoggerInterface $logger)
+    private bool $refuseNext = false;
+
+    public function __construct(private readonly FakeSourceStore $store, private readonly LoggerInterface $logger)
     {
+    }
+
+    /** Tests and the "Spotify refuses a change" scenario: the next insert or remove throws ChangeRefused. */
+    public function refuseNextChange(): void
+    {
+        $this->refuseNext = true;
     }
 
     public function playlists(): array
@@ -42,9 +54,7 @@ final readonly class FakeMusicSource implements MusicSource
 
     public function items(PlaylistReference $playlist): array
     {
-        if (Source::Fake !== $playlist->source) {
-            throw new \LogicException(\sprintf('The fake source has no %s playlists.', $playlist->source->value));
-        }
+        self::assertOwn($playlist);
         $state = $this->store->load();
         $items = $this->tracks($state, $state->playlist($playlist->externalId)->items);
 
@@ -61,6 +71,61 @@ final readonly class FakeMusicSource implements MusicSource
         $this->logger->info('fake_source.liked_songs', ['count' => \count($likedSongs)]);
 
         return $likedSongs;
+    }
+
+    public function snapshotOf(PlaylistReference $playlist): SnapshotId
+    {
+        self::assertOwn($playlist);
+
+        return new SnapshotId($this->store->load()->playlist($playlist->externalId)->snapshot);
+    }
+
+    public function insert(PlaylistReference $playlist, Position $at, TrackReference $track): SnapshotId
+    {
+        self::assertOwn($playlist);
+        try {
+            $state = $this->store->change(function (FakeSourceState $state) use ($playlist, $at, $track): FakeSourceState {
+                $this->assertAccepts($state, $state->playlist($playlist->externalId), $at, $track);
+
+                return $state->withPlaylist($state->playlist($playlist->externalId)
+                    ->withInserted($at->value, new FakeItem($track->externalId, new \DateTimeImmutable()->format(\DATE_ATOM))));
+            });
+        } catch (ChangeRefused $refused) {
+            $this->logger->info('fake_source.refused', ['playlist' => $playlist->externalId, 'reason' => $refused->getMessage()]);
+
+            throw $refused;
+        }
+        $snapshot = $state->playlist($playlist->externalId)->snapshot;
+
+        $this->logger->info('fake_source.insert', ['playlist' => $playlist->externalId, 'position' => $at->value, 'track' => $track->externalId,
+            'snapshot' => $snapshot]);
+
+        return new SnapshotId($snapshot);
+    }
+
+    /** @throws ChangeRefused */
+    private function assertAccepts(FakeSourceState $state, FakePlaylist $playlist, Position $at, TrackReference $track): void
+    {
+        if ($this->refuseNext) {
+            $this->refuseNext = false;
+            throw new ChangeRefused('The fake source refuses this change, as asked (refuseNextChange).');
+        }
+        if (!$playlist->editable) {
+            throw new ChangeRefused(\sprintf('Playlist %s is not hers to change.', $playlist->id));
+        }
+        if ($at->value > \count($playlist->items)) {
+            throw new ChangeRefused(\sprintf('Playlist %s has %d items, no position %d.', $playlist->id, \count($playlist->items), $at->value));
+        }
+        if (Source::Fake !== $track->source || !$state->hasTrack($track->externalId)) {
+            throw new ChangeRefused(\sprintf('The fake source has no track "%s".', $track->externalId));
+        }
+    }
+
+    private static function assertOwn(PlaylistReference $playlist): void
+    {
+        if (Source::Fake !== $playlist->source) {
+            throw new \LogicException(\sprintf('The fake source has no %s playlists.', $playlist->source->value));
+        }
     }
 
     /**

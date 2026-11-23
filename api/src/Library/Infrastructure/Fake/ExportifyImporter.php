@@ -42,7 +42,7 @@ final class ExportifyImporter
                 basename($file, '.csv'),
                 self::column($entry, 'Name'),
                 self::flag(self::column($entry, 'Editable')),
-                substr(hash('sha256', implode("\n", array_map(static fn (FakeItem $item): string => $item->track, $items))), 0, 16),
+                FakePlaylist::snapshotOf($items),
                 $items,
             );
         }

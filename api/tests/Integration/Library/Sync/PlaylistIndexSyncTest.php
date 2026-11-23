@@ -10,6 +10,8 @@ use App\Library\Application\Sync\AudioFeatureFill;
 use App\Library\Application\Sync\PlaylistIndexSync;
 use App\Library\Application\Sync\RecordingResolver;
 use App\Library\Application\Sync\SyncReport;
+use App\Library\Domain\PlaylistReference;
+use App\Library\Domain\Source;
 use App\Library\Domain\UserId;
 use App\Library\Infrastructure\Dbal\DbalAudioFeatureStore;
 use App\Library\Infrastructure\Dbal\DbalFoundOnStore;
@@ -223,6 +225,60 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
         $this->sync->syncAll($this->user);
 
         self::assertSame($before, $this->everything());
+    }
+
+    #[Test]
+    public function sync_one_reloads_only_that_playlist_when_its_snapshot_changed(): void
+    {
+        $this->source->save(new FakeSourceState(
+            [new FakePlaylist('set', 'Set', true, 's1', FakeSource::items(['a'])), new FakePlaylist('other', 'Other', true, 's1', FakeSource::items(['a']))],
+            [FakeSource::track('a'), FakeSource::track('b')],
+            FakeSource::items(['a']),
+        ));
+        $this->sync->syncAll($this->user);
+        $this->source->save(new FakeSourceState(
+            [new FakePlaylist('set', 'Set 2', false, 's2', FakeSource::items([['b', '2024-05-01T10:00:00+00:00'], 'a'])), new FakePlaylist('other', 'Other', true, 's2', [])],
+            $this->source->load()->tracks,
+            FakeSource::items(['b']),
+        ));
+        $this->sourceLog->clear();
+
+        $this->sync->syncOne($this->user, new PlaylistReference(Source::Fake, 'set'));
+
+        self::assertSame(
+            [['Other', 's1', 0, 'a'], ['Set 2', 's2', 0, 'b'], ['Set 2', 's2', 1, 'a']],
+            $this->connection()->fetchAllNumeric('SELECT p.name, p.snapshot_id, i.position, i.external_id
+                FROM playlist p JOIN playlist_item i ON i.playlist_id = p.id ORDER BY p.name, i.position'),
+        );
+        self::assertSame([false], $this->connection()->fetchFirstColumn("SELECT editable FROM playlist WHERE name = 'Set 2'"));
+        self::assertSame(['a'], $this->connection()->fetchFirstColumn('SELECT external_id FROM liked_song'), 'Liked songs are not synced');
+        self::assertContains('2024-05-01 10:00:00+00', $this->foundOn(), 'found on from the reloaded items');
+        self::assertSame(1, $this->connection()->fetchOne("SELECT count(*) FROM audio_features a JOIN source_reference r USING (recording_id) WHERE r.external_id = 'b'"),
+            'a new track gets its key and BPM');
+    }
+
+    #[Test]
+    public function sync_one_with_an_unchanged_snapshot_fetches_nothing(): void
+    {
+        $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1', FakeSource::items(['a']))], [FakeSource::track('a')]));
+        $this->sync->syncAll($this->user);
+        $this->sourceLog->clear();
+        $before = $this->everything();
+
+        $this->sync->syncOne($this->user, new PlaylistReference(Source::Fake, 'set'));
+
+        self::assertSame($before, $this->everything());
+        self::assertSame([], array_values(array_filter($this->sourceLog->getRecords(), static fn ($record): bool => 'fake_source.items' === $record->message)));
+    }
+
+    #[Test]
+    public function sync_one_indexes_a_playlist_the_index_does_not_have_yet(): void
+    {
+        $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1', FakeSource::items(['a']))], [FakeSource::track('a')]));
+
+        $this->sync->syncOne($this->user, new PlaylistReference(Source::Fake, 'set'));
+
+        self::assertSame([['Set', 'a']], $this->connection()->fetchAllNumeric('SELECT p.name, i.external_id FROM playlist p JOIN playlist_item i ON i.playlist_id = p.id'));
     }
 
     private function sync(AudioFeatureProvider $provider): PlaylistIndexSync

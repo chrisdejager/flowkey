@@ -39,6 +39,12 @@ final class PlaylistItem
         return $this->addedAt;
     }
 
+    /** Only Playlist calls this, when a change before it shifts the item. */
+    public function movedTo(Position $position): void
+    {
+        $this->position = $position;
+    }
+
     /** Only Playlist calls this, when the item becomes one of its items. */
     public function belongTo(Playlist $playlist): void
     {

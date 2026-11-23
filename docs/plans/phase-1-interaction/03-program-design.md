@@ -28,6 +28,7 @@ Shared/                          technical only
   Infrastructure/Messenger/CommandLoggingMiddleware.php
   Infrastructure/RequestId/RequestIdSubscriber.php, RequestIdProcessor.php
   UI/ErrorCodeMap.php, UI/ApiExceptionSubscriber.php   exception → status + code, tagged per context
+  UI/CommandBody.php, UI/InvalidCommand.php, UI/SharedErrorCodes.php   a command's JSON body, read at the boundary (400 invalid_command)
 Library/
   Domain/
     UserId.php, RecordingId.php, PlaylistId.php, LabelId.php
@@ -69,7 +70,7 @@ api/flowkey-api.ts, api/types.ts        HttpClient wrapper and the response/comm
 playlists/playlist-picker.component.ts  open a source playlist (route /)
 set/set-page.component.ts               the two columns (route /set/:playlistId)
 set/set.store.ts                        signals: playlist, selected position, mode, candidate, label filter, sort, opened playlist
-set/source-playlist.component.ts, insert-slot.component.ts, selected-track.component.ts
+set/source-playlist.component.ts (with the insert slots), selected-track.component.ts
 set/suggestions.component.ts, playlists-mode.component.ts
 set/matching.ts                         pure: key relation (=, +1, −1, A↔B) and BPM difference shown per suggestion
 set/playlist-window.ts                  pure: the 2-before/2-after window of an opened playlist
@@ -138,11 +139,14 @@ final class Playlist {
     /** @param list<PlaylistItem> $items; $trackCount from the source, also when the items are not known */
     public static function fromSource(PlaylistId $id, UserId $user, PlaylistReference $ref, string $name,
         SnapshotId $snapshot, bool $editable, bool $itemsKnown, int $trackCount, array $items): self;
-    /** Guards only; the source applies the change. Throws PlaylistChanged, PlaylistNotEditable, ForeignTrack, PositionOutOfRange */
+    /** Guards only; the source applies the change. Throws PlaylistChanged, PlaylistNotEditable (also when the items are
+     *  not known), ForeignTrack, PositionOutOfRange (0 … item count is allowed) */
     public function assertCanInsert(Position $at, TrackReference $track, SnapshotId $expected): void;
     /** Throws as above, plus ItemMismatch when the item at $at is not $track */
     public function assertCanRemove(Position $at, TrackReference $track, SnapshotId $expected): void;
     public function inserted(Position $at, TrackReference $track, DateTimeImmutable $addedAt, SnapshotId $new): void;
+    // shifts the items from $at one down in the collection Doctrine loaded (appends, never replaces it: a replaced
+    // collection is deleted whole); items() sorts by position
     public function removed(Position $at, SnapshotId $new): void;
     /** @param list<PlaylistItem> $items */
     public function replacedBySource(string $name, SnapshotId $snapshot, bool $editable, bool $itemsKnown, int $trackCount,
@@ -150,7 +154,7 @@ final class Playlist {
 }
 interface PlaylistRepository {
     public function nextId(): PlaylistId;                                              // UUIDv7, for a newly indexed playlist
-    public function get(UserId $user, PlaylistId $id): Playlist;                       // throws UnknownPlaylist
+    public function get(UserId $user, PlaylistId $id): Playlist;                       // throws UnknownPlaylist (also someone else's)
     public function byReference(UserId $user, PlaylistReference $ref): ?Playlist;
     public function save(Playlist $playlist): void;    // ORM flush; optimistic lock on version
 }
@@ -194,7 +198,7 @@ interface MusicSource {
     /** @return list<SourceTrack> */
     public function likedSongs(): array;
     public function snapshotOf(PlaylistReference $playlist): SnapshotId;
-    public function insert(PlaylistReference $playlist, Position $at, TrackReference $track): SnapshotId;          // throws ChangeRefused
+    public function insert(PlaylistReference $playlist, Position $at, TrackReference $track): SnapshotId;          // throws ChangeRefused (Application/Port)
     public function remove(PlaylistReference $playlist, Position $at, TrackReference $track, SnapshotId $expected): SnapshotId; // throws ChangeRefused
 }
 final readonly class SourceTrack {
@@ -214,7 +218,8 @@ final class RecordingResolver {      // one-way door 1: by source reference, els
 }
 final class PlaylistIndexSync {
     public function syncAll(UserId $user): SyncReport;                       // playlists, changed items, Liked songs, found on, then AudioFeatureFill
-    public function syncOne(UserId $user, PlaylistReference $ref): Playlist; // sync 2 and the reload after a refused change
+    public function syncOne(UserId $user, PlaylistReference $ref): void;     // sync 2 and the reload after a refused change:
+                                                                             // snapshotOf first, the rest only when it changed; no Liked songs
 }
 final readonly class RecordingLookup { /* RecordingId, one TrackReference, ?isrc, title, artists */ }
 final readonly class AudioFeatures { public function __construct(?CamelotKey $key, ?Bpm $bpm); }   // one may be unknown
@@ -260,12 +265,15 @@ final class ExportifyImporter {
 }
 interface FakeSourceStore {
     public function load(): FakeSourceState;
-    public function save(FakeSourceState $state): void;   // JsonFileFakeSourceStore: one file, atomic rename; flock around
-                                                          // a read-modify-write from slice 3 (insert)
+    public function save(FakeSourceState $state): void;   // JsonFileFakeSourceStore: one file, atomic rename
+    /** @param Closure(FakeSourceState): FakeSourceState $change  load, change, save under an exclusive flock on <file>.lock */
+    public function change(Closure $change): FakeSourceState;
 }
 final class FakeMusicSource implements MusicSource {
     public function __construct(FakeSourceStore $store, LoggerInterface $logger);
     public function refuseNextChange(): void;              // tests and the "refused change" scenario
+    // insert also refuses what Spotify would: a playlist she cannot edit, a position past the end, an unknown track;
+    // the new snapshot follows the import's rule (FakePlaylist::snapshotOf: a hash of the track ids)
 }
 final class FakeAudioFeatureProvider implements AudioFeatureProvider { public function __construct(FakeSourceStore $store); }
 ```
@@ -352,7 +360,10 @@ playlist answers `404 unknown_playlist`, a position past the end `404 no_item_at
 **Insert**: as in Gate 2, *Flow*: `InsertTrackController` → `CommandBus` → `InsertTrackHandler` →
 `PlaylistRepository::get` → `Playlist::assertCanInsert` → `MusicSource::insert` → `Playlist::inserted` →
 `PlaylistRepository::save` + `FoundOnStore::recordEarliest`. On `ChangeRefused`: `PlaylistIndexSync::syncOne`, then
-throw `ChangeRefusedBySource` → `409 change_refused`. Remove is the same with `assertCanRemove` / `removed`.
+rethrow `ChangeRefused` → `409 change_refused` (slice 3: no second exception class). The handler looks up the track's
+recording before the source sees the change: a track outside the index is a client bug (500), refused before Spotify.
+`InsertTrackController` reads the body with `Shared\UI\CommandBody` (`400 invalid_command`). Remove is the same with
+`assertCanRemove` / `removed`.
 
 **Refresh index** (header button and `make fixtures`):
 
@@ -499,6 +510,7 @@ The other spec scenarios are covered by the PHPUnit tests above or by the web te
 - `set.store.spec.ts` — `select` clears the candidate; `insert('below')` posts position + 1 and selects it;
   removing the selected track selects the one before; `refresh` reloads only on a new snapshot
 - `source-playlist.component.spec.ts` — insert slots only with a candidate, directly above and below the selection
+  (slice 3: in `set-page.component.spec.ts`, the page through the DOM, like slice 2's suggestions tests)
 - `suggestions.component.spec.ts` — label filter and sort send the right query; "–" for unknown found year
 - `player-bar.component.spec.ts` — `+10` seeks to elapsed + 10 s; blur greys and freezes; focus resets and sends no
   request; `409 no_active_device` shows the message with the link

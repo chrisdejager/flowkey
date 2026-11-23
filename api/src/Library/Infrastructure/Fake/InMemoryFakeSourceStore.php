@@ -23,4 +23,9 @@ final class InMemoryFakeSourceStore implements FakeSourceStore
     {
         $this->state = $state;
     }
+
+    public function change(\Closure $change): FakeSourceState
+    {
+        return $this->state = $change($this->state);
+    }
 }
