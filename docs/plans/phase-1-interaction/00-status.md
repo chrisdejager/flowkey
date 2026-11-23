@@ -8,14 +8,15 @@
 Mode: autopilot (since 2026-11-23, slices 1–10, branch `phase-1-interaction/01-10` from `00-gates`; slice 11 guided)
 
 ## Resume here
-Build slice 2 (Source playlist and suggestions) in autopilot (one fresh subagent per slice, see software-factory).
-The stack runs with `make setup && make fixtures`; slice 1's decisions are in `slices/01-tracer-bullet.md`.
+Build slice 3 (Insert) in autopilot (one fresh subagent per slice, see software-factory).
+The stack runs with `make setup && make fixtures`; decisions so far are in `slices/01-tracer-bullet.md` and
+`slices/02-source-playlist-and-suggestions.md`.
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 
 - [x] 1. Tracer bullet — [log](slices/01-tracer-bullet.md)
-- [ ] 2. Source playlist and suggestions
+- [x] 2. Source playlist and suggestions — [log](slices/02-source-playlist-and-suggestions.md)
 - [ ] 3. Insert
 - [ ] 4. Remove
 - [ ] 5. Labels
@@ -45,9 +46,22 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
    decides whether a read-only one can be opened. Cost to change: a filter in `DbalPlaylistsQuery` or the template.
 5. Slice 1: host ports 8080 (nginx) and 4300 (web dev server), db not published, so Flowkey runs next to other
    stacks (Taskmaster holds 80, 4200, 5432). Override with `FLOWKEY_HTTP_PORT` / `FLOWKEY_WEB_PORT`. Cost: none.
-6. Slice 1: `AGENTS.md` points at `docs/dependencies.md` for `make audit`, which does not exist yet. `make audit`
-   exists (composer audit + npm audit, both clean now); the doc and a CI audit workflow are left for whoever owns
-   the harness. Cost: a short doc.
+6. Slice 1: `AGENTS.md` points at `docs/dependencies.md` for `make audit`, which did not exist. Slice 2 wrote it;
+   a CI audit workflow is still left for whoever owns the harness. Cost: a short workflow file.
+7. Slice 2: a read-only playlist can be opened as source playlist (marked "read-only" in the heading): looking up
+   matches is useful there too. Slice 3 hides the insert slots for it. Cost to change: a check in the picker.
+8. Slice 2: found year is the year in UTC. Why: every timestamp the API hands out is UTC; it only matters for a
+   track found on New Year's Eve after 22:00 in Finland. Cost: one `AT TIME ZONE` in `DbalPlaylistDetailQuery`
+   and the year in `SuggestionView`.
+9. Slice 2: the fake source takes a track's details from its first row in manifest order (Liked songs first): the
+   sample's Tempo differs slightly per row (Copper Wire: 112.11 in Liked songs, 111.96 elsewhere). Cost: none.
+10. Slice 2: `LikedSongStore::replace` replaces all of her Liked songs: v1 has one music source. Cost: a source
+    filter in one DELETE when a second source arrives.
+11. Slice 2: a provider answer with a key but no BPM (Half Light) is stored as found with a null BPM; the origin is
+    the provider's name for both values, also when one is null or nothing was found. Such a track is never a match
+    and gets no suggestions. Cost: none.
+12. Slice 2: BPM is shown rounded to whole beats, with the key relation (=, +1, −1, A↔B) and the BPM difference next
+    to each suggestion, as in the mockup. Cost: none.
 
 ## Decisions during the gates
 - 2026-11-23: rhythms became generic **labels** (user-defined, each fed by one or more playlists), because her rhythm
