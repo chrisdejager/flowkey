@@ -1,11 +1,13 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { FlowkeyApi } from '../api/flowkey-api';
 import { requestIdOf } from '../api/request-id';
 import { PlaylistSummary } from '../api/types';
 
-/** Route /: her playlists, to open one as the source playlist (opening comes in slice 2). */
+/** Route /: her playlists, to open one as the source playlist (/set/:playlistId). */
 @Component({
   selector: 'app-playlist-picker',
+  imports: [RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <h1>Open a playlist</h1>
@@ -21,7 +23,7 @@ import { PlaylistSummary } from '../api/types';
         <ul>
           @for (playlist of playlists; track playlist.id) {
             <li>
-              <span class="name">{{ playlist.name }}</span>
+              <a class="name" [routerLink]="['/set', playlist.id]">{{ playlist.name }}</a>
               <span class="count">{{ playlist.trackCount }} {{ playlist.trackCount === 1 ? 'track' : 'tracks' }}</span>
               @if (!playlist.editable) {
                 <span class="read-only">read-only</span>

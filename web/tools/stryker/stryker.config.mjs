@@ -8,7 +8,8 @@ export default {
   coverageAnalysis: 'perTest',
   // The default set; make fe-mutation passes only the changed files with --mutate. main.ts is
   // bootstrap code no unit test runs, like Kernel.php in Infection.
-  mutate: ['src/**/*.ts', '!src/**/*.spec.ts', '!src/main.ts'],
+  // *.testing.ts: answers shared by specs, test code like the specs themselves.
+  mutate: ['src/**/*.ts', '!src/**/*.spec.ts', '!src/**/*.testing.ts', '!src/main.ts'],
   // Every mutant must be killed, covered or not (a NoCoverage mutant counts against the score).
   thresholds: { high: 100, low: 100, break: 100 },
   reporters: ['clear-text', 'html'],

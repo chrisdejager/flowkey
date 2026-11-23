@@ -145,11 +145,11 @@ fe-lint: ## Lint the frontend (angular-eslint, typed rules: recommendedTypeCheck
 STRYKER := docker compose exec web npx stryker run tools/stryker/stryker.config.mjs
 
 # Same rule as make infection: the TypeScript files in web/src added or modified since the merge base with
-# INFECTION_BASE (committed or not) plus untracked new files; specs and main.ts excluded. Every mutant must be killed,
-# covered or not (thresholds.break 100 in the config).
+# INFECTION_BASE (committed or not) plus untracked new files; specs, their *.testing.ts helpers and main.ts
+# excluded. Every mutant must be killed, covered or not (thresholds.break 100 in the config).
 fe-mutation: ## Mutation testing (Stryker) on the frontend files changed since origin/main: every mutant must be killed
 	@files=$$( { git diff --name-only --diff-filter=AM $$(git merge-base $(INFECTION_BASE) HEAD) -- web/src; \
-		git ls-files --others --exclude-standard -- web/src; } | grep '\.ts$$' | grep -v '\.spec\.ts$$' \
+		git ls-files --others --exclude-standard -- web/src; } | grep '\.ts$$' | grep -v '\.spec\.ts$$' | grep -v '\.testing\.ts$$' \
 		| grep -v '^web/src/main\.ts$$' | sed 's|^web/||' | sort -u ); \
 	if [ -z "$$files" ]; then echo "No changed TypeScript files in web/src since $(INFECTION_BASE): nothing to mutate."; exit 0; fi; \
 	echo "Mutating the files changed since $(INFECTION_BASE):"; echo "$$files" | sed 's/^/  /'; \

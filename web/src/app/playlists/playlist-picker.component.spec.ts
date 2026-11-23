@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { PlaylistSummary } from '../api/types';
 import { PlaylistPickerComponent } from './playlist-picker.component';
 
@@ -9,7 +10,7 @@ describe('PlaylistPickerComponent', () => {
   let http: HttpTestingController;
 
   beforeEach(async () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(PlaylistPickerComponent);
     await fixture.whenStable();
@@ -54,6 +55,8 @@ describe('PlaylistPickerComponent', () => {
 
     expect(items()).toEqual(['Afterglow favourites 4 tracks read-only', 'Flowing 2023 1 track', 'Stilte 2026 0 tracks']);
     expect(text()).toBe('Open a playlist');
+    const links = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('li a'), (a) => a.getAttribute('href'));
+    expect(links).toEqual(['/set/p-1', '/set/p-2', '/set/p-3']);
   });
 
   it('says how to get playlists when there are none', async () => {

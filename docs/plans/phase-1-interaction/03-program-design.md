@@ -71,6 +71,7 @@ set/set-page.component.ts               the two columns (route /set/:playlistId)
 set/set.store.ts                        signals: playlist, selected position, mode, candidate, label filter, sort, opened playlist
 set/source-playlist.component.ts, insert-slot.component.ts, selected-track.component.ts
 set/suggestions.component.ts, playlists-mode.component.ts
+set/matching.ts                         pure: key relation (=, +1, −1, A↔B) and BPM difference shown per suggestion
 set/playlist-window.ts                  pure: the 2-before/2-after window of an opened playlist
 player/player-bar.component.ts, player.store.ts
 player/player-clock.ts                  pure: elapsed time from start instant, offset and now
@@ -298,7 +299,8 @@ export class SetStore {
   readonly sort: Signal<'found' | 'release' | 'bpm'>;
   readonly openedPlaylist: Signal<string | null>;
   open(playlistId: string): Promise<void>;
-  select(position: number): void;                       // clears the candidate
+  select(position: number): Promise<void>;              // clears the candidate; loads the active mode's results,
+                                                        // dropping an answer for an earlier selection
   setCandidate(track: Track): void;
   insert(where: 'above' | 'below'): Promise<void>;      // selects the inserted track, keeps the opened playlist
   remove(position: number): Promise<void>;              // selects the track before when the selected one goes

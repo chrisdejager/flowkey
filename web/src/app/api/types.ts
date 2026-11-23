@@ -9,6 +9,52 @@ export interface PlaylistSummary {
   readonly editable: boolean;
 }
 
+/** GET /api/playlists/{id}: one playlist with every item. */
+export interface PlaylistDetail {
+  readonly id: string;
+  readonly name: string;
+  readonly snapshotId: string;
+  readonly editable: boolean;
+  readonly items: readonly PlaylistItem[];
+}
+
+/** One item of a playlist, addressed by its position (a playlist can hold a track twice). */
+export interface PlaylistItem {
+  readonly position: number;
+  readonly title: string;
+  readonly artists: readonly string[];
+  /** Camelot code, e.g. "8A"; null when unknown. */
+  readonly key: string | null;
+  readonly bpm: number | null;
+  /** The year she first added it anywhere; null when unknown. */
+  readonly foundYear: number | null;
+  readonly source: string;
+  readonly reference: string;
+}
+
+/** GET /api/playlists/{id}/items/{position}/suggestions. */
+export interface Suggestions {
+  /** Why there are none at all: the selected track has no key or no BPM. */
+  readonly reason: 'no_key_or_bpm' | null;
+  /** The Camelot codes a match may have. */
+  readonly keys: readonly string[];
+  /** The BPM a match may have, limits included; null with a reason. */
+  readonly bpm: { readonly low: number; readonly high: number } | null;
+  /** Newest found first. */
+  readonly suggestions: readonly Suggestion[];
+}
+
+export interface Suggestion {
+  readonly title: string;
+  readonly artists: readonly string[];
+  readonly key: string;
+  readonly bpm: number;
+  readonly foundYear: number | null;
+  readonly releaseYear: number | null;
+  readonly source: string;
+  readonly reference: string;
+}
+
 /** The body of every API error (Shared\UI\ApiExceptionSubscriber). */
 export interface ApiError {
   readonly error: string;
