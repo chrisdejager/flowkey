@@ -16,7 +16,6 @@ Not planned yet (Gate 4).
 ## Assumptions and open questions
 1. Fixtures: waiting for her Exportify export (see decision 2026-11-23 below). Gate 1 does not wait for it; the
    fixtures are needed from the first slice that shows real tracks.
-2. Does the VPS already run a reverse proxy (nginx, Traefik, Caddy)? If so, `edge` plugs into it (Gate 2, decision 11).
 
 ## Decisions during the gates
 - 2026-11-23: rhythms became generic **labels** (user-defined, each fed by one or more playlists), because her rhythm
@@ -34,7 +33,8 @@ Not planned yet (Gate 4).
 - 2026-11-23: mockups updated: labels instead of rhythms, found and release year, sort choice, and a labels screen
   (`mockups/labels.html`). The interactive Design canvas in claude.ai is not updated; the static copies are leading.
 - 2026-11-23 (Gate 2): she tries phase 1 on the VPS behind basic auth, so a minimal deploy (HTTPS, basic auth,
-  `make deploy`) moves from phase 3 to phase 1.
+  `make deploy`) moves from phase 3 to phase 1. The VPS already runs nginx: it does HTTPS and basic auth in front of
+  the stack (Gate 2, decision 11; a doc edit inside the approved decision).
 
 ## Notes for a fresh session
 - Chat with Chris in Dutch; number open questions. The repo is English.
