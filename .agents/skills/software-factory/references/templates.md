@@ -99,6 +99,10 @@ HTML, one file per screen, no framework or build step, iterated until the user s
 ## External
 <third-party APIs, webhooks, env var NAMES (never values) — or "none">
 
+## One-way doors
+<choices that are expensive or impossible to undo later (data model, identities, data that cannot be fetched again,
+external contracts): per choice the roadmap need it protects and the cheapest form chosen now — or "none">
+
 ## Decisions
 1. <decision> — <why; alternative>
 ```
