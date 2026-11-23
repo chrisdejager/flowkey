@@ -2,16 +2,28 @@
 
 - Gate 1 — Product: APPROVED 2026-11-23
 - Gate 2 — Architecture: APPROVED 2026-11-23
-- Gate 3 — Program Design: in progress (draft in `03-program-design.md`, waiting for Chris)
-- Gate 4 — Slice plan: pending
+- Gate 3 — Program Design: APPROVED 2026-11-23
+- Gate 4 — Slice plan: in progress (draft in `04-slices.md`, waiting for Chris)
 
 Mode: autopilot (chosen in advance by Chris; confirm at Gate 4)
 
 ## Resume here
-Ask Chris to approve Gate 3 or say what should change. Open first: its *Least confident decisions*.
+Ask Chris to approve Gate 4 and confirm autopilot for slices 1–10 (slice 11, the spike, is guided).
 
 ## Slices
-Not planned yet (Gate 4).
+Plan per slice in `04-slices.md`; the log per slice in `slices/`.
+
+- [ ] 1. Tracer bullet
+- [ ] 2. Source playlist and suggestions
+- [ ] 3. Insert
+- [ ] 4. Remove
+- [ ] 5. Labels
+- [ ] 6. Label filter and sort
+- [ ] 7. Mode Playlists
+- [ ] 8. Player bar
+- [ ] 9. Sync on return and refresh
+- [ ] 10. VPS
+- [ ] 11. Spike (guided)
 
 ## Assumptions and open questions
 1. Fixtures: waiting for her Exportify export (see decision 2026-11-23 below). Gate 1 does not wait for it; the

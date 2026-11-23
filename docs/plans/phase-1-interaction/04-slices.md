@@ -1,0 +1,38 @@
+# Slices: phase 1 — interaction (offline)
+
+Build order. Every slice ends in a working, testable state with `make quality` green and a feedback moment: a screen
+she or Chris can click through on the fixture sample (`fixtures/exportify-sample/`).
+
+1. **Tracer bullet** — the stack (compose, Makefile, php image, nginx, PostgreSQL, Angular), the quality gates
+   (`make quality`, `make fe-quality`, `make docs-check`), request ids and command logging, `docs/debugging.md`.
+   End to end, thin: `make fixtures` imports the sample into the fake source and runs `refresh-index` for playlist
+   names only; `GET /api/playlists`; the picker page lists them. Proof: `make setup && make fixtures`, the picker
+   shows the 13 sample playlists; an API test and one component test; all gates green.
+2. **Source playlist and suggestions** — the real index sync (recordings by ISRC, items, Liked songs, found on,
+   key/BPM from the fake provider), the set page with the source playlist, selecting a track, mode Suggestions with
+   the Matcher's default sort (newest found), "no key or BPM". Proof: open "Perjantaitanssit 21.11.2026", select
+   "Copper Wire", see its matches newest found first; Behat 1–3.
+3. **Insert** — candidate (click or play-less select), insert slots above and below, `insert-track` on the fake
+   source, the inserted track becomes selected; `playlist_changed` and `change_refused` with the reload. Proof:
+   insert "Basalt Choir" below "Copper Wire" and see it at position 7 in the fake source's state; Behat 8–9.
+4. **Remove** — remove button, the selected track's predecessor becomes selected, a removed track can be suggested
+   again. Proof: API and store tests; click-through.
+5. **Labels** — the labels screen (create, link, unlink), labels on every track and suggestion. Proof: link
+   "Flowing 2025" and "Flowing 2026" to Flowing and see it on "Warm Field" and "Red Clay Dance"; Behat 5.
+6. **Label filter and sort** — the multi-select label filter, the sort choice (newest found, newest release, closest
+   BPM), found and release years in the list. Proof: Matcher unit tests; Behat 4; click-through of all three sorts.
+7. **Mode Playlists** — the alphabetical list with position and count, the window of 2 before and after, "Show all",
+   the "already in source playlist" marker, "in no other playlist", and taking over a sequence (the playlist stays
+   open after insert). Proof: Behat 6–7; take over three tracks from "Perjantaitanssit 12.9.2025".
+8. **Player bar** — play from every list, pause, seek, ±10 s, the local clock, end of track, grey and frozen on blur,
+   reset on focus, `no_active_device` with the Spotify link (`FAKE_PLAYER_ACTIVE_DEVICE=false`). Proof: component
+   tests with a fake clock; the fake player's log shows exactly the commands sent, none on focus.
+9. **Sync on return and refresh** — `refresh-source-playlist` on focus and on the list's button (no reload when the
+   snapshot is unchanged), the header's index refresh and index status. Proof: change the fake source behind the
+   app's back in a test, return focus, see the change; Behat 10.
+10. **VPS** — `compose.vps.yaml` (built web app served by the stack's nginx, port on `127.0.0.1`, named volume for
+    the fake source), `deploy/nginx-host.conf.example`, `make deploy`, the two Playwright flows against that build.
+    Proof: the VPS build runs locally behind a local basic-auth nginx; Playwright green. Chris runs the first deploy.
+11. **Spike** (guided, with Chris; outside autopilot) — `spike/` scripts with his Spotify app: insert at a position,
+    insert and remove in a mixed playlist and which transitions survive, latency of play and seek. Proof:
+    `spike.md` with the findings.
