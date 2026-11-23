@@ -24,10 +24,14 @@ Run them for a real feature: several files, a new endpoint, table or screen, or 
 
 At each gate: write the doc, summarize the decisions in at most ~10 bullets with the path (don't paste the whole doc into chat), and ask **"Approve Gate N, or what should change?"**. On approval, mark it `APPROVED <date>` in `00-status.md`. If a later gate shows that an approved decision is wrong: stop, fix that doc, reopen that gate.
 
-1. **Product** — the problem in the end user's words, a success metric (one real number and how it is measured), the announcement post, one plain-HTML mockup per screen, iterated until the user says "yes, that". No tech talk: databases, schemas, endpoints, architecture and file names move to Gate 2.
+1. **Product** — the problem in the end user's words, a success metric (one real number and how it is measured), the announcement post, one plain-HTML mockup per screen, iterated until the user says "yes, that". If the project has a visual design doc (`docs/design.md`), the mockups follow it. A UI element it doesn't cover yet is designed with rendered options the user picks from, and added to that doc in the same gate. No tech talk: databases, schemas, endpoints, architecture and file names move to Gate 2.
 2. **Architecture** — read the existing code first; never design against an imagined codebase. Fit, endpoints, data (with outlines of the queries), main flow, external dependencies (env var names only).
 3. **Program design** — files, types and signatures without bodies (readable in seconds: "right" or "wrong"), main flows, test plan, and the least confident decisions, numbered.
 4. **Slices** — one line per slice. Slice 1 is a tracer bullet end to end, slice 2 the real happy path, then one capability per slice. Never horizontal.
+
+## Branches
+
+One branch per pull request, named after the plan folder and what it builds: `<plan>/<NN>-<slice-name>` for a slice (`phase-1-tree/07-subitems`), `<plan>/<NN>-<MM>` for an autopilot run over several slices, `<plan>` for a plan without slices (`dev-image-ci`), `harness/<topic>` for work on the way of working itself: skills, `AGENTS.md`, agent hooks (`harness/token-budget`). Start it from the latest `main`; after its PR is merged, the next piece of work gets a new branch. Pull requests are merged with a **merge commit**, not squashed. Why: the branch name lands in the merge message and the small step commits stay in `main`, so `git log --first-parent main` reads as one line per slice while `blame` and `bisect` still reach the step that changed a line (user, 2026-11-19). In a Claude cloud session this naming overrides the session's own `ccr-…`/`claude/…` branch: pushing there works, deleting a remote branch does not (the session's git proxy hangs up).
 
 ## Building the slices: two modes
 
@@ -36,15 +40,24 @@ The mode is recorded in `00-status.md` (`Mode: guided` or `Mode: autopilot`). Th
 **Guided** (default) — one slice, or a step of it, at a time, small enough to review. After each: prove it works, check that the plan docs still match the code, check it off, ask "continue or re-steer?".
 
 **Autopilot** — only when Gates 1–3 are approved and Gate 3 has a test plan.
-- Work on branch `feature/<feature>`. Build all slices without waiting for the user, except where *Stop and ask* says so.
+- Work on the branch named in *Branches* above. Build all slices without waiting for the user, except where *Stop and ask* says so.
 - **Check the tools before you start.** Every tool the planned proofs need must work now (the browser extension: call `tabs_context_mcp`; the stack: `make up`). If one is missing, ask while the user is still there — not at the end.
-- **One slice, one fresh context.** The main agent only orchestrates: read `00-status.md`, hand the next open slice to a new subagent with the plan docs as its brief, check its result (`make quality` green, the slice's tests honest, the plan docs still match the code), commit, check it off. The main agent never builds a slice itself, so its own context stays small. `00-status.md`, `slices/` and git history are the only memory between slices.
+- **One slice, one fresh context.** The main agent only orchestrates: read `00-status.md`, hand the next open slice to a new subagent with a brief that names the plan-doc sections it needs (see *Token budget*), check its result (`make quality` green, the slice's tests honest, the plan docs still match the code), commit, check it off. The main agent never builds a slice itself, so its own context stays small. `00-status.md`, `slices/` and git history are the only memory between slices.
 - Per slice: the code-quality loop (test first → pass → refactor → `make quality` green), then one commit (why / what / how proven), then check it off in `00-status.md` and write the log in `slices/NN-<name>.md`.
-- **Pushing.** In a cloud session (`CLAUDE_CODE_REMOTE=true`) push `feature/<feature>` after each slice commit, so the work leaves the VM. Locally, never push. Never merge, never push another branch, never delete anything outside the change.
+- **Pushing.** In a cloud session (`CLAUDE_CODE_REMOTE=true`) push the branch after each slice commit, so the work leaves the VM. Locally, never push. When all slices are done and reviewed, open a pull request into `main` without asking (the user's standing permission, 2026-11-16); the PR body is the final report. Never merge, never push another branch, never delete anything outside the change.
 - **Stop and ask** — blocking, work halts: a quality gate stays red after three honest attempts (attack the premise first), an approved decision turns out wrong, a new dependency is needed, or a slice grows far beyond its plan.
 - **Assume and continue** — reversible, work goes on: when the spec is ambiguous on a detail, choose the industry standard, write it under *Assumptions* in `00-status.md` (what, why, what it would cost to change), and continue — first with slices that don't depend on it. Collect these; ask them as one numbered message only when no unblocked slice is left, or at the end.
 - **Independent review** before the final report: a fresh subagent that wrote none of the code reads the whole diff against Gates 1–3 and `AGENTS.md`, and lists findings — including every place where the code and the plan docs or diagrams no longer agree. Fix what is clearly right; put the rest in the report.
 - **At the end** report: the log, the assumptions made, deviations from Gate 3, quality results, review findings, and a reading order for the diff (domain → application → UI → tests).
+
+## Token budget
+
+Every model call re-reads the whole context, and every new agent starts with ~70k tokens of fixed context (tool definitions, skill list) before it reads anything. Slice 7 measured: 188 calls, the context grew to 234k; command output was only 2% of it, reading docs and code ~17%, the number of calls drove the cost (2026-11-20). So:
+
+- **Command output: only what you need.** Tests and gates: the failures, warnings and the summary line with the counts (`make test 2>&1 | tail -n 30`, or grep for `FAIL|Error|Warning|Tests:|MSI|score`). Once per slice, read the full summary to check that the tests you meant to run did run (compare the counts with the previous run). A long error: save the full output to a file and read only the relevant part; never let a stack trace or a page of HTML flood the context.
+- **Read targeted.** `grep -n` the headings or terms first, then read only those line ranges; never `cat` a whole plan doc. A brief for a subagent names the sections and files it needs.
+- **Fewer calls.** Batch independent reads and commands in one call. Don't re-read a file you just wrote. In the red-green loop run the narrowest test (one file or filter); run `make test` and `make quality` once per step, not after every edit.
+- **Fewer fresh agents.** One subagent per slice; send review fixes back to that same agent instead of starting a new one. The independent reviewer gets the diff and the named doc sections, not the whole plan folder.
 
 ## Durable context
 

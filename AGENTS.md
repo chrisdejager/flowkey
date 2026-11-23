@@ -9,9 +9,14 @@ harmonic key and BPM, sees which earlier sets a track was in, and inserts tracks
 
 - Features go through the **software-factory** workflow: `.agents/skills/software-factory/SKILL.md`. Every code change
   follows **code-quality**: `.agents/skills/code-quality/SKILL.md`. Stack conventions:
-  `.agents/skills/php-ddd-stack/SKILL.md`. Skills follow the Agent Skills standard; `.claude/skills` is a symlink to
-  `.agents/skills` because Claude Code only reads its own folder. Agents that don't load skills automatically read
-  these files.
+  `.agents/skills/php-ddd-stack/SKILL.md`. Running docker in Claude cloud sessions:
+  `.agents/skills/claude-cloud-docker/SKILL.md`. Skills follow the Agent Skills standard; `.claude/skills` is a
+  symlink to `.agents/skills` because Claude Code only reads its own folder. Agents that don't load skills
+  automatically read these files.
+- Branches: `<plan>/<NN>-<slice-name>` (e.g. `phase-1-interaction/01-tracer`), one per pull request, merged with a
+  merge commit; `harness/<topic>` for changes to the way of working. Details: software-factory, *Branches*.
+- Token budget: show only the command output you need (failures, warnings, counts), read docs by section, batch
+  calls. Details: software-factory, *Token budget*.
 - Spec: `docs/spec.md`. Roadmap and phases: `docs/roadmap.md`. Plans and progress: `docs/plans/<phase>/`. At the
   start of a session, read `00-status.md` of the current phase and continue from there. Current phase:
   `docs/plans/phase-1-interaction/`.
