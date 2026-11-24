@@ -19,6 +19,11 @@ she or Chris can click through on the fixture sample (`fixtures/exportify-sample
    again. Proof: API and store tests; click-through.
 5. **Labels** — the labels screen (create, link, unlink), labels on every track and suggestion. Proof: link
    "Flowing 2025" and "Flowing 2026" to Flowing and see it on "Warm Field" and "Red Clay Dance"; Behat 5.
+5b. **Visual design from the mockups** (added 2026-11-24, Chris: the app had no styling) — the Gate 1 mockups'
+   look becomes design tokens in `web/src/styles.css` (dark theme, colours, radii, chips per label, dashed insert
+   slots, selected and candidate rows, cards, header) and a short `docs/design.md`; the picker, set page, suggestions
+   and labels screen use them. Later slices style their parts from `docs/design.md`. Proof: screenshots next to the
+   mockups at desktop and phone width; existing tests stay green.
 6. **Label filter and sort** — the multi-select label filter, the sort choice (newest found, newest release, closest
    BPM), found and release years in the list. Proof: Matcher unit tests; Behat 4; click-through of all three sorts.
 7. **Mode Playlists** — the alphabetical list with position and count, the window of 2 before and after, "Show all",
