@@ -1,16 +1,29 @@
 import { PlaylistDetail, PlaylistItem, Suggestion, Suggestions } from '../api/types';
 
 /** Answers as the API gives them, for the set page's tests. */
-export function item(position: number, title: string, key: string | null = '8A', bpm: number | null = 112.11): PlaylistItem {
-  return { position, title, artists: ['Nordvik Collective'], key, bpm, foundYear: 2023, source: 'fake', reference: `ref-${title}` };
+export function item(
+  position: number,
+  title: string,
+  key: string | null = '8A',
+  bpm: number | null = 112.11,
+  labels: readonly string[] = [],
+): PlaylistItem {
+  return { position, title, artists: ['Nordvik Collective'], key, bpm, foundYear: 2023, source: 'fake', reference: `ref-${title}`, labels };
 }
 
 export function playlist(items: readonly PlaylistItem[], editable = true): PlaylistDetail {
   return { id: 'p-1', name: 'Perjantaitanssit 21.11.2026', snapshotId: 's1', editable, items };
 }
 
-export function suggestion(title: string, key: string, bpm: number, foundYear: number | null, releaseYear: number | null = 2024): Suggestion {
-  return { title, artists: ['Mika Holm', 'Lune'], key, bpm, foundYear, releaseYear, source: 'fake', reference: `ref-${title}` };
+export function suggestion(
+  title: string,
+  key: string,
+  bpm: number,
+  foundYear: number | null,
+  releaseYear: number | null = 2024,
+  labels: readonly string[] = [],
+): Suggestion {
+  return { title, artists: ['Mika Holm', 'Lune'], key, bpm, foundYear, releaseYear, source: 'fake', reference: `ref-${title}`, labels };
 }
 
 export function suggestions(list: readonly Suggestion[]): Suggestions {

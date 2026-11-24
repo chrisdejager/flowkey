@@ -31,9 +31,30 @@ final class SuggestionsTest extends ApiTestCase
         );
         self::assertSame(
             ['title' => 'Iron Lattice', 'artists' => ['Mika Holm'], 'key' => '9A', 'bpm' => 117.02, 'foundYear' => 2025, 'releaseYear' => 2026,
-                'source' => 'fake', 'reference' => 'Xr3wsk4HtE2keQBZ8PVcAu'],
+                'source' => 'fake', 'reference' => 'Xr3wsk4HtE2keQBZ8PVcAu', 'labels' => []],
             $body['suggestions'][0],
         );
+    }
+
+    #[Test]
+    public function suggestions_show_their_labels(): void
+    {
+        $this->givenTheSample();
+        $this->client->disableReboot();
+        $label = '019ab0c0-2222-7000-8000-000000000001';
+        $this->client->request('POST', '/api/commands/create-label', server: ['CONTENT_TYPE' => 'application/json'], content: json_encode(['labelId' => $label, 'name' => 'Flowing'], \JSON_THROW_ON_ERROR));
+        foreach (['Flowing 2025', 'Flowing 2026'] as $playlist) {
+            $this->client->request('POST', '/api/commands/link-label-playlist', server: ['CONTENT_TYPE' => 'application/json'],
+                content: json_encode(['labelId' => $label, 'playlistId' => $this->playlistId($playlist)], \JSON_THROW_ON_ERROR));
+        }
+
+        $this->client->request('GET', \sprintf('/api/playlists/%s/items/5/suggestions', $this->playlistId('Perjantaitanssit 21.11.2026')));
+
+        $suggestions = $this->json()['suggestions'];
+        self::assertIsArray($suggestions);
+        $labels = array_column($suggestions, 'labels', 'title');
+        self::assertSame(['Flowing'], $labels['Red Clay Dance'], 'in Flowing 2026');
+        self::assertSame([], $labels['Iron Lattice']);
     }
 
     #[Test]

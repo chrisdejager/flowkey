@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { LabelChipsComponent } from './label-chips.component';
 import { SetStore } from './set.store';
 
 /**
@@ -7,6 +8,7 @@ import { SetStore } from './set.store';
  */
 @Component({
   selector: 'app-source-playlist',
+  imports: [LabelChipsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (store.playlist(); as playlist) {
@@ -32,7 +34,7 @@ import { SetStore } from './set.store';
             <button type="button" class="row" [class.selected]="item.position === store.selected()" [attr.aria-pressed]="item.position === store.selected()"
               (click)="store.select(item.position)">
               <span class="number">{{ item.position + 1 }}</span>
-              <span class="track"><span class="title">{{ item.title }}</span> <span class="artists">{{ item.artists.join(', ') }}</span></span>
+              <span class="track"><span class="title">{{ item.title }}</span> <span class="artists">{{ item.artists.join(', ') }}</span> <app-label-chips [labels]="item.labels" /></span>
               <span class="key">{{ item.key ?? '–' }}</span>
               <span class="bpm">{{ item.bpm === null ? '–' : round(item.bpm) }}</span>
             </button>

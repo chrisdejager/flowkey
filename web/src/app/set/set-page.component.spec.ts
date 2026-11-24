@@ -321,6 +321,32 @@ describe('SetPageComponent', () => {
     expect(rows().map(words)).toEqual(['1 Copper Wire Nordvik Collective 8A 112']);
   });
 
+  it('shows the labels of a track on its row, on the selected track and on every suggestion', async () => {
+    http
+      .expectOne({ method: 'GET', url: '/api/playlists/p-1' })
+      .flush(playlist([item(0, 'Ochre Morning', '4A', 91.88), item(1, 'Warm Field', '8A', 110.55, ['Flowing', 'Lyrisch']), item(5, 'Copper Wire', '8A', 112.11)]));
+    await settle();
+    expect(rows().map(words)).toEqual([
+      '1 Ochre Morning Nordvik Collective 4A 92',
+      '2 Warm Field Nordvik Collective Flowing Lyrisch 8A 111',
+      '6 Copper Wire Nordvik Collective 8A 112',
+    ]);
+
+    rows()[1]?.click();
+    await fixture.whenStable();
+    http
+      .expectOne('/api/playlists/p-1/items/1/suggestions')
+      .flush(suggestions([suggestion('Red Clay Dance', '9A', 117.02, 2023, 2024, ['Flowing']), suggestion('Iron Lattice', '9A', 117.02, 2025)]));
+    await settle();
+
+    expect(text('app-selected-track')).toBe('Selected · #2 Warm Field Nordvik Collective Flowing Lyrisch Key 8A BPM 111');
+    expect(all('app-suggestions tbody tr')).toEqual([
+      'Red Clay Dance Mika Holm, Lune Flowing 9A +1 117 +6 2023 2024',
+      'Iron Lattice Mika Holm, Lune 9A +1 117 +6 2025 2024',
+    ]);
+    expect(all('app-suggestions .chip')).toEqual(['Flowing']);
+  });
+
   it('shows the request id when the playlist cannot be opened', async () => {
     http.expectOne('/api/playlists/p-1').flush({ error: 'unknown_playlist', requestId: 'r-8' }, { status: 404, statusText: 'Not Found' });
     await settle();

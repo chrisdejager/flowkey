@@ -17,7 +17,9 @@ describe('App', () => {
     await fixture.whenStable();
 
     const root = fixture.nativeElement as HTMLElement;
-    expect(root.querySelector('header')?.textContent).toBe('Flowkey');
+    expect(root.querySelector('header strong')?.textContent).toBe('Flowkey');
+    expect(root.querySelector('header a')?.textContent).toBe('Labels');
+    expect(root.querySelector('header a')?.getAttribute('href')).toBe('/labels');
     expect(root.querySelector('main app-playlist-picker h1')?.textContent).toBe('Open a playlist');
     expect(document.title).toBe('Flowkey');
   });
@@ -34,5 +36,19 @@ describe('App', () => {
 
     expect((fixture.nativeElement as HTMLElement).querySelector('main app-set-page h1')?.textContent.trim()).toBe('Perjantaitanssit 21.11.2026');
     expect(document.title).toBe('Flowkey – set');
+  });
+
+  it('opens the labels screen on /labels', async () => {
+    const fixture = TestBed.createComponent(App);
+    await TestBed.inject(Router).navigateByUrl('/labels');
+    await fixture.whenStable();
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/labels').flush([]);
+    http.expectOne('/api/playlists').flush([]);
+    await new Promise((resolve) => setTimeout(resolve));
+    await fixture.whenStable();
+
+    expect((fixture.nativeElement as HTMLElement).querySelector('main app-labels-page h1')?.textContent).toBe('Labels');
+    expect(document.title).toBe('Flowkey – labels');
   });
 });

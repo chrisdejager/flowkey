@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Library\Domain;
 
 use App\Library\Domain\InvalidValue;
+use App\Library\Domain\LabelId;
 use App\Library\Domain\PlaylistId;
 use App\Library\Domain\UserId;
 use PHPUnit\Framework\Attributes\Test;
@@ -45,5 +46,23 @@ final class IdsTest extends TestCase
         $this->expectExceptionMessage('A playlist id is a lowercase UUID, got "flowing_2025".');
 
         PlaylistId::fromString('flowing_2025');
+    }
+
+    #[Test]
+    public function a_label_id_holds_a_uuid_also_as_string(): void
+    {
+        $id = LabelId::fromString(self::UUID);
+
+        self::assertSame(self::UUID, $id->toString());
+        self::assertSame(self::UUID, (string) $id);
+    }
+
+    #[Test]
+    public function a_label_id_rejects_anything_else(): void
+    {
+        $this->expectException(InvalidValue::class);
+        $this->expectExceptionMessage('A label id is a lowercase UUID, got "flowing".');
+
+        LabelId::fromString('flowing');
     }
 }

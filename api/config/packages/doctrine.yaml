@@ -6,6 +6,7 @@ doctrine:
         types:
             user_id: App\Library\Infrastructure\Doctrine\Types\UserIdType
             playlist_id: App\Library\Infrastructure\Doctrine\Types\PlaylistIdType
+            label_id: App\Library\Infrastructure\Doctrine\Types\LabelIdType
             snapshot_id: App\Library\Infrastructure\Doctrine\Types\SnapshotIdType
 
         profiling_collect_backtrace: '%kernel.debug%'

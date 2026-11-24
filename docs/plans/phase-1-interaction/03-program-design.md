@@ -35,7 +35,7 @@ Library/
     Source.php (enum), TrackReference.php, PlaylistReference.php, SnapshotId.php, Position.php
     CamelotKey.php, Bpm.php, BpmWindow.php, ReleaseDate.php, ReleasePrecision.php (enum)
     Playlist/Playlist.php, PlaylistItem.php, PlaylistRepository.php, exceptions (UnknownPlaylist, NoItemAtPosition, …)
-    Label/Label.php, LabelName.php, LabelRepository.php, exceptions
+    Label/Label.php, LabelLink.php, LabelName.php, LabelTag.php, LabelRepository.php, exceptions (UnknownLabel, LabelNameTaken, InvalidLabelName)
     Matching/Candidate.php, LabelFilter.php, SuggestionSort.php (enum), Matcher.php
   Application/
     Port/MusicSource.php, AudioFeatureProvider.php, CurrentUser.php, SourceTrack.php, SourcePlaylist.php, ChangeRefused.php
@@ -159,23 +159,25 @@ interface PlaylistRepository {
     public function save(Playlist $playlist): void;    // ORM flush; optimistic lock on version
 }
 
-final readonly class LabelName { public function __construct(string $value); }    // trimmed, 1..40 chars
-final class Label {
+final readonly class LabelName { public function __construct(string $value); }    // trimmed, 1..40 chars, else InvalidLabelName
+final class Label {          // aggregate; its links are LabelLink entities with their own id, like a playlist's items
     public static function create(LabelId $id, UserId $user, LabelName $name, int $sortOrder): self;
     public function link(PlaylistId $playlist): void;      // idempotent
     public function unlink(PlaylistId $playlist): void;    // idempotent
+    /** @return list<PlaylistId> */ public function playlists(): array;
 }
+final readonly class LabelTag { public function __construct(LabelId $id, string $name); }   // a label a recording has
 interface LabelRepository {
     public function find(UserId $user, LabelId $id): ?Label;
-    public function nameTaken(UserId $user, LabelName $name, LabelId $except): bool;
+    public function nameTaken(UserId $user, LabelName $name, LabelId $except): bool;   // regardless of case
     public function nextSortOrder(UserId $user): int;
     public function save(Label $label): void;
 }
 
-final readonly class Candidate {     // the reference is the one in her Liked songs; labels arrive in slice 5
+final readonly class Candidate {     // the reference is the one in her Liked songs; labels: list<LabelTag>, none by default
     /** @param list<string> $artists */
     public function __construct(RecordingId $recording, TrackReference $reference, string $title, array $artists, CamelotKey $key,
-        Bpm $bpm, ?DateTimeImmutable $foundOn, ?ReleaseDate $released);
+        Bpm $bpm, ?DateTimeImmutable $foundOn, ?ReleaseDate $released, array $labels = []);
 }
 final readonly class LabelFilter { /** @param list<LabelId> $labels empty = no filter */ public function __construct(array $labels); }
 enum SuggestionSort: string { case NewestFound = 'found'; case NewestRelease = 'release'; case ClosestBpm = 'bpm'; }

@@ -7,6 +7,8 @@ namespace App\Tests\Integration\Library\Dbal;
 use App\Library\Application\Sync\PlaylistIndexSync;
 use App\Library\Domain\Bpm;
 use App\Library\Domain\CamelotKey;
+use App\Library\Domain\Label\LabelTag;
+use App\Library\Domain\LabelId;
 use App\Library\Domain\Matching\Candidate;
 use App\Library\Domain\PlaylistId;
 use App\Library\Domain\RecordingId;
@@ -109,6 +111,40 @@ final class SuggestionCandidatesTest extends DatabaseTestCase
     }
 
     #[Test]
+    public function collects_labels_over_all_linked_playlists(): void
+    {
+        $source = $this->given(['selected'], [
+            FakeSource::track('selected', '8A', 110.0),
+            FakeSource::track('k', '8A', 111.0), FakeSource::track('g', '8A', 111.0), FakeSource::track('f', '8A', 111.0),
+            FakeSource::track('old-id', '8A', 112.0, isrc: 'ZZ1'), FakeSource::track('new-id', '8A', 112.0, isrc: 'ZZ1'),
+        ], ['k', 'g', 'f', 'new-id'], more: [
+            'flowing_2025' => ['k', 'g', 'old-id'], 'flowing_2026' => ['g'], 'lyrisch_2026' => ['g'],
+        ]);
+        $this->label('019ab0c0-2222-7000-8000-000000000002', 'Lyrisch', 1, ['lyrisch_2026']);
+        $this->label('019ab0c0-2222-7000-8000-000000000001', 'Flowing', 0, ['flowing_2025', 'flowing_2026']);
+
+        $labels = [];
+        foreach ($this->candidates($source) as $candidate) {
+            $labels[$candidate->reference->externalId] = array_map(static fn (LabelTag $tag): string => $tag->name, $candidate->labels);
+        }
+        ksort($labels);
+
+        self::assertSame(['f' => [], 'g' => ['Flowing', 'Lyrisch'], 'k' => ['Flowing'], 'new-id' => ['Flowing']], $labels, 'by label order, once each, also under another id of the recording');
+        $flowing = array_values(array_filter($this->candidates($source), static fn (Candidate $c): bool => 'k' === $c->reference->externalId))[0]->labels[0];
+        self::assertEquals(new LabelTag(LabelId::fromString('019ab0c0-2222-7000-8000-000000000001'), 'Flowing'), $flowing);
+    }
+
+    #[Test]
+    public function a_label_of_someone_else_is_not_shown(): void
+    {
+        $source = $this->given(['selected'], [FakeSource::track('selected', '8A', 110.0), FakeSource::track('k', '8A', 111.0)], ['k'], more: ['flowing_2025' => ['k']]);
+        $this->connection()->insert('app_user', ['id' => self::OTHER_USER]);
+        $this->label('019ab0c0-2222-7000-8000-000000000001', 'Flowing', 0, ['flowing_2025'], self::OTHER_USER);
+
+        self::assertSame([], $this->candidates($source)[0]->labels);
+    }
+
+    #[Test]
     public function only_for_her_own_playlist(): void
     {
         $source = $this->given(['selected'], [FakeSource::track('selected', '8A', 110.0), FakeSource::track('a', '8A', 110.0)], ['a']);
@@ -125,15 +161,20 @@ final class SuggestionCandidatesTest extends DatabaseTestCase
      * @param list<FakeTrack>                         $tracks
      * @param list<string|array{string, string|null}> $liked
      * @param list<string>                            $otherPlaylist
+     * @param array<string, list<string>>             $more        more playlists by id (their name is the id)
      */
-    private function given(array $set, array $tracks, array $liked, array $otherPlaylist = []): PlaylistId
+    private function given(array $set, array $tracks, array $liked, array $otherPlaylist = [], array $more = []): PlaylistId
     {
         $store = self::getContainer()->get(FakeSourceStore::class);
         $sync = self::getContainer()->get(PlaylistIndexSync::class);
         self::assertInstanceOf(FakeSourceStore::class, $store);
         self::assertInstanceOf(PlaylistIndexSync::class, $sync);
         $store->save(new FakeSourceState(
-            [new FakePlaylist('set', 'Set', true, 's1', FakeSource::items($set)), new FakePlaylist('other', 'Other', true, 's2', FakeSource::items($otherPlaylist))],
+            [
+                new FakePlaylist('set', 'Set', true, 's1', FakeSource::items($set)),
+                new FakePlaylist('other', 'Other', true, 's2', FakeSource::items($otherPlaylist)),
+                ...array_map(static fn (string $id, array $items): FakePlaylist => new FakePlaylist($id, $id, true, 's3', FakeSource::items($items)), array_keys($more), $more),
+            ],
             $tracks,
             FakeSource::items($liked),
         ));
@@ -143,6 +184,16 @@ final class SuggestionCandidatesTest extends DatabaseTestCase
         self::assertIsString($id);
 
         return PlaylistId::fromString($id);
+    }
+
+    /** @param list<string> $playlists the external ids of the playlists that feed it */
+    private function label(string $id, string $name, int $sortOrder, array $playlists, string $user = SeededCurrentUser::ID): void
+    {
+        $this->connection()->insert('label', ['id' => $id, 'user_id' => $user, 'name' => $name, 'sort_order' => $sortOrder]);
+        foreach ($playlists as $playlist) {
+            $this->connection()->executeStatement('INSERT INTO label_playlist (label_id, playlist_id) SELECT :label, id FROM playlist WHERE external_id = :external',
+                ['label' => $id, 'external' => $playlist]);
+        }
     }
 
     /** @return list<Candidate> for a selected track at 8A, 110 BPM */

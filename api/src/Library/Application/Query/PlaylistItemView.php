@@ -11,6 +11,7 @@ final readonly class PlaylistItemView
      * @param list<string> $artists
      * @param string|null  $key       Camelot code; null when unknown
      * @param int|null     $foundYear the year of found on; null when unknown
+     * @param list<string> $labels    the names of its labels, in her label order
      */
     public function __construct(
         public int $position,
@@ -21,6 +22,7 @@ final readonly class PlaylistItemView
         public ?int $foundYear,
         public string $source,
         public string $reference,
+        public array $labels,
     ) {
     }
 }

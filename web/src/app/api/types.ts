@@ -30,6 +30,8 @@ export interface PlaylistItem {
   readonly foundYear: number | null;
   readonly source: string;
   readonly reference: string;
+  /** The names of its labels, in her label order. */
+  readonly labels: readonly string[];
 }
 
 /** GET /api/playlists/{id}/items/{position}/suggestions. */
@@ -53,6 +55,8 @@ export interface Suggestion {
   readonly releaseYear: number | null;
   readonly source: string;
   readonly reference: string;
+  /** The names of its labels, in her label order. */
+  readonly labels: readonly string[];
 }
 
 /** POST /api/commands/insert-track: insert one track at a position (0-based; below the item at p is p + 1). */
@@ -67,6 +71,30 @@ export interface InsertTrack {
 
 /** POST /api/commands/remove-track: remove the one item at a position; the track must be the one the page shows there. */
 export type RemoveTrack = InsertTrack;
+
+/** One label of GET /api/labels, in the order she made them, with the playlists that feed it (by name). */
+export interface Label {
+  readonly id: string;
+  readonly name: string;
+  readonly playlists: readonly LabelPlaylist[];
+}
+
+export interface LabelPlaylist {
+  readonly id: string;
+  readonly name: string;
+}
+
+/** POST /api/commands/create-label. The client makes the id, so a retry is a no-op. */
+export interface CreateLabel {
+  readonly labelId: string;
+  readonly name: string;
+}
+
+/** POST /api/commands/link-label-playlist and unlink-label-playlist; both are idempotent. */
+export interface LabelPlaylistLink {
+  readonly labelId: string;
+  readonly playlistId: string;
+}
 
 /** The body of every API error (Shared\UI\ApiExceptionSubscriber). */
 export interface ApiError {

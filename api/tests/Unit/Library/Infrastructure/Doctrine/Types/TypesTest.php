@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Library\Infrastructure\Doctrine\Types;
 
+use App\Library\Domain\LabelId;
 use App\Library\Domain\PlaylistId;
 use App\Library\Domain\SnapshotId;
 use App\Library\Domain\UserId;
+use App\Library\Infrastructure\Doctrine\Types\LabelIdType;
 use App\Library\Infrastructure\Doctrine\Types\PlaylistIdType;
 use App\Library\Infrastructure\Doctrine\Types\SnapshotIdType;
 use App\Library\Infrastructure\Doctrine\Types\UserIdType;
@@ -51,6 +53,18 @@ final class TypesTest extends TestCase
     }
 
     #[Test]
+    public function a_label_id_is_stored_as_its_uuid_and_read_back(): void
+    {
+        $type = new LabelIdType();
+
+        self::assertSame(self::UUID, $type->convertToDatabaseValue(LabelId::fromString(self::UUID), $this->platform));
+        self::assertSame(self::UUID, $type->convertToDatabaseValue(self::UUID, $this->platform));
+        self::assertNull($type->convertToDatabaseValue(null, $this->platform));
+        self::assertSame(self::UUID, $type->convertToPHPValue(self::UUID, $this->platform)?->toString());
+        self::assertNull($type->convertToPHPValue(null, $this->platform));
+    }
+
+    #[Test]
     public function a_snapshot_id_is_stored_as_text_and_read_back(): void
     {
         $type = new SnapshotIdType();
@@ -65,7 +79,7 @@ final class TypesTest extends TestCase
     #[Test]
     public function other_values_are_refused_both_ways(): void
     {
-        foreach ([new UserIdType(), new PlaylistIdType(), new SnapshotIdType()] as $type) {
+        foreach ([new UserIdType(), new PlaylistIdType(), new LabelIdType(), new SnapshotIdType()] as $type) {
             foreach ([
                 fn () => $type->convertToDatabaseValue(42, $this->platform),
                 fn () => $type->convertToPHPValue(42, $this->platform),

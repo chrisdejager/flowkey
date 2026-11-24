@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { bpmDifference, keyRelation } from './matching';
+import { LabelChipsComponent } from './label-chips.component';
 import { SetStore } from './set.store';
 
 /**
@@ -8,6 +9,7 @@ import { SetStore } from './set.store';
  */
 @Component({
   selector: 'app-suggestions',
+  imports: [LabelChipsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (store.selectedItem(); as selected) {
@@ -38,6 +40,7 @@ import { SetStore } from './set.store';
                     <td>
                       <button type="button" [attr.aria-pressed]="isCandidate" (click)="store.setCandidate(suggestion)">
                         <span class="title">{{ suggestion.title }}</span> <span class="artists">{{ suggestion.artists.join(', ') }}</span>
+                        <app-label-chips [labels]="suggestion.labels" />
                       </button>
                     </td>
                     <td>{{ suggestion.key }} <span class="relation">{{ relation(selected.key, suggestion.key) }}</span></td>

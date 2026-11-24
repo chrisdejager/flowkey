@@ -32,10 +32,11 @@ final readonly class DbalSuggestionCandidates implements SuggestionCandidates
 
     public function find(UserId $user, PlaylistId $source, array $keys, BpmWindow $window): array
     {
-        /** @var list<array{id: string, source: string, external_id: string, title: string, artists: string, camelot_key: string, bpm: string, found_on: string|null, release_date: string|null, release_precision: string|null}> $rows */
-        $rows = $this->connection->fetchAllAssociative(<<<'SQL'
+        $labelsSql = RecordingLabels::COLUMN;
+        /** @var list<array{id: string, source: string, external_id: string, title: string, artists: string, camelot_key: string, bpm: string, found_on: string|null, release_date: string|null, release_precision: string|null, labels: string}> $rows */
+        $rows = $this->connection->fetchAllAssociative(<<<SQL
             SELECT DISTINCT ON (r.id) r.id, ls.source, ls.external_id, r.title, array_to_json(r.artists) AS artists, af.camelot_key, af.bpm,
-                   f.found_on, r.release_date, r.release_precision
+                   f.found_on, r.release_date, r.release_precision, {$labelsSql}
             FROM playlist p
             JOIN liked_song ls ON ls.user_id = p.user_id AND ls.source = p.source
             JOIN source_reference sr ON sr.source = ls.source AND sr.external_id = ls.external_id
@@ -72,6 +73,7 @@ final readonly class DbalSuggestionCandidates implements SuggestionCandidates
                 null === $row['found_on'] ? null : new \DateTimeImmutable($row['found_on']),
                 null === $row['release_date'] || null === $row['release_precision'] ? null
                     : ReleaseDate::fromStored($row['release_date'], ReleasePrecision::from($row['release_precision'])),
+                RecordingLabels::tags($row['labels']),
             );
         }, $rows);
     }

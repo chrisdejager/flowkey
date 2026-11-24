@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Library\UI\Http;
 
 use App\Library\Application\Port\ChangeRefused;
+use App\Library\Domain\Label\InvalidLabelName;
+use App\Library\Domain\Label\LabelNameTaken;
+use App\Library\Domain\Label\UnknownLabel;
 use App\Library\Domain\Playlist\NoItemAtPosition;
 use App\Library\Domain\Playlist\PlaylistChanged;
 use App\Library\Domain\Playlist\PlaylistNotEditable;
@@ -22,6 +25,9 @@ final class LibraryErrorCodes implements ErrorCodeMap
             PlaylistChanged::class => [409, 'playlist_changed'],
             PlaylistNotEditable::class => [409, 'playlist_not_editable'],
             ChangeRefused::class => [409, 'change_refused'],
+            UnknownLabel::class => [404, 'unknown_label'],
+            LabelNameTaken::class => [409, 'label_name_taken'],
+            InvalidLabelName::class => [400, 'invalid_label_name'],
         ];
     }
 }
