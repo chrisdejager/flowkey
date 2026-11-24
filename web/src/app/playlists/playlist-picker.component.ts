@@ -10,9 +10,10 @@ import { PlaylistSummary } from '../api/types';
   imports: [RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <h1>Open a playlist</h1>
+    <section class="card">
+      <div class="card-head"><h1>Open a playlist</h1></div>
     @if (failure(); as failure) {
-      <p role="alert">
+      <p class="alert pad" role="alert">
         Could not load your playlists.
         @if (failure.requestId; as requestId) {
           Request id: {{ requestId }}
@@ -24,26 +25,30 @@ import { PlaylistSummary } from '../api/types';
           @for (playlist of playlists; track playlist.id) {
             <li>
               <a class="name" [routerLink]="['/set', playlist.id]">{{ playlist.name }}</a>
-              <span class="count">{{ playlist.trackCount }} {{ playlist.trackCount === 1 ? 'track' : 'tracks' }}</span>
+              <span class="count muted">{{ playlist.trackCount }} {{ playlist.trackCount === 1 ? 'track' : 'tracks' }}</span>
               @if (!playlist.editable) {
-                <span class="read-only">read-only</span>
+                <span class="read-only muted">read-only</span>
               }
             </li>
           }
         </ul>
       } @else {
-        <p>No playlists yet. Run <code>make fixtures</code> to load the sample.</p>
+        <p class="pad muted">No playlists yet. Run <code>make fixtures</code> to load the sample.</p>
       }
     } @else {
-      <p>Loading your playlists…</p>
+      <p class="pad muted">Loading your playlists…</p>
     }
+    </section>
   `,
   styles: `
-    :host { display: block; max-width: 32rem; }
-    ul { list-style: none; padding: 0; }
-    li { display: flex; gap: 1rem; align-items: baseline; padding: 0.5rem 0; border-bottom: 1px solid #ddd; }
-    .name { flex: 1; }
-    .count, .read-only { color: #666; font-size: 0.9em; }
+    :host { display: block; max-width: 40rem; margin: 0 auto; }
+    .pad { padding: var(--space-4) 18px; }
+    ul { list-style: none; margin: 0; padding: 0; }
+    li { display: flex; gap: var(--space-3); align-items: center; padding: 0 18px; border-bottom: 1px solid var(--border-row); }
+    li:last-child { border-bottom: 0; }
+    .name { flex: 1; min-height: var(--touch-large); display: flex; align-items: center; color: var(--text); text-decoration: none; font-weight: 500; }
+    .name:hover { color: var(--accent); }
+    .count, .read-only { font-size: var(--text-md); }
   `,
 })
 export class PlaylistPickerComponent implements OnInit {

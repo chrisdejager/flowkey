@@ -1,1 +1,88 @@
-body { margin: 0; }
+/* Flowkey design tokens and shared classes. Described in docs/design.md; the look comes from the Gate 1 mockups. */
+:root {
+  color-scheme: dark;
+  --bg: #111316;
+  --surface: #181b20;
+  --surface-inset: #14171b;
+  --surface-raised: #20242a;
+  --surface-hover: #252a31;
+  --border: #252930;
+  --border-row: #20242a;
+  --border-control: #3a3f48;
+  --text: #e8eaed;
+  --text-muted: #9aa1ab;
+  --accent: #7cc4f5;
+  --accent-bg: #1f3447;
+  --candidate: #f2a541;
+  --candidate-bg: #2a2114;
+  --candidate-text: #f7c27a;
+  --danger: #f5a3a8;
+  --button-bg: #262a31;
+  --button-border: #363b44;
+
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-pill: 999px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --gutter: 28px;
+  --touch: 36px;
+  --touch-large: 44px;
+
+  --font: Inter, system-ui, sans-serif;
+  --text-sm: 12px;
+  --text-md: 13px;
+  --text-base: 14px;
+  --text-lg: 20px;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); font-size: var(--text-base); font-variant-numeric: tabular-nums; }
+h1, h2, p { margin: 0; }
+h1, h2 { font-size: 15px; }
+a { color: var(--accent); }
+code { background: var(--surface-raised); padding: 1px 6px; border-radius: 4px; }
+@media (max-width: 560px) { :root { --gutter: 16px; } }
+
+.muted { color: var(--text-muted); }
+.sub { font-size: var(--text-sm); }
+.note { font-size: var(--text-md); max-width: 62ch; line-height: 1.5; color: var(--text-muted); }
+.alert { color: var(--danger); font-size: var(--text-md); }
+
+/* Card: every block of content on the page. */
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; }
+.card-head { padding: var(--space-4) 18px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); }
+.scroll { overflow-x: auto; }
+
+/* Button: .btn is a text button, add .icon for a round icon-only one, .ghost for a quiet one. Also on <a>. */
+.btn {
+  font: inherit; font-size: var(--text-md); font-weight: 500; color: var(--text); background: var(--button-bg); border: 1px solid var(--button-border);
+  border-radius: var(--radius-control); min-height: var(--touch); padding: 0 var(--space-3); display: inline-flex; align-items: center; gap: 6px; cursor: pointer; text-decoration: none;
+}
+.btn:hover:not(:disabled) { background: var(--surface-hover); }
+.btn:disabled { opacity: 0.6; cursor: wait; }
+.btn.icon { width: var(--touch); padding: 0; justify-content: center; border-radius: 50%; }
+.btn.ghost { background: transparent; border-color: transparent; color: var(--text-muted); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Form controls. */
+input[type='text'], select {
+  font: inherit; font-size: var(--text-base); min-height: 40px; padding: 0 var(--space-3); border-radius: var(--radius-control);
+  border: 1px solid var(--border-control); background: var(--bg); color: var(--text);
+}
+
+/* Label chip: .chip plus one of .chip-0 to .chip-4 (see labelChipClass); .chip-none for a label she has no colour for. */
+.chip { display: inline-flex; font-size: var(--text-sm); font-weight: 500; padding: 2px 8px; border-radius: var(--radius-pill); margin: 1px 2px 1px 0; }
+.chip-0 { background: #16324a; color: #9fd2fa; }
+.chip-1 { background: #3d2a10; color: #f7c27a; }
+.chip-2 { background: #43191c; color: #f5a3a8; }
+.chip-3 { background: #2e2147; color: #cfb6fa; }
+.chip-4, .chip-none { background: #2a2e34; color: #c3cbd4; }
+
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

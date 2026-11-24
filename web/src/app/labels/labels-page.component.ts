@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Label, PlaylistSummary } from '../api/types';
+import { labelChipClass } from './label-colour';
 import { CommandFailure, LabelsStore } from './labels.store';
 
 /**
@@ -13,17 +14,19 @@ import { CommandFailure, LabelsStore } from './labels.store';
   providers: [LabelsStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <nav><a routerLink="/">All playlists</a></nav>
-    <h1>Labels</h1>
+    <nav class="back"><a class="btn ghost" routerLink="/">All playlists</a></nav>
+    <h1 class="visually-hidden">Labels</h1>
     @if (store.failure(); as failure) {
-      <p role="alert">
+      <p class="alert" role="alert">
         Could not load your labels.
         @if (failure.requestId; as requestId) {
           Request id: {{ requestId }}
         }
       </p>
     } @else if (store.labels(); as labels) {
-      <p class="note">A track gets a label when it is in one of the label's playlists. Link this year's playlist next to last year's.</p>
+      <section class="card">
+      <div class="card-head"><h2>Your labels</h2><span class="muted sub">{{ labels.length }} {{ labels.length === 1 ? 'label' : 'labels' }}</span></div>
+      <div class="intro"><p class="note">A track gets a label when it is in one of the label's playlists. Link this year's playlist next to last year's.</p></div>
       @if (store.error(); as failure) {
         <p role="alert">
           {{ message(failure) }}
@@ -33,18 +36,18 @@ import { CommandFailure, LabelsStore } from './labels.store';
         </p>
       }
       <ul class="labels">
-        @for (label of labels; track label.id) {
+        @for (label of labels; track label.id; let order = $index) {
           <li>
-            <h2>{{ label.name }}</h2>
+            <h2><span class="chip name" [class]="chipClass(order)">{{ label.name }}</span></h2>
             <ul class="linked">
               @for (playlist of label.playlists; track playlist.id) {
                 <li>
                   {{ playlist.name }}
-                  <button type="button" [disabled]="store.busy()" [attr.aria-label]="'Unlink ' + playlist.name + ' from ' + label.name"
+                  <button type="button" class="x" [disabled]="store.busy()" [attr.aria-label]="'Unlink ' + playlist.name + ' from ' + label.name"
                     (click)="store.unlink(label.id, playlist.id)">×</button>
                 </li>
               } @empty {
-                <li class="none">No playlists linked yet.</li>
+                <li class="none muted">No playlists linked yet.</li>
               }
             </ul>
             @let available = unlinked(label);
@@ -58,31 +61,39 @@ import { CommandFailure, LabelsStore } from './labels.store';
             }
           </li>
         } @empty {
-          <li class="none">No labels yet. Create the first one below.</li>
+          <li class="none muted">No labels yet. Create the first one below.</li>
         }
       </ul>
       <form (submit)="create($event, name)">
         <input #name type="text" maxlength="40" placeholder="New label, e.g. Flowing" aria-label="Name of the new label" [disabled]="store.busy()" />
-        <button type="submit" [disabled]="store.busy()">Create label</button>
+        <button type="submit" class="btn" [disabled]="store.busy()">Create label</button>
       </form>
+      </section>
     } @else {
-      <p>Loading your labels…</p>
+      <p class="muted">Loading your labels…</p>
     }
   `,
   styles: `
     :host { display: block; }
-    nav { margin: 0.5rem 0; }
-    h1 { font-size: 1.4rem; margin: 0.5rem 0; }
-    h2 { font-size: 1.1rem; margin: 0 0 0.25rem; }
+    .back { margin-bottom: var(--space-3); }
     ul { list-style: none; margin: 0; padding: 0; }
-    .labels > li { border-bottom: 1px solid #eee; padding: 0.75rem 0; }
-    .linked { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.5rem; }
-    .linked > li { border: 1px solid #ccc; border-radius: 0.5rem; padding: 0 0 0 0.6rem; display: inline-flex; align-items: center; }
-    .linked button { border: 0; background: none; font-size: 1.1rem; cursor: pointer; color: #a33; }
-    .note, .none { color: #666; }
-    [role='alert'] { color: #a33; }
-    form { display: flex; gap: 0.5rem; margin-top: 1rem; }
-    input { flex: 1; max-width: 22rem; padding: 0.4rem 0.6rem; }
+    .intro { padding: 14px 18px; border-bottom: 1px solid var(--border); }
+    .alert { padding: var(--space-3) 18px; }
+    .labels > li { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: var(--space-4); align-items: start; padding: var(--space-4) 18px; border-bottom: 1px solid var(--border-row); }
+    .labels > li.none { display: block; }
+    .name { font-size: var(--text-md); padding: 4px 10px; }
+    .linked { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+    .linked > li { display: inline-flex; align-items: center; gap: 4px; font-size: var(--text-md); background: var(--surface-raised); border: 1px solid #2f343c; border-radius: var(--radius-control); padding: 0 0 0 10px; min-height: var(--touch); }
+    .linked > li.none { background: none; border: 0; padding: 0; }
+    .x { font: inherit; width: var(--touch); height: var(--touch); border: 0; background: transparent; color: var(--text-muted); cursor: pointer; }
+    .x:hover:not(:disabled) { color: var(--danger); }
+    select { grid-column: 2; justify-self: start; min-height: var(--touch); font-size: var(--text-md); }
+    form { display: flex; flex-wrap: wrap; gap: 10px; padding: var(--space-4) 18px; border-top: 1px solid var(--border); }
+    input { flex: 1 1 220px; min-width: 0; }
+    @media (max-width: 560px) {
+      .labels > li { grid-template-columns: 1fr; gap: 10px; }
+      select { grid-column: 1; }
+    }
   `,
 })
 export class LabelsPageComponent implements OnInit {
@@ -90,6 +101,10 @@ export class LabelsPageComponent implements OnInit {
 
   ngOnInit(): void {
     void this.store.load();
+  }
+
+  protected chipClass(order: number): string {
+    return labelChipClass(order);
   }
 
   /** Her playlists that do not feed this label yet. */

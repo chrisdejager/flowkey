@@ -9,11 +9,13 @@ import { SetStore } from './set.store';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (store.selectedItem(); as item) {
-      <section aria-label="Selected track">
-        <p class="where">Selected · #{{ item.position + 1 }}</p>
+      <section class="card" aria-label="Selected track">
+        <div class="info">
+        <p class="where muted sub">Selected · #{{ item.position + 1 }}</p>
         <h2>{{ item.title }}</h2>
-        <p class="artists">{{ item.artists.join(', ') }}</p>
+        <p class="artists muted">{{ item.artists.join(', ') }}</p>
         <app-label-chips [labels]="item.labels" />
+        </div>
         <dl>
           <dt>Key</dt>
           <dd>{{ item.key ?? '–' }}</dd>
@@ -22,16 +24,18 @@ import { SetStore } from './set.store';
         </dl>
       </section>
     } @else {
-      <p class="hint">Select a track in the source playlist to see its matches.</p>
+      <p class="hint muted card">Select a track in the source playlist to see its matches.</p>
     }
   `,
   styles: `
-    section { border: 1px solid #ddd; border-radius: 0.5rem; padding: 0.75rem 1rem; }
-    .where, .artists, .hint { color: #666; margin: 0; }
-    h2 { margin: 0.25rem 0 0; font-size: 1.2rem; }
-    dl { display: flex; gap: 0.5rem 1rem; margin: 0.5rem 0 0; }
-    dt { color: #666; }
-    dd { margin: 0; font-weight: 600; }
+    :host { display: block; }
+    section { padding: 18px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-4); }
+    .info { min-width: 0; }
+    .hint { padding: 18px; }
+    h2 { margin: 4px 0 0; font-size: 22px; font-weight: 600; }
+    dt { color: var(--text-muted); font-size: var(--text-sm); }
+    dd { margin: 0; font-size: var(--text-lg); font-weight: 600; }
+    dl { margin: 0; display: grid; grid-template-columns: auto auto; grid-template-rows: auto auto; grid-auto-flow: column; column-gap: var(--space-5); }
   `,
 })
 export class SelectedTrackComponent {

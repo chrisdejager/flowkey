@@ -17,9 +17,9 @@ describe('App', () => {
     await fixture.whenStable();
 
     const root = fixture.nativeElement as HTMLElement;
-    expect(root.querySelector('header strong')?.textContent).toBe('Flowkey');
-    expect(root.querySelector('header a')?.textContent).toBe('Labels');
-    expect(root.querySelector('header a')?.getAttribute('href')).toBe('/labels');
+    expect(root.querySelector('header .brand')?.textContent).toBe('Flowkey');
+    expect(root.querySelector('header .btn')?.textContent).toBe('Labels');
+    expect(root.querySelector('header .btn')?.getAttribute('href')).toBe('/labels');
     expect(root.querySelector('main app-playlist-picker h1')?.textContent).toBe('Open a playlist');
     expect(document.title).toBe('Flowkey');
   });

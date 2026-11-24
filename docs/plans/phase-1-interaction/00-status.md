@@ -8,7 +8,7 @@
 Mode: autopilot (since 2026-11-23, slices 1–10, branch `phase-1-interaction/01-10` from `00-gates`; slice 11 guided)
 
 ## Resume here
-Build slice 5b (visual design), then stop: Chris continues with slice 6 when he says so.
+Slice 6 when Chris says so.
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
@@ -18,7 +18,7 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - [x] 3. Insert — [log](slices/03-insert.md)
 - [x] 4. Remove — [log](slices/04-remove.md)
 - [x] 5. Labels — [log](slices/05-labels.md)
-- [ ] 5b. Visual design from the mockups
+- [x] 5b. Visual design from the mockups
 - [ ] 6. Label filter and sort
 - [ ] 7. Mode Playlists
 - [ ] 8. Player bar

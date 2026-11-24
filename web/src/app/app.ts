@@ -7,14 +7,16 @@ import { RouterLink, RouterOutlet } from '@angular/router';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <header>
-      <strong>Flowkey</strong>
-      <a routerLink="/labels">Labels</a>
+      <a class="brand" routerLink="/">Flowkey</a>
+      <a class="btn" routerLink="/labels">Labels</a>
     </header>
     <main><router-outlet /></main>
   `,
   styles: `
-    :host { display: block; font-family: system-ui, sans-serif; margin: 0 auto; padding: 1rem; }
-    header { border-bottom: 1px solid #ddd; padding-bottom: 0.5rem; display: flex; gap: 1.5rem; align-items: baseline; }
+    :host { display: block; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-4); padding: var(--space-4) var(--gutter); border-bottom: 1px solid var(--border); }
+    .brand { font-size: var(--text-lg); font-weight: 600; color: var(--text); text-decoration: none; }
+    main { padding: var(--space-5) var(--gutter); }
   `,
 })
 export class App {}

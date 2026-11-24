@@ -76,6 +76,7 @@ describe('LabelsPageComponent', () => {
 
     expect(text('h1')).toBe('Labels');
     expect(text('nav a')).toBe('All playlists');
+    expect(Array.from(root().querySelectorAll('.labels .chip'), (chip) => chip.className)).toEqual(['chip name chip-0', 'chip name chip-1']);
     expect(rows()).toEqual(['Flowing Flowing 2025 × Link a playlist… Flowing 2026', 'Lyrisch No playlists linked yet. Link a playlist… Flowing 2025 Flowing 2026']);
     expect(unlinkButtons().map((b) => b.getAttribute('aria-label'))).toEqual(['Unlink Flowing 2025 from Flowing']);
   });

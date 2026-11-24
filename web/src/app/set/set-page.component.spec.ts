@@ -16,6 +16,10 @@ describe('SetPageComponent', () => {
     fixture = TestBed.createComponent(SetPageComponent);
     fixture.componentRef.setInput('playlistId', 'p-1');
     await fixture.whenStable();
+    http.expectOne('/api/labels').flush([
+      { id: 'l-1', name: 'Lyrisch', playlists: [] },
+      { id: 'l-2', name: 'Flowing', playlists: [] },
+    ]);
   });
 
   afterEach(() => {
@@ -345,6 +349,9 @@ describe('SetPageComponent', () => {
       'Iron Lattice Mika Holm, Lune 9A +1 117 +6 2025 2024',
     ]);
     expect(all('app-suggestions .chip')).toEqual(['Flowing']);
+    // her second label takes the second colour; Lyrisch, her first, the first
+    expect(root().querySelector('app-suggestions .chip')?.classList.contains('chip-1')).toBe(true);
+    expect(root().querySelector('app-selected-track .chip:last-child')?.classList.contains('chip-0')).toBe(true);
   });
 
   it('shows the request id when the playlist cannot be opened', async () => {
