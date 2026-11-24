@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Mapping of a label's link to a playlist, part of the Label aggregate. -->
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping
+                                      https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd">
+
+    <entity name="App\Library\Domain\Label\LabelLink" table="label_playlist">
+        <id name="id" type="integer">
+            <generator strategy="IDENTITY"/>
+        </id>
+
+        <many-to-one field="label" target-entity="App\Library\Domain\Label\Label" inversed-by="links">
+            <join-column name="label_id" referenced-column-name="id" nullable="false"/>
+        </many-to-one>
+        <!-- A plain id, not an association: another aggregate is referred to by id only. -->
+        <field name="playlist" column="playlist_id" type="playlist_id"/>
+    </entity>
+</doctrine-mapping>

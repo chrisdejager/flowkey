@@ -1,0 +1,8 @@
+# Static analysis at the strictest level. No ignores, no baseline (code-quality).
+parameters:
+    level: max
+    paths:
+        - src
+        - tests
+        - tools
+    tmpDir: var/cache/phpstan

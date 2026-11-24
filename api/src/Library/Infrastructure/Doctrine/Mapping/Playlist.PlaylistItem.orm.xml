@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Mapping of a playlist's item, part of the Playlist aggregate. -->
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping
+                                      https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd">
+
+    <entity name="App\Library\Domain\Playlist\PlaylistItem" table="playlist_item">
+        <!-- An identity column: the item's id never leaves the database; the API addresses items by position. -->
+        <id name="id" type="integer">
+            <generator strategy="IDENTITY"/>
+        </id>
+
+        <many-to-one field="playlist" target-entity="App\Library\Domain\Playlist\Playlist" inversed-by="items">
+            <join-column name="playlist_id" referenced-column-name="id" nullable="false"/>
+        </many-to-one>
+        <embedded name="position" class="App\Library\Domain\Position" use-column-prefix="false"/>
+        <embedded name="track" class="App\Library\Domain\TrackReference" use-column-prefix="false"/>
+        <field name="addedAt" column="added_at" type="datetimetz_immutable" nullable="true"/>
+    </entity>
+</doctrine-mapping>

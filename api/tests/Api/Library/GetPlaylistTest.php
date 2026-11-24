@@ -1,0 +1,100 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Api\Library;
+
+use App\Tests\Api\ApiTestCase;
+use PHPUnit\Framework\Attributes\Test;
+
+/** GET /api/playlists/{id}: the source playlist with every item. */
+final class GetPlaylistTest extends ApiTestCase
+{
+    #[Test]
+    public function answers_the_playlist_with_its_items_in_order(): void
+    {
+        $this->givenTheSample();
+        $id = $this->playlistId('Perjantaitanssit 21.11.2026');
+
+        $this->client->request('GET', '/api/playlists/'.$id);
+
+        self::assertResponseIsSuccessful();
+        $playlist = $this->json();
+        self::assertSame(['id' => $id, 'name' => 'Perjantaitanssit 21.11.2026', 'editable' => true],
+            array_intersect_key($playlist, ['id' => 0, 'name' => 0, 'editable' => 0]));
+        self::assertIsString($playlist['snapshotId']);
+        self::assertMatchesRegularExpression('/^[0-9a-f]{16}$/', $playlist['snapshotId']);
+        self::assertIsArray($playlist['items']);
+        self::assertCount(7, $playlist['items']);
+        self::assertSame(
+            ['position' => 5, 'title' => 'Copper Wire', 'artists' => ['Nordvik Collective'], 'key' => '8A', 'bpm' => 112.11, 'foundYear' => 2023,
+                'source' => 'fake', 'reference' => 'KcoOA5EFSjtqYbKw7wKboX', 'labels' => []],
+            $playlist['items'][5],
+        );
+        self::assertSame(range(0, 6), array_column($playlist['items'], 'position'));
+    }
+
+    #[Test]
+    public function a_track_without_added_at_here_shows_the_year_it_was_found_elsewhere(): void
+    {
+        $this->givenTheSample();
+
+        $this->client->request('GET', '/api/playlists/'.$this->playlistId('Flowing 2026'));
+
+        $items = $this->json()['items'];
+        self::assertIsArray($items);
+        $moss = array_values(array_filter($items, static fn (mixed $item): bool => \is_array($item) && 'Moss & Ember' === $item['title']));
+        self::assertCount(1, $moss);
+        self::assertSame(['key' => '8A', 'bpm' => 103.11, 'foundYear' => 2026], array_intersect_key($moss[0], ['key' => 0, 'bpm' => 0, 'foundYear' => 0]),
+            'found in Lyrisch 2026, though Flowing 2026 has no Added At for it');
+    }
+
+    #[Test]
+    public function items_show_the_labels_of_every_playlist_that_feeds_a_label(): void
+    {
+        $this->givenTheSample();
+        $this->client->disableReboot();
+        $this->createLabel('019ab0c0-2222-7000-8000-000000000001', 'Flowing', ['Flowing 2025', 'Flowing 2026']);
+        $this->createLabel('019ab0c0-2222-7000-8000-000000000002', 'Staccato', ['Staccato 2025']);
+
+        $this->client->request('GET', '/api/playlists/'.$this->playlistId('Perjantaitanssit 21.11.2026'));
+
+        $items = $this->json()['items'];
+        self::assertIsArray($items);
+        self::assertSame(
+            ['Ochre Morning' => [], 'Slow River Drum' => ['Flowing'], 'Warm Field' => ['Flowing'], 'Lantern Steps' => [], 'Glass Feathers' => ['Flowing', 'Staccato'],
+                'Copper Wire' => ['Staccato'], 'Kinetic Bloom' => []],
+            array_column($items, 'labels', 'title'),
+            'Lantern Steps is only in Flowing 2023, Kinetic Bloom only in Staccato 2026: neither is linked',
+        );
+    }
+
+    #[Test]
+    public function an_unknown_playlist_answers_404_unknown_playlist(): void
+    {
+        $this->client->request('GET', '/api/playlists/019ab0c0-1111-7000-8000-000000000001');
+
+        self::assertResponseStatusCodeSame(404);
+        self::assertSame('unknown_playlist', $this->json()['error']);
+    }
+
+    #[Test]
+    public function an_id_that_is_no_uuid_answers_404(): void
+    {
+        $this->client->request('GET', '/api/playlists/flowing_2025');
+
+        self::assertResponseStatusCodeSame(404);
+        self::assertSame('not_found', $this->json()['error']);
+    }
+
+    /** @param list<string> $playlists */
+    private function createLabel(string $id, string $name, array $playlists): void
+    {
+        $this->client->request('POST', '/api/commands/create-label', server: ['CONTENT_TYPE' => 'application/json'], content: json_encode(['labelId' => $id, 'name' => $name], \JSON_THROW_ON_ERROR));
+        foreach ($playlists as $playlist) {
+            $this->client->request('POST', '/api/commands/link-label-playlist', server: ['CONTENT_TYPE' => 'application/json'],
+                content: json_encode(['labelId' => $id, 'playlistId' => $this->playlistId($playlist)], \JSON_THROW_ON_ERROR));
+            self::assertResponseStatusCodeSame(204);
+        }
+    }
+}

@@ -1,0 +1,195 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Library\Infrastructure\Fake;
+
+use App\Library\Application\Port\ChangeRefused;
+use App\Library\Application\Port\MusicSource;
+use App\Library\Application\Port\SourcePlaylist;
+use App\Library\Application\Port\SourceTrack;
+use App\Library\Domain\PlaylistReference;
+use App\Library\Domain\Position;
+use App\Library\Domain\ReleaseDate;
+use App\Library\Domain\SnapshotId;
+use App\Library\Domain\Source;
+use App\Library\Domain\TrackReference;
+use Psr\Log\LoggerInterface;
+
+/**
+ * The music source of phase 1: a real adapter of the port, on a FakeSourceStore. Every call is logged at info
+ * (fake_source.*), so a session's log shows what Spotify would have received. A change refuses what Spotify would
+ * refuse (a playlist she cannot edit, a position past the end, an unknown track), and the next change when a test
+ * asked for it (refuseNextChange).
+ */
+final class FakeMusicSource implements MusicSource
+{
+    private bool $refuseNext = false;
+
+    public function __construct(private readonly FakeSourceStore $store, private readonly LoggerInterface $logger)
+    {
+    }
+
+    /** Tests and the "Spotify refuses a change" scenario: the next insert or remove throws ChangeRefused. */
+    public function refuseNextChange(): void
+    {
+        $this->refuseNext = true;
+    }
+
+    public function playlists(): array
+    {
+        $playlists = array_map(static fn (FakePlaylist $playlist): SourcePlaylist => new SourcePlaylist(
+            new PlaylistReference(Source::Fake, $playlist->id),
+            $playlist->name,
+            new SnapshotId($playlist->snapshot),
+            $playlist->editable,
+            true, // the fake holds the items of every playlist
+            \count($playlist->items),
+        ), $this->store->load()->playlists);
+
+        $this->logger->info('fake_source.playlists', ['count' => \count($playlists)]);
+
+        return $playlists;
+    }
+
+    public function items(PlaylistReference $playlist): array
+    {
+        self::assertOwn($playlist);
+        $state = $this->store->load();
+        $items = $this->tracks($state, $state->playlist($playlist->externalId)->items);
+
+        $this->logger->info('fake_source.items', ['playlist' => $playlist->externalId, 'count' => \count($items)]);
+
+        return $items;
+    }
+
+    public function likedSongs(): array
+    {
+        $state = $this->store->load();
+        $likedSongs = $this->tracks($state, $state->likedSongs);
+
+        $this->logger->info('fake_source.liked_songs', ['count' => \count($likedSongs)]);
+
+        return $likedSongs;
+    }
+
+    public function snapshotOf(PlaylistReference $playlist): SnapshotId
+    {
+        self::assertOwn($playlist);
+
+        return new SnapshotId($this->store->load()->playlist($playlist->externalId)->snapshot);
+    }
+
+    public function insert(PlaylistReference $playlist, Position $at, TrackReference $track): SnapshotId
+    {
+        self::assertOwn($playlist);
+        try {
+            $state = $this->store->change(function (FakeSourceState $state) use ($playlist, $at, $track): FakeSourceState {
+                $this->assertAccepts($state, $state->playlist($playlist->externalId), $at, $track);
+
+                return $state->withPlaylist($state->playlist($playlist->externalId)
+                    ->withInserted($at->value, new FakeItem($track->externalId, new \DateTimeImmutable()->format(\DATE_ATOM))));
+            });
+        } catch (ChangeRefused $refused) {
+            $this->logger->info('fake_source.refused', ['playlist' => $playlist->externalId, 'reason' => $refused->getMessage()]);
+
+            throw $refused;
+        }
+        $snapshot = $state->playlist($playlist->externalId)->snapshot;
+
+        $this->logger->info('fake_source.insert', ['playlist' => $playlist->externalId, 'position' => $at->value, 'track' => $track->externalId,
+            'snapshot' => $snapshot]);
+
+        return new SnapshotId($snapshot);
+    }
+
+    public function remove(PlaylistReference $playlist, Position $at, TrackReference $track, SnapshotId $expected): SnapshotId
+    {
+        self::assertOwn($playlist);
+        try {
+            $state = $this->store->change(function (FakeSourceState $state) use ($playlist, $at, $track, $expected): FakeSourceState {
+                $current = $state->playlist($playlist->externalId);
+                $this->assertAcceptsRemoval($current, $at, $track, $expected);
+
+                return $state->withPlaylist($current->withoutItemAt($at->value));
+            });
+        } catch (ChangeRefused $refused) {
+            $this->logger->info('fake_source.refused', ['playlist' => $playlist->externalId, 'reason' => $refused->getMessage()]);
+
+            throw $refused;
+        }
+        $snapshot = $state->playlist($playlist->externalId)->snapshot;
+
+        $this->logger->info('fake_source.remove', ['playlist' => $playlist->externalId, 'position' => $at->value, 'track' => $track->externalId,
+            'snapshot' => $snapshot]);
+
+        return new SnapshotId($snapshot);
+    }
+
+    /** @throws ChangeRefused */
+    private function assertAcceptsRemoval(FakePlaylist $playlist, Position $at, TrackReference $track, SnapshotId $expected): void
+    {
+        $this->assertMayChange($playlist);
+        if ($playlist->snapshot !== $expected->value) {
+            throw new ChangeRefused(\sprintf('Playlist %s is at snapshot %s, not %s.', $playlist->id, $playlist->snapshot, $expected->value));
+        }
+        $item = $playlist->items[$at->value] ?? throw new ChangeRefused(
+            \sprintf('Playlist %s has %d items, no item at position %d.', $playlist->id, \count($playlist->items), $at->value));
+        if (Source::Fake !== $track->source || $item->track !== $track->externalId) {
+            throw new ChangeRefused(\sprintf('Playlist %s holds %s at position %d, not %s.', $playlist->id, $item->track, $at->value, $track->externalId));
+        }
+    }
+
+    /** @throws ChangeRefused */
+    private function assertMayChange(FakePlaylist $playlist): void
+    {
+        if ($this->refuseNext) {
+            $this->refuseNext = false;
+            throw new ChangeRefused('The fake source refuses this change, as asked (refuseNextChange).');
+        }
+        if (!$playlist->editable) {
+            throw new ChangeRefused(\sprintf('Playlist %s is not hers to change.', $playlist->id));
+        }
+    }
+
+    /** @throws ChangeRefused */
+    private function assertAccepts(FakeSourceState $state, FakePlaylist $playlist, Position $at, TrackReference $track): void
+    {
+        $this->assertMayChange($playlist);
+        if ($at->value > \count($playlist->items)) {
+            throw new ChangeRefused(\sprintf('Playlist %s has %d items, no position %d.', $playlist->id, \count($playlist->items), $at->value));
+        }
+        if (Source::Fake !== $track->source || !$state->hasTrack($track->externalId)) {
+            throw new ChangeRefused(\sprintf('The fake source has no track "%s".', $track->externalId));
+        }
+    }
+
+    private static function assertOwn(PlaylistReference $playlist): void
+    {
+        if (Source::Fake !== $playlist->source) {
+            throw new \LogicException(\sprintf('The fake source has no %s playlists.', $playlist->source->value));
+        }
+    }
+
+    /**
+     * @param list<FakeItem> $items
+     *
+     * @return list<SourceTrack>
+     */
+    private function tracks(FakeSourceState $state, array $items): array
+    {
+        return array_map(static function (FakeItem $item) use ($state): SourceTrack {
+            $track = $state->track($item->track);
+
+            return new SourceTrack(
+                new TrackReference(Source::Fake, $track->id),
+                $track->title,
+                $track->artists,
+                $track->durationMs,
+                $track->isrc,
+                null === $track->released ? null : ReleaseDate::fromSourceString($track->released),
+                null === $item->addedAt ? null : new \DateTimeImmutable($item->addedAt),
+            );
+        }, $items);
+    }
+}

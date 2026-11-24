@@ -1,0 +1,103 @@
+/** The response and command types of the Flowkey API (the controllers in api/src/<Context>/UI/Http). */
+
+/** One line of GET /api/playlists. */
+export interface PlaylistSummary {
+  readonly id: string;
+  readonly name: string;
+  readonly trackCount: number;
+  /** She owns it or collaborates on it, so Flowkey may insert and remove. */
+  readonly editable: boolean;
+}
+
+/** GET /api/playlists/{id}: one playlist with every item. */
+export interface PlaylistDetail {
+  readonly id: string;
+  readonly name: string;
+  readonly snapshotId: string;
+  readonly editable: boolean;
+  readonly items: readonly PlaylistItem[];
+}
+
+/** One item of a playlist, addressed by its position (a playlist can hold a track twice). */
+export interface PlaylistItem {
+  readonly position: number;
+  readonly title: string;
+  readonly artists: readonly string[];
+  /** Camelot code, e.g. "8A"; null when unknown. */
+  readonly key: string | null;
+  readonly bpm: number | null;
+  /** The year she first added it anywhere; null when unknown. */
+  readonly foundYear: number | null;
+  readonly source: string;
+  readonly reference: string;
+  /** The names of its labels, in her label order. */
+  readonly labels: readonly string[];
+}
+
+/** GET /api/playlists/{id}/items/{position}/suggestions. */
+export interface Suggestions {
+  /** Why there are none at all: the selected track has no key or no BPM. */
+  readonly reason: 'no_key_or_bpm' | null;
+  /** The Camelot codes a match may have. */
+  readonly keys: readonly string[];
+  /** The BPM a match may have, limits included; null with a reason. */
+  readonly bpm: { readonly low: number; readonly high: number } | null;
+  /** Newest found first. */
+  readonly suggestions: readonly Suggestion[];
+}
+
+export interface Suggestion {
+  readonly title: string;
+  readonly artists: readonly string[];
+  readonly key: string;
+  readonly bpm: number;
+  readonly foundYear: number | null;
+  readonly releaseYear: number | null;
+  readonly source: string;
+  readonly reference: string;
+  /** The names of its labels, in her label order. */
+  readonly labels: readonly string[];
+}
+
+/** POST /api/commands/insert-track: insert one track at a position (0-based; below the item at p is p + 1). */
+export interface InsertTrack {
+  readonly playlistId: string;
+  /** The snapshot the page shows: when the playlist changed meanwhile, the API answers 409 playlist_changed. */
+  readonly snapshotId: string;
+  readonly position: number;
+  readonly source: string;
+  readonly reference: string;
+}
+
+/** POST /api/commands/remove-track: remove the one item at a position; the track must be the one the page shows there. */
+export type RemoveTrack = InsertTrack;
+
+/** One label of GET /api/labels, in the order she made them, with the playlists that feed it (by name). */
+export interface Label {
+  readonly id: string;
+  readonly name: string;
+  readonly playlists: readonly LabelPlaylist[];
+}
+
+export interface LabelPlaylist {
+  readonly id: string;
+  readonly name: string;
+}
+
+/** POST /api/commands/create-label. The client makes the id, so a retry is a no-op. */
+export interface CreateLabel {
+  readonly labelId: string;
+  readonly name: string;
+}
+
+/** POST /api/commands/link-label-playlist and unlink-label-playlist; both are idempotent. */
+export interface LabelPlaylistLink {
+  readonly labelId: string;
+  readonly playlistId: string;
+}
+
+/** The body of every API error (Shared\UI\ApiExceptionSubscriber). */
+export interface ApiError {
+  readonly error: string;
+  readonly requestId: string;
+}

@@ -1,0 +1,38 @@
+# Logs go to stderr as JSON, one line per record (12-factor): `make logs` / `docker compose logs php` shows them.
+# Every record of an HTTP request gets extra.request_id from App\Shared\Infrastructure\RequestId\RequestIdProcessor.
+monolog:
+    channels:
+        - deprecation # Deprecations are logged in the dedicated "deprecation" channel when it exists
+
+when@dev:
+    monolog:
+        handlers:
+            main:
+                type: stream
+                path: php://stderr
+                # info: commands, fake adapter calls, refusals, errors. debug adds every SQL query (docs/debugging.md).
+                level: info
+                # Not the per-listener lines (event), the connect lines (doctrine), Messenger's own "handled by" line (our
+                # middleware logs each command) or vendor deprecations (PHPUnit fails on ours).
+                channels: ["!event", "!doctrine", "!messenger", "!deprecation"]
+                formatter: monolog.formatter.json
+
+when@test:
+    monolog:
+        handlers:
+            # Keeps the test output clean; look here when a test fails unexpectedly.
+            main:
+                type: stream
+                path: "%kernel.logs_dir%/%kernel.environment%.log"
+                level: warning
+
+when@prod:
+    monolog:
+        handlers:
+            # info, not only errors: the "command handled" and fake adapter lines are the reproduction recipe.
+            main:
+                type: stream
+                path: php://stderr
+                level: info
+                channels: ["!deprecation"]
+                formatter: monolog.formatter.json

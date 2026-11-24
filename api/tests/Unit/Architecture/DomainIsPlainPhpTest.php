@@ -1,0 +1,96 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Architecture;
+
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * The rules of AGENTS.md that the code structure must keep: domain and application code are plain PHP (framework at
+ * the edges only), and the contexts Library and Playback do not depend on each other (architecture, decision 1).
+ */
+final class DomainIsPlainPhpTest extends TestCase
+{
+    private const string SRC = __DIR__.'/../../../src';
+
+    #[Test]
+    public function domain_uses_no_symfony_or_doctrine(): void
+    {
+        $files = [...self::files('*/Domain'), ...self::files('*/Application')];
+        self::assertNotEmpty($files);
+
+        foreach ($files as $file) {
+            self::assertSame([], self::namesStartingWith($file, ['Symfony\\', 'Doctrine\\']), $file);
+        }
+    }
+
+    #[Test]
+    public function library_and_playback_do_not_depend_on_each_other(): void
+    {
+        $library = self::files('Library');
+        self::assertNotEmpty($library);
+
+        foreach ($library as $file) {
+            self::assertSame([], self::namesStartingWith($file, ['App\\Playback\\']), $file);
+        }
+        foreach (self::files('Playback') as $file) {
+            self::assertSame([], self::namesStartingWith($file, ['App\\Library\\']), $file);
+        }
+    }
+
+    #[Test]
+    public function the_scan_sees_imports_and_fully_qualified_names(): void
+    {
+        $file = tempnam(sys_get_temp_dir(), 'arch');
+        self::assertIsString($file);
+        file_put_contents($file, "<?php\nuse Symfony\\Component\\Uid\\Uuid;\nnew \\Doctrine\\ORM\\EntityManager();\n// Symfony\\Ignored in a comment\n");
+
+        try {
+            self::assertSame(['Symfony\\Component\\Uid\\Uuid', 'Doctrine\\ORM\\EntityManager'], self::namesStartingWith($file, ['Symfony\\', 'Doctrine\\']));
+        } finally {
+            unlink($file);
+        }
+    }
+
+    /** @return list<string> the PHP files under src/<pattern>, recursively */
+    private static function files(string $pattern): array
+    {
+        $files = [];
+        foreach (glob(self::SRC.'/'.$pattern, \GLOB_ONLYDIR) ?: [] as $directory) {
+            $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS));
+            foreach ($iterator as $file) {
+                if ($file instanceof \SplFileInfo && 'php' === $file->getExtension()) {
+                    $files[] = $file->getPathname();
+                }
+            }
+        }
+
+        return $files;
+    }
+
+    /**
+     * Every class name in the code (imports and qualified names, not comments or strings) that starts with a prefix.
+     *
+     * @param list<string> $prefixes
+     *
+     * @return list<string>
+     */
+    private static function namesStartingWith(string $file, array $prefixes): array
+    {
+        $names = [];
+        foreach (token_get_all((string) file_get_contents($file)) as $token) {
+            if (\is_array($token) && \in_array($token[0], [\T_NAME_QUALIFIED, \T_NAME_FULLY_QUALIFIED], true)) {
+                $name = ltrim($token[1], '\\');
+                foreach ($prefixes as $prefix) {
+                    if (str_starts_with($name, $prefix)) {
+                        $names[] = $name;
+                    }
+                }
+            }
+        }
+
+        return $names;
+    }
+}

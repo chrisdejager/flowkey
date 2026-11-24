@@ -1,0 +1,55 @@
+# Builds the php dev image and pushes it to GHCR, tagged by docker/php-image-tag.sh.
+# `make up` / `make setup` pull that exact tag and fall back to a local build when it is missing.
+# See .agents/skills/php-ddd-stack/references/dev-image.md.
+name: php image
+
+on:
+  push:
+    paths:
+      - docker/php/**
+      - docker/php-image-tag.sh
+      - .github/workflows/php-image.yml
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Rebuild and overwrite the tag even if it exists (picks up base image updates)
+        type: boolean
+        default: false
+
+# One build per branch at a time, so two runs never push the same tag at once.
+concurrency: php-image-${{ github.ref }}
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Compute the image name
+        id: image
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}-php:$(sh docker/php-image-tag.sh)" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Build and push unless the tag exists
+        env:
+          IMAGE: ${{ steps.image.outputs.name }}
+          FORCE: ${{ inputs.force || false }}
+        run: |
+          if [ "$FORCE" != "true" ] && docker manifest inspect "$IMAGE" > /dev/null 2>&1; then
+            echo "$IMAGE already exists, nothing to build."
+            exit 0
+          fi
+          docker buildx build docker/php \
+            --target dev \
+            --platform linux/amd64 \
+            --label "org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}" \
+            --tag "$IMAGE" \
+            --push

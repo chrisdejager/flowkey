@@ -1,0 +1,50 @@
+doctrine:
+    dbal:
+        url: '%env(resolve:DATABASE_URL)%'
+        # Same major version as the `db` image in compose.yaml; saves Doctrine a query to detect it.
+        server_version: '18'
+        types:
+            user_id: App\Library\Infrastructure\Doctrine\Types\UserIdType
+            playlist_id: App\Library\Infrastructure\Doctrine\Types\PlaylistIdType
+            label_id: App\Library\Infrastructure\Doctrine\Types\LabelIdType
+            snapshot_id: App\Library\Infrastructure\Doctrine\Types\SnapshotIdType
+
+        profiling_collect_backtrace: '%kernel.debug%'
+    orm:
+        validate_xml_mapping: true
+        naming_strategy: doctrine.orm.naming_strategy.underscore
+        identity_generation_preferences:
+            Doctrine\DBAL\Platforms\PostgreSQLPlatform: identity
+        auto_mapping: false
+        mappings:
+            # XML outside the domain, so App\Library\Domain has no Doctrine imports. File name = class name + .orm.xml.
+            Library:
+                type: xml
+                is_bundle: false
+                dir: '%kernel.project_dir%/src/Library/Infrastructure/Doctrine/Mapping'
+                prefix: 'App\Library\Domain'
+                alias: Library
+
+when@test:
+    doctrine:
+        dbal:
+            # "TEST_TOKEN" is typically set by ParaTest
+            dbname_suffix: '_test%env(default::TEST_TOKEN)%'
+
+when@prod:
+    doctrine:
+        orm:
+            query_cache_driver:
+                type: pool
+                pool: doctrine.system_cache_pool
+            result_cache_driver:
+                type: pool
+                pool: doctrine.result_cache_pool
+
+    framework:
+        cache:
+            pools:
+                doctrine.result_cache_pool:
+                    adapter: cache.app
+                doctrine.system_cache_pool:
+                    adapter: cache.system

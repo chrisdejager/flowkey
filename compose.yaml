@@ -1,0 +1,86 @@
+# Local development stack. Start it with make (make setup, make up): the Makefile sets the php image tag.
+# Host ports are variables, so Flowkey can run next to other stacks: FLOWKEY_HTTP_PORT (api via nginx) and
+# FLOWKEY_WEB_PORT (the Angular dev server, the address to open).
+services:
+  php:
+    # Built in CI and pulled by `make php-image`; name and tag (a hash of docker/php/) come from the Makefile.
+    # Without make the tag is `local`, which may be an image from an older Dockerfile: start the stack with make.
+    image: ${PHP_IMAGE:-ghcr.io/chrisdejager/flowkey-php}:${PHP_IMAGE_TAG:-local}
+    build:
+      context: docker/php
+      target: dev
+    # Run as the host user, so files created by Composer/Symfony are owned by you.
+    user: "${UID:-1000}:${GID:-1000}"
+    environment:
+      # `XDEBUG_MODE=off make up` switches Xdebug off completely.
+      XDEBUG_MODE: "${XDEBUG_MODE:-debug}"
+      # Tells PhpStorm which server (and so which path mappings) to use for CLI runs.
+      PHP_IDE_CONFIG: "serverName=flowkey"
+    # Lets Xdebug reach PhpStorm on the host (needed on Linux; Docker Desktop has it built in).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./api:/app
+      # Next to /app, so `../fixtures/exportify-sample` is the same path in the container and on the host.
+      - ./fixtures:/fixtures:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  nginx:
+    image: nginx:1.30-alpine
+    ports:
+      - "${FLOWKEY_HTTP_PORT:-8080}:80"
+    volumes:
+      - ./api:/app:ro
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - php
+
+  web:
+    image: node:24-alpine
+    # Same as php: files created by npm / ng are owned by you.
+    user: "${UID:-1000}:${GID:-1000}"
+    working_dir: /app
+    environment:
+      HOME: /tmp # npm needs a writable home for its cache
+      NG_CLI_ANALYTICS: "false" # no interactive analytics prompt
+    # Dev server; it proxies /api to nginx (web/proxy.conf.json), so the browser only talks to the dev server.
+    command: npm start -- --host 0.0.0.0
+    # Ready = the dev server answers, i.e. the first compile is done; `up --wait` waits for this.
+    # 127.0.0.1, not localhost: localhost resolves to ::1 first, and the dev server listens on IPv4 only.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:4200/"]
+      interval: 10s
+      timeout: 2s
+      retries: 3
+      start_period: 120s
+      start_interval: 1s
+    ports:
+      - "${FLOWKEY_WEB_PORT:-4300}:4200"
+    volumes:
+      - ./web:/app
+      # tools/docs-check runs in this container too (make docs-check), with docs/ read-only.
+      - ./tools:/tools
+      - ./docs:/docs:ro
+    depends_on:
+      - nginx
+
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: flowkey
+      POSTGRES_USER: flowkey
+      POSTGRES_PASSWORD: flowkey
+    # Ready = accepting connections; make up / make setup wait for this (`up --wait`).
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "flowkey", "-d", "flowkey"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+    # Not published on the host: `make psql` opens a client inside the container.
+    volumes:
+      - db-data:/var/lib/postgresql
+
+volumes:
+  db-data:

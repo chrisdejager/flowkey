@@ -1,0 +1,41 @@
+# Design
+
+The look of the web app, taken from the Gate 1 mockups (`docs/plans/phase-1-interaction/mockups/`). Everything is plain
+CSS: tokens and shared classes live in `web/src/styles.css`; a component's own `styles:` block holds only its layout
+and uses the tokens (`var(--accent)`), never a literal colour. Later slices style their parts from this page.
+
+## Tokens (`:root` in `styles.css`)
+
+| Group | Tokens | Use |
+| --- | --- | --- |
+| Surfaces | `--bg` #111316, `--surface` #181b20 (cards), `--surface-inset`, `--surface-raised`, `--surface-hover` | page, card, inset area, chip-like boxes, row hover |
+| Lines | `--border` (cards, headers), `--border-row` (between rows), `--border-control` (inputs) | |
+| Text | `--text`, `--text-muted`, `--danger` | `--danger` for errors and destructive hovers |
+| Selection | `--accent` #7cc4f5, `--accent-bg` | the selected track, the active tab, links |
+| Candidate | `--candidate` #f2a541, `--candidate-bg`, `--candidate-text` | the candidate row and the dashed insert slots |
+| Shape | `--radius-control` 8px, `--radius-card` 12px, `--radius-pill` | |
+| Space | `--space-1..5` (4, 8, 12, 16, 24), `--gutter` 28px (16px on phones), `--touch` 36px, `--touch-large` 44px | every clickable thing is at least `--touch` high |
+| Type | `--font` (Inter, system-ui), `--text-sm/md/base/lg` 12/13/14/20px | numbers use tabular figures (set on `body`) |
+
+## Components
+
+| Class | Use |
+| --- | --- |
+| `.card` + `.card-head` | every block of content: source playlist, selected track, suggestions, labels. The head holds the `h1`/`h2` and a `.muted.sub` count |
+| `.scroll` | wraps a wide table or list inside a card, so only the card scrolls sideways, never the page |
+| `.btn` (+ `.icon`, `.ghost`) | text button, round icon-only button, quiet button; also on `<a>` for navigation |
+| `.chip` + `.chip-0..4` | a label; the colour comes from `labelChipClass(sortOrder)` (`labels/label-colour.ts`): her labels in the order she made them take the five colours in turn and cycle after five; `.chip-none` while a label is unknown. `LabelPalette` knows the order, so a label has one colour on every screen |
+| `.muted`, `.sub`, `.note`, `.alert` | secondary text, small text, explanatory paragraph, error message |
+| `.visually-hidden` | a heading screen readers need but the design does not show |
+
+Rows are not shared classes, they are layout of their component, built the same way: a CSS grid with fixed columns for
+number, key and BPM, `box-shadow: inset 3px 0 0 <colour>` for the selection marker (`--accent` selected, `--candidate`
+candidate), a `--border-row` line below. Insert slots are a full-width dashed `--candidate` button of `--touch-large`
+height.
+
+## Layout
+
+Header: brand on the left, buttons on the right (`Labels`; index status and Refresh come with slice 9). `main` is a
+flex row that wraps: the left column (`flex: 1 1 420px`) and the right column (`flex: 1.5 1 560px`) go under each other
+below about 1050px; the labels screen is one card. Under 560px the gutter shrinks to 16px and the labels screen drops
+to one column. Mode tabs are a `nav` with a 2px `--accent` underline on the active one.

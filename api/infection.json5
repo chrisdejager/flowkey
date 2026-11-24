@@ -1,0 +1,21 @@
+{
+    // https://infection.github.io/guide/usage.html
+    "$schema": "vendor/infection/infection/resources/schema.json",
+    "source": {
+        "directories": ["src"],
+        // Symfony skeleton boot code, not ours to test.
+        "excludes": ["Kernel.php"]
+    },
+    "testFramework": "phpunit",
+    "tmpDir": "var/infection/tmp",
+    "logs": {
+        "text": "var/infection/infection.log",
+        "html": "var/infection/infection.html",
+        "summary": "var/infection/summary.log"
+    },
+    "mutators": {
+        "@default": true
+    },
+    // Every mutant in code PHPUnit covers must be killed (code-quality).
+    "minCoveredMsi": 100
+}

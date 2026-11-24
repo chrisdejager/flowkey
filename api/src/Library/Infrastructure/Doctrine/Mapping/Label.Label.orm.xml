@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Mapping of the Label aggregate, kept outside the domain so Label stays plain PHP. -->
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping
+                                      https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd">
+
+    <entity name="App\Library\Domain\Label\Label" table="label">
+        <id name="id" type="label_id"/>
+
+        <field name="userId" column="user_id" type="user_id"/>
+        <embedded name="name" class="App\Library\Domain\Label\LabelName" use-column-prefix="false"/>
+        <field name="sortOrder" column="sort_order" type="integer"/>
+        <!-- Optimistic locking: Doctrine adds "AND version = ?" to every UPDATE and increments it. -->
+        <field name="version" type="integer" version="true"/>
+
+        <one-to-many field="links" target-entity="App\Library\Domain\Label\LabelLink" mapped-by="label" orphan-removal="true">
+            <cascade><cascade-persist/></cascade>
+        </one-to-many>
+    </entity>
+</doctrine-mapping>

@@ -102,8 +102,8 @@ to `Playback` or link to Spotify.
 | `GET /api/playlists/{id}/items/{position}/playlists` | The other playlists containing that track: name, first position, track count, alphabetical |
 | `GET /api/labels` | Labels with their linked playlists |
 | `GET /api/index` | Index status for the header: tracks with key/BPM of all tracks |
-| `POST /api/commands/insert-track` | `{playlistId, snapshotId, position, source, reference}`: insert one track at a position |
-| `POST /api/commands/remove-track` | `{playlistId, snapshotId, position, source, reference}`: remove the one item at that position |
+| `POST /api/commands/insert-track` | `{playlistId, snapshotId, position, source, reference}`: insert one track at a position; `409 playlist_changed` / `playlist_not_editable` / `change_refused`, `400 invalid_command` for a malformed body |
+| `POST /api/commands/remove-track` | `{playlistId, snapshotId, position, source, reference}`: remove the one item at that position (the track must be the one there); `409 playlist_changed` / `playlist_not_editable` / `change_refused`, `404 no_item_at_position` |
 | `POST /api/commands/refresh-source-playlist` | `{playlistId}`: sync 2, reload only when the snapshot id changed |
 | `POST /api/commands/refresh-index` | Sync 1 for all her playlists and Liked songs, synchronous in phase 1 |
 | `POST /api/commands/create-label` | `{labelId, name}`, the id made by the client so a retry is a no-op |
@@ -174,7 +174,7 @@ erDiagram
         int version "optimistic lock"
     }
     playlist_item {
-        uuid id PK
+        int id PK "identity, never leaves the database"
         uuid playlist_id FK
         int position "unique per playlist, deferrable"
         text source FK
@@ -185,18 +185,19 @@ erDiagram
         uuid user_id PK
         text source PK
         text external_id PK
-        timestamptz added_at
+        timestamptz added_at "nullable"
     }
     label {
         uuid id PK
         uuid user_id FK
-        text name "unique per user"
+        text name "unique per user, any case"
         int sort_order
         int version "optimistic lock"
     }
     label_playlist {
-        uuid label_id PK
-        uuid playlist_id PK
+        int id PK "identity, like playlist_item"
+        uuid label_id FK "unique with playlist_id"
+        uuid playlist_id FK
     }
     found_on {
         uuid user_id PK
@@ -242,17 +243,18 @@ sequenceDiagram
     Bus->>Handler: InsertTrack
     Handler->>Repo: get(playlistId)
     Repo-->>Handler: Playlist with items and snapshot id
-    Handler->>Handler: Playlist.insert(position, reference, expected snapshot)
+    Handler->>Handler: Playlist.assertCanInsert(position, reference, expected snapshot)
     alt snapshot differs or not editable
         Handler-->>Web: 409 playlist_changed / playlist_not_editable
     else allowed
         Handler->>Source: insert(playlist ref, position, track ref)
         alt source refuses
-            Handler->>Source: fetchPlaylist(playlist ref)
+            Handler->>Source: snapshotOf, then playlists and items (PlaylistIndexSync.syncOne)
             Handler->>Repo: save(playlist as the source has it)
             Handler-->>Web: 409 change_refused
         else done
             Source-->>Handler: new snapshot id
+            Handler->>Handler: Playlist.inserted(position, reference, now, new snapshot)
             Handler->>Repo: save(playlist), update found on
             Handler-->>Web: 204
         end
@@ -331,7 +333,7 @@ adapters, the synchronous index refresh, the fixture format, the host nginx conf
    cron container and a background run once a real sync of ~1,000 playlists is measured.
 7. Errors: one exception → status + code map in `Library\UI` and `Playback\UI`: `playlist_changed` (409),
    `playlist_not_editable` (409), `change_refused` (409), `no_active_device` (409), `unknown_label` (404),
-   `label_name_taken` (409).
+   `label_name_taken` (409), `invalid_label_name` (400); `invalid_command` (400) for a command body of the wrong shape (`Shared\UI`, slice 3).
 8. No authentication in phase 1; a fixed seeded user behind `CurrentUser`. Phase 2 replaces it with the Spotify
    login.
 9. The spike lives in `spike/`, outside `make quality`, and is removed at the end of the phase; `spike.md` is the

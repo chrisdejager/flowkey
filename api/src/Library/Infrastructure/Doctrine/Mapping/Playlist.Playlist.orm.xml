@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Mapping of the Playlist aggregate, kept outside the domain so Playlist stays plain PHP. -->
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping
+                                      https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd">
+
+    <entity name="App\Library\Domain\Playlist\Playlist" table="playlist">
+        <id name="id" type="playlist_id"/>
+
+        <!-- A plain id, not an association: the domain refers to its user by id only. -->
+        <field name="userId" column="user_id" type="user_id"/>
+        <embedded name="reference" class="App\Library\Domain\PlaylistReference" use-column-prefix="false"/>
+        <field name="name" type="text"/>
+        <field name="snapshot" column="snapshot_id" type="snapshot_id"/>
+        <field name="editable" type="boolean"/>
+        <field name="itemsKnown" column="items_known" type="boolean"/>
+        <field name="trackCount" column="track_count" type="integer"/>
+        <!-- Optimistic locking: Doctrine adds "AND version = ?" to every UPDATE and increments it. -->
+        <field name="version" type="integer" version="true"/>
+
+        <!-- Replacing the items (replacedBySource) deletes the old rows and inserts the new ones in the same flush. -->
+        <one-to-many field="items" target-entity="App\Library\Domain\Playlist\PlaylistItem" mapped-by="playlist" orphan-removal="true">
+            <cascade><cascade-persist/></cascade>
+            <order-by><order-by-field name="position.value" direction="ASC"/></order-by>
+        </one-to-many>
+    </entity>
+</doctrine-mapping>

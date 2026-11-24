@@ -1,0 +1,19 @@
+// @ts-check
+/** Mutation testing of the frontend, the counterpart of Infection in the backend (make fe-mutation). */
+/** @type {import('@stryker-mutator/api/core').PartialStrykerOptions} */
+export default {
+  testRunner: 'vitest',
+  vitest: { configFile: 'tools/stryker/vitest.config.mts' },
+  // Per test: Stryker runs only the tests that reach a mutant, not the whole suite.
+  coverageAnalysis: 'perTest',
+  // The default set; make fe-mutation passes only the changed files with --mutate. main.ts is
+  // bootstrap code no unit test runs, like Kernel.php in Infection.
+  // *.testing.ts: answers shared by specs, test code like the specs themselves.
+  mutate: ['src/**/*.ts', '!src/**/*.spec.ts', '!src/**/*.testing.ts', '!src/main.ts'],
+  // Every mutant must be killed, covered or not (a NoCoverage mutant counts against the score).
+  thresholds: { high: 100, low: 100, break: 100 },
+  reporters: ['clear-text', 'html'],
+  clearTextReporter: { reportTests: false }, // the score table and the surviving mutants are enough
+  htmlReporter: { fileName: 'reports/mutation/index.html' },
+  tempDirName: '.stryker-tmp',
+};

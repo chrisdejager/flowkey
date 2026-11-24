@@ -25,3 +25,14 @@ Domain terms as used in code and conversation. Keep in sync with the code.
 | Snapshot id | Spotify's version stamp of a playlist; changes whenever the playlist changes. |
 | Mix transition | A transition the DJ set between two adjacent tracks in Spotify's Mix feature. |
 | Index | The local copy of playlists, their items, and key/BPM per recording. |
+| Playlist reference | A playlist as its source knows it: the source plus the source's own id (`PlaylistReference`). Our own id is the `PlaylistId`. |
+| Fake source | The music source of phase 1 (`FakeMusicSource`): a real adapter of `MusicSource` whose state is one JSON file, seeded from the fixtures. Stands in for Spotify. |
+| Fixtures | An Exportify export (one CSV per playlist) plus our `playlists.csv` manifest; `make fixtures` resets the fake source to it and refreshes the index. |
+| Refresh index | Sync 1: brings the index in line with the source (`RefreshIndex`, `PlaylistIndexSync::syncAll`); a playlist with an unchanged snapshot id is skipped. |
+| Playlist item | One entry of a playlist: a source reference at a position (`PlaylistItem`). Addressed by position, since a playlist can hold a track twice. |
+| Key/BPM status | Per recording: found (with the key and BPM the provider knew, each with its origin) or not found. A recording with a status is never looked up again (`audio_features`, `AudioFeatureFill`). |
+| Audio feature provider | Where key and BPM come from (`AudioFeatureProvider`); phase 1: the fake one, which knows the fixtures' Key, Mode and Tempo. |
+| Suggestion candidate | In code `Matching\Candidate`: a Liked song that passed the SQL pre-filter (key, BPM, source, not double), before the `Matcher` sorts it. Not the same as *Candidate* above, the one track she is considering. |
+| Targeted change | Inserting or removing one track at a position, sent with the snapshot id the page showed (`InsertTrack`, `RemoveTrack`); never replacing a whole playlist. A stale snapshot id answers `409 playlist_changed`, so a double click inserts or removes once; a remove also names the track it expects at that position. |
+| Refused change | The source said no to a targeted change (`ChangeRefused`, `409 change_refused`); the playlist is then reloaded from the source (`PlaylistIndexSync::syncOne`), so the app equals the source again. |
+| Request id | The id of one HTTP request (`X-Request-Id`), in the response, the error body and every log line of that request. |

@@ -1,0 +1,210 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Integration\Library\Dbal;
+
+use App\Library\Application\Sync\PlaylistIndexSync;
+use App\Library\Domain\Bpm;
+use App\Library\Domain\CamelotKey;
+use App\Library\Domain\Label\LabelTag;
+use App\Library\Domain\LabelId;
+use App\Library\Domain\Matching\Candidate;
+use App\Library\Domain\PlaylistId;
+use App\Library\Domain\RecordingId;
+use App\Library\Domain\ReleaseDate;
+use App\Library\Domain\Source;
+use App\Library\Domain\TrackReference;
+use App\Library\Domain\UserId;
+use App\Library\Infrastructure\Dbal\Query\DbalSuggestionCandidates;
+use App\Library\Infrastructure\Fake\FakePlaylist;
+use App\Library\Infrastructure\Fake\FakeSourceState;
+use App\Library\Infrastructure\Fake\FakeSourceStore;
+use App\Library\Infrastructure\Fake\FakeTrack;
+use App\Library\Infrastructure\SeededCurrentUser;
+use App\Tests\Integration\DatabaseTestCase;
+use App\Tests\Support\FakeSource;
+use PHPUnit\Framework\Attributes\Test;
+
+/** The SQL pre-filter of the suggestions, on an index synced from the fake source. */
+final class SuggestionCandidatesTest extends DatabaseTestCase
+{
+    private UserId $user;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->user = UserId::fromString(SeededCurrentUser::ID);
+    }
+
+    #[Test]
+    public function only_liked_songs_in_the_key_set_and_bpm_window(): void
+    {
+        $source = $this->given(
+            ['selected'],
+            [
+                FakeSource::track('selected', '8A', 110.0),
+                FakeSource::track('8A-low', '8A', 100.0), FakeSource::track('7A-high', '7A', 120.0), FakeSource::track('9A', '9A', 111.0),
+                FakeSource::track('8B', '8B', 109.0), FakeSource::track('too-slow', '8A', 99.99), FakeSource::track('too-fast', '9A', 120.01),
+                FakeSource::track('6A', '6A', 110.0), FakeSource::track('10A', '10A', 110.0), FakeSource::track('7B', '7B', 110.0),
+                FakeSource::track('not-liked', '8A', 110.0),
+            ],
+            ['selected', '8A-low', '7A-high', '9A', '8B', 'too-slow', 'too-fast', '6A', '10A', '7B'],
+            otherPlaylist: ['not-liked'],
+        );
+
+        self::assertEqualsCanonicalizing(['8A-low', '7A-high', '9A', '8B'], $this->found($source));
+    }
+
+    #[Test]
+    public function a_candidate_holds_what_the_suggestion_shows(): void
+    {
+        $source = $this->given(['selected'], [
+            FakeSource::track('selected', '8A', 110.0),
+            new FakeTrack('copper', 'Copper Wire', ['Nordvik Collective'], 218000, 'ZZFK2110005', '2021-11', '8A', 112.11),
+        ], [['copper', '2023-01-15T20:00:00+00:00'], 'selected']);
+
+        $candidates = $this->candidates($source);
+
+        self::assertCount(1, $candidates);
+        $recording = $this->connection()->fetchOne("SELECT recording_id FROM source_reference WHERE external_id = 'copper'");
+        self::assertIsString($recording);
+        self::assertEquals(new Candidate(RecordingId::fromString($recording), new TrackReference(Source::Fake, 'copper'), 'Copper Wire', ['Nordvik Collective'],
+            CamelotKey::fromString('8A'), new Bpm(112.11), new \DateTimeImmutable('2023-01-15T20:00:00+00:00'), ReleaseDate::fromSourceString('2021-11')), $candidates[0]);
+    }
+
+    #[Test]
+    public function excludes_recordings_already_in_the_source_playlist_also_under_another_id(): void
+    {
+        $source = $this->given(['selected', 'old-id'], [
+            FakeSource::track('selected', '8A', 110.0),
+            FakeSource::track('old-id', '8A', 112.0, isrc: 'ZZFK2510007'),
+            FakeSource::track('new-id', '8A', 112.0, isrc: 'ZZFK2510007'),
+            FakeSource::track('other', '8A', 112.0),
+        ], ['new-id', 'selected', 'other']);
+
+        self::assertSame(['other'], $this->found($source));
+    }
+
+    #[Test]
+    public function excludes_recordings_without_key_or_bpm(): void
+    {
+        $source = $this->given(['selected'], [
+            FakeSource::track('selected', '8A', 110.0),
+            FakeSource::track('no-bpm', '8A', null), FakeSource::track('no-key', null, 110.0), FakeSource::track('neither', null, null),
+            FakeSource::track('both', '8A', 110.0),
+        ], ['no-bpm', 'no-key', 'neither', 'both']);
+
+        self::assertSame(['both'], $this->found($source));
+    }
+
+    #[Test]
+    public function a_recording_liked_under_two_ids_comes_once_with_the_one_liked_last(): void
+    {
+        $source = $this->given(['selected'], [
+            FakeSource::track('selected', '8A', 110.0),
+            FakeSource::track('first', '8A', 112.0, isrc: 'ZZ1'),
+            FakeSource::track('second', '8A', 112.0, isrc: 'ZZ1'),
+        ], [['first', '2025-01-01T00:00:00+00:00'], ['second', '2026-01-01T00:00:00+00:00']]);
+
+        self::assertSame(['second'], $this->found($source));
+    }
+
+    #[Test]
+    public function collects_labels_over_all_linked_playlists(): void
+    {
+        $source = $this->given(['selected'], [
+            FakeSource::track('selected', '8A', 110.0),
+            FakeSource::track('k', '8A', 111.0), FakeSource::track('g', '8A', 111.0), FakeSource::track('f', '8A', 111.0),
+            FakeSource::track('old-id', '8A', 112.0, isrc: 'ZZ1'), FakeSource::track('new-id', '8A', 112.0, isrc: 'ZZ1'),
+        ], ['k', 'g', 'f', 'new-id'], more: [
+            'flowing_2025' => ['k', 'g', 'old-id'], 'flowing_2026' => ['g'], 'lyrisch_2026' => ['g'],
+        ]);
+        $this->label('019ab0c0-2222-7000-8000-000000000002', 'Lyrisch', 1, ['lyrisch_2026']);
+        $this->label('019ab0c0-2222-7000-8000-000000000001', 'Flowing', 0, ['flowing_2025', 'flowing_2026']);
+
+        $labels = [];
+        foreach ($this->candidates($source) as $candidate) {
+            $labels[$candidate->reference->externalId] = array_map(static fn (LabelTag $tag): string => $tag->name, $candidate->labels);
+        }
+        ksort($labels);
+
+        self::assertSame(['f' => [], 'g' => ['Flowing', 'Lyrisch'], 'k' => ['Flowing'], 'new-id' => ['Flowing']], $labels, 'by label order, once each, also under another id of the recording');
+        $flowing = array_values(array_filter($this->candidates($source), static fn (Candidate $c): bool => 'k' === $c->reference->externalId))[0]->labels[0];
+        self::assertEquals(new LabelTag(LabelId::fromString('019ab0c0-2222-7000-8000-000000000001'), 'Flowing'), $flowing);
+    }
+
+    #[Test]
+    public function a_label_of_someone_else_is_not_shown(): void
+    {
+        $source = $this->given(['selected'], [FakeSource::track('selected', '8A', 110.0), FakeSource::track('k', '8A', 111.0)], ['k'], more: ['flowing_2025' => ['k']]);
+        $this->connection()->insert('app_user', ['id' => self::OTHER_USER]);
+        $this->label('019ab0c0-2222-7000-8000-000000000001', 'Flowing', 0, ['flowing_2025'], self::OTHER_USER);
+
+        self::assertSame([], $this->candidates($source)[0]->labels);
+    }
+
+    #[Test]
+    public function only_for_her_own_playlist(): void
+    {
+        $source = $this->given(['selected'], [FakeSource::track('selected', '8A', 110.0), FakeSource::track('a', '8A', 110.0)], ['a']);
+        $this->connection()->insert('app_user', ['id' => self::OTHER_USER]);
+
+        self::assertSame([], new DbalSuggestionCandidates($this->connection())->find(UserId::fromString(self::OTHER_USER), $source,
+            CamelotKey::fromString('8A')->neighbours(), new Bpm(110.0)->window()));
+    }
+
+    /**
+     * Syncs a source with the source playlist "set" and her Liked songs, and returns the id of "set".
+     *
+     * @param list<string>                            $set
+     * @param list<FakeTrack>                         $tracks
+     * @param list<string|array{string, string|null}> $liked
+     * @param list<string>                            $otherPlaylist
+     * @param array<string, list<string>>             $more        more playlists by id (their name is the id)
+     */
+    private function given(array $set, array $tracks, array $liked, array $otherPlaylist = [], array $more = []): PlaylistId
+    {
+        $store = self::getContainer()->get(FakeSourceStore::class);
+        $sync = self::getContainer()->get(PlaylistIndexSync::class);
+        self::assertInstanceOf(FakeSourceStore::class, $store);
+        self::assertInstanceOf(PlaylistIndexSync::class, $sync);
+        $store->save(new FakeSourceState(
+            [
+                new FakePlaylist('set', 'Set', true, 's1', FakeSource::items($set)),
+                new FakePlaylist('other', 'Other', true, 's2', FakeSource::items($otherPlaylist)),
+                ...array_map(static fn (string $id, array $items): FakePlaylist => new FakePlaylist($id, $id, true, 's3', FakeSource::items($items)), array_keys($more), $more),
+            ],
+            $tracks,
+            FakeSource::items($liked),
+        ));
+        $sync->syncAll($this->user);
+
+        $id = $this->connection()->fetchOne("SELECT id FROM playlist WHERE external_id = 'set'");
+        self::assertIsString($id);
+
+        return PlaylistId::fromString($id);
+    }
+
+    /** @param list<string> $playlists the external ids of the playlists that feed it */
+    private function label(string $id, string $name, int $sortOrder, array $playlists, string $user = SeededCurrentUser::ID): void
+    {
+        $this->connection()->insert('label', ['id' => $id, 'user_id' => $user, 'name' => $name, 'sort_order' => $sortOrder]);
+        foreach ($playlists as $playlist) {
+            $this->connection()->executeStatement('INSERT INTO label_playlist (label_id, playlist_id) SELECT :label, id FROM playlist WHERE external_id = :external',
+                ['label' => $id, 'external' => $playlist]);
+        }
+    }
+
+    /** @return list<Candidate> for a selected track at 8A, 110 BPM */
+    private function candidates(PlaylistId $source): array
+    {
+        return new DbalSuggestionCandidates($this->connection())->find($this->user, $source, CamelotKey::fromString('8A')->neighbours(), new Bpm(110.0)->window());
+    }
+
+    /** @return list<string> the references of the candidates, by recording id */
+    private function found(PlaylistId $source): array
+    {
+        return array_map(static fn (Candidate $candidate): string => $candidate->reference->externalId, $this->candidates($source));
+    }
+}
