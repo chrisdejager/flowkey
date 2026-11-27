@@ -61,7 +61,7 @@ import { SetStore } from './set.store';
                     <td class="play"><app-play-button [track]="suggestion" (played)="store.setCandidate(suggestion)" /></td>
                     <td>
                       <button type="button" [attr.aria-pressed]="isCandidate" (click)="store.setCandidate(suggestion)">
-                        <span class="title">{{ suggestion.title }}</span> <span class="artists muted">{{ suggestion.artists.join(', ') }}</span>
+                        <span class="name"><span class="title">{{ suggestion.title }}</span> <span class="artists muted">{{ suggestion.artists.join(', ') }}</span></span>
                         <app-label-chips [labels]="suggestion.labels" />
                       </button>
                     </td>
@@ -93,7 +93,8 @@ import { SetStore } from './set.store';
     .pad { padding: var(--space-4) 18px; }
     .summary { font-size: var(--text-md); }
     .relation { font-size: var(--text-sm); margin-left: 4px; }
-    .artists { font-size: var(--text-sm); }
+    .artists { font-size: var(--text-sm); display: block; }
+    .name { min-width: 0; }
     table { width: 100%; min-width: 560px; border-collapse: collapse; }
     th { text-align: left; padding: 8px 8px 8px 0; color: var(--text-muted); font-weight: 500; font-size: var(--text-sm); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
     th:first-child { width: 52px; }
@@ -102,7 +103,7 @@ import { SetStore } from './set.store';
     td:nth-child(2) { padding: 0; }
     tr:last-child td { border-bottom: 0; }
     .title { font-size: var(--text-base); font-weight: 500; display: block; }
-    td:nth-child(2) button { display: block; width: 100%; min-height: 56px; padding: 6px 16px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+    td:nth-child(2) button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 6px 16px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
     tbody tr:hover { background: var(--surface-hover); }
     tr.candidate { background: var(--surface-hover); box-shadow: inset 3px 0 0 var(--candidate); }
   `,
