@@ -268,7 +268,9 @@ new snapshot id and reloads. The expected snapshot id makes a double click fail 
 
 The player bar is frontend-only state: after `play` the client counts the progress itself, freezes on `blur` and
 `visibilitychange`, and on focus resets the bar and sends `refresh-source-playlist`. It never asks the source what is
-playing.
+playing. `refresh-source-playlist` answers `204` whether or not the snapshot changed (`404 unknown_playlist`); the web then
+reads `GET /api/playlists/{id}` and changes nothing on screen when the snapshot id is the one it shows. `refresh-index` answers
+`204` when the sync is done; the header then reads `GET /api/index` (`{tracks, withKeyAndBpm}`).
 
 ## Debugging & observability
 

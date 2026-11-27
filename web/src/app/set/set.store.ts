@@ -1,6 +1,8 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FlowkeyApi } from '../api/flowkey-api';
 import { errorCodeOf, requestIdOf } from '../api/request-id';
+import { IndexStore } from '../index/index.store';
+import { FocusService } from '../player/focus.service';
 import { Candidate, PlaylistDetail, PlaylistItem, PlaylistOfTrack, SuggestionSort, Suggestions } from '../api/types';
 
 /** A failed load, with the request id she can pass on (docs/debugging.md). */
@@ -19,11 +21,14 @@ export type Mode = 'suggestions' | 'playlists';
 /**
  * The state of the set page (program design, least confident decision 8): the source playlist, the selected
  * position, the candidate and the active mode's results: the suggestions, or the playlists of the track with the one
- * she opened.
+ * she opened. It keeps the source playlist as Spotify has it: on the way back to the app, on the list's refresh button and
+ * after the header's index refresh (US9).
  */
 @Injectable()
 export class SetStore {
   private readonly api = inject(FlowkeyApi);
+  private readonly focus = inject(FocusService);
+  private readonly index = inject(IndexStore);
 
   private readonly playlistState = signal<PlaylistDetail | null>(null);
   private readonly selectedState = signal<number | null>(null);
@@ -42,6 +47,8 @@ export class SetStore {
   private readonly changeFailure = signal<ChangeFailure | null>(null);
   private readonly labelFilterState = signal<readonly string[]>([]);
   private readonly sortState = signal<SuggestionSort>('found');
+  private readonly refreshingState = signal(false);
+  private readonly refreshFailure = signal<Failure | null>(null);
   /** The suggestions being loaded or shown: the latest load's answer counts, an older one is dropped; null when no track is selected. */
   private target: { readonly playlistId: string; readonly position: number } | null = null;
   /** The same for the playlists of the selected track: which load counts (only its identity matters). */
@@ -62,6 +69,9 @@ export class SetStore {
   /** True while an insert or remove is on its way: the slots and remove buttons wait, so a second click changes nothing. */
   readonly changing = this.changingState.asReadonly();
   readonly changeError = this.changeFailure.asReadonly();
+  /** True while the source playlist is being refreshed (focus, the list's button or the header's refresh). */
+  readonly refreshing = this.refreshingState.asReadonly();
+  readonly refreshError = this.refreshFailure.asReadonly();
   /** The ids of the labels she filters on, in the order she picked them; none: no filter. Stays when she selects another track. */
   readonly labelFilter = this.labelFilterState.asReadonly();
   readonly sort = this.sortState.asReadonly();
@@ -79,6 +89,30 @@ export class SetStore {
   readonly showAll = this.showAllState.asReadonly();
   /** Where the selected track is in the opened playlist; null when none is open or its playlists are not there yet. */
   readonly openedPosition = computed(() => this.playlistsState()?.find((playlist) => playlist.id === this.openedIdState())?.position ?? null);
+
+  constructor() {
+    // Only the way back counts: the first run of an effect sees the state the page started in.
+    let wasFocused = this.focus.focused();
+    effect(() => {
+      const focused = this.focus.focused();
+      untracked(() => {
+        if (focused && !wasFocused) {
+          void this.refresh();
+        }
+        wasFocused = focused;
+      });
+    });
+    let refreshes = this.index.refreshes();
+    effect(() => {
+      const count = this.index.refreshes();
+      untracked(() => {
+        if (count !== refreshes) {
+          refreshes = count;
+          void this.syncing((shown) => this.reload(shown, true));
+        }
+      });
+    });
+  }
 
   /** Another mode shows its results for the selected track, loaded when they are not there yet. The candidate was made in the other list, so it goes. */
   async setMode(mode: Mode): Promise<void> {
@@ -196,6 +230,58 @@ export class SetStore {
     );
   }
 
+  /**
+   * Asks the API to bring the source playlist in line with Spotify, then reads it. The API reloads from Spotify only
+   * when the snapshot id changed; here nothing on screen changes either when the playlist we read has the snapshot id
+   * we show. Otherwise the selected track stays selected at its new position, or the selection goes with the track.
+   */
+  async refresh(): Promise<void> {
+    await this.syncing(async (shown) => {
+      await this.api.refreshSourcePlaylist({ playlistId: shown.id });
+      await this.reload(shown, false);
+    });
+  }
+
+  private async syncing(work: (shown: PlaylistDetail) => Promise<void>): Promise<void> {
+    const playlist = this.playlistState();
+    if (playlist === null || this.changingState() || this.refreshingState()) {
+      return;
+    }
+    this.refreshingState.set(true);
+    this.refreshFailure.set(null);
+    try {
+      await work(playlist);
+    } catch (failure: unknown) {
+      this.refreshFailure.set({ requestId: requestIdOf(failure) });
+    } finally {
+      this.refreshingState.set(false);
+    }
+  }
+
+  /** Reads the playlist again. Unless `force` (labels can change under the same snapshot id), the same snapshot id changes nothing. */
+  private async reload(before: PlaylistDetail, force: boolean): Promise<void> {
+    const fresh = await this.api.playlist(before.id);
+    if (!force && fresh.snapshotId === before.snapshotId) {
+      return;
+    }
+    const was = before.items.find((item) => item.position === this.selectedState());
+    this.playlistState.set(fresh);
+    if (was !== undefined) {
+      const now = fresh.items
+        .filter((item) => item.source === was.source && item.reference === was.reference)
+        .sort((a, b) => Math.abs(a.position - was.position) - Math.abs(b.position - was.position))[0];
+      if (now === undefined) {
+        this.clearSelection();
+      } else {
+        await this.select(now.position, true);
+      }
+    }
+    const openedId = this.openedIdState();
+    if (force && openedId !== null) {
+      this.openedState.set(await this.api.playlist(openedId));
+    }
+  }
+
   /** Sends a change, then shows the playlist as the source has it, in the failure case too, and goes on with `then`. */
   private async change(playlistId: string, send: () => Promise<void>, then: () => Promise<void>): Promise<void> {
     this.changingState.set(true);
@@ -217,14 +303,19 @@ export class SetStore {
       return;
     }
     if (wasLast) {
-      this.target = this.playlistsTarget = this.current = null;
-      this.selectedState.set(null);
-      this.suggestionsState.set(null);
-      this.playlistsState.set(null);
-      this.closeOpened();
+      this.clearSelection();
       return;
     }
     await this.select(removed < selected ? selected - 1 : removed === selected ? Math.max(selected - 1, 0) : selected);
+  }
+
+  private clearSelection(): void {
+    this.target = this.playlistsTarget = this.current = null;
+    this.selectedState.set(null);
+    this.candidateState.set(null);
+    this.suggestionsState.set(null);
+    this.playlistsState.set(null);
+    this.closeOpened();
   }
 
   async open(playlistId: string): Promise<void> {

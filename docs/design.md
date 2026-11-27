@@ -39,7 +39,7 @@ height.
 
 ## Layout
 
-Header: brand on the left, buttons on the right (`Labels`; index status and Refresh come with slice 9). `main` is a
+Header: brand on the left, on the right the index status (`Index: 7,412 of 10,083 tracks with key/BPM`, muted mono, hidden until loaded), `Labels` and a `Refresh` button with a refresh icon; a failed refresh shows a danger-coloured message with the request id. The source playlist's card head has an icon button `Refresh source playlist` on the right (disabled while it runs). `main` is a
 flex row that wraps: the left column (`flex: 1 1 420px`) and the right column (`flex: 1.5 1 560px`) go under each other
 below about 1050px; the labels screen is one card. Under 560px the gutter shrinks to 16px and the labels screen drops
 to one column. Mode tabs are a `nav` of two buttons (Suggestions, Playlists) with a 2px `--accent` underline on the active one (`aria-current="page"`).

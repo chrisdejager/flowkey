@@ -71,6 +71,11 @@ normal requests and test runs pay nothing.
 - The fake source's whole state is `api/var/fake-source/state.json`, readable JSON: look at it, or edit it and run
   `docker compose exec php bin/console flowkey:index:refresh` to see what the sync does with a change in the source.
   An insert or remove changes it under an exclusive `flock` on `state.json.lock` next to it.
+- Play the DJ who changes a playlist in Spotify: `docker compose exec php bin/console flowkey:fake-source:remove-item
+  <playlist id in the fake source> <position from 1>` removes one item and tells the app nothing; return to the browser
+  tab (or click the list's Refresh) and the playlist follows. `docker compose logs php | grep -E
+  "refresh-source|RefreshSourcePlaylist|fake_source"`: a refresh with an unchanged snapshot id logs only the command
+  (`command handled`), no `fake_source.items`; a changed one logs `fake_source.items` for that playlist too.
 - The index is plain PostgreSQL: `make psql` (dev database `flowkey`; the tests use `flowkey_test`, rebuilt by
   `make db-test-reset`).
   Why a track gets no suggestions: its key/BPM status is in `audio_features` (`not_found`, or a null `bpm`), found on in

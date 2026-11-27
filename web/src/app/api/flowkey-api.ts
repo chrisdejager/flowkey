@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import {
   CreateLabel,
+  IndexStatus,
   InsertTrack,
   Label,
   LabelPlaylistLink,
@@ -10,6 +11,7 @@ import {
   PlaylistDetail,
   PlaylistOfTrack,
   PlaylistSummary,
+  RefreshSourcePlaylist,
   RemoveTrack,
   SeekCommand,
   Suggestions,
@@ -55,6 +57,20 @@ export class FlowkeyApi {
   /** Answers 204 without a body; a refusal is an HttpErrorResponse with ApiError. */
   async removeTrack(command: RemoveTrack): Promise<void> {
     await firstValueFrom(this.http.post('/api/commands/remove-track', command));
+  }
+
+  /** Answers 204 without a body, whether or not the playlist changed; the caller reads it again after. */
+  async refreshSourcePlaylist(command: RefreshSourcePlaylist): Promise<void> {
+    await firstValueFrom(this.http.post('/api/commands/refresh-source-playlist', command));
+  }
+
+  /** Sync 1 for all her playlists; answers 204 when it is done. */
+  async refreshIndex(): Promise<void> {
+    await firstValueFrom(this.http.post('/api/commands/refresh-index', {}));
+  }
+
+  indexStatus(): Promise<IndexStatus> {
+    return firstValueFrom(this.http.get<IndexStatus>('/api/index'));
   }
 
   /** Answers 204 without a body; 409 no_active_device when Spotify has no device to play on. */

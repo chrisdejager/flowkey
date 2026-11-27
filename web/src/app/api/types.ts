@@ -140,3 +140,14 @@ export interface ApiError {
   readonly error: string;
   readonly requestId: string;
 }
+
+/** POST /api/commands/refresh-source-playlist. */
+export interface RefreshSourcePlaylist {
+  readonly playlistId: string;
+}
+
+/** GET /api/index: the header's index status. */
+export interface IndexStatus {
+  readonly tracks: number;
+  readonly withKeyAndBpm: number;
+}

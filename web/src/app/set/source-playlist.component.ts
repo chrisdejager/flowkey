@@ -14,7 +14,16 @@ import { SetStore } from './set.store';
   template: `
     @if (store.playlist(); as playlist) {
       <section class="card">
-      <div class="card-head"><h2>Source playlist <span class="muted sub">{{ playlist.items.length }} {{ playlist.items.length === 1 ? 'track' : 'tracks' }}</span></h2></div>
+      <div class="card-head"><h2>Source playlist <span class="muted sub">{{ playlist.items.length }} {{ playlist.items.length === 1 ? 'track' : 'tracks' }}</span></h2>
+        <button type="button" class="btn icon" aria-label="Refresh source playlist" [disabled]="store.refreshing()" (click)="store.refresh()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button></div>
+      @if (store.refreshError(); as failure) {
+        <p class="alert" role="alert">
+          Could not refresh the playlist.
+          @if (failure.requestId; as requestId) {
+            Request id: {{ requestId }}
+          }
+        </p>
+      }
       @if (store.changeError(); as failure) {
         <p class="alert" role="alert">
           {{ message(failure.code) }}

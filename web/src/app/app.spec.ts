@@ -25,6 +25,53 @@ describe('App', () => {
     expect(document.title).toBe('Flowkey');
   });
 
+  it('shows the index status and a Refresh button in the header, and Refresh reads the status again', async () => {
+    const fixture = TestBed.createComponent(App);
+    await TestBed.inject(Router).navigateByUrl('/');
+    await fixture.whenStable();
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/playlists').flush([]);
+    http.expectOne('/api/index').flush({ tracks: 10083, withKeyAndBpm: 7412 });
+    await new Promise((resolve) => setTimeout(resolve));
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    const refresh = (): HTMLButtonElement => root.querySelector<HTMLButtonElement>('header button')!;
+
+    expect(root.querySelector('header .sub')?.textContent).toBe('Index: 7,412 of 10,083 tracks with key/BPM');
+    expect(refresh().textContent.trim()).toBe('Refresh');
+
+    refresh().click();
+    await fixture.whenStable();
+    expect(refresh().disabled).toBe(true);
+    http.expectOne({ method: 'POST', url: '/api/commands/refresh-index' }).flush(null, { status: 204, statusText: 'No Content' });
+    await new Promise((resolve) => setTimeout(resolve));
+    http.expectOne('/api/index').flush({ tracks: 10100, withKeyAndBpm: 7500 });
+    await new Promise((resolve) => setTimeout(resolve));
+    await fixture.whenStable();
+
+    expect(root.querySelector('header .sub')?.textContent).toBe('Index: 7,500 of 10,100 tracks with key/BPM');
+    expect(refresh().disabled).toBe(false);
+  });
+
+  it('shows a failed index refresh in the header with its request id', async () => {
+    const fixture = TestBed.createComponent(App);
+    await TestBed.inject(Router).navigateByUrl('/');
+    await fixture.whenStable();
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/playlists').flush([]);
+    http.expectOne('/api/index').flush({ error: 'boom', requestId: 'r-1' }, { status: 500, statusText: 'Server Error' });
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('header .sub')).toBeNull();
+
+    root.querySelector<HTMLButtonElement>('header button')!.click();
+    http.expectOne('/api/commands/refresh-index').flush({ error: 'boom', requestId: 'r-2' }, { status: 500, statusText: 'Server Error' });
+    await new Promise((resolve) => setTimeout(resolve));
+    await fixture.whenStable();
+
+    expect(root.querySelector('header [role=alert]')?.textContent).toContain('Request id: r-2');
+  });
+
   it('opens a playlist on /set/:playlistId', async () => {
     const fixture = TestBed.createComponent(App);
     await TestBed.inject(Router).navigateByUrl('/set/p-1');
