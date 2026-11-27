@@ -99,7 +99,7 @@ describe('SetPageComponent', () => {
     expect(rows()[0]?.getAttribute('aria-pressed')).toBe('false');
     expect(rows()[2]?.classList.contains('selected')).toBe(true);
     expect(text('app-selected-track')).toBe('Selected · #6 Copper Wire Nordvik Collective Key 8A BPM 112');
-    expect(text('app-suggestions')).toBe('Loading the suggestions…');
+    expect(text('app-suggestions .summary')).toBe('Loading the suggestions…');
     http.expectOne('/api/playlists/p-1/items/5/suggestions').flush(suggestions([
       suggestion('Iron Lattice', '9A', 117.02, 2025, 2026),
       suggestion('Tremor Garden', '8B', 106.11, 2025, null),
@@ -136,7 +136,7 @@ describe('SetPageComponent', () => {
     await select(1, noKey);
 
     expect(text('app-selected-track')).toBe('Selected · #2 Lantern Steps Nordvik Collective Key – BPM –');
-    expect(text('app-suggestions')).toBe('No key or BPM known for this track, so no suggestions.');
+    expect(text('app-suggestions .summary')).toBe('No key or BPM known for this track, so no suggestions.');
   });
 
   it('shows the request id when the suggestions fail', async () => {
@@ -352,6 +352,115 @@ describe('SetPageComponent', () => {
     // her second label takes the second colour; Lyrisch, her first, the first
     expect(root().querySelector('app-suggestions .chip')?.classList.contains('chip-1')).toBe(true);
     expect(root().querySelector('app-selected-track .chip:last-child')?.classList.contains('chip-0')).toBe(true);
+  });
+
+  const pills = (): HTMLButtonElement[] => Array.from(root().querySelectorAll<HTMLButtonElement>('app-suggestions .filter'));
+  const sortSelect = (): HTMLSelectElement => root().querySelector<HTMLSelectElement>('app-suggestions select')!;
+
+  it('lists her labels in her order as filter buttons and the three sorts, newest found chosen', async () => {
+    await open();
+    await select(2, suggestions([suggestion('Iron Lattice', '9A', 117.02, 2025)]));
+
+    expect(pills().map(words)).toEqual(['Lyrisch', 'Flowing']);
+    expect(pills().map((pill) => pill.getAttribute('aria-pressed'))).toEqual(['false', 'false']);
+    expect(all('app-suggestions option')).toEqual(['Newest found', 'Newest release', 'Closest BPM']);
+    expect(sortSelect().value).toBe('found');
+    expect(root().querySelector('app-suggestions [role=group]')?.getAttribute('aria-label')).toBe('Filter by label');
+  });
+
+  it('shows no filter or sort before a track is selected', async () => {
+    await open();
+
+    expect(root().querySelector('app-suggestions .controls')).toBeNull();
+  });
+
+  it('choosing labels asks for the matches with any of them; a second click takes the label out again', async () => {
+    await open();
+    await select(2, suggestions([suggestion('Iron Lattice', '9A', 117.02, 2025), suggestion('Red Clay Dance', '8A', 112, 2023, 2008, ['Flowing'])]));
+
+    pills()[1]?.click();
+    await fixture.whenStable();
+    expect(pills()[1]?.getAttribute('aria-pressed')).toBe('true');
+    expect(all('app-suggestions tbody tr')).toHaveLength(2); // the list stays until the new one is there
+    http.expectOne('/api/playlists/p-1/items/5/suggestions?labels=l-2').flush(suggestions([suggestion('Red Clay Dance', '8A', 112, 2023, 2008, ['Flowing'])]));
+    await settle();
+    expect(all('app-suggestions tbody tr')).toEqual(['Red Clay Dance Mika Holm, Lune Flowing 8A = 112 ±0 2023 2008']);
+
+    pills()[0]?.click();
+    await fixture.whenStable();
+    http.expectOne('/api/playlists/p-1/items/5/suggestions?labels=l-2,l-1').flush(suggestions([]));
+    await settle();
+    expect(text('app-suggestions .summary')).toBe('Key 8A · 7A · 9A · 8B — BPM 102–122 — 0 matches');
+
+    pills()[1]?.click();
+    await fixture.whenStable();
+    expect(pills().map((pill) => pill.getAttribute('aria-pressed'))).toEqual(['true', 'false']);
+    http.expectOne('/api/playlists/p-1/items/5/suggestions?labels=l-1').flush(suggestions([]));
+    await settle();
+  });
+
+  it('choosing a sort asks for it, and the first one is back without a sort in the URL', async () => {
+    await open();
+    await select(2, suggestions([suggestion('Iron Lattice', '9A', 117.02, 2025)]));
+
+    sortSelect().value = 'release';
+    sortSelect().dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    http.expectOne('/api/playlists/p-1/items/5/suggestions?sort=release').flush(suggestions([suggestion('Basalt Choir', '8A', 112, 2024, 2025)]));
+    await settle();
+    expect(all('app-suggestions tbody tr')).toEqual(['Basalt Choir Mika Holm, Lune 8A = 112 ±0 2024 2025']);
+    expect(sortSelect().value).toBe('release');
+
+    sortSelect().value = 'bpm';
+    sortSelect().dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    http.expectOne('/api/playlists/p-1/items/5/suggestions?sort=bpm').flush(suggestions([]));
+    await settle();
+
+    sortSelect().value = 'found';
+    sortSelect().dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    http.expectOne('/api/playlists/p-1/items/5/suggestions').flush(suggestions([]));
+    await settle();
+  });
+
+  it('ignores a sort it does not know', async () => {
+    await open();
+    await select(2, suggestions([]));
+    const option = document.createElement('option');
+    option.value = 'loudest';
+    sortSelect().append(option);
+
+    sortSelect().value = 'loudest';
+    sortSelect().dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+
+    http.expectNone((request) => request.url.includes('suggestions'));
+  });
+
+  it('shows the request id when new suggestions fail to load', async () => {
+    await open();
+    await select(2, suggestions([]));
+
+    pills()[0]?.click();
+    await fixture.whenStable();
+    http.expectOne('/api/playlists/p-1/items/5/suggestions?labels=l-1').flush({ error: 'x', requestId: 'r-9' }, { status: 500, statusText: 'Error' });
+    await settle();
+
+    expect(text('app-suggestions [role=alert]')).toBe('Could not load the suggestions. Request id: r-9');
+  });
+
+  it('shows no table when nothing matches the chosen labels', async () => {
+    await open();
+    await select(2, suggestions([suggestion('Iron Lattice', '9A', 117.02, 2025)]));
+    pills()[0]?.click();
+    await fixture.whenStable();
+    http.expectOne('/api/playlists/p-1/items/5/suggestions?labels=l-1').flush(suggestions([]));
+    await settle();
+
+    expect(text('app-suggestions .summary')).toBe('Key 8A · 7A · 9A · 8B — BPM 102–122 — 0 matches');
+    expect(root().querySelector('app-suggestions table')).toBeNull();
+    expect(pills()[0]?.getAttribute('aria-pressed')).toBe('true');
   });
 
   it('shows the request id when the playlist cannot be opened', async () => {

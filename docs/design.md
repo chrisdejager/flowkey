@@ -25,6 +25,7 @@ and uses the tokens (`var(--accent)`), never a literal colour. Later slices styl
 | `.scroll` | wraps a wide table or list inside a card, so only the card scrolls sideways, never the page |
 | `.btn` (+ `.icon`, `.ghost`) | text button, round icon-only button, quiet button; also on `<a>` for navigation |
 | `.chip` + `.chip-0..4` | a label; the colour comes from `labelChipClass(sortOrder)` (`labels/label-colour.ts`): her labels in the order she made them take the five colours in turn and cycle after five; `.chip-none` while a label is unknown. `LabelPalette` knows the order, so a label has one colour on every screen |
+| `.filter` (in `SuggestionsComponent`) | a pill button of the multi-select label filter: `aria-pressed="true"` gets `--accent-bg`, `--accent` border and text; one per label, in her label order. Next to it a `select` for the sort (newest found, newest release, closest BPM) |
 | `.muted`, `.sub`, `.note`, `.alert` | secondary text, small text, explanatory paragraph, error message |
 | `.visually-hidden` | a heading screen readers need but the design does not show |
 

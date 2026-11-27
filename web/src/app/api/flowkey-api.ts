@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { CreateLabel, InsertTrack, Label, LabelPlaylistLink, PlaylistDetail, PlaylistSummary, RemoveTrack, Suggestions } from './types';
+import { CreateLabel, InsertTrack, Label, LabelPlaylistLink, PlaylistDetail, PlaylistSummary, RemoveTrack, Suggestions, SuggestionsQuery } from './types';
 
 /** The one place that knows the API's URLs. Every call is a promise: one request, one answer. */
 @Injectable({ providedIn: 'root' })
@@ -16,9 +16,14 @@ export class FlowkeyApi {
     return firstValueFrom(this.http.get<PlaylistDetail>(`/api/playlists/${encodeURIComponent(id)}`));
   }
 
-  suggestions(playlistId: string, position: number): Promise<Suggestions> {
+  /** The defaults (no label, newest found) are left out of the URL, as the API takes them when they are missing. */
+  suggestions(playlistId: string, position: number, query: SuggestionsQuery): Promise<Suggestions> {
+    const params: Record<string, string> = {
+      ...(query.labels.length > 0 && { labels: query.labels.join(',') }),
+      ...(query.sort !== 'found' && { sort: query.sort }),
+    };
     return firstValueFrom(
-      this.http.get<Suggestions>(`/api/playlists/${encodeURIComponent(playlistId)}/items/${position}/suggestions`),
+      this.http.get<Suggestions>(`/api/playlists/${encodeURIComponent(playlistId)}/items/${position}/suggestions`, { params }),
     );
   }
 

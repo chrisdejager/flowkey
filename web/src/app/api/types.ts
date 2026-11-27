@@ -35,6 +35,15 @@ export interface PlaylistItem {
 }
 
 /** GET /api/playlists/{id}/items/{position}/suggestions. */
+/** The sort of the suggestions: newest found (default), newest release or closest BPM. */
+export type SuggestionSort = 'found' | 'release' | 'bpm';
+
+/** What she chose for the suggestions: label ids (none: no filter, a track needs one of them) and the sort. */
+export interface SuggestionsQuery {
+  readonly labels: readonly string[];
+  readonly sort: SuggestionSort;
+}
+
 export interface Suggestions {
   /** Why there are none at all: the selected track has no key or no BPM. */
   readonly reason: 'no_key_or_bpm' | null;
@@ -42,7 +51,7 @@ export interface Suggestions {
   readonly keys: readonly string[];
   /** The BPM a match may have, limits included; null with a reason. */
   readonly bpm: { readonly low: number; readonly high: number } | null;
-  /** Newest found first. */
+  /** Filtered and sorted as asked. */
   readonly suggestions: readonly Suggestion[];
 }
 

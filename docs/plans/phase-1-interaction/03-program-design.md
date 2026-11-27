@@ -185,7 +185,8 @@ final class Matcher {
     /** Key and BPM are already applied by the SQL pre-filter, from CamelotKey::neighbours() and Bpm::window().
      *  @param list<Candidate> $candidates @return list<Candidate> filtered by label, sorted with the tie-breaks */
     public function rank(Bpm $selected, array $candidates, LabelFilter $filter, SuggestionSort $sort): array;
-    // slice 2 has rank(Bpm $selected, array $candidates): newest found with the tie-breaks; filter and sort in slice 6
+    // slice 6: LabelFilter::none() / of(LabelId ...) keeps a candidate with any chosen label; SuggestionSort tryFrom('found'|'release'|'bpm')
+    // closest BPM breaks ties on newest found, then artist, then title; the other two on BPM distance, artist, title
 }
 ```
 
@@ -356,7 +357,8 @@ sequenceDiagram
     C-->>Store: 200 JSON
 ```
 
-Slice 2 builds this without labels and sort (no query string; `rank(bpm, candidates)` sorts newest found); an unknown
+Slice 6 adds `labels` (comma-separated label ids, none: no filter) and `sort` (default `found`); anything else answers
+`400 invalid_query`. The filter and sort run in the Matcher, so choosing them never changes the SQL pre-filter. An unknown
 playlist answers `404 unknown_playlist`, a position past the end `404 no_item_at_position`.
 
 **Insert**: as in Gate 2, *Flow*: `InsertTrackController` → `CommandBus` → `InsertTrackHandler` →

@@ -1,11 +1,13 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { LabelPalette } from '../labels/label-palette';
+import { SuggestionSort } from '../api/types';
 import { bpmDifference, keyRelation } from './matching';
 import { LabelChipsComponent } from './label-chips.component';
 import { SetStore } from './set.store';
 
 /**
- * Mode Suggestions: the matches of the selected track, newest found first (label filter and sort: slice 6). A click on
- * a match makes it the candidate without playing it (play buttons: slice 8).
+ * Mode Suggestions: the matches of the selected track, with the multi-select label filter and the sort choice on top.
+ * A click on a match makes it the candidate without playing it (play buttons: slice 8).
  */
 @Component({
   selector: 'app-suggestions',
@@ -13,6 +15,23 @@ import { SetStore } from './set.store';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (store.selectedItem(); as selected) {
+      <div class="controls">
+        <div class="filters" role="group" aria-label="Filter by label">
+          @for (label of palette.labels(); track label.id) {
+            <button type="button" class="filter" [attr.aria-pressed]="store.labelFilter().includes(label.id)" (click)="store.toggleLabel(label.id)">
+              {{ label.name }}
+            </button>
+          }
+        </div>
+        <label class="sort muted">
+          Sort
+          <select (change)="chooseSort($event)">
+            @for (option of sorts; track option.value) {
+              <option [value]="option.value" [selected]="option.value === store.sort()">{{ option.label }}</option>
+            }
+          </select>
+        </label>
+      </div>
       <section class="card">
       @if (store.suggestionsError(); as failure) {
         <p class="alert pad" role="alert">
@@ -61,7 +80,14 @@ import { SetStore } from './set.store';
     }
   `,
   styles: `
-    :host { display: block; }
+    :host { display: flex; flex-direction: column; gap: var(--space-3); }
+    .controls { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); }
+    .filters { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+    .filter { font: inherit; font-size: var(--text-md); min-height: 36px; padding: 0 14px; border-radius: var(--radius-pill); border: 1px solid var(--border-control); background: transparent; color: var(--text-muted); cursor: pointer; }
+    .filter:hover { background: var(--surface-hover); }
+    .filter[aria-pressed='true'] { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
+    .sort { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-md); }
+    .sort select { min-height: 36px; font-size: var(--text-md); }
     .pad { padding: var(--space-4) 18px; }
     .summary { font-size: var(--text-md); }
     .relation { font-size: var(--text-sm); margin-left: 4px; }
@@ -73,14 +99,27 @@ import { SetStore } from './set.store';
     td:first-child { padding: 0; }
     tr:last-child td { border-bottom: 0; }
     .title { font-size: var(--text-base); font-weight: 500; display: block; }
-    button { display: block; width: 100%; min-height: 56px; padding: 6px 16px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+    td button { display: block; width: 100%; min-height: 56px; padding: 6px 16px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
     tbody tr:hover { background: var(--surface-hover); }
     tr.candidate { background: var(--surface-hover); box-shadow: inset 3px 0 0 var(--candidate); }
   `,
 })
 export class SuggestionsComponent {
   protected readonly store = inject(SetStore);
+  protected readonly palette = inject(LabelPalette);
+  protected readonly sorts: readonly { readonly value: SuggestionSort; readonly label: string }[] = [
+    { value: 'found', label: 'Newest found' },
+    { value: 'release', label: 'Newest release' },
+    { value: 'bpm', label: 'Closest BPM' },
+  ];
   protected readonly round = Math.round;
   protected readonly relation = keyRelation;
   protected readonly difference = bpmDifference;
+
+  protected chooseSort(event: Event): void {
+    const chosen = this.sorts.find((sort) => sort.value === (event.target as HTMLSelectElement).value);
+    if (chosen !== undefined) {
+      void this.store.setSort(chosen.value);
+    }
+  }
 }

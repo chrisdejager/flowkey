@@ -1,7 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { FlowkeyApi } from '../api/flowkey-api';
 import { errorCodeOf, requestIdOf } from '../api/request-id';
-import { PlaylistDetail, PlaylistItem, Suggestion, Suggestions } from '../api/types';
+import { PlaylistDetail, PlaylistItem, Suggestion, SuggestionSort, Suggestions } from '../api/types';
 
 /** A failed load, with the request id she can pass on (docs/debugging.md). */
 export interface Failure {
@@ -29,6 +29,10 @@ export class SetStore {
   private readonly candidateState = signal<Suggestion | null>(null);
   private readonly changingState = signal(false);
   private readonly changeFailure = signal<ChangeFailure | null>(null);
+  private readonly labelFilterState = signal<readonly string[]>([]);
+  private readonly sortState = signal<SuggestionSort>('found');
+  /** The suggestions being loaded or shown: the latest load's answer counts, an older one is dropped; null when no track is selected. */
+  private target: { readonly playlistId: string; readonly position: number } | null = null;
 
   /** Null while loading. */
   readonly playlist = this.playlistState.asReadonly();
@@ -43,6 +47,21 @@ export class SetStore {
   /** True while an insert or remove is on its way: the slots and remove buttons wait, so a second click changes nothing. */
   readonly changing = this.changingState.asReadonly();
   readonly changeError = this.changeFailure.asReadonly();
+  /** The ids of the labels she filters on, in the order she picked them; none: no filter. Stays when she selects another track. */
+  readonly labelFilter = this.labelFilterState.asReadonly();
+  readonly sort = this.sortState.asReadonly();
+
+  /** Adds the label to the filter, or takes it out when it is in; the suggestions are loaded again. */
+  async toggleLabel(labelId: string): Promise<void> {
+    const chosen = this.labelFilterState();
+    this.labelFilterState.set(chosen.includes(labelId) ? chosen.filter((id) => id !== labelId) : [...chosen, labelId]);
+    await this.reloadSuggestions();
+  }
+
+  async setSort(sort: SuggestionSort): Promise<void> {
+    this.sortState.set(sort);
+    await this.reloadSuggestions();
+  }
 
   setCandidate(track: Suggestion): void {
     this.candidateState.set(track);
@@ -128,6 +147,7 @@ export class SetStore {
       return;
     }
     if (wasLast) {
+      this.target = null;
       this.selectedState.set(null);
       this.suggestionsState.set(null);
       return;
@@ -143,7 +163,7 @@ export class SetStore {
     }
   }
 
-  /** Selects the track at a position and loads its suggestions; an answer for an earlier selection is dropped. */
+  /** Selects the track at a position and loads its suggestions; an answer for an earlier load is dropped. */
   async select(position: number): Promise<void> {
     const playlist = this.playlistState();
     if (playlist === null) {
@@ -153,14 +173,29 @@ export class SetStore {
     this.candidateState.set(null);
     this.changeFailure.set(null);
     this.suggestionsState.set(null);
+    await this.loadSuggestions(playlist.id, position);
+  }
+
+  /** A new filter or sort: the list stays until the new one arrives. The candidate stays, it can still be inserted. */
+  private async reloadSuggestions(): Promise<void> {
+    const current = this.target;
+    if (current === null) {
+      return;
+    }
+    await this.loadSuggestions(current.playlistId, current.position);
+  }
+
+  private async loadSuggestions(playlistId: string, position: number): Promise<void> {
+    const target = { playlistId, position };
+    this.target = target;
     this.suggestionsFailure.set(null);
     try {
-      const suggestions = await this.api.suggestions(playlist.id, position);
-      if (this.selectedState() === position) {
+      const suggestions = await this.api.suggestions(playlistId, position, { labels: this.labelFilterState(), sort: this.sortState() });
+      if (this.target === target) {
         this.suggestionsState.set(suggestions);
       }
     } catch (failure: unknown) {
-      if (this.selectedState() === position) {
+      if (this.target === target) {
         this.suggestionsFailure.set({ requestId: requestIdOf(failure) });
       }
     }

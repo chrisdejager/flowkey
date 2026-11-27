@@ -5,10 +5,11 @@
 - Gate 3 — Program Design: APPROVED 2026-11-23
 - Gate 4 — Slice plan: APPROVED 2026-11-23
 
-Mode: autopilot (since 2026-11-23, slices 1–10, branch `phase-1-interaction/01-10` from `00-gates`; slice 11 guided)
+Mode: autopilot (since 2026-11-23). Slices 1–5b on `phase-1-interaction/01-10` (PR #5, merged); slices 6–9 on
+`phase-1-interaction/06-09` from `main` (Chris, 2026-11-27); slice 10 (VPS) and slice 11 (spike) after that, with Chris.
 
 ## Resume here
-Slice 6 when Chris says so.
+Slice 7 (autopilot 6–9, one slice-builder per slice, one PR at the end).
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
@@ -19,7 +20,7 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - [x] 4. Remove — [log](slices/04-remove.md)
 - [x] 5. Labels — [log](slices/05-labels.md)
 - [x] 5b. Visual design from the mockups
-- [ ] 6. Label filter and sort
+- [x] 6. Label filter and sort — [log](slices/06-label-filter-and-sort.md)
 - [ ] 7. Mode Playlists
 - [ ] 8. Player bar
 - [ ] 9. Sync on return and refresh

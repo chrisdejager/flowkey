@@ -6,7 +6,9 @@ namespace App\Library\Application\Query;
 
 use App\Library\Domain\Bpm;
 use App\Library\Domain\CamelotKey;
+use App\Library\Domain\Matching\LabelFilter;
 use App\Library\Domain\Matching\Matcher;
+use App\Library\Domain\Matching\SuggestionSort;
 use App\Library\Domain\Playlist\NoItemAtPosition;
 use App\Library\Domain\Playlist\UnknownPlaylist;
 use App\Library\Domain\PlaylistId;
@@ -21,7 +23,7 @@ final readonly class GetSuggestions
     }
 
     /** @throws UnknownPlaylist|NoItemAtPosition */
-    public function __invoke(UserId $user, PlaylistId $source, Position $selected): SuggestionsView
+    public function __invoke(UserId $user, PlaylistId $source, Position $selected, LabelFilter $filter, SuggestionSort $sort): SuggestionsView
     {
         $item = $this->itemAt($this->playlists->get($user, $source), $source, $selected);
         if (null === $item->key || null === $item->bpm) {
@@ -31,7 +33,7 @@ final readonly class GetSuggestions
         $bpm = new Bpm($item->bpm);
         $keys = CamelotKey::fromString($item->key)->neighbours();
         $window = $bpm->window();
-        $matches = new Matcher()->rank($bpm, $this->candidates->find($user, $source, $keys, $window));
+        $matches = new Matcher()->rank($bpm, $this->candidates->find($user, $source, $keys, $window), $filter, $sort);
 
         return new SuggestionsView(
             null,
