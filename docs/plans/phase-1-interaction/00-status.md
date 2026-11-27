@@ -9,7 +9,7 @@ Mode: autopilot (since 2026-11-23). Slices 1–5b on `phase-1-interaction/01-10`
 `phase-1-interaction/06-09` from `main` (Chris, 2026-11-27); slice 10 (VPS) and slice 11 (spike) after that, with Chris.
 
 ## Resume here
-Slice 7 (autopilot 6–9, one slice-builder per slice, one PR at the end).
+Slice 8 (autopilot 6–9, one slice-builder per slice, one PR at the end).
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
@@ -21,7 +21,7 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - [x] 5. Labels — [log](slices/05-labels.md)
 - [x] 5b. Visual design from the mockups
 - [x] 6. Label filter and sort — [log](slices/06-label-filter-and-sort.md)
-- [ ] 7. Mode Playlists
+- [x] 7. Mode Playlists — [log](slices/07-mode-playlists.md)
 - [ ] 8. Player bar
 - [ ] 9. Sync on return and refresh
 - [ ] 10. VPS

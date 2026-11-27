@@ -1,7 +1,7 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { FlowkeyApi } from '../api/flowkey-api';
 import { errorCodeOf, requestIdOf } from '../api/request-id';
-import { PlaylistDetail, PlaylistItem, Suggestion, SuggestionSort, Suggestions } from '../api/types';
+import { Candidate, PlaylistDetail, PlaylistItem, PlaylistOfTrack, SuggestionSort, Suggestions } from '../api/types';
 
 /** A failed load, with the request id she can pass on (docs/debugging.md). */
 export interface Failure {
@@ -13,9 +13,13 @@ export interface ChangeFailure extends Failure {
   readonly code: string | null;
 }
 
+/** The two modes of the right column. */
+export type Mode = 'suggestions' | 'playlists';
+
 /**
  * The state of the set page (program design, least confident decision 8): the source playlist, the selected
- * position, the candidate and the active mode's results. Mode Suggestions only so far (mode Playlists: slice 7).
+ * position, the candidate and the active mode's results: the suggestions, or the playlists of the track with the one
+ * she opened.
  */
 @Injectable()
 export class SetStore {
@@ -26,13 +30,24 @@ export class SetStore {
   private readonly suggestionsState = signal<Suggestions | null>(null);
   private readonly playlistFailure = signal<Failure | null>(null);
   private readonly suggestionsFailure = signal<Failure | null>(null);
-  private readonly candidateState = signal<Suggestion | null>(null);
+  private readonly candidateState = signal<Candidate | null>(null);
+  private readonly modeState = signal<Mode>('suggestions');
+  private readonly playlistsState = signal<readonly PlaylistOfTrack[] | null>(null);
+  private readonly playlistsFailure = signal<Failure | null>(null);
+  private readonly openedIdState = signal<string | null>(null);
+  private readonly openedState = signal<PlaylistDetail | null>(null);
+  private readonly openedFailure = signal<Failure | null>(null);
+  private readonly showAllState = signal(false);
   private readonly changingState = signal(false);
   private readonly changeFailure = signal<ChangeFailure | null>(null);
   private readonly labelFilterState = signal<readonly string[]>([]);
   private readonly sortState = signal<SuggestionSort>('found');
   /** The suggestions being loaded or shown: the latest load's answer counts, an older one is dropped; null when no track is selected. */
   private target: { readonly playlistId: string; readonly position: number } | null = null;
+  /** The same for the playlists of the selected track: which load counts (only its identity matters). */
+  private playlistsTarget: symbol | null = null;
+  /** The selected track in the playlist it was selected in; null before a selection and after the last track is removed. */
+  private current: { readonly playlistId: string; readonly position: number } | null = null;
 
   /** Null while loading. */
   readonly playlist = this.playlistState.asReadonly();
@@ -50,6 +65,61 @@ export class SetStore {
   /** The ids of the labels she filters on, in the order she picked them; none: no filter. Stays when she selects another track. */
   readonly labelFilter = this.labelFilterState.asReadonly();
   readonly sort = this.sortState.asReadonly();
+  private readonly sourceTracks = computed(() => new Set(this.playlistState()?.items.map((item) => `${item.source}\n${item.reference}`)));
+  readonly mode = this.modeState.asReadonly();
+  /** The other playlists that hold the selected track, alphabetically; null while loading or before a selection. */
+  readonly playlistsOfTrack = this.playlistsState.asReadonly();
+  readonly playlistsError = this.playlistsFailure.asReadonly();
+  /** The playlist she opened in mode Playlists, at most one; it shows from the moment she clicks, its items when they are there. */
+  readonly openedId = this.openedIdState.asReadonly();
+  /** The opened playlist with every item; null while loading. */
+  readonly opened = this.openedState.asReadonly();
+  readonly openedError = this.openedFailure.asReadonly();
+  /** True after "Show all": the whole opened playlist instead of the window around the selected track. */
+  readonly showAll = this.showAllState.asReadonly();
+  /** Where the selected track is in the opened playlist; null when none is open or its playlists are not there yet. */
+  readonly openedPosition = computed(() => this.playlistsState()?.find((playlist) => playlist.id === this.openedIdState())?.position ?? null);
+
+  /** Another mode shows its results for the selected track, loaded when they are not there yet. The candidate was made in the other list, so it goes. */
+  async setMode(mode: Mode): Promise<void> {
+    this.modeState.set(mode);
+    this.candidateState.set(null);
+    const current = this.current;
+    if (current === null) {
+      return;
+    }
+    if (mode === 'suggestions' && this.target === null) {
+      await this.loadSuggestions(current.playlistId, current.position);
+    } else if (mode === 'playlists' && this.playlistsTarget === null) {
+      await this.loadPlaylistsOfTrack(current.playlistId, current.position);
+    }
+  }
+
+  /** Opens a playlist of the selected track, or closes it when it is the open one. The window starts around the selected track again. */
+  async togglePlaylist(id: string): Promise<void> {
+    if (this.openedIdState() === id) {
+      this.closeOpened();
+      return;
+    }
+    this.openedIdState.set(id);
+    this.openedState.set(null);
+    this.openedFailure.set(null);
+    this.showAllState.set(false);
+    try {
+      const detail = await this.api.playlist(id);
+      if (this.openedIdState() === id) {
+        this.openedState.set(detail);
+      }
+    } catch (failure: unknown) {
+      if (this.openedIdState() === id) {
+        this.openedFailure.set({ requestId: requestIdOf(failure) });
+      }
+    }
+  }
+
+  showAllTracks(): void {
+    this.showAllState.set(true);
+  }
 
   /** Adds the label to the filter, or takes it out when it is in; the suggestions are loaded again. */
   async toggleLabel(labelId: string): Promise<void> {
@@ -63,7 +133,7 @@ export class SetStore {
     await this.reloadSuggestions();
   }
 
-  setCandidate(track: Suggestion): void {
+  setCandidate(track: Candidate): void {
     this.candidateState.set(track);
   }
 
@@ -93,7 +163,7 @@ export class SetStore {
           source: candidate.source,
           reference: candidate.reference,
         }),
-      () => this.select(position), // also drops the candidate
+      () => this.select(position, true), // also drops the candidate; an opened playlist stays open
     );
   }
 
@@ -147,9 +217,11 @@ export class SetStore {
       return;
     }
     if (wasLast) {
-      this.target = null;
+      this.target = this.playlistsTarget = this.current = null;
       this.selectedState.set(null);
       this.suggestionsState.set(null);
+      this.playlistsState.set(null);
+      this.closeOpened();
       return;
     }
     await this.select(removed < selected ? selected - 1 : removed === selected ? Math.max(selected - 1, 0) : selected);
@@ -163,8 +235,11 @@ export class SetStore {
     }
   }
 
-  /** Selects the track at a position and loads its suggestions; an answer for an earlier load is dropped. */
-  async select(position: number): Promise<void> {
+  /**
+   * Selects the track at a position and loads the active mode's results; an answer for an earlier load is dropped. An
+   * opened playlist closes, unless `keepOpened` (after an insert) and it holds the track too.
+   */
+  async select(position: number, keepOpened = false): Promise<void> {
     const playlist = this.playlistState();
     if (playlist === null) {
       return;
@@ -173,7 +248,40 @@ export class SetStore {
     this.candidateState.set(null);
     this.changeFailure.set(null);
     this.suggestionsState.set(null);
-    await this.loadSuggestions(playlist.id, position);
+    this.playlistsState.set(null);
+    this.target = this.playlistsTarget = null;
+    this.current = { playlistId: playlist.id, position };
+    if (!keepOpened) {
+      this.closeOpened();
+    }
+    await (this.modeState() === 'suggestions' ? this.loadSuggestions(playlist.id, position) : this.loadPlaylistsOfTrack(playlist.id, position));
+  }
+
+  private closeOpened(): void {
+    this.openedIdState.set(null);
+    this.openedState.set(null);
+    this.openedFailure.set(null);
+    this.showAllState.set(false);
+  }
+
+  private async loadPlaylistsOfTrack(playlistId: string, position: number): Promise<void> {
+    const target = Symbol('playlists of the track');
+    this.playlistsTarget = target;
+    this.playlistsFailure.set(null);
+    try {
+      const playlists = await this.api.playlistsOfTrack(playlistId, position);
+      if (this.playlistsTarget === target) {
+        this.playlistsState.set(playlists);
+        // A playlist that stayed open after an insert only stays when it holds the new track too.
+        if (!playlists.some((playlist) => playlist.id === this.openedIdState())) {
+          this.closeOpened();
+        }
+      }
+    } catch (failure: unknown) {
+      if (this.playlistsTarget === target) {
+        this.playlistsFailure.set({ requestId: requestIdOf(failure) });
+      }
+    }
   }
 
   /** A new filter or sort: the list stays until the new one arrives. The candidate stays, it can still be inserted. */
@@ -199,6 +307,11 @@ export class SetStore {
         this.suggestionsFailure.set({ requestId: requestIdOf(failure) });
       }
     }
+  }
+
+  /** Whether the source playlist holds this track (the same source and reference): mode Playlists marks it. */
+  isInSource(track: Candidate): boolean {
+    return this.sourceTracks().has(`${track.source}\n${track.reference}`);
   }
 
   /** The selected item, or null. */

@@ -69,9 +69,9 @@ Playback/
 api/flowkey-api.ts, api/types.ts        HttpClient wrapper and the response/command types
 playlists/playlist-picker.component.ts  open a source playlist (route /)
 set/set-page.component.ts               the two columns (route /set/:playlistId)
-set/set.store.ts                        signals: playlist, selected position, mode, candidate, label filter, sort, opened playlist
+set/set.store.ts                        signals: playlist, selected position, mode, candidate, label filter, sort, playlists of the track, opened playlist
 set/source-playlist.component.ts (with the insert slots), selected-track.component.ts
-set/suggestions.component.ts, playlists-mode.component.ts
+set/suggestions.component.ts, playlists-mode.component.ts (the list, the opened window, "Show all", markers)
 set/matching.ts                         pure: key relation (=, +1, −1, A↔B) and BPM difference shown per suggestion
 set/playlist-window.ts                  pure: the 2-before/2-after window of an opened playlist
 player/player-bar.component.ts, player.store.ts
@@ -254,7 +254,10 @@ interface SuggestionCandidates {
 }
 interface PlaylistsQuery { public function forUser(UserId $user): array; }
 interface PlaylistDetailQuery { public function get(UserId $user, PlaylistId $id): PlaylistDetailView; }
-interface PlaylistsOfTrackQuery { public function at(UserId $user, PlaylistId $playlist, Position $position): array; }
+interface PlaylistsOfTrackQuery {
+    /** @return list<PlaylistOfTrackView {id, name, position (first, 0-based), trackCount}> the user's other playlists with the recording of that item, by name; @throws UnknownPlaylist|NoItemAtPosition */
+    public function at(UserId $user, PlaylistId $playlist, Position $position): array;
+}
 interface LabelsQuery { public function forUser(UserId $user): array; }
 interface IndexStatusQuery { public function forUser(UserId $user): IndexStatusView; }
 ```
@@ -298,22 +301,27 @@ final class FakePlayer implements Player { public function __construct(LoggerInt
 Web — the pure parts and the stores.
 
 ```ts
-export function playlistWindow(items: readonly Item[], selected: number, radius = 2, all = false): readonly Item[];
+export function playlistWindow<T extends { position: number }>(items: readonly T[], selected: number, radius = 2, all = false): readonly T[];
 export function elapsedMs(startedAt: number, offsetMs: number, now: number, durationMs: number): number;
 
 export class SetStore {
   readonly playlist: Signal<PlaylistDetail | null>;
   readonly selected: Signal<number | null>;           // position
   readonly mode: Signal<'suggestions' | 'playlists'>;
-  readonly candidate: Signal<Track | null>;
+  readonly candidate: Signal<Candidate | null>;       // {title, source, reference}: a suggestion or an item of an opened playlist
   readonly labelFilter: Signal<readonly string[]>;
   readonly sort: Signal<'found' | 'release' | 'bpm'>;
-  readonly openedPlaylist: Signal<string | null>;
+  readonly playlistsOfTrack: Signal<readonly PlaylistOfTrack[] | null>;   // mode Playlists: the alphabetical list, null while loading
+  readonly openedId: Signal<string | null>;             // the opened playlist; `opened` holds its items, `showAll` the "Show all" state
+  readonly openedPosition: Signal<number | null>;       // where the selected track is in it, from the list above
   open(playlistId: string): Promise<void>;
-  select(position: number): Promise<void>;              // clears the candidate; loads the active mode's results,
-                                                        // dropping an answer for an earlier selection
+  select(position: number, keepOpened = false): Promise<void>; // clears the candidate and closes the opened playlist; loads the
+                                                        // active mode's results, dropping an answer for an earlier selection
+  setMode(mode): Promise<void>;                         // clears the candidate; loads that mode's results when they are not there
+  togglePlaylist(id: string): Promise<void>;            // opens (loads GET /api/playlists/{id}) or closes; showAllTracks() widens the window
   setCandidate(track: Track): void;
-  insert(where: 'above' | 'below'): Promise<void>;      // selects the inserted track, keeps the opened playlist
+  insert(where: 'above' | 'below'): Promise<void>;      // selects the inserted track, keeps the opened playlist (select(…, true)):
+                                                        // it stays open when its playlists include it, else it closes
   remove(position: number): Promise<void>;              // selects the track before when the selected one goes
   refresh(): Promise<void>;                             // refresh-source-playlist, then reload when the snapshot changed
 }
@@ -475,8 +483,8 @@ PHPUnit unless marked. Names are the test methods; each line says what it assert
 - `replaced_by_source_removes_items_that_are_gone`
 - `concurrent_save_with_an_old_version_fails`
 
-`tests/Integration/Library/Dbal/PlaylistsOfTrackQueryTest`
-- `alphabetical_with_first_position_and_track_count`, `excludes_the_source_playlist`, `empty_when_only_in_source`
+`tests/Integration/Library/Dbal/DbalPlaylistsOfTrackQueryTest`
+- `alphabetical_with_first_position_and_track_count` (also: source left out, first of two positions), `the_same_recording_under_another_id_counts`, `empty_when_only_in_source`, `not_the_playlists_of_someone_else`, `an_unknown_playlist_or_position_is_refused`; `tests/Api/Library/PlaylistsOfTrackTest` through the container
 
 `tests/Api/Library/InsertTrackTest` (through the container)
 - `insert_below_answers_204_and_the_fake_source_has_the_track_there`
@@ -510,6 +518,7 @@ The other spec scenarios are covered by the PHPUnit tests above or by the web te
 
 **Web** (Vitest; components through the DOM with `HttpTestingController`):
 - `playlist-window.spec.ts` — two before and after, clipped at both ends, `all` returns everything
+  (slice 7: also `set.store.playlists-mode.spec.ts` and `set-page.playlists-mode.spec.ts`, mode Playlists in the store and through the DOM)
 - `player-clock.spec.ts` — elapsed from start and offset, capped at the duration
 - `set.store.spec.ts` — `select` clears the candidate; `insert('below')` posts position + 1 and selects it;
   removing the selected track selects the one before; `refresh` reloads only on a new snapshot

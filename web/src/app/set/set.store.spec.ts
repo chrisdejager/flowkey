@@ -31,6 +31,7 @@ describe('SetStore', () => {
 
   it('opens the playlist with nothing selected', async () => {
     expect(store.playlist()).toBeNull();
+    expect(store.isInSource(item(0, 'Warm Field'))).toBe(false);
 
     await opened();
 

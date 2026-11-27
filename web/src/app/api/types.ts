@@ -68,6 +68,18 @@ export interface Suggestion {
   readonly labels: readonly string[];
 }
 
+/** One line of GET /api/playlists/{id}/items/{position}/playlists: another playlist that holds the selected track. */
+export interface PlaylistOfTrack {
+  readonly id: string;
+  readonly name: string;
+  /** Where the track first is in that playlist, 0-based like every position of the API. */
+  readonly position: number;
+  readonly trackCount: number;
+}
+
+/** What is needed to insert a track and to show the insert slots: a suggestion or an item of an opened playlist. */
+export type Candidate = Pick<Suggestion, 'title' | 'source' | 'reference'>;
+
 /** POST /api/commands/insert-track: insert one track at a position (0-based; below the item at p is p + 1). */
 export interface InsertTrack {
   readonly playlistId: string;

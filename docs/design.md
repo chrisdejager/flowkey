@@ -26,6 +26,7 @@ and uses the tokens (`var(--accent)`), never a literal colour. Later slices styl
 | `.btn` (+ `.icon`, `.ghost`) | text button, round icon-only button, quiet button; also on `<a>` for navigation |
 | `.chip` + `.chip-0..4` | a label; the colour comes from `labelChipClass(sortOrder)` (`labels/label-colour.ts`): her labels in the order she made them take the five colours in turn and cycle after five; `.chip-none` while a label is unknown. `LabelPalette` knows the order, so a label has one colour on every screen |
 | `.filter` (in `SuggestionsComponent`) | a pill button of the multi-select label filter: `aria-pressed="true"` gets `--accent-bg`, `--accent` border and text; one per label, in her label order. Next to it a `select` for the sort (newest found, newest release, closest BPM) |
+| `.plrow` (in `PlaylistsModeComponent`) | one playlist of the selected track in mode Playlists: a full-width button with ▸/▾, the name and "#position of count"; the opened playlist follows it in a `--surface-inset` block with a table (selected row `--accent`, candidate row `--candidate`, "already in source playlist" in the muted artists line) and a `--accent` "Show all (n)" link |
 | `.muted`, `.sub`, `.note`, `.alert` | secondary text, small text, explanatory paragraph, error message |
 | `.visually-hidden` | a heading screen readers need but the design does not show |
 
@@ -39,4 +40,4 @@ height.
 Header: brand on the left, buttons on the right (`Labels`; index status and Refresh come with slice 9). `main` is a
 flex row that wraps: the left column (`flex: 1 1 420px`) and the right column (`flex: 1.5 1 560px`) go under each other
 below about 1050px; the labels screen is one card. Under 560px the gutter shrinks to 16px and the labels screen drops
-to one column. Mode tabs are a `nav` with a 2px `--accent` underline on the active one.
+to one column. Mode tabs are a `nav` of two buttons (Suggestions, Playlists) with a 2px `--accent` underline on the active one (`aria-current="page"`).

@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { CreateLabel, InsertTrack, Label, LabelPlaylistLink, PlaylistDetail, PlaylistSummary, RemoveTrack, Suggestions, SuggestionsQuery } from './types';
+import { CreateLabel, InsertTrack, Label, LabelPlaylistLink, PlaylistDetail, PlaylistOfTrack, PlaylistSummary, RemoveTrack, Suggestions, SuggestionsQuery } from './types';
 
 /** The one place that knows the API's URLs. Every call is a promise: one request, one answer. */
 @Injectable({ providedIn: 'root' })
@@ -24,6 +24,13 @@ export class FlowkeyApi {
     };
     return firstValueFrom(
       this.http.get<Suggestions>(`/api/playlists/${encodeURIComponent(playlistId)}/items/${position}/suggestions`, { params }),
+    );
+  }
+
+  /** The other playlists that hold the track at a position, alphabetically. */
+  playlistsOfTrack(playlistId: string, position: number): Promise<readonly PlaylistOfTrack[]> {
+    return firstValueFrom(
+      this.http.get<readonly PlaylistOfTrack[]>(`/api/playlists/${encodeURIComponent(playlistId)}/items/${position}/playlists`),
     );
   }
 
