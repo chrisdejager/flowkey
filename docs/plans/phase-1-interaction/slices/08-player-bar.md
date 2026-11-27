@@ -69,3 +69,8 @@ Decisions and deviations for slice 8:
     is not empty; the adapter of that source decides what it can play.
 
 Results (`make quality INFECTION_BASE=HEAD`): PHPUnit 333 tests, 2147 assertions; Behat 11 scenarios; PHPStan max clean; CRAP all 330 methods below 10; Infection MSI 100%; web 228 tests; Stryker 240 mutants, 100% (3 timeouts counted killed, 1 compile error in an untouched template mutant); lint clean; Mermaid parses.
+
+## Review fixes
+
+- A blur or focus while a play/pause/seek request is on its way is no longer overwritten when the answer lands: `PlayerStore` counts freezes and resets, and after `applied()` ends as the focus change left it (frozen when blurred, stopped when focused).
+- The play button's `played` output makes lists able to set the candidate (see slices 6 and 7); the source playlist stays play-only.

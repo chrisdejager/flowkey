@@ -116,16 +116,18 @@ export class SetStore {
 
   /** Another mode shows its results for the selected track, loaded when they are not there yet. The candidate was made in the other list, so it goes. */
   async setMode(mode: Mode): Promise<void> {
+    if (mode === this.modeState()) {
+      return;
+    }
     this.modeState.set(mode);
     this.candidateState.set(null);
     const current = this.current;
     if (current === null) {
       return;
     }
-    if (mode === 'suggestions' && this.target === null) {
-      await this.loadSuggestions(current.playlistId, current.position);
-    } else if (mode === 'playlists' && this.playlistsTarget === null) {
-      await this.loadPlaylistsOfTrack(current.playlistId, current.position);
+    const missing = mode === 'suggestions' ? this.target === null : this.playlistsTarget === null;
+    if (missing) {
+      await (mode === 'suggestions' ? this.loadSuggestions(current.playlistId, current.position) : this.loadPlaylistsOfTrack(current.playlistId, current.position));
     }
   }
 
@@ -261,6 +263,10 @@ export class SetStore {
   /** Reads the playlist again. Unless `force` (labels can change under the same snapshot id), the same snapshot id changes nothing. */
   private async reload(before: PlaylistDetail, force: boolean): Promise<void> {
     const fresh = await this.api.playlist(before.id);
+    // A change that ran meanwhile has put a newer playlist on screen (or is about to): this answer is older, and its selection mapping would be wrong.
+    if (this.changingState() || this.playlistState() !== before) {
+      return;
+    }
     if (!force && fresh.snapshotId === before.snapshotId) {
       return;
     }
@@ -278,7 +284,10 @@ export class SetStore {
     }
     const openedId = this.openedIdState();
     if (force && openedId !== null) {
-      this.openedState.set(await this.api.playlist(openedId));
+      const detail = await this.api.playlist(openedId);
+      if (this.openedIdState() === openedId) {
+        this.openedState.set(detail);
+      }
     }
   }
 

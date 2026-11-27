@@ -8,7 +8,7 @@ import { SetStore } from './set.store';
 
 /**
  * Mode Suggestions: the matches of the selected track, with the multi-select label filter and the sort choice on top.
- * A click on a match makes it the candidate without playing it; its own play button plays it.
+ * A click on a match makes it the candidate without playing it; its play button plays it and makes it the candidate too.
  */
 @Component({
   selector: 'app-suggestions',
@@ -58,7 +58,7 @@ import { SetStore } from './set.store';
                 @for (suggestion of result.suggestions; track suggestion.reference) {
                   @let isCandidate = suggestion.reference === store.candidate()?.reference;
                   <tr [class.candidate]="isCandidate">
-                    <td class="play"><app-play-button [track]="suggestion" /></td>
+                    <td class="play"><app-play-button [track]="suggestion" (played)="store.setCandidate(suggestion)" /></td>
                     <td>
                       <button type="button" [attr.aria-pressed]="isCandidate" (click)="store.setCandidate(suggestion)">
                         <span class="title">{{ suggestion.title }}</span> <span class="artists muted">{{ suggestion.artists.join(', ') }}</span>

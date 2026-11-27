@@ -37,6 +37,8 @@ export class PlayerStore {
   private readonly offsetMs = signal(0);
   private readonly startedAt = signal(0);
   private readonly now = signal(0);
+  /** Replaced at every freeze and reset, so a command on its way can tell that focus changed while it was. */
+  private focusEpoch = Symbol('focus');
   private timer: ReturnType<typeof setInterval> | undefined;
 
   /** The track in the bar; stays after the end of the track and after a reset, so she can play it again. */
@@ -114,6 +116,7 @@ export class PlayerStore {
 
   /** The app lost focus: the bar stops counting where it is. No request. */
   freeze(): void {
+    this.focusEpoch = Symbol('focus');
     const state = this.stateState();
     if (state !== 'playing' && state !== 'paused') {
       return;
@@ -125,6 +128,7 @@ export class PlayerStore {
 
   /** The app has focus again: stopped at 0:00, the message gone. No request: the app never asks what Spotify plays. */
   reset(): void {
+    this.focusEpoch = Symbol('focus');
     this.stopTimer();
     this.offsetMs.set(0);
     this.stateState.set('stopped');
@@ -138,9 +142,18 @@ export class PlayerStore {
     }
     this.busyState.set(true);
     this.errorState.set(null);
+    const focusEpoch = this.focusEpoch;
     try {
       await send();
       applied();
+      if (this.focusEpoch !== focusEpoch) {
+        // Focus moved while the request was on its way: the bar ends as the focus change left it, not as the command says.
+        if (this.focus.focused()) {
+          this.reset();
+        } else {
+          this.freeze();
+        }
+      }
     } catch (failure) {
       this.errorState.set({ code: errorCodeOf(failure), requestId: requestIdOf(failure), track });
     } finally {

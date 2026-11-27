@@ -6,7 +6,7 @@ import { PlayerStore } from '../player/player.store';
 import { SetPageComponent } from './set-page.component';
 import { item, playlist, suggestion, suggestions } from './set.testing';
 
-/** The play buttons of the three lists: each plays its own track from 0:00 and does nothing else. */
+/** The play buttons of the three lists: each plays its own track from 0:00; in the source playlist that is all, elsewhere it also makes the track the candidate. */
 describe('SetPageComponent, play buttons', () => {
   let fixture: ComponentFixture<SetPageComponent>;
   let http: HttpTestingController;
@@ -57,7 +57,7 @@ describe('SetPageComponent, play buttons', () => {
     expect(root().querySelectorAll('app-source-playlist app-play-button button').length).toBe(2);
   });
 
-  it('plays a suggestion without making it the candidate', async () => {
+  it('plays a suggestion and makes it the candidate', async () => {
     first('app-source-playlist button.row').click();
     await fixture.whenStable();
     http.expectOne('/api/playlists/p-1/items/0/suggestions').flush(suggestions([suggestion('Basalt Choir', '8A', 112, 2025)]));
@@ -65,12 +65,12 @@ describe('SetPageComponent, play buttons', () => {
 
     await plays('Play Basalt Choir', 'ref-Basalt Choir');
 
-    expect(root().querySelector('app-suggestions tr.candidate')).toBeNull();
-    expect(root().querySelectorAll('.slot').length).toBe(0);
+    expect(root().querySelector('app-suggestions tr.candidate')).not.toBeNull();
+    expect(root().querySelectorAll('.slot').length).toBe(2);
     expect(TestBed.inject(PlayerStore).track()?.durationMs).toBe(200_000);
   });
 
-  it('plays a track of an opened playlist, the selected one too', async () => {
+  it('plays a track of an opened playlist and makes it the candidate, except the selected one', async () => {
     first('app-source-playlist button.row').click();
     await fixture.whenStable();
     http.expectOne('/api/playlists/p-1/items/0/suggestions').flush(suggestions([]));
@@ -85,9 +85,10 @@ describe('SetPageComponent, play buttons', () => {
     http.expectOne('/api/playlists/p-2').flush({ ...playlist([item(0, 'Slow River Drum'), item(1, 'Ochre Morning'), item(2, 'Warm Field')]), id: 'p-2' });
     await settle();
 
-    await plays('Play Warm Field', 'ref-Warm Field');
     await plays('Play Ochre Morning', 'ref-Ochre Morning');
-
     expect(root().querySelector('app-playlists-mode tr.candidate')).toBeNull();
+
+    await plays('Play Warm Field', 'ref-Warm Field');
+    expect(root().querySelector('app-playlists-mode tr.candidate .title')?.textContent).toBe('Warm Field');
   });
 });

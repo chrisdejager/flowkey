@@ -178,6 +178,49 @@ describe('SetStore, refresh', () => {
     await settled();
   });
 
+  it('an insert that commits while a refresh reads the playlist keeps the inserted track selected', async () => {
+    await selected(1);
+    store.setCandidate(suggestion('Iron Lattice', '9A', 117, 2025));
+    const afterInsert = set(['Warm Field', 'Copper Wire', 'Iron Lattice', 'Kinetic Bloom'], 's2');
+
+    const refreshing = store.refresh();
+    http.expectOne('/api/commands/refresh-source-playlist').flush(null, NO_CONTENT);
+    await settled();
+    const inserting = store.insert('below');
+    http.expectOne('/api/commands/insert-track').flush(null, NO_CONTENT);
+    await settled();
+    const [refreshRead, insertRead] = http.match({ method: 'GET', url: '/api/playlists/p-1' });
+    insertRead.flush(afterInsert);
+    await settled();
+    http.expectOne('/api/playlists/p-1/items/2/suggestions').flush(suggestions([]));
+    await inserting;
+    refreshRead.flush(afterInsert);
+    await refreshing;
+
+    expect(store.selected()).toBe(2);
+    expect(store.selectedItem()?.title).toBe('Iron Lattice');
+    http.expectNone((request) => request.url.includes('/items/'));
+  });
+
+  it('a refresh read that lands while an insert is on its way is dropped too', async () => {
+    await selected(1);
+    store.setCandidate(suggestion('Iron Lattice', '9A', 117, 2025));
+    const shown = store.playlist();
+
+    const refreshing = store.refresh();
+    http.expectOne('/api/commands/refresh-source-playlist').flush(null, NO_CONTENT);
+    await settled();
+    void store.insert('below');
+    http.expectOne({ method: 'GET', url: '/api/playlists/p-1' }).flush(set(['Warm Field', 'Iron Lattice', 'Copper Wire'], 's2'));
+    await refreshing;
+
+    expect(store.playlist()).toBe(shown);
+    http.expectOne('/api/commands/insert-track').flush({ error: 'change_refused', requestId: 'r-1' }, { status: 409, statusText: 'Conflict' });
+    await settled();
+    http.expectOne('/api/playlists/p-1').flush(set(['Warm Field', 'Copper Wire', 'Kinetic Bloom'], 's1'));
+    await settled();
+  });
+
   it('shows a failed refresh with its request id, keeps the playlist, and clears it at the next refresh', async () => {
     const shown = store.playlist();
     const refreshing = store.refresh();
@@ -264,6 +307,31 @@ describe('SetStore, refresh', () => {
       await settled();
 
       expect(store.selectedItem()?.labels).toEqual(['Flowing']);
+    });
+
+    it('drops the opened playlist\'s answer when she closed it meanwhile', async () => {
+      await selected(1);
+      const opening = store.togglePlaylist('p-2');
+      http.expectOne('/api/playlists/p-2').flush({ ...set(['Warm Field', 'Copper Wire'], 'o1'), id: 'p-2' });
+      await opening;
+
+      const refreshing = TestBed.inject(IndexStore).refresh();
+      http.expectOne('/api/commands/refresh-index').flush(null, NO_CONTENT);
+      await settled();
+      http.expectOne('/api/index').flush({ tracks: 3, withKeyAndBpm: 3 });
+      await settled();
+      TestBed.tick();
+      http.expectOne('/api/playlists/p-1').flush(set(['Warm Field', 'Copper Wire', 'Kinetic Bloom'], 's1'));
+      await settled();
+      http.expectOne('/api/playlists/p-1/items/1/suggestions').flush(suggestions([]));
+      await settled();
+      const late = http.expectOne('/api/playlists/p-2');
+      await store.togglePlaylist('p-2');
+      late.flush({ ...set(['Warm Field'], 'o2'), id: 'p-2' });
+      await refreshing;
+
+      expect(store.openedId()).toBeNull();
+      expect(store.opened()).toBeNull();
     });
 
     it('reads the opened playlist again too', async () => {

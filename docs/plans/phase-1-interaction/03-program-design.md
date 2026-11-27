@@ -181,13 +181,13 @@ final readonly class Candidate {     // the reference is the one in her Liked so
     public function __construct(RecordingId $recording, TrackReference $reference, string $title, array $artists, CamelotKey $key,
         Bpm $bpm, ?DateTimeImmutable $foundOn, ?ReleaseDate $released, int $durationMs, array $labels = []);   // durationMs: slice 8, the player bar's end of track
 }
-final readonly class LabelFilter { /** @param list<LabelId> $labels empty = no filter */ public function __construct(array $labels); }
+final readonly class LabelFilter { private function __construct(array $labels); public static function none(): self; public static function of(LabelId ...$labels): self; }  // none: no filter
 enum SuggestionSort: string { case NewestFound = 'found'; case NewestRelease = 'release'; case ClosestBpm = 'bpm'; }
 final class Matcher {
     /** Key and BPM are already applied by the SQL pre-filter, from CamelotKey::neighbours() and Bpm::window().
      *  @param list<Candidate> $candidates @return list<Candidate> filtered by label, sorted with the tie-breaks */
     public function rank(Bpm $selected, array $candidates, LabelFilter $filter, SuggestionSort $sort): array;
-    // slice 6: LabelFilter::none() / of(LabelId ...) keeps a candidate with any chosen label; SuggestionSort tryFrom('found'|'release'|'bpm')
+    // slice 6: LabelFilter::of(...) keeps a candidate with any chosen label; SuggestionSort tryFrom('found'|'release'|'bpm')
     // closest BPM breaks ties on newest found, then artist, then title; the other two on BPM distance, artist, title
 }
 ```
@@ -304,7 +304,9 @@ Web — the pure parts and the stores.
 
 ```ts
 export function playlistWindow<T extends { position: number }>(items: readonly T[], selected: number, radius = 2, all = false): readonly T[];
-export function elapsedMs(startedAt: number, offsetMs: number, now: number, durationMs: number): number;
+export function elapsedMs(offsetMs: number, startedAt: number, now: number, durationMs: number): number;
+export function clampMs(positionMs: number, durationMs: number): number;   // 0 … durationMs, for seeks
+export function formatTime(ms: number): string;                              // m:ss
 
 export class SetStore {
   readonly playlist: Signal<PlaylistDetail | null>;
@@ -321,7 +323,7 @@ export class SetStore {
                                                         // active mode's results, dropping an answer for an earlier selection
   setMode(mode): Promise<void>;                         // clears the candidate; loads that mode's results when they are not there
   togglePlaylist(id: string): Promise<void>;            // opens (loads GET /api/playlists/{id}) or closes; showAllTracks() widens the window
-  setCandidate(track: Track): void;
+  setCandidate(track: Candidate): void;
   insert(where: 'above' | 'below'): Promise<void>;      // selects the inserted track, keeps the opened playlist (select(…, true)):
                                                         // it stays open when its playlists include it, else it closes
   remove(position: number): Promise<void>;              // selects the track before when the selected one goes
@@ -446,8 +448,9 @@ sequenceDiagram
     participant Sync as PlaylistIndexSync
     participant Src as MusicSource
 
-    DJ->>F: window focus (or the list's Refresh button)
+    DJ->>F: window focus
     F-->>S: focused false to true (effect)
+    DJ->>S: the list's Refresh button (refresh())
     S->>Api: POST /api/commands/refresh-source-playlist {playlistId}
     Api->>Sync: syncOne(user, reference)
     Sync->>Src: snapshotOf(reference)
@@ -570,6 +573,8 @@ PHPUnit unless marked. Names are the test methods; each line says what it assert
 8. US8 Insert below the selected track
 9. US8 Spotify refuses a change
 10. US9 Refresh the source playlist on return (`features/sync.feature`, `SyncContext`)
+11. US7 Play a track from the source playlist (`features/player.feature`)
+12. US7 No active Spotify device (`features/player.feature`)
 
 The other spec scenarios are covered by the PHPUnit tests above or by the web tests below.
 
@@ -580,10 +585,10 @@ The other spec scenarios are covered by the PHPUnit tests above or by the web te
 - `set.store.refresh.spec.ts` (refresh on focus and not at the start, same snapshot changes nothing, selection kept or cleared, one at a time, the index refresh reloads), `set-page.refresh.spec.ts` (the list's button and focus through the DOM), `index.store.spec.ts`, `app.spec.ts` (header status and Refresh)
 - `focus.service.spec.ts`, `player.store.spec.ts` (on `vi` fake timers: Date.now and the 250 ms tick move together), `play-button.component.spec.ts`, `set-page.player.spec.ts` (play buttons of the three lists)
 - `set.store.spec.ts` — `select` clears the candidate; `insert('below')` posts position + 1 and selects it;
-  removing the selected track selects the one before; `refresh` reloads only on a new snapshot
-- `source-playlist.component.spec.ts` — insert slots only with a candidate, directly above and below the selection
-  (slice 3: in `set-page.component.spec.ts`, the page through the DOM, like slice 2's suggestions tests)
-- `suggestions.component.spec.ts` — label filter and sort send the right query; "–" for unknown found year
+  removing the selected track selects the one before; `set.store.refresh.spec.ts` — `refresh` reloads only on a new snapshot, and an insert that runs meanwhile wins
+- `set-page.component.spec.ts` — insert slots only with a candidate, directly above and below the selection
+  (the page through the DOM)
+- `set-page.component.spec.ts` — label filter and sort send the right query; "–" for unknown found year
 - `player-bar.component.spec.ts` — `+10` seeks to elapsed + 10 s; blur greys and freezes; focus resets and sends no
   request; `409 no_active_device` shows the message with the link
 - `labels-page.component.spec.ts` — create, link, unlink

@@ -39,3 +39,7 @@ Decisions and deviations for slice 6:
 4. Closest BPM breaks its ties on newest found (spec), then artist, then title (the same last tie-breaks as the others).
 5. Choosing a filter or sort keeps the candidate: it can still be inserted, even when it is no longer in the list.
 6. The filter and sort controls show for every selected track, also one without key or BPM (no result then).
+
+## Review fixes
+
+- Playing a suggestion (its play button) now also makes it the candidate, as the spec says; the play button has a `played` output the list binds to `setCandidate`.

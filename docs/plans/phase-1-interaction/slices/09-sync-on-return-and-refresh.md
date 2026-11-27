@@ -53,3 +53,7 @@ Decisions and deviations for slice 9:
    focus refresh (the effect dies with the store).
 
 Results (`make quality INFECTION_BASE=HEAD`): PHPUnit 344 tests, 2237 assertions; Behat 12 scenarios; PHPStan max clean; CRAP all 344 methods below 10; Infection MSI 100%; web 257 tests; Stryker 410 mutants, 100% (the first run had 4 survivors in `SetStore.reload`/`syncing`/`clearSelection`, killed by sharper specs); lint clean; Mermaid parses.
+
+## Review fixes
+
+- A refresh read that lands after, or while, an insert or remove ran is dropped (`reload` compares the playlist on screen with the one it started from, and waits out a change on its way), so the inserted track stays selected. Insert and remove are not blocked by a refresh.

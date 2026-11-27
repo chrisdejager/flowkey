@@ -49,3 +49,9 @@ Decisions and deviations for slice 7:
 8. The take-over Behat steps live in `InsertContext`, not in a context of their own: the spec's "Then "Track E" is the
    selected track" is already a step there, and two contexts cannot define the same step.
 9. The API answers a bare list (like `GET /api/playlists`), not an object.
+
+## Review fixes
+
+- Playing a track of an opened playlist also makes it the candidate (not the selected track); `isCandidate` compares source and reference; the component uses `SetStore.openedPosition` for the window.
+- `setMode` to the current mode returns early, so the candidate stays.
+- The forced reload (header refresh) drops the opened playlist's answer when she closed or switched it meanwhile.

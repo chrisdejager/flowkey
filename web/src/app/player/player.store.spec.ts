@@ -351,6 +351,43 @@ describe('PlayerStore', () => {
       http.verify();
     });
 
+    it('freezes when the app loses focus while the play request is on its way', async () => {
+      const call = store.play(trackD);
+      blur();
+      http.expectOne({ method: 'POST', url: '/api/commands/play' }).flush(null, { status: 204, statusText: 'No Content' });
+      await call;
+
+      expect(store.state()).toBe('frozen');
+      expect(store.track()).toEqual(trackD);
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(store.positionMs()).toBe(0);
+    });
+
+    it('stays stopped when focus comes back while the play request is on its way', async () => {
+      blur();
+      const call = store.play(trackD);
+      focus();
+      http.expectOne({ method: 'POST', url: '/api/commands/play' }).flush(null, { status: 204, statusText: 'No Content' });
+      await call;
+
+      expect(store.state()).toBe('stopped');
+      expect(store.positionMs()).toBe(0);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('freezes when the app loses focus while the pause request is on its way', async () => {
+      await playing();
+      await vi.advanceTimersByTimeAsync(30_000);
+      const call = store.pause();
+      blur();
+      http.expectOne({ method: 'POST', url: '/api/commands/pause' }).flush(null, { status: 204, statusText: 'No Content' });
+      await call;
+
+      expect(store.state()).toBe('frozen');
+      expect(store.positionMs()).toBe(30_000);
+    });
+
     it('freezes a paused player too', async () => {
       await playing();
       await answered(store.pause(), '/api/commands/pause', {});

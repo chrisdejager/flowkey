@@ -114,6 +114,16 @@ describe('SetStore, mode Playlists', () => {
     expect(store.suggestions()).not.toBeNull();
   });
 
+  it('choosing the mode she is in keeps the candidate', async () => {
+    await store.setMode('playlists');
+    await selectedInPlaylists(1, [afterglow]);
+    store.setCandidate({ title: 'Basalt Choir', source: 'fake', reference: 'ref-Basalt Choir' });
+
+    await store.setMode('playlists');
+
+    expect(store.candidate()?.title).toBe('Basalt Choir');
+  });
+
   it('choosing the mode she is in loads nothing again', async () => {
     await store.setMode('playlists');
     await selectedInPlaylists(1, [afterglow]);
