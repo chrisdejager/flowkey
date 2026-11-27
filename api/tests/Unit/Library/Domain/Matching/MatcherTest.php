@@ -65,8 +65,8 @@ final class MatcherTest extends TestCase
     public function all_artists_count_for_the_tie_break(): void
     {
         $ranked = new Matcher()->rank(new Bpm(110.0), [
-            new Candidate(self::id(1), new TrackReference(Source::Fake, 'b'), 'Second', ['Lune', 'Ola Brisk'], CamelotKey::fromString('8A'), new Bpm(110.0), null, null),
-            new Candidate(self::id(2), new TrackReference(Source::Fake, 'a'), 'First', ['Lune', 'Al'], CamelotKey::fromString('8A'), new Bpm(110.0), null, null),
+            new Candidate(self::id(1), new TrackReference(Source::Fake, 'b'), 'Second', ['Lune', 'Ola Brisk'], CamelotKey::fromString('8A'), new Bpm(110.0), null, null, 0),
+            new Candidate(self::id(2), new TrackReference(Source::Fake, 'a'), 'First', ['Lune', 'Al'], CamelotKey::fromString('8A'), new Bpm(110.0), null, null, 0),
         ], LabelFilter::none(), SuggestionSort::NewestFound);
 
         self::assertSame(['First', 'Second'], self::titles($ranked));
@@ -158,7 +158,7 @@ final class MatcherTest extends TestCase
     private static function candidate(string $title, ?string $foundOn = '2026-01-01', float $bpm = 112.0, string $artist = 'Ilse Dun', ?string $released = null, array $labels = []): Candidate
     {
         return new Candidate(self::id(crc32($title)), new TrackReference(Source::Fake, $title), $title, [$artist], CamelotKey::fromString('8A'), new Bpm($bpm),
-            null === $foundOn ? null : new \DateTimeImmutable($foundOn), null === $released ? null : ReleaseDate::fromSourceString($released), $labels);
+            null === $foundOn ? null : new \DateTimeImmutable($foundOn), null === $released ? null : ReleaseDate::fromSourceString($released), 180000, $labels);
     }
 
     private static function label(int $n, string $name): LabelTag

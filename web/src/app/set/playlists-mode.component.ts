@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { PlaylistItem } from '../api/types';
+import { PlayButtonComponent } from '../player/play-button.component';
 import { LabelChipsComponent } from './label-chips.component';
 import { playlistWindow } from './playlist-window';
 import { SetStore } from './set.store';
@@ -7,11 +8,11 @@ import { SetStore } from './set.store';
 /**
  * Mode Playlists: every other playlist that holds the selected track, alphabetically, each with the track's position
  * and the playlist's length. A click opens one around the track: 2 tracks before and after, or all with "Show all".
- * A click on a track of an opened playlist makes it the candidate (play buttons: slice 8).
+ * A click on a track of an opened playlist makes it the candidate; its play button plays it.
  */
 @Component({
   selector: 'app-playlists-mode',
-  imports: [LabelChipsComponent],
+  imports: [LabelChipsComponent, PlayButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (store.selectedItem(); as selected) {
@@ -50,13 +51,14 @@ import { SetStore } from './set.store';
                     @let shown = window(opened.items, playlist.position, 2, store.showAll());
                     <div class="scroll"><table>
                       <thead>
-                        <tr><th scope="col">#</th><th scope="col">Track</th><th scope="col">Key</th><th scope="col">BPM</th><th scope="col">Found</th><th scope="col">Labels</th></tr>
+                        <tr><th scope="col"><span class="visually-hidden">Play</span></th><th scope="col">#</th><th scope="col">Track</th><th scope="col">Key</th><th scope="col">BPM</th><th scope="col">Found</th><th scope="col">Labels</th></tr>
                       </thead>
                       <tbody>
                         @for (item of shown; track item.position) {
                           @let isSelected = item.position === playlist.position;
                           @let isCandidate = !isSelected && item.reference === store.candidate()?.reference;
                           <tr [class.selected]="isSelected" [class.candidate]="isCandidate">
+                            <td class="play"><app-play-button [track]="item" /></td>
                             <td class="number muted">{{ item.position + 1 }}</td>
                             <td class="track">
                               @if (isSelected) {
@@ -105,16 +107,17 @@ import { SetStore } from './set.store';
     .open { background: var(--surface-inset); border-bottom: 1px solid var(--border-row); }
     table { width: 100%; min-width: 620px; border-collapse: collapse; }
     th { text-align: left; padding: 6px 8px 6px 0; color: var(--text-muted); font-weight: 500; font-size: var(--text-sm); }
-    th:first-child { padding-left: 14px; }
+    th:first-child { width: 48px; }
     td { padding: 0 8px 0 0; height: 56px; border-bottom: 1px solid var(--border-row); }
     tr:last-child td { border-bottom: 0; }
-    .number { padding-left: 14px; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+    td.play { padding-left: 12px; }
+    .number { padding-left: 10px; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
     .track { padding: 0; }
     .track > .title, .track > .artists { padding-left: 0; }
     .title { display: block; font-size: var(--text-base); font-weight: 500; }
     .artists { font-size: var(--text-sm); }
     .key { font-weight: 600; }
-    td button { display: block; width: 100%; min-height: 56px; padding: 6px 8px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+    td.track button { display: block; width: 100%; min-height: 56px; padding: 6px 8px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
     tbody tr:hover { background: var(--surface-hover); }
     tr.selected { background: var(--accent-bg); box-shadow: inset 3px 0 0 var(--accent); }
     tr.candidate { background: var(--surface-hover); box-shadow: inset 3px 0 0 var(--candidate); }

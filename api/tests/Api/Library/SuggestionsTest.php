@@ -32,7 +32,7 @@ final class SuggestionsTest extends ApiTestCase
         );
         self::assertSame(
             ['title' => 'Iron Lattice', 'artists' => ['Mika Holm'], 'key' => '9A', 'bpm' => 117.02, 'foundYear' => 2025, 'releaseYear' => 2026,
-                'source' => 'fake', 'reference' => 'Xr3wsk4HtE2keQBZ8PVcAu', 'labels' => []],
+                'durationMs' => 214000, 'source' => 'fake', 'reference' => 'Xr3wsk4HtE2keQBZ8PVcAu', 'labels' => []],
             $body['suggestions'][0],
         );
     }

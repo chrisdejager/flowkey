@@ -108,7 +108,7 @@ describe('SetPageComponent', () => {
     await settle();
 
     expect(text('app-suggestions .summary')).toBe('Key 8A · 7A · 9A · 8B — BPM 102–122 — 3 matches');
-    expect(all('app-suggestions th')).toEqual(['Track', 'Key', 'BPM', 'Found', 'Released']);
+    expect(all('app-suggestions th')).toEqual(['Play', 'Track', 'Key', 'BPM', 'Found', 'Released']);
     expect(all('app-suggestions tbody tr')).toEqual([
       'Iron Lattice Mika Holm, Lune 9A +1 117 +5 2025 2026',
       'Tremor Garden Mika Holm, Lune 8B A↔B 106 −6 2025 –',
@@ -162,7 +162,7 @@ describe('SetPageComponent', () => {
   /** The source playlist as she reads it: rows and insert slots in order. */
   const left = (): string[] => all('app-source-playlist li');
   const slots = (): HTMLButtonElement[] => Array.from(root().querySelectorAll<HTMLButtonElement>('app-source-playlist button.slot'));
-  const suggestionButtons = (): HTMLButtonElement[] => Array.from(root().querySelectorAll<HTMLButtonElement>('app-suggestions tbody button'));
+  const suggestionButtons = (): HTMLButtonElement[] => Array.from(root().querySelectorAll<HTMLButtonElement>('app-suggestions tbody td:nth-child(2) button'));
 
   /** Copper Wire selected, its matches Basalt Choir and Iron Lattice; Basalt Choir clicked. */
   async function candidate(editable = true): Promise<void> {

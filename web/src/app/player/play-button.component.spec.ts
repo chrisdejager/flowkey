@@ -1,0 +1,46 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { PlayTrack } from '../api/types';
+import { PlayButtonComponent } from './play-button.component';
+import { PlayerStore } from './player.store';
+
+describe('PlayButtonComponent', () => {
+  let fixture: ComponentFixture<PlayButtonComponent>;
+  let http: HttpTestingController;
+
+  const track: PlayTrack = { title: 'Track D', artists: ['Mika Holm'], key: '8A', bpm: 112, durationMs: 200_000, source: 'fake', reference: 'ref-d' };
+
+  beforeEach(async () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    fixture = TestBed.createComponent(PlayButtonComponent);
+    fixture.componentRef.setInput('track', track);
+    http = TestBed.inject(HttpTestingController);
+    await fixture.whenStable();
+  });
+
+  afterEach(() => {
+    http.verify();
+    TestBed.inject(PlayerStore).reset();
+  });
+
+  const button = (): HTMLButtonElement => (fixture.nativeElement as HTMLElement).querySelector('button')!;
+
+  it('is named after its track', () => {
+    expect(button().getAttribute('aria-label')).toBe('Play Track D');
+  });
+
+  it('plays the track from the start', async () => {
+    button().click();
+
+    const request = http.expectOne({ method: 'POST', url: '/api/commands/play' });
+    expect(request.request.body).toEqual({ source: 'fake', reference: 'ref-d', positionMs: 0 });
+    await fixture.whenStable();
+    expect(button().disabled).toBe(true);
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    await new Promise((resolve) => setTimeout(resolve));
+    await fixture.whenStable();
+    expect(TestBed.inject(PlayerStore).track()).toEqual(track);
+    expect(button().disabled).toBe(false);
+  });
+});

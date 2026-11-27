@@ -8,7 +8,7 @@ export function item(
   bpm: number | null = 112.11,
   labels: readonly string[] = [],
 ): PlaylistItem {
-  return { position, title, artists: ['Nordvik Collective'], key, bpm, foundYear: 2023, source: 'fake', reference: `ref-${title}`, labels };
+  return { position, title, artists: ['Nordvik Collective'], key, bpm, foundYear: 2023, durationMs: 200000, source: 'fake', reference: `ref-${title}`, labels };
 }
 
 export function playlist(items: readonly PlaylistItem[], editable = true): PlaylistDetail {
@@ -23,7 +23,7 @@ export function suggestion(
   releaseYear: number | null = 2024,
   labels: readonly string[] = [],
 ): Suggestion {
-  return { title, artists: ['Mika Holm', 'Lune'], key, bpm, foundYear, releaseYear, source: 'fake', reference: `ref-${title}`, labels };
+  return { title, artists: ['Mika Holm', 'Lune'], key, bpm, foundYear, releaseYear, durationMs: 200000, source: 'fake', reference: `ref-${title}`, labels };
 }
 
 export function suggestions(list: readonly Suggestion[]): Suggestions {

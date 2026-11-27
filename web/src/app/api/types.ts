@@ -28,6 +28,8 @@ export interface PlaylistItem {
   readonly bpm: number | null;
   /** The year she first added it anywhere; null when unknown. */
   readonly foundYear: number | null;
+  /** The length of the track, for the player bar's end of track. */
+  readonly durationMs: number;
   readonly source: string;
   readonly reference: string;
   /** The names of its labels, in her label order. */
@@ -62,6 +64,7 @@ export interface Suggestion {
   readonly bpm: number;
   readonly foundYear: number | null;
   readonly releaseYear: number | null;
+  readonly durationMs: number;
   readonly source: string;
   readonly reference: string;
   /** The names of its labels, in her label order. */
@@ -79,6 +82,21 @@ export interface PlaylistOfTrack {
 
 /** What is needed to insert a track and to show the insert slots: a suggestion or an item of an opened playlist. */
 export type Candidate = Pick<Suggestion, 'title' | 'source' | 'reference'>;
+
+/** What the player bar needs to play a track and to show it: an item of a playlist or a suggestion. */
+export type PlayTrack = Pick<PlaylistItem, 'title' | 'artists' | 'key' | 'bpm' | 'durationMs' | 'source' | 'reference'>;
+
+/** POST /api/commands/play: play a track from a position; 409 no_active_device when Spotify has no device. */
+export interface PlayCommand {
+  readonly source: string;
+  readonly reference: string;
+  readonly positionMs: number;
+}
+
+/** POST /api/commands/seek: continue the current track from a position. */
+export interface SeekCommand {
+  readonly positionMs: number;
+}
 
 /** POST /api/commands/insert-track: insert one track at a position (0-based; below the item at p is p + 1). */
 export interface InsertTrack {

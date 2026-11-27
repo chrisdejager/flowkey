@@ -1,0 +1,261 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { PlayTrack } from '../api/types';
+import { PlayerBarComponent } from './player-bar.component';
+import { PlayerStore } from './player.store';
+
+/** The player bar on a fake clock: what she sees and which requests her clicks send. */
+describe('PlayerBarComponent', () => {
+  let fixture: ComponentFixture<PlayerBarComponent>;
+  let store: PlayerStore;
+  let http: HttpTestingController;
+
+  const trackD: PlayTrack = { title: 'Track D', artists: ['Mika Holm', 'Lune'], key: '8A', bpm: 111.6, durationMs: 221_000, source: 'fake', reference: 'ref d/1' };
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    fixture = TestBed.createComponent(PlayerBarComponent);
+    store = TestBed.inject(PlayerStore);
+    http = TestBed.inject(HttpTestingController);
+    await settle();
+  });
+
+  afterEach(() => {
+    http.verify();
+    vi.useRealTimers();
+  });
+
+  const root = (): HTMLElement => fixture.nativeElement as HTMLElement;
+  const text = (selector: string): string => (root().querySelector(selector)?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  const button = (label: string): HTMLButtonElement => root().querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+  const range = (): HTMLInputElement => root().querySelector<HTMLInputElement>('input[type=range]')!;
+
+  /** Lets the answers and their continuations run (no clock moves), then renders. */
+  async function settle(): Promise<void> {
+    await vi.advanceTimersByTimeAsync(0);
+    TestBed.tick();
+    await fixture.whenStable();
+  }
+
+  async function answer(url: string, expectedBody: unknown): Promise<void> {
+    const request = http.expectOne({ method: 'POST', url });
+    expect(request.request.body).toEqual(expectedBody);
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    await settle();
+  }
+
+  async function startTrack(atMs = 0): Promise<void> {
+    void store.play(trackD, atMs);
+    await answer('/api/commands/play', { source: 'fake', reference: 'ref d/1', positionMs: atMs });
+  }
+
+  async function tickFor(ms: number): Promise<void> {
+    await vi.advanceTimersByTimeAsync(ms);
+    await settle();
+  }
+
+  const blur = async (): Promise<void> => {
+    window.dispatchEvent(new Event('blur'));
+    await settle();
+  };
+  const focus = async (): Promise<void> => {
+    window.dispatchEvent(new Event('focus'));
+    await settle();
+  };
+
+  it('is not there before anything was played', () => {
+    expect(root().querySelector('footer')).toBeNull();
+  });
+
+  it('shows title, artists, key and BPM, the elapsed time and the duration of the track that plays', async () => {
+    await startTrack(30_000);
+
+    expect(text('.title')).toBe('Track D');
+    expect(text('.now .sub')).toBe('Mika Holm, Lune · 8A · 112 BPM');
+    expect(root().querySelectorAll('.time').length).toBe(2);
+    expect(text('.prog .time:first-child')).toBe('0:30');
+    expect(text('.prog .time:last-child')).toBe('3:41');
+    expect(range().max).toBe('221000');
+    expect(range().value).toBe('30000');
+    expect(button('Pause')).toBeTruthy();
+  });
+
+  it('leaves out the key and the BPM it does not know', async () => {
+    void store.play({ ...trackD, key: null, bpm: null }, 0);
+    await answer('/api/commands/play', { source: 'fake', reference: 'ref d/1', positionMs: 0 });
+    expect(text('.now .sub')).toBe('Mika Holm, Lune');
+  });
+
+  it('counts the progress locally: 30 seconds after the start it shows 0:30 and sent nothing', async () => {
+    await startTrack();
+    await tickFor(30_000);
+
+    expect(text('.prog .time:first-child')).toBe('0:30');
+    expect(range().value).toBe('30000');
+    http.verify();
+  });
+
+  it('pauses with the pause button and plays on from there with the same button', async () => {
+    await startTrack();
+    await tickFor(12_000);
+
+    button('Pause').click();
+    await answer('/api/commands/pause', {});
+    expect(button('Play')).toBeTruthy();
+    expect(button('Back 10 seconds').disabled).toBe(false);
+    expect(button('Forward 10 seconds').disabled).toBe(false);
+    expect(range().disabled).toBe(false);
+    await tickFor(5_000);
+    expect(text('.prog .time:first-child')).toBe('0:12');
+
+    button('Play').click();
+    await answer('/api/commands/play', { source: 'fake', reference: 'ref d/1', positionMs: 12_000 });
+    await tickFor(1_000);
+    expect(text('.prog .time:first-child')).toBe('0:13');
+  });
+
+  it('skips 10 seconds forward: 1:20 becomes 1:30', async () => {
+    await startTrack();
+    await tickFor(80_000);
+    expect(text('.prog .time:first-child')).toBe('1:20');
+
+    button('Forward 10 seconds').click();
+    await answer('/api/commands/seek', { positionMs: 90_000 });
+
+    expect(text('.prog .time:first-child')).toBe('1:30');
+  });
+
+  it('skips 10 seconds back', async () => {
+    await startTrack();
+    await tickFor(80_000);
+
+    button('Back 10 seconds').click();
+    await answer('/api/commands/seek', { positionMs: 70_000 });
+
+    expect(text('.prog .time:first-child')).toBe('1:10');
+  });
+
+  it('seeks when she lets go of the progress bar, and only then', async () => {
+    await startTrack();
+    await tickFor(1_000);
+
+    range().value = '165000';
+    range().dispatchEvent(new Event('input'));
+    await settle();
+    expect(text('.prog .time:first-child')).toBe('2:45');
+    await tickFor(2_000);
+    expect(range().value).toBe('165000');
+    http.verify();
+
+    range().dispatchEvent(new Event('change'));
+    await answer('/api/commands/seek', { positionMs: 165_000 });
+
+    expect(range().value).toBe('165000');
+    await tickFor(1_000);
+    expect(text('.prog .time:first-child')).toBe('2:46');
+  });
+
+  it('shows the track as stopped at its end, and plays it again from the start', async () => {
+    await startTrack();
+    await tickFor(221_000);
+
+    expect(text('.title')).toBe('Track D');
+    expect(text('.state')).toBe('Stopped');
+    expect(text('.prog .time:first-child')).toBe('0:00');
+    expect(range().disabled).toBe(true);
+    expect(button('Back 10 seconds').disabled).toBe(true);
+    expect(button('Forward 10 seconds').disabled).toBe(true);
+    http.verify();
+
+    button('Play').click();
+    await answer('/api/commands/play', { source: 'fake', reference: 'ref d/1', positionMs: 0 });
+    expect(text('.state')).toBe('');
+  });
+
+  it('turns grey and freezes when the app loses focus, with its controls off and no request', async () => {
+    await startTrack();
+    await tickFor(30_000);
+
+    await blur();
+    await tickFor(60_000);
+
+    expect(root().querySelector('footer')?.classList.contains('frozen')).toBe(true);
+    expect(text('.prog .time:first-child')).toBe('0:30');
+    expect(text('.state')).toBe('Frozen');
+    expect(button('Play').disabled).toBe(true);
+    expect(button('Back 10 seconds').disabled).toBe(true);
+    expect(button('Forward 10 seconds').disabled).toBe(true);
+    expect(range().disabled).toBe(true);
+    http.verify();
+  });
+
+  it('is reset and stopped when focus is back, with no request', async () => {
+    await startTrack();
+    await tickFor(30_000);
+    await blur();
+
+    await focus();
+
+    expect(root().querySelector('footer')?.classList.contains('frozen')).toBe(false);
+    expect(text('.state')).toBe('Stopped');
+    expect(text('.prog .time:first-child')).toBe('0:00');
+    expect(text('.title')).toBe('Track D');
+    http.verify();
+  });
+
+  it('waits for the answer of a command: no second click', async () => {
+    await startTrack();
+
+    button('Pause').click();
+    await settle();
+    expect(button('Pause').disabled).toBe(true);
+    expect(button('Forward 10 seconds').disabled).toBe(true);
+    expect(range().disabled).toBe(true);
+    await answer('/api/commands/pause', {});
+  });
+
+  it('says there is no active device, with a link that opens the track in Spotify, and plays nothing', async () => {
+    void store.play(trackD);
+    http.expectOne('/api/commands/play').flush({ error: 'no_active_device', requestId: 'req-1' }, { status: 409, statusText: 'Conflict' });
+    await settle();
+
+    expect(text('.alert')).toContain('No active Spotify device');
+    const link = root().querySelector<HTMLAnchorElement>('.alert a');
+    expect(link?.textContent?.trim()).toBe('Open Track D in Spotify');
+    expect(link?.getAttribute('href')).toBe('https://open.spotify.com/track/ref%20d%2F1');
+    expect(link?.target).toBe('_blank');
+    expect(link?.rel).toBe('noopener');
+    expect(root().querySelector('.controls')).toBeNull();
+    expect(store.state()).toBe('stopped');
+  });
+
+  it('shows any other failure with its request id', async () => {
+    void store.play(trackD);
+    http.expectOne('/api/commands/play').flush({ error: 'boom', requestId: 'req-7' }, { status: 500, statusText: 'Server Error' });
+    await settle();
+
+    expect(text('.alert')).toBe('Could not control Spotify. Request id: req-7');
+    expect(root().querySelector('.alert a')).toBeNull();
+  });
+
+  it('shows a failure without a request id', async () => {
+    void store.play(trackD);
+    http.expectOne('/api/commands/play').error(new ProgressEvent('error'));
+    await settle();
+
+    expect(text('.alert')).toBe('Could not control Spotify.');
+  });
+
+  it('keeps showing what plays when a later command fails', async () => {
+    await startTrack();
+    button('Pause').click();
+    http.expectOne('/api/commands/pause').flush({ error: 'no_active_device', requestId: 'r' }, { status: 409, statusText: 'Conflict' });
+    await settle();
+
+    expect(text('.alert')).toContain('No active Spotify device');
+    expect(text('.title')).toBe('Track D');
+    expect(button('Pause')).toBeTruthy();
+  });
+});

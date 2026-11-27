@@ -52,7 +52,7 @@ describe('SetPageComponent, mode Playlists', () => {
   const tab = (name: string): HTMLButtonElement | undefined =>
     Array.from(root().querySelectorAll<HTMLButtonElement>('nav.modes button')).find((button) => words(button) === name);
   const playlistRows = (): HTMLButtonElement[] => Array.from(root().querySelectorAll<HTMLButtonElement>('app-playlists-mode .plrow'));
-  const trackButtons = (): HTMLButtonElement[] => Array.from(root().querySelectorAll<HTMLButtonElement>('app-playlists-mode td button'));
+  const trackButtons = (): HTMLButtonElement[] => Array.from(root().querySelectorAll<HTMLButtonElement>('app-playlists-mode td.track button'));
   const slots = (): HTMLButtonElement[] => Array.from(root().querySelectorAll<HTMLButtonElement>('app-source-playlist .slot'));
 
   async function settle(): Promise<void> {
@@ -164,7 +164,7 @@ describe('SetPageComponent, mode Playlists', () => {
 
     expect(playlistRows()[1]?.getAttribute('aria-expanded')).toBe('true');
     expect(text('app-playlists-mode .plrow[aria-expanded=true]')).toBe('▾ Perjantaitanssit 12.9.2025 #9 of 12');
-    expect(all('app-playlists-mode thead th')).toEqual(['#', 'Track', 'Key', 'BPM', 'Found', 'Labels']);
+    expect(all('app-playlists-mode thead th')).toEqual(['Play', '#', 'Track', 'Key', 'BPM', 'Found', 'Labels']);
     expect(all('app-playlists-mode tbody tr')).toEqual([
       '7 Opener 6 Nordvik Collective 8A 112 2023',
       '8 Ochre Morning Nordvik Collective · already in source playlist 4A 92 –',

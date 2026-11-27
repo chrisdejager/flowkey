@@ -54,7 +54,7 @@ Library/
     Console/ SeedFakeSourceCommand (flowkey:fake-source:seed), RefreshIndexCommand (flowkey:index:refresh)
   UI/Http/ one invokable controller per endpoint, LibraryErrorCodes.php
 Playback/
-  Domain/TrackReference.php, PositionMs.php
+  Domain/TrackReference.php (source name + id, its own: Playback does not know Library), PositionMs.php, InvalidValue.php
   Application/Port/Player.php, NoActiveDevice.php; Command/ Play, Pause, Seek (+Handlers)
   Infrastructure/Fake/FakePlayer.php
   UI/Http/ PlayController, PauseController, SeekController, PlaybackErrorCodes.php
@@ -74,7 +74,7 @@ set/source-playlist.component.ts (with the insert slots), selected-track.compone
 set/suggestions.component.ts, playlists-mode.component.ts (the list, the opened window, "Show all", markers)
 set/matching.ts                         pure: key relation (=, +1, −1, A↔B) and BPM difference shown per suggestion
 set/playlist-window.ts                  pure: the 2-before/2-after window of an opened playlist
-player/player-bar.component.ts, player.store.ts
+player/player-bar.component.ts, play-button.component.ts, player.store.ts
 player/player-clock.ts                  pure: elapsed time from start instant, offset and now
 player/focus.service.ts                 window blur / focus / visibilitychange as a signal
 labels/labels-page.component.ts, labels.store.ts   (route /labels)
@@ -177,7 +177,7 @@ interface LabelRepository {
 final readonly class Candidate {     // the reference is the one in her Liked songs; labels: list<LabelTag>, none by default
     /** @param list<string> $artists */
     public function __construct(RecordingId $recording, TrackReference $reference, string $title, array $artists, CamelotKey $key,
-        Bpm $bpm, ?DateTimeImmutable $foundOn, ?ReleaseDate $released, array $labels = []);
+        Bpm $bpm, ?DateTimeImmutable $foundOn, ?ReleaseDate $released, int $durationMs, array $labels = []);   // durationMs: slice 8, the player bar's end of track
 }
 final readonly class LabelFilter { /** @param list<LabelId> $labels empty = no filter */ public function __construct(array $labels); }
 enum SuggestionSort: string { case NewestFound = 'found'; case NewestRelease = 'release'; case ClosestBpm = 'bpm'; }
@@ -325,13 +325,19 @@ export class SetStore {
   remove(position: number): Promise<void>;              // selects the track before when the selected one goes
   refresh(): Promise<void>;                             // refresh-source-playlist, then reload when the snapshot changed
 }
-export class PlayerStore {
+export class PlayerStore {                              // providedIn root: the bar lives in App, under every page
   readonly state: Signal<'stopped' | 'playing' | 'paused' | 'frozen'>;
-  play(track: Track, atMs?: number): Promise<void>;
+  readonly track: Signal<PlayTrack | null>;             // PlayTrack: title, artists, key, bpm, durationMs, source, reference
+  readonly positionMs: Signal<number>;                  // counted here from startedAt + offset, ticked every 250 ms
+  readonly busy: Signal<boolean>;                       // a command is on its way: one at a time
+  readonly error: Signal<{ code, requestId, track } | null>;   // no_active_device → message + link to the track
+  play(track: PlayTrack, atMs?: number): Promise<void>;
   pause(): Promise<void>;
-  seek(toMs: number): Promise<void>;                    // also −10 / +10 s
-  freeze(): void;                                       // on blur
-  reset(): void;                                        // on focus: stopped, no request
+  seek(toMs: number): Promise<void>;                    // kept inside the track; playing or paused only
+  skip(deltaMs: number): Promise<void>;                 // −10 / +10 s: a seek relative to the position
+  toggle(): Promise<void>;                              // pause what plays; play from the position when paused or stopped
+  freeze(): void;                                       // on blur: playing or paused → frozen at the position
+  reset(): void;                                        // on focus: stopped at 0:00, error gone, no request
 }
 ```
 
@@ -410,8 +416,10 @@ Every step is idempotent: an unchanged snapshot is skipped, found on only moves 
 status is not looked up again.
 
 **Player bar** (web only, no API calls except the commands): `PlayerBarComponent` → `PlayerStore.play` →
-`POST play` → state `playing`, `startedAt = now`; a 250 ms timer reads `elapsedMs(...)`; at the duration the state
-becomes `stopped`. `FocusService` blur → `freeze()`; focus → `reset()` and `SetStore.refresh()`.
+`POST play` → state `playing`, `startedAt` = the moment the request was sent; a 250 ms timer reads `elapsedMs(...)`; at
+the duration the state becomes `stopped` (Spotify stops by itself, no request). `FocusService.focused` (a signal) →
+`PlayerStore` effect: blur → `freeze()`; focus → `reset()`. The `SetStore.refresh()` on focus is slice 9's: it reads
+the same signal (slice 8 sends nothing on focus).
 
 ## Test plan
 
@@ -519,7 +527,8 @@ The other spec scenarios are covered by the PHPUnit tests above or by the web te
 **Web** (Vitest; components through the DOM with `HttpTestingController`):
 - `playlist-window.spec.ts` — two before and after, clipped at both ends, `all` returns everything
   (slice 7: also `set.store.playlists-mode.spec.ts` and `set-page.playlists-mode.spec.ts`, mode Playlists in the store and through the DOM)
-- `player-clock.spec.ts` — elapsed from start and offset, capped at the duration
+- `player-clock.spec.ts` — elapsed from start and offset, capped at the duration; `formatTime`
+- `focus.service.spec.ts`, `player.store.spec.ts` (on `vi` fake timers: Date.now and the 250 ms tick move together), `play-button.component.spec.ts`, `set-page.player.spec.ts` (play buttons of the three lists)
 - `set.store.spec.ts` — `select` clears the candidate; `insert('below')` posts position + 1 and selects it;
   removing the selected track selects the one before; `refresh` reloads only on a new snapshot
 - `source-playlist.component.spec.ts` — insert slots only with a candidate, directly above and below the selection

@@ -1,7 +1,20 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { CreateLabel, InsertTrack, Label, LabelPlaylistLink, PlaylistDetail, PlaylistOfTrack, PlaylistSummary, RemoveTrack, Suggestions, SuggestionsQuery } from './types';
+import {
+  CreateLabel,
+  InsertTrack,
+  Label,
+  LabelPlaylistLink,
+  PlayCommand,
+  PlaylistDetail,
+  PlaylistOfTrack,
+  PlaylistSummary,
+  RemoveTrack,
+  SeekCommand,
+  Suggestions,
+  SuggestionsQuery,
+} from './types';
 
 /** The one place that knows the API's URLs. Every call is a promise: one request, one answer. */
 @Injectable({ providedIn: 'root' })
@@ -42,6 +55,19 @@ export class FlowkeyApi {
   /** Answers 204 without a body; a refusal is an HttpErrorResponse with ApiError. */
   async removeTrack(command: RemoveTrack): Promise<void> {
     await firstValueFrom(this.http.post('/api/commands/remove-track', command));
+  }
+
+  /** Answers 204 without a body; 409 no_active_device when Spotify has no device to play on. */
+  async play(command: PlayCommand): Promise<void> {
+    await firstValueFrom(this.http.post('/api/commands/play', command));
+  }
+
+  async pause(): Promise<void> {
+    await firstValueFrom(this.http.post('/api/commands/pause', {}));
+  }
+
+  async seek(command: SeekCommand): Promise<void> {
+    await firstValueFrom(this.http.post('/api/commands/seek', command));
   }
 
   labels(): Promise<readonly Label[]> {

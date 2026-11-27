@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { App } from './app';
 import { appConfig } from './app.config';
+import { PlayerStore } from './player/player.store';
 
 describe('App', () => {
   beforeEach(() => {
@@ -50,5 +51,24 @@ describe('App', () => {
 
     expect((fixture.nativeElement as HTMLElement).querySelector('main app-labels-page h1')?.textContent).toBe('Labels');
     expect(document.title).toBe('Flowkey – labels');
+  });
+
+  it('shows the player bar under the page once a track is played', async () => {
+    const fixture = TestBed.createComponent(App);
+    await TestBed.inject(Router).navigateByUrl('/');
+    await fixture.whenStable();
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/playlists').flush([]);
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('app-player-bar footer')).toBeNull();
+
+    void TestBed.inject(PlayerStore).play({ title: 'Track D', artists: ['Mika Holm'], key: null, bpm: null, durationMs: 200_000, source: 'fake', reference: 'ref-d' });
+    http.expectOne('/api/commands/play').flush(null, { status: 204, statusText: 'No Content' });
+    await new Promise((resolve) => setTimeout(resolve));
+    await fixture.whenStable();
+
+    expect(root.querySelector('app-player-bar footer .title')?.textContent).toBe('Track D');
+    expect(root.querySelector('main + app-player-bar')).not.toBeNull();
+    TestBed.inject(PlayerStore).reset();
   });
 });

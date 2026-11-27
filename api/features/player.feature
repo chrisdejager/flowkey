@@ -1,0 +1,14 @@
+Feature: US7 — Play and control
+  As a DJ I want to play any track from the lists and control it from the app, with the sound going through my usual
+  setup.
+
+  Scenario: Play a track from the source playlist
+    Given Spotify is active on my laptop
+    When I click play on "Track A" in the source playlist
+    Then "Track A" plays in Spotify on my laptop
+
+  Scenario: No active Spotify device
+    Given there is no active Spotify device
+    When I click play on "Track D"
+    Then I see a message to open Spotify
+    And Spotify played nothing
