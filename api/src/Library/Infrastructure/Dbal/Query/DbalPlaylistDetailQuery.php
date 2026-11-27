@@ -32,10 +32,10 @@ final readonly class DbalPlaylistDetailQuery implements PlaylistDetailQuery
 
         $labelsSql = RecordingLabels::COLUMN;
         // Found year in UTC, like every timestamp the API hands out.
-        /** @var list<array{position: int, title: string, artists: string, camelot_key: string|null, bpm: string|null, found_year: int|null, source: string, external_id: string, labels: string}> $rows */
+        /** @var list<array{position: int, title: string, artists: string, camelot_key: string|null, bpm: string|null, found_year: int|null, duration_ms: int, source: string, external_id: string, labels: string}> $rows */
         $rows = $this->connection->fetchAllAssociative(<<<SQL
             SELECT i.position, r.title, array_to_json(r.artists) AS artists, af.camelot_key, af.bpm,
-                   CAST(extract(year FROM f.found_on AT TIME ZONE 'UTC') AS integer) AS found_year, i.source, i.external_id,
+                   CAST(extract(year FROM f.found_on AT TIME ZONE 'UTC') AS integer) AS found_year, r.duration_ms, i.source, i.external_id,
                    {$labelsSql}
             FROM playlist_item i
             JOIN source_reference sr ON sr.source = i.source AND sr.external_id = i.external_id
@@ -52,7 +52,7 @@ final readonly class DbalPlaylistDetailQuery implements PlaylistDetailQuery
                 $artists = json_decode($row['artists'], true, flags: \JSON_THROW_ON_ERROR);
 
                 return new PlaylistItemView($row['position'], $row['title'], $artists, $row['camelot_key'],
-                    null === $row['bpm'] ? null : (float) $row['bpm'], $row['found_year'], $row['source'], $row['external_id'],
+                    null === $row['bpm'] ? null : (float) $row['bpm'], $row['found_year'], $row['duration_ms'], $row['source'], $row['external_id'],
                     array_map(static fn (LabelTag $tag): string => $tag->name, RecordingLabels::tags($row['labels'])));
             },
             $rows,

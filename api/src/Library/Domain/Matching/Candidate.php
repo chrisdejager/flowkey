@@ -31,6 +31,7 @@ final readonly class Candidate
         public Bpm $bpm,
         public ?\DateTimeImmutable $foundOn,
         public ?ReleaseDate $released,
+        public int $durationMs,
         public array $labels = [],
     ) {
     }

@@ -97,8 +97,8 @@ to `Playback` or link to Spotify.
 | Verb + route | Purpose |
 | --- | --- |
 | `GET /api/playlists` | Her playlists to open as source playlist (name, track count, editable) |
-| `GET /api/playlists/{id}` | One playlist with every item: position, title, artists, key, BPM, labels, found year, source reference, snapshot id. Serves the source playlist and an opened playlist in mode Playlists |
-| `GET /api/playlists/{id}/items/{position}/suggestions?labels=…&sort=found\|release\|bpm` | Matches for the track at that position (Matching rules) |
+| `GET /api/playlists/{id}` | One playlist with every item: position, title, artists, key, BPM, duration, labels, found year, source reference, snapshot id. Serves the source playlist and an opened playlist in mode Playlists |
+| `GET /api/playlists/{id}/items/{position}/suggestions?labels=…&sort=found\|release\|bpm` | Matches for the track at that position (Matching rules), each with its duration; a bad `labels` or `sort` answers `400 invalid_query` |
 | `GET /api/playlists/{id}/items/{position}/playlists` | The other playlists containing that track: name, first position, track count, alphabetical |
 | `GET /api/labels` | Labels with their linked playlists |
 | `GET /api/index` | Index status for the header: tracks with key/BPM of all tracks |
@@ -268,7 +268,9 @@ new snapshot id and reloads. The expected snapshot id makes a double click fail 
 
 The player bar is frontend-only state: after `play` the client counts the progress itself, freezes on `blur` and
 `visibilitychange`, and on focus resets the bar and sends `refresh-source-playlist`. It never asks the source what is
-playing.
+playing. `refresh-source-playlist` answers `204` whether or not the snapshot changed (`404 unknown_playlist`); the web then
+reads `GET /api/playlists/{id}` and changes nothing on screen when the snapshot id is the one it shows. `refresh-index` answers
+`204` when the sync is done; the header then reads `GET /api/index` (`{tracks, withKeyAndBpm}`).
 
 ## Debugging & observability
 
@@ -287,6 +289,8 @@ lives in an htpasswd file on the host (a bcrypt hash, never the password itself)
 at runtime. The spike only, from `spike/` with a local `.env` that is never committed:
 `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_REDIRECT_URI`. Her Exportify export stays outside the repo;
 a converter turns a chosen subset into `fixtures/`.
+
+The Spotify adapter for `Playback` (phase 2) maps Spotify's `404 NO_ACTIVE_DEVICE` to the port's `NoActiveDevice`.
 
 ## One-way doors
 
@@ -333,7 +337,8 @@ adapters, the synchronous index refresh, the fixture format, the host nginx conf
    cron container and a background run once a real sync of ~1,000 playlists is measured.
 7. Errors: one exception → status + code map in `Library\UI` and `Playback\UI`: `playlist_changed` (409),
    `playlist_not_editable` (409), `change_refused` (409), `no_active_device` (409), `unknown_label` (404),
-   `label_name_taken` (409), `invalid_label_name` (400); `invalid_command` (400) for a command body of the wrong shape (`Shared\UI`, slice 3).
+   `label_name_taken` (409), `invalid_label_name` (400); `invalid_command` (400) for a command body of the wrong shape and `invalid_query` (400) for a bad query string (`Shared\UI`);
+   `unknown_playlist` (404) and `no_item_at_position` (404) for a playlist or position that is not there.
 8. No authentication in phase 1; a fixed seeded user behind `CurrentUser`. Phase 2 replaces it with the Spotify
    login.
 9. The spike lives in `spike/`, outside `make quality`, and is removed at the end of the phase; `spike.md` is the

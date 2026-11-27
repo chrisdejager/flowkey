@@ -9,6 +9,6 @@ final class SharedErrorCodes implements ErrorCodeMap
 {
     public function map(): array
     {
-        return [InvalidCommand::class => [400, 'invalid_command']];
+        return [InvalidCommand::class => [400, 'invalid_command'], InvalidQuery::class => [400, 'invalid_query']];
     }
 }

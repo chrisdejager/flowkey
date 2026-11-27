@@ -39,8 +39,12 @@ sequenceDiagram
   `payload`, `outcome`, `duration_ms` (and `exception` when it failed) — `CommandLoggingMiddleware`. With the payload
   a command can be replayed.
 - The fake adapters log every call at info (`fake_source.playlists`, `fake_source.items`, `fake_source.liked_songs`,
-  `fake_source.insert` and `fake_source.remove` with position, track and new snapshot, `fake_source.refused` with the reason; later
-  `fake_player.play`), so a session's log shows what Spotify would have received.
+  `fake_source.insert` and `fake_source.remove` with position, track and new snapshot, `fake_source.refused` with the reason;
+  `fake_player.play` with source, reference and position, `fake_player.pause`, `fake_player.seek`, `fake_player.refused`
+  with the command when there is no active device), so a session's log shows what Spotify would have received.
+  `docker compose logs php | grep fake_player` shows exactly the commands the player bar sent: none on blur or focus.
+- `FAKE_PLAYER_ACTIVE_DEVICE=false` (in `api/.env.local`, then `make down && make up` or just reload: dev reads it per
+  request) makes the fake player refuse every command like Spotify without a device: `409 no_active_device`.
 - A refusal the API answers (`409 playlist_changed`, `change_refused`, `400 invalid_command`, …) is one info line,
   `request refused`, with the error code and exception class.
 - Dev logs at `info` and leaves out the noisy channels `event`, `doctrine`, `messenger` and `deprecation`
@@ -67,6 +71,11 @@ normal requests and test runs pay nothing.
 - The fake source's whole state is `api/var/fake-source/state.json`, readable JSON: look at it, or edit it and run
   `docker compose exec php bin/console flowkey:index:refresh` to see what the sync does with a change in the source.
   An insert or remove changes it under an exclusive `flock` on `state.json.lock` next to it.
+- Play the DJ who changes a playlist in Spotify: `docker compose exec php bin/console flowkey:fake-source:remove-item
+  <playlist id in the fake source> <position from 1>` removes one item and tells the app nothing; return to the browser
+  tab (or click the list's Refresh) and the playlist follows. `docker compose logs php | grep -E
+  "refresh-source|RefreshSourcePlaylist|fake_source"`: a refresh with an unchanged snapshot id logs only the command
+  (`command handled`), no `fake_source.items`; a changed one logs `fake_source.items` for that playlist too.
 - The index is plain PostgreSQL: `make psql` (dev database `flowkey`; the tests use `flowkey_test`, rebuilt by
   `make db-test-reset`).
   Why a track gets no suggestions: its key/BPM status is in `audio_features` (`not_found`, or a null `bpm`), found on in

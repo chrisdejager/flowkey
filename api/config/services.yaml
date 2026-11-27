@@ -23,6 +23,10 @@ services:
         resource: '../src/Library/Application/Command/*Handler.php'
         tags: [{ name: messenger.message_handler, bus: command.bus }]
 
+    App\Playback\Application\Command\:
+        resource: '../src/Playback/Application/Command/*Handler.php'
+        tags: [{ name: messenger.message_handler, bus: command.bus }]
+
     # Every context's error code map (e.g. LibraryErrorCodes) is handed to ApiExceptionSubscriber.
     _instanceof:
         App\Shared\UI\ErrorCodeMap:
@@ -37,6 +41,11 @@ services:
     App\Library\Infrastructure\Fake\JsonFileFakeSourceStore:
         arguments:
             $path: '%kernel.project_dir%/var/fake-source/state.json'
+
+    # Phase 1: the fake player has an active device unless FAKE_PLAYER_ACTIVE_DEVICE=false (the no_active_device message).
+    App\Playback\Infrastructure\Fake\FakePlayer:
+        arguments:
+            $activeDevice: '%env(bool:FAKE_PLAYER_ACTIVE_DEVICE)%'
 
     # Key/BPM lookups per provider call; a real provider's rate limit decides it in phase 2.
     App\Library\Application\Sync\AudioFeatureFill:

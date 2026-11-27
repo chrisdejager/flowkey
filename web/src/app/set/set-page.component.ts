@@ -4,12 +4,13 @@ import { LabelPalette } from '../labels/label-palette';
 import { SelectedTrackComponent } from './selected-track.component';
 import { SetStore } from './set.store';
 import { SourcePlaylistComponent } from './source-playlist.component';
+import { PlaylistsModeComponent } from './playlists-mode.component';
 import { SuggestionsComponent } from './suggestions.component';
 
-/** Route /set/:playlistId: the source playlist on the left, the selected track and mode Suggestions on the right. */
+/** Route /set/:playlistId: the source playlist on the left, the selected track and the mode (Suggestions or Playlists) on the right. */
 @Component({
   selector: 'app-set-page',
-  imports: [RouterLink, SourcePlaylistComponent, SelectedTrackComponent, SuggestionsComponent],
+  imports: [RouterLink, SourcePlaylistComponent, SelectedTrackComponent, SuggestionsComponent, PlaylistsModeComponent],
   providers: [SetStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -32,8 +33,17 @@ import { SuggestionsComponent } from './suggestions.component';
         <app-source-playlist class="left" />
         <div class="right">
           <app-selected-track />
-          <nav class="modes" aria-label="Mode"><span class="on">Suggestions</span></nav>
-          <app-suggestions />
+          <nav class="modes" aria-label="Mode">
+            <button type="button" [class.on]="store.mode() === 'suggestions'" [attr.aria-current]="store.mode() === 'suggestions' ? 'page' : null"
+              (click)="store.setMode('suggestions')">Suggestions</button>
+            <button type="button" [class.on]="store.mode() === 'playlists'" [attr.aria-current]="store.mode() === 'playlists' ? 'page' : null"
+              (click)="store.setMode('playlists')">Playlists</button>
+          </nav>
+          @if (store.mode() === 'suggestions') {
+            <app-suggestions />
+          } @else {
+            <app-playlists-mode />
+          }
         </div>
       </div>
     } @else {
@@ -49,7 +59,7 @@ import { SuggestionsComponent } from './suggestions.component';
     .left { flex: 1 1 420px; min-width: 0; }
     .right { flex: 1.5 1 560px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-4); }
     .modes { display: flex; gap: var(--space-1); border-bottom: 1px solid var(--border); }
-    .modes span { padding: 10px var(--space-4); font-size: var(--text-base); }
+    .modes button { padding: 10px var(--space-4); font: inherit; font-size: var(--text-base); color: var(--text-muted); background: none; border: 0; border-bottom: 2px solid transparent; cursor: pointer; }
     .modes .on { font-weight: 600; border-bottom: 2px solid var(--accent); }
   `,
 })

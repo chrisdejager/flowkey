@@ -1,0 +1,24 @@
+import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
+import { PlayTrack } from '../api/types';
+import { PlayerStore } from './player.store';
+
+/** The round play button of a track in a list: starts it from 0:00 in her Spotify. Sits beside the row's own button, never inside it. */
+@Component({
+  selector: 'app-play-button',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <button type="button" class="btn icon" [attr.aria-label]="'Play ' + track().title" [disabled]="player.busy()" (click)="played.emit(); player.play(track())">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" /></svg>
+    </button>
+  `,
+  styles: `
+    :host { display: inline-flex; flex: none; }
+  `,
+})
+export class PlayButtonComponent {
+  protected readonly player = inject(PlayerStore);
+
+  readonly track = input.required<PlayTrack>();
+  /** Emits when she presses the button, so a list can do more than play (make the track the candidate). */
+  readonly played = output<void>();
+}

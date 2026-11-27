@@ -1,0 +1,449 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { PlayTrack } from '../api/types';
+import { PlayerStore } from './player.store';
+
+/** The player bar's state on a fake clock: vi fake timers move Date.now and the 250 ms tick together. */
+describe('PlayerStore', () => {
+  let store: PlayerStore;
+  let http: HttpTestingController;
+
+  const trackD: PlayTrack = { title: 'Track D', artists: ['Mika Holm'], key: '8A', bpm: 112, durationMs: 200_000, source: 'fake', reference: 'ref-d' };
+  const trackE: PlayTrack = { ...trackD, title: 'Track E', reference: 'ref-e', durationMs: 100_000 };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    store = TestBed.inject(PlayerStore);
+    http = TestBed.inject(HttpTestingController);
+    TestBed.tick();
+  });
+
+  afterEach(() => {
+    http.verify();
+    vi.useRealTimers();
+  });
+
+  /** Plays with the API answering 204. */
+  async function playing(track: PlayTrack = trackD, atMs = 0): Promise<void> {
+    const playing = store.play(track, atMs);
+    http.expectOne({ method: 'POST', url: '/api/commands/play' }).flush(null, { status: 204, statusText: 'No Content' });
+    await playing;
+  }
+
+  async function answered(call: Promise<void>, url: string, expectedBody: unknown): Promise<void> {
+    const request = http.expectOne({ method: 'POST', url });
+    expect(request.request.body).toEqual(expectedBody);
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    await call;
+  }
+
+  async function refused(call: Promise<void>, url: string, code: string): Promise<void> {
+    http.expectOne({ method: 'POST', url }).flush({ error: code, requestId: 'req-9' }, { status: 409, statusText: 'Conflict' });
+    await call;
+  }
+
+  const blur = (): void => {
+    window.dispatchEvent(new Event('blur'));
+    TestBed.tick();
+  };
+  const focus = (): void => {
+    window.dispatchEvent(new Event('focus'));
+    TestBed.tick();
+  };
+
+  it('starts stopped without a track', () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    store = TestBed.inject(PlayerStore);
+    expect(store.state()).toBe('stopped');
+    expect(store.track()).toBeNull();
+    expect(store.positionMs()).toBe(0);
+    expect(store.busy()).toBe(false);
+    expect(store.error()).toBeNull();
+  });
+
+  describe('play', () => {
+    it('sends the source, the reference and the position, then shows the track playing from there', async () => {
+      const call = store.play(trackD, 30_000);
+      expect(store.busy()).toBe(true);
+      await answered(call, '/api/commands/play', { source: 'fake', reference: 'ref-d', positionMs: 30_000 });
+
+      expect(store.busy()).toBe(false);
+      expect(store.state()).toBe('playing');
+      expect(store.track()).toEqual(trackD);
+      expect(store.positionMs()).toBe(30_000);
+      expect(vi.getTimerCount()).toBe(1);
+    });
+
+    it('runs one clock, however often it starts', async () => {
+      await playing(trackD);
+      await playing(trackE);
+      await playing(trackD);
+      expect(vi.getTimerCount()).toBe(1);
+    });
+
+    it('starts at 0 when no position is given', async () => {
+      const call = store.play(trackD);
+      await answered(call, '/api/commands/play', { source: 'fake', reference: 'ref-d', positionMs: 0 });
+      expect(store.positionMs()).toBe(0);
+    });
+
+    it('counts the progress itself: 30 seconds later it shows 0:30 and sent nothing more', async () => {
+      await playing();
+
+      await vi.advanceTimersByTimeAsync(30_000);
+
+      expect(store.positionMs()).toBe(30_000);
+      http.verify();
+    });
+
+    it('does not move before the first tick', async () => {
+      await playing();
+      await vi.advanceTimersByTimeAsync(249);
+      expect(store.positionMs()).toBe(0);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(store.positionMs()).toBe(250);
+    });
+
+    it('replaces the track that was playing and starts at its own position', async () => {
+      await playing(trackD);
+      await vi.advanceTimersByTimeAsync(50_000);
+
+      await playing(trackE, 5_000);
+
+      expect(store.track()).toEqual(trackE);
+      expect(store.positionMs()).toBe(5_000);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(store.positionMs()).toBe(6_000);
+    });
+
+    it('answers no_active_device with the track she tried, and starts nothing', async () => {
+      const call = store.play(trackD, 0);
+      await refused(call, '/api/commands/play', 'no_active_device');
+
+      expect(store.error()).toEqual({ code: 'no_active_device', requestId: 'req-9', track: trackD });
+      expect(store.state()).toBe('stopped');
+      expect(store.track()).toBeNull();
+      expect(store.busy()).toBe(false);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(store.positionMs()).toBe(0);
+    });
+
+    it('keeps what was playing when the next play is refused', async () => {
+      await playing(trackD);
+
+      await refused(store.play(trackE), '/api/commands/play', 'no_active_device');
+
+      expect(store.track()).toEqual(trackD);
+      expect(store.state()).toBe('playing');
+      expect(store.error()?.track).toEqual(trackE);
+    });
+
+    it('forgets an earlier error when it tries again', async () => {
+      await refused(store.play(trackD), '/api/commands/play', 'no_active_device');
+
+      const call = store.play(trackD);
+      expect(store.error()).toBeNull();
+      await answered(call, '/api/commands/play', { source: 'fake', reference: 'ref-d', positionMs: 0 });
+    });
+
+    it('has no code and no request id for a failure that is not the API', async () => {
+      const call = store.play(trackD);
+      http.expectOne('/api/commands/play').error(new ProgressEvent('error'));
+      await call;
+      expect(store.error()).toEqual({ code: null, requestId: null, track: trackD });
+    });
+
+    it('ignores a second click while a command is on its way', async () => {
+      const first = store.play(trackD);
+      void store.play(trackE);
+      void store.pause();
+      void store.seek(5_000);
+
+      await answered(first, '/api/commands/play', { source: 'fake', reference: 'ref-d', positionMs: 0 });
+      expect(store.track()).toEqual(trackD);
+    });
+  });
+
+  describe('end of track', () => {
+    it('stops at the duration, with no request: Spotify stops by itself', async () => {
+      await playing(trackE);
+
+      await vi.advanceTimersByTimeAsync(99_750);
+      expect(store.state()).toBe('playing');
+      expect(store.positionMs()).toBe(99_750);
+
+      await vi.advanceTimersByTimeAsync(250);
+      expect(store.state()).toBe('stopped');
+      expect(store.track()).toEqual(trackE);
+      expect(store.positionMs()).toBe(0);
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(store.positionMs()).toBe(0);
+      http.verify();
+    });
+
+    it('stops at the duration of a track that is started near its end', async () => {
+      await playing(trackE, 99_900);
+      await vi.advanceTimersByTimeAsync(250);
+      expect(store.state()).toBe('stopped');
+    });
+  });
+
+  describe('pause and resume', () => {
+    it('pauses with a request and holds the position', async () => {
+      await playing();
+      await vi.advanceTimersByTimeAsync(12_000);
+
+      await answered(store.pause(), '/api/commands/pause', {});
+
+      expect(store.state()).toBe('paused');
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(store.positionMs()).toBe(12_000);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('holds the position of the click, not of the answer', async () => {
+      await playing();
+      await vi.advanceTimersByTimeAsync(12_000);
+
+      const call = store.pause();
+      await vi.advanceTimersByTimeAsync(500);
+      await answered(call, '/api/commands/pause', {});
+
+      expect(store.positionMs()).toBe(12_000);
+    });
+
+    it('does nothing when it is not playing', async () => {
+      await store.pause();
+      http.verify();
+      expect(store.state()).toBe('stopped');
+    });
+
+    it('stays playing when the pause is refused', async () => {
+      await playing();
+      await refused(store.pause(), '/api/commands/pause', 'no_active_device');
+      expect(store.state()).toBe('playing');
+      expect(store.error()).toEqual({ code: 'no_active_device', requestId: 'req-9', track: trackD });
+    });
+
+    it('toggle pauses what plays, resumes what is paused from where it was, and replays what stopped', async () => {
+      await playing();
+      await vi.advanceTimersByTimeAsync(12_000);
+
+      await answered(store.toggle(), '/api/commands/pause', {});
+      expect(store.state()).toBe('paused');
+
+      await answered(store.toggle(), '/api/commands/play', { source: 'fake', reference: 'ref-d', positionMs: 12_000 });
+      expect(store.state()).toBe('playing');
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(store.positionMs()).toBe(13_000);
+
+      await vi.advanceTimersByTimeAsync(200_000);
+      expect(store.state()).toBe('stopped');
+      await answered(store.toggle(), '/api/commands/play', { source: 'fake', reference: 'ref-d', positionMs: 0 });
+      expect(store.state()).toBe('playing');
+    });
+
+    it('toggle does nothing without a track', async () => {
+      await store.toggle();
+      http.verify();
+      expect(store.error()).toBeNull();
+      expect(store.track()).toBeNull();
+    });
+
+    it('toggle does nothing while frozen', async () => {
+      await playing();
+      blur();
+      await store.toggle();
+      http.verify();
+      expect(store.state()).toBe('frozen');
+    });
+  });
+
+  describe('seek and ±10 s', () => {
+    it('seeks while playing and counts on from there', async () => {
+      await playing();
+      await vi.advanceTimersByTimeAsync(80_000);
+
+      await answered(store.seek(150_000), '/api/commands/seek', { positionMs: 150_000 });
+
+      expect(store.state()).toBe('playing');
+      expect(store.positionMs()).toBe(150_000);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(store.positionMs()).toBe(151_000);
+    });
+
+    it('seeks while paused and stays paused', async () => {
+      await playing();
+      await answered(store.pause(), '/api/commands/pause', {});
+
+      await answered(store.seek(60_000), '/api/commands/seek', { positionMs: 60_000 });
+
+      expect(store.state()).toBe('paused');
+      expect(store.positionMs()).toBe(60_000);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(store.positionMs()).toBe(60_000);
+    });
+
+    it('keeps a seek inside the track', async () => {
+      await playing();
+      await answered(store.seek(-5), '/api/commands/seek', { positionMs: 0 });
+      expect(store.positionMs()).toBe(0);
+      await answered(store.seek(999_999), '/api/commands/seek', { positionMs: 200_000 });
+      expect(store.positionMs()).toBe(200_000);
+    });
+
+    it('skips 10 seconds forward from where it is: 1:20 becomes 1:30', async () => {
+      await playing();
+      await vi.advanceTimersByTimeAsync(80_000);
+
+      await answered(store.skip(10_000), '/api/commands/seek', { positionMs: 90_000 });
+
+      expect(store.positionMs()).toBe(90_000);
+    });
+
+    it('skips 10 seconds back, and not before the start', async () => {
+      await playing();
+      await vi.advanceTimersByTimeAsync(25_000);
+      await answered(store.skip(-10_000), '/api/commands/seek', { positionMs: 15_000 });
+      await answered(store.skip(-10_000), '/api/commands/seek', { positionMs: 5_000 });
+      await answered(store.skip(-10_000), '/api/commands/seek', { positionMs: 0 });
+      expect(store.positionMs()).toBe(0);
+    });
+
+    it('does nothing while stopped, frozen or without a track', async () => {
+      await store.seek(5_000);
+      await store.skip(10_000);
+      await playing(trackE);
+      await vi.advanceTimersByTimeAsync(100_000);
+      expect(store.state()).toBe('stopped');
+      await store.seek(5_000);
+      await playing();
+      blur();
+      await store.seek(5_000);
+      await store.skip(10_000);
+      http.verify();
+    });
+
+    it('keeps the position when the seek is refused', async () => {
+      await playing();
+      await vi.advanceTimersByTimeAsync(20_000);
+      await refused(store.seek(100_000), '/api/commands/seek', 'no_active_device');
+      expect(store.positionMs()).toBe(20_000);
+      expect(store.error()?.code).toBe('no_active_device');
+    });
+  });
+
+  describe('focus', () => {
+    it('freezes where it was when the app loses focus, and sends nothing', async () => {
+      await playing();
+      await vi.advanceTimersByTimeAsync(30_000);
+
+      blur();
+
+      expect(store.state()).toBe('frozen');
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(store.positionMs()).toBe(30_000);
+      http.verify();
+    });
+
+    it('freezes when the app loses focus while the play request is on its way', async () => {
+      const call = store.play(trackD);
+      blur();
+      http.expectOne({ method: 'POST', url: '/api/commands/play' }).flush(null, { status: 204, statusText: 'No Content' });
+      await call;
+
+      expect(store.state()).toBe('frozen');
+      expect(store.track()).toEqual(trackD);
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(store.positionMs()).toBe(0);
+    });
+
+    it('stays stopped when focus comes back while the play request is on its way', async () => {
+      blur();
+      const call = store.play(trackD);
+      focus();
+      http.expectOne({ method: 'POST', url: '/api/commands/play' }).flush(null, { status: 204, statusText: 'No Content' });
+      await call;
+
+      expect(store.state()).toBe('stopped');
+      expect(store.positionMs()).toBe(0);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('freezes when the app loses focus while the pause request is on its way', async () => {
+      await playing();
+      await vi.advanceTimersByTimeAsync(30_000);
+      const call = store.pause();
+      blur();
+      http.expectOne({ method: 'POST', url: '/api/commands/pause' }).flush(null, { status: 204, statusText: 'No Content' });
+      await call;
+
+      expect(store.state()).toBe('frozen');
+      expect(store.positionMs()).toBe(30_000);
+    });
+
+    it('freezes a paused player too', async () => {
+      await playing();
+      await answered(store.pause(), '/api/commands/pause', {});
+      blur();
+      expect(store.state()).toBe('frozen');
+      expect(store.positionMs()).toBe(0);
+    });
+
+    it('resets and stops when focus is back, and sends nothing', async () => {
+      await playing();
+      await vi.advanceTimersByTimeAsync(30_000);
+      blur();
+
+      focus();
+
+      expect(store.state()).toBe('stopped');
+      expect(store.positionMs()).toBe(0);
+      expect(store.track()).toEqual(trackD);
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(store.positionMs()).toBe(0);
+      http.verify();
+    });
+
+    it('forgets the error when focus is back, so she can try again after opening Spotify', async () => {
+      await refused(store.play(trackD), '/api/commands/play', 'no_active_device');
+      blur();
+      focus();
+      expect(store.error()).toBeNull();
+    });
+
+    it('has nothing to freeze while stopped', () => {
+      blur();
+      expect(store.state()).toBe('stopped');
+    });
+
+    it('reset stops a clock that still runs', async () => {
+      await playing();
+      store.reset();
+      expect(store.state()).toBe('stopped');
+      expect(store.positionMs()).toBe(0);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('stops its clock when it is destroyed', async () => {
+      await playing();
+      TestBed.resetTestingModule();
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('can play again after focus is back', async () => {
+      await playing();
+      blur();
+      focus();
+      await playing(trackE);
+      expect(store.state()).toBe('playing');
+    });
+  });
+});

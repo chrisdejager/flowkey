@@ -70,7 +70,7 @@ final class SuggestionCandidatesTest extends DatabaseTestCase
         $recording = $this->connection()->fetchOne("SELECT recording_id FROM source_reference WHERE external_id = 'copper'");
         self::assertIsString($recording);
         self::assertEquals(new Candidate(RecordingId::fromString($recording), new TrackReference(Source::Fake, 'copper'), 'Copper Wire', ['Nordvik Collective'],
-            CamelotKey::fromString('8A'), new Bpm(112.11), new \DateTimeImmutable('2023-01-15T20:00:00+00:00'), ReleaseDate::fromSourceString('2021-11')), $candidates[0]);
+            CamelotKey::fromString('8A'), new Bpm(112.11), new \DateTimeImmutable('2023-01-15T20:00:00+00:00'), ReleaseDate::fromSourceString('2021-11'), 218000), $candidates[0]);
     }
 
     #[Test]

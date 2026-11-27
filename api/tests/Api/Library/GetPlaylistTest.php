@@ -28,7 +28,7 @@ final class GetPlaylistTest extends ApiTestCase
         self::assertCount(7, $playlist['items']);
         self::assertSame(
             ['position' => 5, 'title' => 'Copper Wire', 'artists' => ['Nordvik Collective'], 'key' => '8A', 'bpm' => 112.11, 'foundYear' => 2023,
-                'source' => 'fake', 'reference' => 'KcoOA5EFSjtqYbKw7wKboX', 'labels' => []],
+                'durationMs' => 218000, 'source' => 'fake', 'reference' => 'KcoOA5EFSjtqYbKw7wKboX', 'labels' => []],
             $playlist['items'][5],
         );
         self::assertSame(range(0, 6), array_column($playlist['items'], 'position'));

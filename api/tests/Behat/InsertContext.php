@@ -25,7 +25,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 
 /**
- * US8 insert on a small fake source, through the API as the set page uses it. The context plays the page: it holds
+ * US8 insert and US6 taking over a sequence on a small fake source, through the API as the set page uses it. The context plays the page: it holds
  * the selected position and the candidate, and after a successful insert it reloads the playlist, selects the
  * inserted track and drops the candidate, as SetStore does (its own tests prove the page does that; set.store.spec).
  * Positions in the steps count from 1, as she sees them; the API counts from 0.
@@ -44,6 +44,10 @@ final class InsertContext implements Context
     /** @var array{title: string, source: string, reference: string}|null */
     private ?array $candidate = null;
     private ?Response $answer = null;
+    /** The playlist open in mode Playlists (US6): its id, and its items as the page shows them. */
+    private ?string $openedId = null;
+    /** @var list<array{position: int, title: string, source: string, reference: string}> */
+    private array $opened = [];
 
     public function __construct(
         private FakeSourceStore $source,
@@ -58,7 +62,8 @@ final class InsertContext implements Context
     public function nothingOpened(): void
     {
         $this->tracks = $this->shown = [];
-        $this->playlistId = $this->selected = $this->candidate = $this->answer = null;
+        $this->playlistId = $this->selected = $this->candidate = $this->answer = $this->openedId = null;
+        $this->opened = [];
     }
 
     #[Given('":title" is at position :position and is selected')]
@@ -86,6 +91,77 @@ final class InsertContext implements Context
         $this->reload();
         $this->selected = $position - 1;
         Assert::assertSame($title, $this->shown[$this->selected]['title']);
+    }
+
+    #[Given('":playlist" is open around ":title"')]
+    public function isOpenAround(string $playlist, string $title): void
+    {
+        Database::empty($this->connection);
+        $set = [$this->track('Opener', '1A', 70.0), $this->track($title, '8A', 110.0), $this->track('Closer', '3B', 60.0)];
+        // The earlier set: the track with "Track E" and "Track F" after it.
+        $earlier = [$this->track('Quiet', '1A', 70.0), $title, $this->track('Track E', '10A', 118.0), $this->track('Track F', '11A', 120.0), $this->track('Last', '2B', 65.0)];
+        $this->source->save(new FakeSourceState(
+            [
+                new FakePlaylist(self::SET, 'Perjantaitanssit 21.11', true, FakePlaylist::snapshotOf(self::items($set)), self::items($set)),
+                new FakePlaylist('earlier', $playlist, true, FakePlaylist::snapshotOf(self::items($earlier)), self::items($earlier)),
+            ],
+            array_values($this->tracks),
+            [],
+        ));
+        $this->bus->dispatch(new RefreshIndex());
+        $id = $this->connection->fetchOne('SELECT id FROM playlist WHERE external_id = :id', ['id' => self::SET]);
+        Assert::assertIsString($id);
+        $this->playlistId = $id;
+        $this->reload();
+        $this->selected = 1;
+        Assert::assertSame($title, $this->shown[1]['title']);
+
+        // She opens it from the alphabetical list of the selected track.
+        $listed = array_values(array_filter($this->playlistsOfSelected(), static fn (array $p): bool => $playlist === $p['name']));
+        Assert::assertCount(1, $listed, $playlist.' is in the list of the selected track');
+        $this->openedId = $listed[0]['id'];
+        $this->loadOpened();
+    }
+
+    #[Given('":first" and ":second" follow ":title" there')]
+    public function follow(string $first, string $second, string $title): void
+    {
+        $titles = array_column($this->opened, 'title');
+        $at = array_search($title, $titles, true);
+
+        Assert::assertNotFalse($at);
+        Assert::assertSame([$first, $second], \array_slice($titles, $at + 1, 2));
+    }
+
+    #[When('I insert ":title" below ":anchor"')]
+    public function insertBelow(string $title, string $anchor): void
+    {
+        Assert::assertSame($anchor, $this->shown[$this->selected()]['title'], 'the slots are around the selected track');
+        $found = array_values(array_filter($this->opened, static fn (array $item): bool => $title === $item['title']));
+        Assert::assertCount(1, $found, $title.' is in the opened playlist, so she can make it the candidate');
+        $this->candidate = ['title' => $title, 'source' => $found[0]['source'], 'reference' => $found[0]['reference']];
+
+        $this->insert($this->selected() + 1);
+        Assert::assertSame(204, $this->answer()->getStatusCode());
+    }
+
+    #[Then('":playlist" stays open around ":title"')]
+    public function staysOpenAround(string $playlist, string $title): void
+    {
+        // After the insert the page asks for the playlists of the new selected track and keeps the opened one if it is there.
+        $listed = array_values(array_filter($this->playlistsOfSelected(), fn (array $p): bool => $this->openedId === $p['id']));
+        Assert::assertCount(1, $listed, $playlist.' is still in the list of the selected track');
+        $this->loadOpened();
+
+        Assert::assertSame($title, $this->opened[$listed[0]['position']]['title'], 'the window is around the selected track');
+    }
+
+    #[Then('the source playlist contains ":a", ":b", ":c" in that order')]
+    public function sourceContainsInOrder(string $a, string $b, string $c): void
+    {
+        $titles = array_map(static fn (FakeItem $item): string => $item->track, $this->source->load()->playlist(self::SET)->items);
+
+        Assert::assertSame([$a, $b, $c], array_values(array_intersect($titles, [$a, $b, $c])));
     }
 
     #[Given('":title" is the candidate')]
@@ -190,6 +266,26 @@ final class InsertContext implements Context
             $this->selected = $position;
             $this->candidate = null;
         }
+    }
+
+    /** @return list<array{id: string, name: string, position: int, trackCount: int}> */
+    private function playlistsOfSelected(): array
+    {
+        $response = $this->kernel->handle(Request::create(\sprintf('/api/playlists/%s/items/%d/playlists', (string) $this->playlistId, $this->selected())));
+        Assert::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
+
+        /** @var list<array{id: string, name: string, position: int, trackCount: int}> */
+        return self::decode($response);
+    }
+
+    private function loadOpened(): void
+    {
+        $response = $this->kernel->handle(Request::create(\sprintf('/api/playlists/%s', (string) $this->openedId)));
+        Assert::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
+        /** @var array{items: list<array{position: int, title: string, source: string, reference: string}>} $playlist */
+        $playlist = self::decode($response);
+        $this->opened = array_map(static fn (array $item): array => ['position' => $item['position'], 'title' => $item['title'],
+            'source' => $item['source'], 'reference' => $item['reference']], $playlist['items']);
     }
 
     private function reload(): void

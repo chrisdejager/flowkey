@@ -51,10 +51,11 @@ Library/
     Fake/ FakeMusicSource, FakeAudioFeatureProvider, FakeSourceState (FakePlaylist, FakeItem, FakeTrack), FakeSourceStore (interface),
           JsonFileFakeSourceStore, InMemoryFakeSourceStore, ExportifyImporter
     SeededCurrentUser.php
-    Console/ SeedFakeSourceCommand (flowkey:fake-source:seed), RefreshIndexCommand (flowkey:index:refresh)
-  UI/Http/ one invokable controller per endpoint, LibraryErrorCodes.php
+    Console/ SeedFakeSourceCommand (flowkey:fake-source:seed), RefreshIndexCommand (flowkey:index:refresh),
+             RemoveFakeSourceItemCommand (flowkey:fake-source:remove-item, a change "in Spotify" behind the app's back, for the click-through)
+  UI/Http/ one invokable controller per endpoint (RefreshSourcePlaylistController, RefreshIndexController, IndexStatusController, …), LibraryErrorCodes.php
 Playback/
-  Domain/TrackReference.php, PositionMs.php
+  Domain/TrackReference.php (source name + id, its own: Playback does not know Library), PositionMs.php, InvalidValue.php
   Application/Port/Player.php, NoActiveDevice.php; Command/ Play, Pause, Seek (+Handlers)
   Infrastructure/Fake/FakePlayer.php
   UI/Http/ PlayController, PauseController, SeekController, PlaybackErrorCodes.php
@@ -69,14 +70,15 @@ Playback/
 api/flowkey-api.ts, api/types.ts        HttpClient wrapper and the response/command types
 playlists/playlist-picker.component.ts  open a source playlist (route /)
 set/set-page.component.ts               the two columns (route /set/:playlistId)
-set/set.store.ts                        signals: playlist, selected position, mode, candidate, label filter, sort, opened playlist
+set/set.store.ts                        signals: playlist, selected position, mode, candidate, label filter, sort, playlists of the track, opened playlist
 set/source-playlist.component.ts (with the insert slots), selected-track.component.ts
-set/suggestions.component.ts, playlists-mode.component.ts
+set/suggestions.component.ts, playlists-mode.component.ts (the list, the opened window, "Show all", markers)
 set/matching.ts                         pure: key relation (=, +1, −1, A↔B) and BPM difference shown per suggestion
 set/playlist-window.ts                  pure: the 2-before/2-after window of an opened playlist
-player/player-bar.component.ts, player.store.ts
+player/player-bar.component.ts, play-button.component.ts, player.store.ts
 player/player-clock.ts                  pure: elapsed time from start instant, offset and now
 player/focus.service.ts                 window blur / focus / visibilitychange as a signal
+index/index.store.ts                    the header's index status and Refresh (refresh-index)
 labels/labels-page.component.ts, labels.store.ts   (route /labels)
 ```
 
@@ -177,15 +179,16 @@ interface LabelRepository {
 final readonly class Candidate {     // the reference is the one in her Liked songs; labels: list<LabelTag>, none by default
     /** @param list<string> $artists */
     public function __construct(RecordingId $recording, TrackReference $reference, string $title, array $artists, CamelotKey $key,
-        Bpm $bpm, ?DateTimeImmutable $foundOn, ?ReleaseDate $released, array $labels = []);
+        Bpm $bpm, ?DateTimeImmutable $foundOn, ?ReleaseDate $released, int $durationMs, array $labels = []);   // durationMs: slice 8, the player bar's end of track
 }
-final readonly class LabelFilter { /** @param list<LabelId> $labels empty = no filter */ public function __construct(array $labels); }
+final readonly class LabelFilter { private function __construct(array $labels); public static function none(): self; public static function of(LabelId ...$labels): self; }  // none: no filter
 enum SuggestionSort: string { case NewestFound = 'found'; case NewestRelease = 'release'; case ClosestBpm = 'bpm'; }
 final class Matcher {
     /** Key and BPM are already applied by the SQL pre-filter, from CamelotKey::neighbours() and Bpm::window().
      *  @param list<Candidate> $candidates @return list<Candidate> filtered by label, sorted with the tie-breaks */
     public function rank(Bpm $selected, array $candidates, LabelFilter $filter, SuggestionSort $sort): array;
-    // slice 2 has rank(Bpm $selected, array $candidates): newest found with the tie-breaks; filter and sort in slice 6
+    // slice 6: LabelFilter::of(...) keeps a candidate with any chosen label; SuggestionSort tryFrom('found'|'release'|'bpm')
+    // closest BPM breaks ties on newest found, then artist, then title; the other two on BPM distance, artist, title
 }
 ```
 
@@ -237,7 +240,7 @@ interface AudioFeatureStore { missing(UserId, int $limit): list<RecordingLookup>
 
 final readonly class InsertTrack { public function __construct(string $playlistId, string $snapshotId, int $position, string $source, string $reference); }
 final readonly class RemoveTrack { public function __construct(string $playlistId, string $snapshotId, int $position, string $source, string $reference); }
-final readonly class RefreshSourcePlaylist { public function __construct(string $playlistId); }
+final readonly class RefreshSourcePlaylist { public function __construct(string $playlistId); }   // handler: syncOne(user, playlist->reference()); 404 unknown_playlist
 final readonly class RefreshIndex {}
 final readonly class CreateLabel { public function __construct(string $labelId, string $name); }   // client id: a retry is a no-op
 final readonly class LinkLabelPlaylist { public function __construct(string $labelId, string $playlistId); }
@@ -253,9 +256,12 @@ interface SuggestionCandidates {
 }
 interface PlaylistsQuery { public function forUser(UserId $user): array; }
 interface PlaylistDetailQuery { public function get(UserId $user, PlaylistId $id): PlaylistDetailView; }
-interface PlaylistsOfTrackQuery { public function at(UserId $user, PlaylistId $playlist, Position $position): array; }
+interface PlaylistsOfTrackQuery {
+    /** @return list<PlaylistOfTrackView {id, name, position (first, 0-based), trackCount}> the user's other playlists with the recording of that item, by name; @throws UnknownPlaylist|NoItemAtPosition */
+    public function at(UserId $user, PlaylistId $playlist, Position $position): array;
+}
 interface LabelsQuery { public function forUser(UserId $user): array; }
-interface IndexStatusQuery { public function forUser(UserId $user): IndexStatusView; }
+interface IndexStatusQuery { public function forUser(UserId $user): IndexStatusView; }   // IndexStatusView {tracks, withKeyAndBpm}: recordings in her playlists and Liked songs, each once
 ```
 
 Fakes and fixtures.
@@ -297,32 +303,58 @@ final class FakePlayer implements Player { public function __construct(LoggerInt
 Web — the pure parts and the stores.
 
 ```ts
-export function playlistWindow(items: readonly Item[], selected: number, radius = 2, all = false): readonly Item[];
-export function elapsedMs(startedAt: number, offsetMs: number, now: number, durationMs: number): number;
+export function playlistWindow<T extends { position: number }>(items: readonly T[], selected: number, radius = 2, all = false): readonly T[];
+export function elapsedMs(offsetMs: number, startedAt: number, now: number, durationMs: number): number;
+export function clampMs(positionMs: number, durationMs: number): number;   // 0 … durationMs, for seeks
+export function formatTime(ms: number): string;                              // m:ss
 
 export class SetStore {
   readonly playlist: Signal<PlaylistDetail | null>;
   readonly selected: Signal<number | null>;           // position
   readonly mode: Signal<'suggestions' | 'playlists'>;
-  readonly candidate: Signal<Track | null>;
+  readonly candidate: Signal<Candidate | null>;       // {title, source, reference}: a suggestion or an item of an opened playlist
   readonly labelFilter: Signal<readonly string[]>;
   readonly sort: Signal<'found' | 'release' | 'bpm'>;
-  readonly openedPlaylist: Signal<string | null>;
+  readonly playlistsOfTrack: Signal<readonly PlaylistOfTrack[] | null>;   // mode Playlists: the alphabetical list, null while loading
+  readonly openedId: Signal<string | null>;             // the opened playlist; `opened` holds its items, `showAll` the "Show all" state
+  readonly openedPosition: Signal<number | null>;       // where the selected track is in it, from the list above
   open(playlistId: string): Promise<void>;
-  select(position: number): Promise<void>;              // clears the candidate; loads the active mode's results,
-                                                        // dropping an answer for an earlier selection
-  setCandidate(track: Track): void;
-  insert(where: 'above' | 'below'): Promise<void>;      // selects the inserted track, keeps the opened playlist
+  select(position: number, keepOpened = false): Promise<void>; // clears the candidate and closes the opened playlist; loads the
+                                                        // active mode's results, dropping an answer for an earlier selection
+  setMode(mode): Promise<void>;                         // clears the candidate; loads that mode's results when they are not there
+  togglePlaylist(id: string): Promise<void>;            // opens (loads GET /api/playlists/{id}) or closes; showAllTracks() widens the window
+  setCandidate(track: Candidate): void;
+  insert(where: 'above' | 'below'): Promise<void>;      // selects the inserted track, keeps the opened playlist (select(…, true)):
+                                                        // it stays open when its playlists include it, else it closes
   remove(position: number): Promise<void>;              // selects the track before when the selected one goes
-  refresh(): Promise<void>;                             // refresh-source-playlist, then reload when the snapshot changed
+  readonly refreshing: Signal<boolean>; readonly refreshError: Signal<Failure | null>;
+  refresh(): Promise<void>;                             // refresh-source-playlist, then read the playlist; nothing on screen changes when its
+                                                        // snapshot id is the one shown. Runs on the way back to focus (effect on
+                                                        // FocusService.focused, not at the start) and on the list's button. A changed playlist keeps the
+                                                        // selected track selected at its nearest new position (suggestions loaded again, candidate
+                                                        // dropped), or clears the selection when the track is gone. Another effect reads the playlist
+                                                        // again (force, same snapshot too: labels) and the opened playlist after IndexStore.refreshes() counts up.
 }
-export class PlayerStore {
+export class IndexStore {                               // providedIn root, used by App's header
+  readonly status: Signal<IndexStatus | null>;          // GET /api/index: "Index: 7,412 of 10,083 tracks with key/BPM"; null until loaded or when it failed
+  readonly refreshing: Signal<boolean>; readonly error: Signal<{ requestId: string | null } | null>;
+  readonly refreshes: Signal<number>;                   // finished refreshes, which SetStore reads
+  load(): Promise<void>;
+  refresh(): Promise<void>;                             // POST refresh-index (synchronous), then load(); one at a time
+}
+export class PlayerStore {                              // providedIn root: the bar lives in App, under every page
   readonly state: Signal<'stopped' | 'playing' | 'paused' | 'frozen'>;
-  play(track: Track, atMs?: number): Promise<void>;
+  readonly track: Signal<PlayTrack | null>;             // PlayTrack: title, artists, key, bpm, durationMs, source, reference
+  readonly positionMs: Signal<number>;                  // counted here from startedAt + offset, ticked every 250 ms
+  readonly busy: Signal<boolean>;                       // a command is on its way: one at a time
+  readonly error: Signal<{ code, requestId, track } | null>;   // no_active_device → message + link to the track
+  play(track: PlayTrack, atMs?: number): Promise<void>;
   pause(): Promise<void>;
-  seek(toMs: number): Promise<void>;                    // also −10 / +10 s
-  freeze(): void;                                       // on blur
-  reset(): void;                                        // on focus: stopped, no request
+  seek(toMs: number): Promise<void>;                    // kept inside the track; playing or paused only
+  skip(deltaMs: number): Promise<void>;                 // −10 / +10 s: a seek relative to the position
+  toggle(): Promise<void>;                              // pause what plays; play from the position when paused or stopped
+  freeze(): void;                                       // on blur: playing or paused → frozen at the position
+  reset(): void;                                        // on focus: stopped at 0:00, error gone, no request
 }
 ```
 
@@ -356,7 +388,8 @@ sequenceDiagram
     C-->>Store: 200 JSON
 ```
 
-Slice 2 builds this without labels and sort (no query string; `rank(bpm, candidates)` sorts newest found); an unknown
+Slice 6 adds `labels` (comma-separated label ids, none: no filter) and `sort` (default `found`); anything else answers
+`400 invalid_query`. The filter and sort run in the Matcher, so choosing them never changes the SQL pre-filter. An unknown
 playlist answers `404 unknown_playlist`, a position past the end `404 no_item_at_position`.
 
 **Insert**: as in Gate 2, *Flow*: `InsertTrackController` → `CommandBus` → `InsertTrackHandler` →
@@ -400,8 +433,44 @@ Every step is idempotent: an unchanged snapshot is skipped, found on only moves 
 status is not looked up again.
 
 **Player bar** (web only, no API calls except the commands): `PlayerBarComponent` → `PlayerStore.play` →
-`POST play` → state `playing`, `startedAt = now`; a 250 ms timer reads `elapsedMs(...)`; at the duration the state
-becomes `stopped`. `FocusService` blur → `freeze()`; focus → `reset()` and `SetStore.refresh()`.
+`POST play` → state `playing`, `startedAt` = the moment the request was sent; a 250 ms timer reads `elapsedMs(...)`; at
+the duration the state becomes `stopped` (Spotify stops by itself, no request). `FocusService.focused` (a signal) →
+`PlayerStore` effect: blur → `freeze()`; focus → `reset()`, no request. `SetStore` reads the same signal and sends
+`refresh-source-playlist` on the way back:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant DJ
+    participant F as FocusService
+    participant S as SetStore
+    participant Api as API
+    participant Sync as PlaylistIndexSync
+    participant Src as MusicSource
+
+    DJ->>F: window focus
+    F-->>S: focused false to true (effect)
+    DJ->>S: the list's Refresh button (refresh())
+    S->>Api: POST /api/commands/refresh-source-playlist {playlistId}
+    Api->>Sync: syncOne(user, reference)
+    Sync->>Src: snapshotOf(reference)
+    alt snapshot id equals the indexed one
+        Sync-->>Api: nothing else (no items, no write)
+    else changed
+        Sync->>Src: playlists() and items(reference)
+        Sync->>Sync: save(playlist replaced by source), found on, key/BPM fill
+    end
+    Api-->>S: 204
+    S->>Api: GET /api/playlists/{id}
+    Api-->>S: playlist
+    alt snapshot id equals the one shown
+        S->>S: nothing changes on screen
+    else changed
+        S->>S: show it, keep the selected track selected (or clear), reload its results
+    end
+```
+
+The header's Refresh is `IndexStore.refresh()`: `POST /api/commands/refresh-index` (the flow above), then `GET /api/index`.
 
 ## Test plan
 
@@ -473,8 +542,8 @@ PHPUnit unless marked. Names are the test methods; each line says what it assert
 - `replaced_by_source_removes_items_that_are_gone`
 - `concurrent_save_with_an_old_version_fails`
 
-`tests/Integration/Library/Dbal/PlaylistsOfTrackQueryTest`
-- `alphabetical_with_first_position_and_track_count`, `excludes_the_source_playlist`, `empty_when_only_in_source`
+`tests/Integration/Library/Dbal/DbalPlaylistsOfTrackQueryTest`
+- `alphabetical_with_first_position_and_track_count` (also: source left out, first of two positions), `the_same_recording_under_another_id_counts`, `empty_when_only_in_source`, `not_the_playlists_of_someone_else`, `an_unknown_playlist_or_position_is_refused`; `tests/Api/Library/PlaylistsOfTrackTest` through the container
 
 `tests/Api/Library/InsertTrackTest` (through the container)
 - `insert_below_answers_204_and_the_fake_source_has_the_track_there`
@@ -482,7 +551,8 @@ PHPUnit unless marked. Names are the test methods; each line says what it assert
 - `refused_change_answers_409_and_the_index_equals_the_source`
 - `double_submit_inserts_once`
 
-`tests/Api/Library/RemoveTrackTest`, `RefreshSourcePlaylistTest` (`unchanged_snapshot_does_not_reload`),
+`tests/Api/Library/RemoveTrackTest`, `RefreshSourcePlaylistTest` (`a_change_made_in_the_source_shows_after_the_refresh`, `unchanged_snapshot_does_not_reload`: the fake source's items change under the same snapshot id and the index keeps the old ones),
+`RefreshIndexTest` (`GET /api/index` and `POST refresh-index`), `tests/Integration/Library/Dbal/DbalIndexStatusQueryTest`,
 `LabelsTest` (`create_is_idempotent_with_the_same_id`, `taken_name_answers_409`), `SuggestionsTest`
 (`no_key_or_bpm_answers_reason`), `ErrorBodyTest` (`error_body_and_header_carry_the_request_id`).
 
@@ -502,18 +572,23 @@ PHPUnit unless marked. Names are the test methods; each line says what it assert
 7. US6 Take over a sequence from an earlier set
 8. US8 Insert below the selected track
 9. US8 Spotify refuses a change
-10. US9 Refresh the source playlist on return
+10. US9 Refresh the source playlist on return (`features/sync.feature`, `SyncContext`)
+11. US7 Play a track from the source playlist (`features/player.feature`)
+12. US7 No active Spotify device (`features/player.feature`)
 
 The other spec scenarios are covered by the PHPUnit tests above or by the web tests below.
 
 **Web** (Vitest; components through the DOM with `HttpTestingController`):
 - `playlist-window.spec.ts` — two before and after, clipped at both ends, `all` returns everything
-- `player-clock.spec.ts` — elapsed from start and offset, capped at the duration
+  (slice 7: also `set.store.playlists-mode.spec.ts` and `set-page.playlists-mode.spec.ts`, mode Playlists in the store and through the DOM)
+- `player-clock.spec.ts` — elapsed from start and offset, capped at the duration; `formatTime`
+- `set.store.refresh.spec.ts` (refresh on focus and not at the start, same snapshot changes nothing, selection kept or cleared, one at a time, the index refresh reloads), `set-page.refresh.spec.ts` (the list's button and focus through the DOM), `index.store.spec.ts`, `app.spec.ts` (header status and Refresh)
+- `focus.service.spec.ts`, `player.store.spec.ts` (on `vi` fake timers: Date.now and the 250 ms tick move together), `play-button.component.spec.ts`, `set-page.player.spec.ts` (play buttons of the three lists)
 - `set.store.spec.ts` — `select` clears the candidate; `insert('below')` posts position + 1 and selects it;
-  removing the selected track selects the one before; `refresh` reloads only on a new snapshot
-- `source-playlist.component.spec.ts` — insert slots only with a candidate, directly above and below the selection
-  (slice 3: in `set-page.component.spec.ts`, the page through the DOM, like slice 2's suggestions tests)
-- `suggestions.component.spec.ts` — label filter and sort send the right query; "–" for unknown found year
+  removing the selected track selects the one before; `set.store.refresh.spec.ts` — `refresh` reloads only on a new snapshot, and an insert that runs meanwhile wins
+- `set-page.component.spec.ts` — insert slots only with a candidate, directly above and below the selection
+  (the page through the DOM)
+- `set-page.component.spec.ts` — label filter and sort send the right query; "–" for unknown found year
 - `player-bar.component.spec.ts` — `+10` seeks to elapsed + 10 s; blur greys and freezes; focus resets and sends no
   request; `409 no_active_device` shows the message with the link
 - `labels-page.component.spec.ts` — create, link, unlink

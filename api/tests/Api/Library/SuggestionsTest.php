@@ -6,6 +6,7 @@ namespace App\Tests\Api\Library;
 
 use App\Tests\Api\ApiTestCase;
 use Doctrine\DBAL\Connection;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 /** GET /api/playlists/{id}/items/{position}/suggestions, on the fixture sample. */
@@ -31,7 +32,7 @@ final class SuggestionsTest extends ApiTestCase
         );
         self::assertSame(
             ['title' => 'Iron Lattice', 'artists' => ['Mika Holm'], 'key' => '9A', 'bpm' => 117.02, 'foundYear' => 2025, 'releaseYear' => 2026,
-                'source' => 'fake', 'reference' => 'Xr3wsk4HtE2keQBZ8PVcAu', 'labels' => []],
+                'durationMs' => 214000, 'source' => 'fake', 'reference' => 'Xr3wsk4HtE2keQBZ8PVcAu', 'labels' => []],
             $body['suggestions'][0],
         );
     }
@@ -55,6 +56,88 @@ final class SuggestionsTest extends ApiTestCase
         $labels = array_column($suggestions, 'labels', 'title');
         self::assertSame(['Flowing'], $labels['Red Clay Dance'], 'in Flowing 2026');
         self::assertSame([], $labels['Iron Lattice']);
+    }
+
+    #[Test]
+    public function sort_release_puts_the_newest_release_first(): void
+    {
+        $this->givenTheSample();
+
+        $this->client->request('GET', $this->url('?sort=release'));
+
+        self::assertResponseIsSuccessful();
+        self::assertSame(
+            ['Iron Lattice' => 2026, 'Basalt Choir' => 2025, 'Ember Path' => 2024, 'Velvet Static' => 2024, 'Night Market Loop' => 2024,
+                'Paper Thunder' => 2023, 'Tremor Garden' => 2021, 'Hollow Sun' => 2019, 'Stone Circle' => 2013, 'Red Clay Dance' => 2008],
+            array_column($this->suggestions(), 'releaseYear', 'title'),
+        );
+    }
+
+    #[Test]
+    public function sort_bpm_puts_the_closest_first(): void
+    {
+        $this->givenTheSample();
+
+        $this->client->request('GET', $this->url('?sort=bpm'));
+
+        self::assertResponseIsSuccessful();
+        self::assertSame(
+            ['Basalt Choir' => 112.02, 'Night Market Loop' => 111.02, 'Hollow Sun' => 113.96, 'Velvet Static' => 110.11, 'Ember Path' => 109.11,
+                'Red Clay Dance' => 108.96, 'Iron Lattice' => 117.02, 'Stone Circle' => 117.88, 'Tremor Garden' => 106.11, 'Paper Thunder' => 119.96],
+            array_column($this->suggestions(), 'bpm', 'title'),
+        );
+    }
+
+    #[Test]
+    public function the_label_filter_keeps_tracks_with_any_chosen_label(): void
+    {
+        $this->givenTheSample();
+        $this->client->disableReboot();
+        $flowing = $this->labelFor('Flowing', ['Flowing 2025', 'Flowing 2026'], '019ab0c0-2222-7000-8000-000000000001');
+        $lyrisch = $this->labelFor('Lyrisch', ['Lyrisch 2026'], '019ab0c0-2222-7000-8000-000000000002');
+
+        $this->client->request('GET', $this->url(\sprintf('?labels=%s,%s', $flowing, $lyrisch)));
+
+        self::assertResponseIsSuccessful();
+        self::assertSame(
+            ['Ember Path' => ['Flowing'], 'Hollow Sun' => ['Lyrisch'], 'Red Clay Dance' => ['Flowing']],
+            array_column($this->suggestions(), 'labels', 'title'),
+        );
+        $this->client->request('GET', $this->url('?labels='.$lyrisch));
+        self::assertSame(['Hollow Sun' => ['Lyrisch']], array_column($this->suggestions(), 'labels', 'title'));
+    }
+
+    #[Test]
+    public function an_empty_labels_parameter_means_no_filter(): void
+    {
+        $this->givenTheSample();
+
+        $this->client->request('GET', $this->url('?labels=&sort=found'));
+
+        self::assertResponseIsSuccessful();
+        self::assertCount(10, $this->suggestions());
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function badQueries(): iterable
+    {
+        yield 'unknown sort' => ['?sort=loudest'];
+        yield 'empty sort' => ['?sort='];
+        yield 'label that is no id' => ['?labels=flowing'];
+        yield 'one good, one bad label' => ['?labels=019ab0c0-2222-7000-8000-000000000001,x'];
+        yield 'trailing comma' => ['?labels=019ab0c0-2222-7000-8000-000000000001,'];
+    }
+
+    #[Test]
+    #[DataProvider('badQueries')]
+    public function a_bad_query_answers_400_invalid_query(string $query): void
+    {
+        $this->givenTheSample();
+
+        $this->client->request('GET', $this->url($query));
+
+        self::assertResponseStatusCodeSame(400);
+        self::assertSame('invalid_query', $this->json()['error']);
     }
 
     #[Test]
@@ -89,5 +172,32 @@ final class SuggestionsTest extends ApiTestCase
 
         self::assertResponseStatusCodeSame(404);
         self::assertSame('unknown_playlist', $this->json()['error']);
+    }
+
+    private function url(string $query): string
+    {
+        return \sprintf('/api/playlists/%s/items/5/suggestions%s', $this->playlistId('Perjantaitanssit 21.11.2026'), $query);
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function suggestions(): array
+    {
+        $suggestions = $this->json()['suggestions'];
+        self::assertIsArray($suggestions);
+
+        /** @var list<array<string, mixed>> $suggestions */
+        return $suggestions;
+    }
+
+    /** @param list<string> $playlists */
+    private function labelFor(string $name, array $playlists, string $id): string
+    {
+        $this->client->request('POST', '/api/commands/create-label', server: ['CONTENT_TYPE' => 'application/json'], content: json_encode(['labelId' => $id, 'name' => $name], \JSON_THROW_ON_ERROR));
+        foreach ($playlists as $playlist) {
+            $this->client->request('POST', '/api/commands/link-label-playlist', server: ['CONTENT_TYPE' => 'application/json'],
+                content: json_encode(['labelId' => $id, 'playlistId' => $this->playlistId($playlist)], \JSON_THROW_ON_ERROR));
+        }
+
+        return $id;
     }
 }

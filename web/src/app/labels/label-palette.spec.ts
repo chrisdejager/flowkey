@@ -15,6 +15,7 @@ describe('LabelPalette', () => {
 
   it('knows no label before it has loaded', () => {
     expect(palette.indexOf('Flowing')).toBe(-1);
+    expect(palette.labels()).toEqual([]);
   });
 
   it('gives each label its place in her order once loaded', async () => {
@@ -26,6 +27,10 @@ describe('LabelPalette', () => {
     await loading;
 
     expect([palette.indexOf('Lyrisch'), palette.indexOf('Flowing'), palette.indexOf('Chaos')]).toEqual([0, 1, -1]);
+    expect(palette.labels()).toEqual([
+      { id: 'l-1', name: 'Lyrisch' },
+      { id: 'l-2', name: 'Flowing' },
+    ]);
   });
 
   it('stays quiet and neutral when the labels cannot be loaded', async () => {
@@ -34,5 +39,6 @@ describe('LabelPalette', () => {
     await loading;
 
     expect(palette.indexOf('Flowing')).toBe(-1);
+    expect(palette.labels()).toEqual([]);
   });
 });

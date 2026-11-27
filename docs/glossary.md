@@ -28,6 +28,7 @@ Domain terms as used in code and conversation. Keep in sync with the code.
 | Playlist reference | A playlist as its source knows it: the source plus the source's own id (`PlaylistReference`). Our own id is the `PlaylistId`. |
 | Fake source | The music source of phase 1 (`FakeMusicSource`): a real adapter of `MusicSource` whose state is one JSON file, seeded from the fixtures. Stands in for Spotify. |
 | Fixtures | An Exportify export (one CSV per playlist) plus our `playlists.csv` manifest; `make fixtures` resets the fake source to it and refreshes the index. |
+| Refresh source playlist | Sync 2: `RefreshSourcePlaylist` → `PlaylistIndexSync::syncOne`; compares the snapshot id with the source and reloads only when it changed. Sent on focus and by the source playlist's Refresh button. |
 | Refresh index | Sync 1: brings the index in line with the source (`RefreshIndex`, `PlaylistIndexSync::syncAll`); a playlist with an unchanged snapshot id is skipped. |
 | Playlist item | One entry of a playlist: a source reference at a position (`PlaylistItem`). Addressed by position, since a playlist can hold a track twice. |
 | Key/BPM status | Per recording: found (with the key and BPM the provider knew, each with its origin) or not found. A recording with a status is never looked up again (`audio_features`, `AudioFeatureFill`). |

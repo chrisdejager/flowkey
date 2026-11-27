@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { PlayButtonComponent } from '../player/play-button.component';
 import { LabelChipsComponent } from './label-chips.component';
 import { SetStore } from './set.store';
 
@@ -8,12 +9,21 @@ import { SetStore } from './set.store';
  */
 @Component({
   selector: 'app-source-playlist',
-  imports: [LabelChipsComponent],
+  imports: [LabelChipsComponent, PlayButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (store.playlist(); as playlist) {
       <section class="card">
-      <div class="card-head"><h2>Source playlist <span class="muted sub">{{ playlist.items.length }} {{ playlist.items.length === 1 ? 'track' : 'tracks' }}</span></h2></div>
+      <div class="card-head"><h2>Source playlist <span class="muted sub">{{ playlist.items.length }} {{ playlist.items.length === 1 ? 'track' : 'tracks' }}</span></h2>
+        <button type="button" class="btn icon" aria-label="Refresh source playlist" [disabled]="store.refreshing()" (click)="store.refresh()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button></div>
+      @if (store.refreshError(); as failure) {
+        <p class="alert" role="alert">
+          Could not refresh the playlist.
+          @if (failure.requestId; as requestId) {
+            Request id: {{ requestId }}
+          }
+        </p>
+      }
       @if (store.changeError(); as failure) {
         <p class="alert" role="alert">
           {{ message(failure.code) }}
@@ -32,6 +42,7 @@ import { SetStore } from './set.store';
             </li>
           }
           <li class="item" [class.selected]="item.position === store.selected()">
+            <app-play-button [track]="item" />
             <button type="button" class="row" [class.selected]="item.position === store.selected()" [attr.aria-pressed]="item.position === store.selected()"
               (click)="store.select(item.position)">
               <span class="number muted">{{ item.position + 1 }}</span>
@@ -65,12 +76,12 @@ import { SetStore } from './set.store';
       border: 1.5px dashed var(--candidate); border-radius: var(--radius-control); background: var(--candidate-bg); color: var(--candidate-text); cursor: pointer; text-align: left;
     }
     .slot:disabled { opacity: 0.6; cursor: wait; }
-    .item { display: flex; align-items: center; border-bottom: 1px solid var(--border-row); padding-right: 6px; }
+    .item { display: flex; align-items: center; border-bottom: 1px solid var(--border-row); padding: 0 6px 0 10px; }
     .remove { flex: none; font-size: 18px; }
     .remove::before { content: '×'; }
     .remove:hover:not(:disabled) { color: var(--danger); }
     .row {
-      flex: 1; min-width: 0; display: grid; grid-template-columns: 28px minmax(0, 1fr) 40px 40px; gap: 10px; align-items: center; min-height: 52px; padding: 8px 8px 8px 14px;
+      flex: 1; min-width: 0; display: grid; grid-template-columns: 28px minmax(0, 1fr) 40px 40px; gap: 10px; align-items: center; min-height: 52px; padding: 8px 8px 8px 10px;
       border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
     }
     .row:hover { background: var(--surface-hover); }

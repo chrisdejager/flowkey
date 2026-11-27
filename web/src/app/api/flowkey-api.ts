@@ -1,7 +1,22 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { CreateLabel, InsertTrack, Label, LabelPlaylistLink, PlaylistDetail, PlaylistSummary, RemoveTrack, Suggestions } from './types';
+import {
+  CreateLabel,
+  IndexStatus,
+  InsertTrack,
+  Label,
+  LabelPlaylistLink,
+  PlayCommand,
+  PlaylistDetail,
+  PlaylistOfTrack,
+  PlaylistSummary,
+  RefreshSourcePlaylist,
+  RemoveTrack,
+  SeekCommand,
+  Suggestions,
+  SuggestionsQuery,
+} from './types';
 
 /** The one place that knows the API's URLs. Every call is a promise: one request, one answer. */
 @Injectable({ providedIn: 'root' })
@@ -16,9 +31,21 @@ export class FlowkeyApi {
     return firstValueFrom(this.http.get<PlaylistDetail>(`/api/playlists/${encodeURIComponent(id)}`));
   }
 
-  suggestions(playlistId: string, position: number): Promise<Suggestions> {
+  /** The defaults (no label, newest found) are left out of the URL, as the API takes them when they are missing. */
+  suggestions(playlistId: string, position: number, query: SuggestionsQuery): Promise<Suggestions> {
+    const params: Record<string, string> = {
+      ...(query.labels.length > 0 && { labels: query.labels.join(',') }),
+      ...(query.sort !== 'found' && { sort: query.sort }),
+    };
     return firstValueFrom(
-      this.http.get<Suggestions>(`/api/playlists/${encodeURIComponent(playlistId)}/items/${position}/suggestions`),
+      this.http.get<Suggestions>(`/api/playlists/${encodeURIComponent(playlistId)}/items/${position}/suggestions`, { params }),
+    );
+  }
+
+  /** The other playlists that hold the track at a position, alphabetically. */
+  playlistsOfTrack(playlistId: string, position: number): Promise<readonly PlaylistOfTrack[]> {
+    return firstValueFrom(
+      this.http.get<readonly PlaylistOfTrack[]>(`/api/playlists/${encodeURIComponent(playlistId)}/items/${position}/playlists`),
     );
   }
 
@@ -30,6 +57,33 @@ export class FlowkeyApi {
   /** Answers 204 without a body; a refusal is an HttpErrorResponse with ApiError. */
   async removeTrack(command: RemoveTrack): Promise<void> {
     await firstValueFrom(this.http.post('/api/commands/remove-track', command));
+  }
+
+  /** Answers 204 without a body, whether or not the playlist changed; the caller reads it again after. */
+  async refreshSourcePlaylist(command: RefreshSourcePlaylist): Promise<void> {
+    await firstValueFrom(this.http.post('/api/commands/refresh-source-playlist', command));
+  }
+
+  /** Sync 1 for all her playlists; answers 204 when it is done. */
+  async refreshIndex(): Promise<void> {
+    await firstValueFrom(this.http.post('/api/commands/refresh-index', {}));
+  }
+
+  indexStatus(): Promise<IndexStatus> {
+    return firstValueFrom(this.http.get<IndexStatus>('/api/index'));
+  }
+
+  /** Answers 204 without a body; 409 no_active_device when Spotify has no device to play on. */
+  async play(command: PlayCommand): Promise<void> {
+    await firstValueFrom(this.http.post('/api/commands/play', command));
+  }
+
+  async pause(): Promise<void> {
+    await firstValueFrom(this.http.post('/api/commands/pause', {}));
+  }
+
+  async seek(command: SeekCommand): Promise<void> {
+    await firstValueFrom(this.http.post('/api/commands/seek', command));
   }
 
   labels(): Promise<readonly Label[]> {

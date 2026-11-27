@@ -31,6 +31,7 @@ describe('SetStore', () => {
 
   it('opens the playlist with nothing selected', async () => {
     expect(store.playlist()).toBeNull();
+    expect(store.isInSource(item(0, 'Warm Field'))).toBe(false);
 
     await opened();
 
@@ -120,6 +121,116 @@ describe('SetStore', () => {
     await selecting;
     store.setCandidate(suggestion('Basalt Choir', '8A', 111, 2025));
   }
+
+  it('starts with no label filter and newest found', () => {
+    expect(store.labelFilter()).toEqual([]);
+    expect(store.sort()).toBe('found');
+  });
+
+  it('a label or sort chosen before any selection only notes the choice, and the first selection uses it', async () => {
+    await opened();
+
+    await store.toggleLabel('l-1');
+    await store.setSort('bpm');
+    expect(store.labelFilter()).toEqual(['l-1']);
+    expect(store.sort()).toBe('bpm');
+
+    const selecting = store.select(0);
+    http.expectOne('/api/playlists/p-1/items/0/suggestions?labels=l-1&sort=bpm').flush(suggestions([]));
+    await selecting;
+  });
+
+  it('a choice with no playlist open does nothing', async () => {
+    await store.toggleLabel('l-1');
+    await store.setSort('release');
+
+    expect(store.labelFilter()).toEqual(['l-1']);
+    http.expectNone(() => true);
+  });
+
+  it('toggling labels and the sort reloads the selected track, keeps the old list meanwhile and keeps the candidate', async () => {
+    await withACandidate();
+
+    const toggling = store.toggleLabel('l-2');
+    expect(store.suggestions()?.suggestions.map((s) => s.title)).toEqual(['Basalt Choir']);
+    expect(store.candidate()?.title).toBe('Basalt Choir');
+    http.expectOne('/api/playlists/p-1/items/1/suggestions?labels=l-2').flush(suggestions([suggestion('Iron Lattice', '9A', 117.02, 2025)]));
+    await toggling;
+    expect(store.suggestions()?.suggestions.map((s) => s.title)).toEqual(['Iron Lattice']);
+
+    const more = store.toggleLabel('l-1');
+    http.expectOne('/api/playlists/p-1/items/1/suggestions?labels=l-2,l-1').flush(suggestions([]));
+    await more;
+    const sorting = store.setSort('release');
+    http.expectOne('/api/playlists/p-1/items/1/suggestions?labels=l-2,l-1&sort=release').flush(suggestions([]));
+    await sorting;
+    const less = store.toggleLabel('l-2');
+    http.expectOne('/api/playlists/p-1/items/1/suggestions?labels=l-1&sort=release').flush(suggestions([]));
+    await less;
+
+    expect(store.labelFilter()).toEqual(['l-1']);
+    expect(store.candidate()?.title).toBe('Basalt Choir');
+  });
+
+  it('the filter and sort stay when she selects another track', async () => {
+    await withACandidate();
+    const toggling = store.toggleLabel('l-2');
+    http.expectOne('/api/playlists/p-1/items/1/suggestions?labels=l-2').flush(suggestions([]));
+    await toggling;
+
+    const selecting = store.select(0);
+    http.expectOne('/api/playlists/p-1/items/0/suggestions?labels=l-2').flush(suggestions([]));
+    await selecting;
+  });
+
+  it('only the answer of the latest load counts, also when it comes first', async () => {
+    await withACandidate();
+
+    const toggling = store.toggleLabel('l-2');
+    const sorting = store.setSort('bpm');
+    const stale = http.expectOne('/api/playlists/p-1/items/1/suggestions?labels=l-2');
+    http.expectOne('/api/playlists/p-1/items/1/suggestions?labels=l-2&sort=bpm').flush(suggestions([suggestion('Latest', '8A', 112, 2025)]));
+    await sorting;
+    stale.flush(suggestions([suggestion('Stale', '8A', 112, 2025)]));
+    await toggling;
+
+    expect(store.suggestions()?.suggestions.map((s) => s.title)).toEqual(['Latest']);
+  });
+
+  it('a failed reload shows the failure, and the next one clears it', async () => {
+    await withACandidate();
+
+    const failing = store.toggleLabel('l-2');
+    http.expectOne('/api/playlists/p-1/items/1/suggestions?labels=l-2').flush({ error: 'x', requestId: 'r-5' }, { status: 500, statusText: 'Error' });
+    await failing;
+    expect(store.suggestionsError()).toEqual({ requestId: 'r-5' });
+
+    const again = store.toggleLabel('l-2');
+    expect(store.suggestionsError()).toBeNull();
+    http.expectOne('/api/playlists/p-1/items/1/suggestions').flush(suggestions([]));
+    await again;
+  });
+
+  it('suggestions still on their way when the only track is removed are dropped, and a later choice loads nothing', async () => {
+    const opening = store.open('p-1');
+    http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Warm Field')]));
+    await opening;
+    const selecting = store.select(0);
+    const late = http.expectOne('/api/playlists/p-1/items/0/suggestions');
+
+    const removing = store.remove(0);
+    await settled();
+    http.expectOne({ method: 'POST', url: '/api/commands/remove-track' }).flush(null, { status: 204, statusText: 'No Content' });
+    await settled();
+    http.expectOne('/api/playlists/p-1').flush(playlist([]));
+    await removing;
+    late.flush(suggestions([suggestion('Too late', '8A', 112, 2025)]));
+    await selecting;
+    await store.setSort('bpm');
+
+    expect(store.suggestions()).toBeNull();
+    expect(store.selected()).toBeNull();
+  });
 
   it('a click on a suggestion makes it the candidate; a new selection clears it', async () => {
     await withACandidate();
