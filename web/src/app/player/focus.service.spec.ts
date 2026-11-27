@@ -40,4 +40,13 @@ describe('FocusService', () => {
     window.dispatchEvent(new Event('blur'));
     expect(service.focused()).toBe(true);
   });
+
+  it('stops listening to focus and visibility when it is destroyed', () => {
+    window.dispatchEvent(new Event('blur'));
+    TestBed.resetTestingModule();
+    window.dispatchEvent(new Event('focus'));
+    expect(service.focused()).toBe(false);
+    hidden(false);
+    expect(service.focused()).toBe(false);
+  });
 });
