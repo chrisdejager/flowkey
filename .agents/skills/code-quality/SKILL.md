@@ -28,6 +28,7 @@ After Uncle Bob's ub-mode. Every change: make it work → make it right → comm
   - no surviving mutants in changed code, backend and frontend: cover them, or delete the code as dead;
   - real duplication removed — but don't merge code that only looks alike;
   - every Mermaid diagram in `docs/` parses (`make docs-check`, Mermaid's own parser; it proves the diagram renders, not that it matches the code — that is the rule above).
+- **CI runs them all again** on every pull request and every push to `main` (`.github/workflows/quality.yml`: `make test` + `make quality`), because code can be pushed without them having run locally; not on every branch push, to save the free Actions minutes. A manual run with `full=true` (e.g. at the end of a phase) mutates all code, so a weakened test cannot leave untouched code with surviving mutants. A red CI run blocks the merge like a red local gate. Locally, run the full `make quality` once per unit before it counts as done; in the red-green loop the narrowest test is enough.
 
 ## Commit
 

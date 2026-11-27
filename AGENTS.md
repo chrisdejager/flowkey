@@ -12,9 +12,11 @@ harmonic key and BPM, sees which earlier sets a track was in, and inserts tracks
   `.agents/skills/php-ddd-stack/SKILL.md`. Running docker in Claude cloud sessions:
   `.agents/skills/claude-cloud-docker/SKILL.md`. Skills follow the Agent Skills standard; `.claude/skills` is a
   symlink to `.agents/skills` because Claude Code only reads its own folder. Agents that don't load skills
-  automatically read these files.
+  automatically read these files. Subagent roles (`slice-builder`, `reviewer`) are defined in `.agents/agents/`;
+  `.claude/agents` is a symlink to it, for the same reason.
 - Branches: `<plan>/<NN>-<slice-name>` (e.g. `phase-1-interaction/01-tracer`), one per pull request, merged with a
-  merge commit; `harness/<topic>` for changes to the way of working. Details: software-factory, *Branches*.
+  merge commit; `harness/<topic>` for changes to the way of working; `deps/<topic>` for a package update outside a
+  plan. Details: software-factory, *Branches*.
 - Token budget: show only the command output you need (failures, warnings, counts), read docs by section, batch
   calls. Details: software-factory, *Token budget*.
 - Spec: `docs/spec.md`. Roadmap and phases: `docs/roadmap.md`. Plans and progress: `docs/plans/<phase>/`. At the

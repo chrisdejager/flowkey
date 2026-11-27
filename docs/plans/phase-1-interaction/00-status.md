@@ -64,6 +64,9 @@ Each with its cost to change; details in the slice logs.
   the stack (Gate 2, decision 11; a doc edit inside the approved decision).
 - 2026-11-23 (autopilot, to save usage): slices 4–10 are built by Sonnet subagents in bundles (4+5, 6+7, 8+9, 10)
   with short briefs; mutation testing only on the changed files (`INFECTION_BASE`, default uncommitted), no full runs.
+- 2026-11-27: the slice-builder role (`.agents/agents/slice-builder.md`) runs on Sonnet, the reviewer on Opus (Chris).
+  Skills synced from taskmaster: one slice-builder per slice in both modes, CI runs `make test` + `make quality` on
+  every pull request and push to `main`.
 
 ## Notes for a fresh session
 - Chat with Chris in Dutch; number open questions. The repo is English.

@@ -1,0 +1,79 @@
+# Runs every test and every quality gate on every pull request and on every push to main: nothing reaches main
+# without them, even when they did not run locally (code-quality skill). Not on every branch push: mid-slice pushes
+# would cost free Actions minutes for nothing. `make quality` mutates only the files changed since the base below;
+# PHPStan, lint, the strict build, CRAP and the Mermaid check always cover all code. A manual run with full=true
+# mutates everything (make infection-all, make fe-mutation-all), e.g. at the end of a phase, so a test removed or
+# weakened elsewhere cannot leave untouched code with surviving mutants unnoticed.
+name: quality
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      full:
+        description: Also mutate all code (make infection-all, make fe-mutation-all)
+        type: boolean
+        default: false
+
+# A newer push to the same branch replaces a run still going.
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: read # pull the php dev image from GHCR instead of building it
+
+jobs:
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # the mutation gates diff against a merge base
+
+      # What "changed" means for make infection / fe-mutation (INFECTION_BASE):
+      # - a pull request (or a manual run on a branch): origin/main, as locally, so its whole diff is mutated;
+      # - main: the commit before the push (github.event.before), so a merge or a direct push is mutated too; a
+      #   manual run on main has none, then use full=true.
+      - name: Choose the mutation base
+        id: base
+        env:
+          REF: ${{ github.ref }}
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$REF" != "refs/heads/main" ]; then
+            echo "base=origin/main" >> "$GITHUB_OUTPUT"
+          elif [ "$EVENT" = "push" ] && [ -n "$BEFORE" ] && ! echo "$BEFORE" | grep -q '^0*$'; then
+            echo "base=$BEFORE" >> "$GITHUB_OUTPUT"
+          else
+            echo "base=HEAD" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Log in to GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: make setup
+        run: make setup
+
+      - name: make test
+        run: make test
+
+      - name: make quality
+        run: make quality INFECTION_BASE=${{ steps.base.outputs.base }}
+
+      - name: Full mutation run
+        if: inputs.full
+        run: |
+          make infection-all
+          make fe-mutation-all
+
+      - name: Container logs on failure
+        if: failure()
+        run: docker compose logs --tail=200

@@ -23,7 +23,9 @@ environment. On a laptop and in CI, none of this runs.
   and docker stays down until the next resume (or until you run the hook by hand). The environment's setup script runs only
   on a freshly built machine, so it cannot start docker on a resume; the SessionStart hook runs in both cases,
   which makes it the one place for this. The environment needs no setup script.
-- **Docker Hub** sometimes answers 429 to anonymous pulls.
+- **Docker Hub** answers 429 to anonymous pulls once the shared cloud addresses have used up its limit. The
+  hook starts dockerd with `--registry-mirror=https://mirror.gcr.io` (Google's public Docker Hub mirror, reachable
+  through the proxy); image names stay as they are, and dockerd falls back to Docker Hub for an image the mirror lacks.
 
 ## 1. The repo's SessionStart hook
 
@@ -68,7 +70,9 @@ dependencies or databases. This is the example from a PHP + Angular project:
 cd "$CLAUDE_PROJECT_DIR" || exit 0
 # Docker is installed but not running, both on a fresh machine and after a resume (a resumed session
 # restarts the machine: files stay, processes do not). setsid detaches dockerd so it keeps running
-# after this hook ends.
+# after this hook ends. Docker Hub answers 429 to anonymous pulls from the shared cloud addresses
+# (postgres, nginx, node; seen 2026-11-25), so Docker Hub images come through Google's public
+# mirror; dockerd falls back to Docker Hub for an image the mirror lacks.
 # Pid files from before the restart are removed first. A pid number is reused after a restart, so
 # "a process with this pid runs" is not enough: it must be the program itself. Otherwise dockerd
 # refuses to start (docker.pid), or takes another process for its containerd and gives up after
@@ -79,7 +83,7 @@ if ! docker info >/dev/null 2>&1; then
     runs /var/run/docker/containerd/containerd.pid containerd \
       || rm -f /var/run/docker/containerd/containerd.pid
     rm -f /var/run/docker.pid
-    setsid nohup dockerd >>/var/log/dockerd.log 2>&1 < /dev/null &
+    setsid nohup dockerd --registry-mirror=https://mirror.gcr.io >>/var/log/dockerd.log 2>&1 < /dev/null &
   fi
   for i in $(seq 1 60); do docker info >/dev/null 2>&1 && break; sleep 1; done
 fi
