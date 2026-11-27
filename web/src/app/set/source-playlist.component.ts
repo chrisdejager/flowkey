@@ -46,7 +46,7 @@ import { SetStore } from './set.store';
             <button type="button" class="row" [class.selected]="item.position === store.selected()" [attr.aria-pressed]="item.position === store.selected()"
               (click)="store.select(item.position)">
               <span class="number muted">{{ item.position + 1 }}</span>
-              <span class="track"><span class="title">{{ item.title }}</span> <span class="artists muted">{{ item.artists.join(', ') }}</span> <app-label-chips [labels]="item.labels" /></span>
+              <span class="track"><span class="name"><span class="title">{{ item.title }}</span> <span class="artists muted">{{ item.artists.join(', ') }}</span></span> <app-label-chips [labels]="item.labels" /></span>
               <span class="key">{{ item.key ?? '–' }}</span>
               <span class="bpm">{{ item.bpm === null ? '–' : round(item.bpm) }}</span>
             </button>
@@ -87,8 +87,10 @@ import { SetStore } from './set.store';
     .row:hover { background: var(--surface-hover); }
     .item.selected .row:hover { background: none; }
     .item.selected { background: var(--accent-bg); box-shadow: inset 3px 0 0 var(--accent); }
+    .track { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+    .name { min-width: 0; }
     .title { font-size: var(--text-base); font-weight: 500; display: block; }
-    .artists { font-size: var(--text-sm); }
+    .artists { font-size: var(--text-sm); display: block; }
     .key, .bpm { text-align: right; }
   `,
 })
