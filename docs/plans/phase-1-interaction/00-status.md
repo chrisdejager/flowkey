@@ -9,7 +9,8 @@ Mode: autopilot (since 2026-11-23). Slices 1–5b on `phase-1-interaction/01-10`
 `phase-1-interaction/06-09` from `main` (Chris, 2026-11-27); slice 10 (VPS) and slice 11 (spike) after that, with Chris.
 
 ## Resume here
-Independent review of slices 6–9, then the PR. After that: slice 10 (VPS) and 11 (spike) with Chris.
+Slice 10 on `phase-1-interaction/10-vps`: built, `make e2e` green locally; review and PR. Then Chris sets up the
+server and the repository variables (`docs/deploy.md`) and a push to `main` deploys. After that: slice 11 (spike).
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
@@ -24,7 +25,7 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - [x] 7. Mode Playlists — [log](slices/07-mode-playlists.md)
 - [x] 8. Player bar — [log](slices/08-player-bar.md)
 - [x] 9. Sync on return and refresh — [log](slices/09-sync-on-return-and-refresh.md)
-- [ ] 10. VPS
+- [x] 10. VPS, as branch previews — [log](slices/10-vps.md) (first deploy: Chris)
 - [ ] 11. Spike (guided)
 
 ## Assumptions and open questions
@@ -68,6 +69,11 @@ Each with its cost to change; details in the slice logs.
 - 2026-11-27: the slice-builder role (`.agents/agents/slice-builder.md`) runs on Sonnet, the reviewer on Opus (Chris).
   Skills synced from taskmaster: one slice-builder per slice in both modes, CI runs `make test` + `make quality` on
   every pull request and push to `main`.
+
+- 2026-11-28 (slice 10, Chris): every branch is a preview on the VPS, made by his branch-previews tool (a reusable
+  workflow plus a script on the server), instead of `compose.vps.yaml` and `make deploy` by hand. CI builds the prod
+  images per commit; the preview of `main` is what she tries; basic auth is branch-previews' htpasswd. Gate 2,
+  decision 11 is updated.
 
 ## Notes for a fresh session
 - Chat with Chris in Dutch; number open questions. The repo is English.

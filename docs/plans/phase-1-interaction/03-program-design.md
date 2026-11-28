@@ -10,10 +10,15 @@ Repo root: the stack and its interface.
 | File | Why there |
 | --- | --- |
 | `compose.yaml` | `php` (FPM), `nginx`, `db`, `web` (Angular dev server); dev defaults |
-| `compose.vps.yaml` | VPS override: nginx serves the built web app, port on `127.0.0.1:${FLOWKEY_HTTP_PORT}`, no `web` dev server, named volume for the fake source |
-| `Makefile` | The only interface: `up`, `down`, `setup`, `test`, `quality`, `fe-quality`, `docs-check`, `fixtures`, `deploy`, `php-image`, `audit` |
-| `docker/php/Dockerfile`, `docker/nginx/default.conf` | Dev image (built in CI, GHCR) and the stack's nginx |
-| `deploy/nginx-host.conf.example` | The server block for the VPS's own nginx: HTTPS, `auth_basic`, `proxy_pass` |
+| `compose.preview.yml` | The preview build (branch-previews): nginx with the built web app, php (prod), db, named volumes for the database and the fake source; images by commit |
+| `compose.e2e.yml` | Playwright, added to the preview build locally and in CI (`make e2e`), never sent to the server |
+| `Makefile` | The only interface: `up`, `down`, `setup`, `test`, `quality`, `fe-quality`, `docs-check`, `fixtures`, `php-image`, `audit`, `preview`, `e2e` |
+| `docker/php/Dockerfile`, `docker/nginx/default.conf` | Dev image (built in CI, GHCR) and the local stack's nginx |
+| `docker/nginx/request-id.conf` | The request id map and log format, shared by `default.conf` and `prod.conf` (`00-request-id.conf` in `conf.d`) |
+| `docker/php/Dockerfile` target `prod`, `docker/php/prod-entrypoint.sh`, `docker/nginx/Dockerfile`, `docker/nginx/prod.conf`, `.dockerignore` | The preview images and the php start (migrate, seed once, sync); `.dockerignore` keeps `vendor/`, `node_modules/` and the like out of the `app` build context |
+| `.github/workflows/images.yml` | Builds the preview images per commit and calls branch-previews' deploy workflow; `docs/deploy.md` |
+| `web/e2e/`, `web/playwright.config.ts` | The two Playwright flows (`make e2e`), against the preview build |
+| `docs/deploy.md` | The preview deploy: what runs, server and repository setup, commands on the server |
 | `fixtures/exportify-sample/` | Fictional Exportify export in the real format; replaced by a subset of hers later |
 | `tools/docs-check/` | Node script: parses every Mermaid block in `docs/` with Mermaid itself (mermaid + jsdom) |
 | `spike/` | Throwaway scripts against the real Spotify API, outside `make quality`; removed at the end of the phase |
@@ -593,7 +598,7 @@ The other spec scenarios are covered by the PHPUnit tests above or by the web te
   request; `409 no_active_device` shows the message with the link
 - `labels-page.component.spec.ts` — create, link, unlink
 
-**Playwright** (two flows on the VPS-like build): select → candidate → insert below → the inserted track is
+**Playwright** (two flows on the preview build, `web/e2e/`): select → candidate → insert below → the inserted track is
 selected; play → blur → focus resets the bar.
 
 ## Least confident decisions

@@ -1,4 +1,4 @@
-# base: what every environment needs (later also the prod stage builds on this)
+# base: what every environment needs; dev and prod build on it
 FROM php:8.5-fpm AS base
 
 RUN apt-get update \
@@ -19,3 +19,33 @@ COPY conf.d/xdebug.ini /usr/local/etc/php/conf.d/zz-xdebug.ini
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 ENV COMPOSER_HOME=/tmp/composer
+
+# prod: the app itself, for the preview build (compose.preview.yml). Built in CI with the repo as the extra build
+# context "app" (docker buildx build docker/php --target prod --build-context app=.), so this Dockerfile stays the
+# one place for PHP and its extensions. Only the files the app runs on are copied, never vendor/ or var/ from disk.
+FROM base AS prod
+
+ENV APP_ENV=prod APP_DEBUG=0
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+COPY --from=app api/composer.json api/composer.lock api/symfony.lock /app/
+RUN COMPOSER_HOME=/tmp/composer composer install --no-dev --no-scripts --no-autoloader --no-interaction --no-progress \
+    && rm -rf /tmp/composer
+COPY --from=app api/.env /app/.env
+COPY --from=app api/bin /app/bin
+COPY --from=app api/config /app/config
+COPY --from=app api/migrations /app/migrations
+COPY --from=app api/public /app/public
+COPY --from=app api/src /app/src
+# Next to /app, as in compose.yaml: the seed reads ../fixtures/exportify-sample.
+COPY --from=app fixtures /fixtures
+COPY prod-entrypoint.sh /usr/local/bin/prod-entrypoint.sh
+RUN composer dump-autoload --classmap-authoritative --no-dev \
+    && rm /usr/bin/composer \
+    && mkdir -p var/fake-source \
+    && bin/console cache:warmup \
+    && chown -R www-data:www-data var
+
+# Not root: PHP-FPM and the console run as www-data, who owns var/ (the cache and the fake source's state volume).
+USER www-data
+ENTRYPOINT ["prod-entrypoint.sh"]
+CMD ["php-fpm"]

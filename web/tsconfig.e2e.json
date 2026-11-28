@@ -1,0 +1,8 @@
+/* The Playwright tests and their config: type-checked by make fe-build, linted by make fe-lint. */
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": []
+  },
+  "include": ["e2e/**/*.ts", "playwright.config.ts"]
+}

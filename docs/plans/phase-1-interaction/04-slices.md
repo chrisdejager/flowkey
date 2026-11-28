@@ -35,9 +35,12 @@ she or Chris can click through on the fixture sample (`fixtures/exportify-sample
 9. **Sync on return and refresh** — `refresh-source-playlist` on focus and on the list's button (no reload when the
    snapshot is unchanged), the header's index refresh and index status. Proof: change the fake source behind the
    app's back in a test, return focus, see the change; Behat 10.
-10. **VPS** — `compose.vps.yaml` (built web app served by the stack's nginx, port on `127.0.0.1`, named volume for
-    the fake source), `deploy/nginx-host.conf.example`, `make deploy`, the two Playwright flows against that build.
-    Proof: the VPS build runs locally behind a local basic-auth nginx; Playwright green. Chris runs the first deploy.
+10. **VPS** — changed 2026-11-28 (Chris): every branch is a preview made by branch-previews, not `compose.vps.yaml`
+    with `make deploy`. Prod images (php `prod` stage, nginx with the built web app) built in CI per commit
+    (`images.yml`), `compose.preview.yml` with named volumes for the database and the fake source, the preview job,
+    `docs/deploy.md`, the two Playwright flows against that build (`make e2e`, also in CI). Proof: the preview build
+    runs locally (`make preview`); Playwright green. Basic auth is branch-previews' htpasswd on the server. Chris sets
+    up the server and the repository variables; the first push to `main` after that deploys.
 11. **Spike** (guided, with Chris; outside autopilot) — `spike/` scripts with his Spotify app: insert at a position,
     insert and remove in a mixed playlist and which transitions survive, latency of play and seek. Proof:
     `spike.md` with the findings.

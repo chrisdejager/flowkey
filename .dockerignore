@@ -1,0 +1,10 @@
+# The prod images copy named paths from the repo (build context "app", docker/php/Dockerfile and
+# docker/nginx/Dockerfile); this keeps what is on disk but not in git out of that context.
+.git
+.idea
+api/vendor
+api/var
+web/node_modules
+web/dist
+web/reports
+tools/docs-check/node_modules

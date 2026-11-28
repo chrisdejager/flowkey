@@ -1,6 +1,7 @@
 .DEFAULT_GOAL := help
 .PHONY: help setup up down sh logs psql php-image fixtures test phpunit behat phpstan coverage crap infection infection-all \
-	quality audit db-migrate db-test-reset docs-check fe-sh fe-test fe-build fe-lint fe-mutation fe-mutation-all fe-quality
+	quality audit db-migrate db-test-reset docs-check fe-sh fe-test fe-build fe-lint fe-mutation fe-mutation-all fe-quality \
+	preview-images preview e2e
 
 export UID := $(shell id -u)
 export GID := $(shell id -g)
@@ -12,6 +13,9 @@ export PHP_IMAGE_TAG := $(shell sh docker/php-image-tag.sh)
 ifeq ($(PHP_IMAGE_TAG),)
 $(error docker/php-image-tag.sh printed no tag, see its message above)
 endif
+
+# Playwright's image (compose.e2e.yml) has the exact version of @playwright/test in web/package.json.
+export PLAYWRIGHT_VERSION := $(shell sed -n 's/^ *"@playwright\/test": "\([0-9.]*\)".*/\1/p' web/package.json)
 
 help: ## Show this list
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-16s %s\n", $$1, $$2}'
@@ -138,9 +142,10 @@ fe-test: ## Run the frontend unit and component tests (Vitest, once)
 
 # strict and strictTemplates are stated in tsconfig.json, so a changed default cannot switch them off. ng build does
 # not compile the specs, so tsc type-checks those separately.
-fe-build: ## Strict production build of the frontend, plus a type check of the specs
+fe-build: ## Strict production build of the frontend, plus a type check of the specs and the e2e tests
 	docker compose exec web npx ng build
 	docker compose exec web npx tsc -p tsconfig.spec.json --noEmit
+	docker compose exec web npx tsc -p tsconfig.e2e.json --noEmit
 
 fe-lint: ## Lint the frontend (angular-eslint, typed rules: recommendedTypeChecked + stylisticTypeChecked)
 	docker compose exec web npx ng lint
@@ -162,3 +167,24 @@ fe-mutation-all: ## Mutation testing on all of web/src (run now and then; report
 	$(STRYKER)
 
 fe-quality: fe-build fe-lint fe-test fe-mutation ## The frontend gates: strict build, typed lint, tests, every mutant in the changed files killed
+
+# The preview build (compose.preview.yml): the images the server runs, built here with the tag `local` (CI tags them
+# with the commit, .github/workflows/images.yml). It runs as its own compose project next to the dev stack, on
+# http://localhost:$FLOWKEY_PREVIEW_PORT (default 8090). Stop it with `docker compose -p flowkey-preview down`.
+# docs/deploy.md.
+PREVIEW := docker compose -f compose.preview.yml -f compose.e2e.yml
+
+preview-images: ## Build the preview images (php prod stage, nginx with the built app) with the tag `local`
+	docker buildx build docker/php --target prod --build-context app=. --load -t ghcr.io/chrisdejager/flowkey-prod-php:local
+	docker buildx build docker/nginx --build-context app=. --load -t ghcr.io/chrisdejager/flowkey-prod-nginx:local
+
+preview: preview-images ## Build and start the preview build locally (keeps its data), on FLOWKEY_PREVIEW_PORT (8090)
+	$(PREVIEW) up -d --wait
+	@echo "Flowkey preview: http://localhost:$${FLOWKEY_PREVIEW_PORT:-8090}"
+
+# The fake source is reset to the fixtures first (as make fixtures does on the dev stack), so the insert flow finds
+# the fixture state at every run. E2E_ARGS goes to Playwright, e.g. make e2e E2E_ARGS='--grep insert'.
+e2e: preview ## End-to-end tests (Playwright, Chromium) against the local preview build, from the fixture state
+	$(PREVIEW) exec php bin/console flowkey:fake-source:seed ../fixtures/exportify-sample
+	$(PREVIEW) exec php bin/console flowkey:index:refresh
+	$(PREVIEW) run --rm e2e npx playwright test $(E2E_ARGS)

@@ -7,3 +7,6 @@
 .idea/
 .vscode/
 .DS_Store
+
+# Playwright (make e2e): traces of failed tests
+/web/test-results/
