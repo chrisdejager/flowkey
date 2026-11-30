@@ -74,6 +74,21 @@ jobs:
           make infection-all
           make fe-mutation-all
 
+      # The top of the pyramid, after the cheaper gates: the two flows against the preview build (built here, as
+      # make preview-images does locally). The traces of failed tests go up as an artifact.
+      - name: make e2e
+        run: make e2e
+
+      - name: Playwright traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: web/test-results/
+          if-no-files-found: ignore
+
       - name: Container logs on failure
         if: failure()
-        run: docker compose logs --tail=200
+        run: |
+          docker compose logs --tail=200
+          docker compose -f compose.preview.yml logs --tail=200

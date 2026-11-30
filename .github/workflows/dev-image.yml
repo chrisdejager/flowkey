@@ -1,14 +1,14 @@
 # Builds the php dev image and pushes it to GHCR, tagged by docker/php-image-tag.sh.
 # `make up` / `make setup` pull that exact tag and fall back to a local build when it is missing.
 # See .agents/skills/php-ddd-stack/references/dev-image.md.
-name: php image
+name: dev image
 
 on:
   push:
     paths:
       - docker/php/**
       - docker/php-image-tag.sh
-      - .github/workflows/php-image.yml
+      - .github/workflows/dev-image.yml
   workflow_dispatch:
     inputs:
       force:
@@ -17,7 +17,7 @@ on:
         default: false
 
 # One build per branch at a time, so two runs never push the same tag at once.
-concurrency: php-image-${{ github.ref }}
+concurrency: dev-image-${{ github.ref }}
 
 permissions:
   contents: read

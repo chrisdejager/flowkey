@@ -67,15 +67,15 @@ from an older Dockerfile, so the README says to start the stack with make:
     image: ${PHP_IMAGE:-ghcr.io/<owner>/<repo>-php}:${PHP_IMAGE_TAG:-local}
 ```
 
-`.github/workflows/php-image.yml`. It uses plain `docker` commands and no `docker/*-action`s, and pushes with
+`.github/workflows/dev-image.yml`. It uses plain `docker` commands and no `docker/*-action`s, and pushes with
 the workflow's own `GITHUB_TOKEN`, so there is no secret to manage. The image name follows from the repo name:
 
 ```yaml
-name: php image
+name: dev image
 
 on:
   push:
-    paths: [docker/php/**, docker/php-image-tag.sh, .github/workflows/php-image.yml]
+    paths: [docker/php/**, docker/php-image-tag.sh, .github/workflows/dev-image.yml]
   workflow_dispatch:
     inputs:
       force:
@@ -84,7 +84,7 @@ on:
         default: false
 
 # One build per branch at a time, so two runs never push the same tag at once.
-concurrency: php-image-${{ github.ref }}
+concurrency: dev-image-${{ github.ref }}
 
 permissions:
   contents: read

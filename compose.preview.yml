@@ -1,0 +1,57 @@
+# The preview build: what she tries, and what every branch gets as a preview (branch-previews, .github/workflows/
+# prod-images.yml). On the server, `preview deploy` runs this file alone with PREVIEW_SHA set to the pushed commit: the
+# images are pulled from GHCR, never built there, and the host nginx in front does HTTPS and basic auth (an htpasswd
+# in /srv/preview-config/flowkey/, docs/deploy.md). Locally `make preview` builds the same images with the tag
+# `local` and starts this file as its own project, on FLOWKEY_PREVIEW_PORT; `make e2e` runs Playwright against it.
+#
+# branch-previews' rules: a service `nginx` on port 80, no bind mounts of code, no container_name. Published ports
+# are removed on the server.
+name: flowkey-preview
+
+services:
+  nginx:
+    image: ghcr.io/chrisdejager/flowkey-prod-nginx:${PREVIEW_SHA:-local}
+    ports:
+      - "127.0.0.1:${FLOWKEY_PREVIEW_PORT:-8090}:80"
+    depends_on:
+      php:
+        condition: service_healthy
+
+  php:
+    image: ghcr.io/chrisdejager/flowkey-prod-php:${PREVIEW_SHA:-local}
+    # Phase 1 needs no secrets. Later ones (Spotify, phase 2) go in /srv/preview-config/flowkey/.env on the server
+    # and are passed here by name; that file is also what ${DB_PASSWORD} is read from.
+    environment:
+      DATABASE_URL: "postgresql://flowkey:${DB_PASSWORD:-flowkey}@db:5432/flowkey?charset=utf8"
+    # The entrypoint migrates, seeds and syncs before PHP-FPM listens; nginx waits for that.
+    healthcheck:
+      test: ["CMD-SHELL", "php -r 'exit(@fsockopen(\"127.0.0.1\", 9000) ? 0 : 1);'"]
+      interval: 2s
+      timeout: 2s
+      retries: 60
+    volumes:
+      # Her inserts and removes in the fake source survive a redeploy; `preview remove` deletes them.
+      - fake-source:/app/var/fake-source
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:18-alpine
+    # Only reachable inside this project's network, so a fixed password is no exposure; set DB_PASSWORD in the
+    # preview .env to change it.
+    environment:
+      POSTGRES_DB: flowkey
+      POSTGRES_USER: flowkey
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-flowkey}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "flowkey", "-d", "flowkey"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+    volumes:
+      - db-data:/var/lib/postgresql
+
+volumes:
+  fake-source:
+  db-data:

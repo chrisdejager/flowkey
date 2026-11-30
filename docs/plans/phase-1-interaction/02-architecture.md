@@ -6,14 +6,14 @@ only the ports they plug into and the one-way doors below.
 
 ## Fit
 
-Three containers in docker compose. On the VPS, where she tries phase 1, the nginx already running on the host sits
-in front. The API talks to three ports; in this phase every port has a fake adapter only.
+Three containers in docker compose. On the VPS, where she tries phase 1 as a branch preview, the host nginx of
+branch-previews sits in front (decision 11). The API talks to three ports; in this phase every port has a fake adapter only.
 The spike against the real Spotify API is throwaway code in `spike/`, outside the app.
 
 ```mermaid
 flowchart LR
     dj([DJ in her browser])
-    edge[host nginx on the VPS<br/>HTTPS + basic auth]
+    edge[host nginx on the VPS<br/>branch-previews: HTTPS + basic auth]
     subgraph compose[docker compose, on the VPS and locally]
         web[web<br/>Angular 22]
         api[api<br/>nginx + PHP-FPM, Symfony 8.1]
@@ -29,7 +29,7 @@ flowchart LR
     spotify[(Spotify Web API)]
 
     dj -- HTTPS --> edge
-    edge -- 127.0.0.1:FLOWKEY_HTTP_PORT --> api
+    edge -- unix socket per preview --> api
     api -- serves the built app --> web
     api --> db
     api -- MusicSource --> src
@@ -40,13 +40,16 @@ flowchart LR
     spike -.-> spotify
 ```
 
-- On the VPS, the host's existing nginx terminates HTTPS, asks for basic auth (`auth_basic` with an htpasswd file on
-  the host) and proxies everything to the stack, which listens on `127.0.0.1` only. In the stack, the api's nginx
-  serves the built `web/` and passes `/api` to PHP-FPM. A compose override file (`compose.vps.yaml`) builds the web
-  app into that nginx and binds the port; the host's server block is kept in the repo as
-  `deploy/nginx-host.conf.example`. Locally, the Angular dev server serves `web/` and proxies `/api`; no basic auth.
-- Deploy in this phase: on the VPS, `make deploy` pulls `main`, builds the images, runs the migrations and restarts
-  the stack. The fake source's state lives in a named volume, so it survives a deploy; `make fixtures` resets it.
+- On the VPS, every branch is a preview made by branch-previews (`https://flowkey--<branch>.<preview host>`); `main`
+  is the one she tries. Its host nginx terminates HTTPS, asks for basic auth (an htpasswd in
+  `/srv/preview-config/flowkey/`) and passes each preview to the stack's nginx over a unix socket. In the stack,
+  that nginx serves the built `web/` and passes `/api` to PHP-FPM (`docker/nginx/prod.conf`). Locally, the Angular dev
+  server serves `web/` and proxies `/api`; no basic auth.
+- Deploy: CI (`prod-images.yml`) builds the prod images on every push, tagged with the commit, and the branch-previews
+  workflow tells the server to pull them and run `compose.preview.yml`; nothing is built on the server. At start the
+  php container migrates, seeds the fake source from the fixtures the first time only, and syncs the index. The fake
+  source's state lives in a named volume, so it survives a redeploy; removing the preview resets it.
+  `docs/deploy.md`.
 - No scheduler container yet: the nightly sync is phase 3. Phase 1 runs the index sync on "Refresh" and from
   `make fixtures`.
 - No login: one user is seeded and `CurrentUser` returns them. Spotify login is phase 2.
@@ -280,12 +283,13 @@ reads `GET /api/playlists/{id}` and changes nothing on screen when the snapshot 
   Spotify would have received.
 - Xdebug in trigger mode, on by default in dev. `docs/debugging.md` is written in slice 1.
 - A problem is reproduced locally from the fixtures: `make fixtures` resets the fake source to the fixture state. On
-  the VPS, `docker compose logs api` with the request id from the error message finds the request.
+  the VPS, `preview logs flowkey <branch>` with the request id from the error message finds the request.
 
 ## External
 
-At runtime only the host nginx on the VPS: `FLOWKEY_HTTP_PORT` (the stack's port on `127.0.0.1`); the basic auth
-lives in an htpasswd file on the host (a bcrypt hash, never the password itself), outside the repo. No third-party API
+At runtime only the host nginx of branch-previews on the VPS; the basic auth lives in an htpasswd file on the server
+(a hash, never the password itself), outside the repo. CI needs the repository variables `PREVIEW_SSH_HOST` and
+`PREVIEW_SSH_KNOWN_HOSTS` and the secret `PREVIEW_SSH_KEY` (a key that can only run `preview`), `docs/deploy.md`. No third-party API
 at runtime. The spike only, from `spike/` with a local `.env` that is never committed:
 `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_REDIRECT_URI`. Her Exportify export stays outside the repo;
 a converter turns a chosen subset into `fixtures/`.
@@ -350,3 +354,6 @@ adapters, the synchronous index refresh, the fixture format, the host nginx conf
     proxy container (Caddy), which would compete with the host nginx for ports 80 and 443. Phase 2's Spotify login
     replaces basic auth as the way in, but basic auth may stay as an outer gate while the app is in Spotify's
     development mode.
+    Changed in slice 10 (Chris, 2026-11-28): instead of `compose.vps.yaml`, a host server block and `make deploy` by
+    hand, every branch is a preview made by his branch-previews tool, from images CI builds per commit. The host nginx
+    still does HTTPS and basic auth; a push to `main` deploys what she tries.

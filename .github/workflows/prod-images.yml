@@ -1,0 +1,68 @@
+# Builds the preview images on every branch push and tells the server to run them (branch-previews): every branch gets
+# https://flowkey--<branch>.<preview host>, and main is the one she tries. Deleting a branch removes its preview.
+# The images are tagged with the commit (ghcr.io/chrisdejager/flowkey-prod-{php,nginx}:<sha>); compose.preview.yml
+# names them by ${PREVIEW_SHA}. Server setup and the repository variables: docs/deploy.md.
+name: prod images
+
+on:
+  push:
+    branches: ['**'] # not tags: a tag would get a preview of its own
+  delete: # branch deleted -> preview removed
+  workflow_dispatch:
+
+# One run per branch: a newer push replaces a run still going, and deleting a branch cancels its build, so the build
+# cannot redeploy it after the remove. By branch name, as preview.yml does: on delete, github.ref is the default branch.
+concurrency:
+  group: prod-images-${{ github.event_name == 'delete' && github.event.ref || github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event_name != 'delete'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v5
+
+      # The docker-container builder, which can export a layer cache (npm ci and composer install are skipped when the
+      # lock files did not change). The cache is an image in GHCR next to the app images, so the login below suffices.
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      # Same builds as make preview-images, with the commit as tag. The repo is the extra build context "app".
+      - name: Build and push
+        run: |
+          set -eu
+          source="org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}"
+          for image in php nginx; do
+            target=""; [ "$image" = php ] && target="--target prod"
+            docker buildx build "docker/$image" $target --build-context app=. \
+              --platform linux/amd64 \
+              --label "$source" \
+              --cache-from "type=registry,ref=ghcr.io/${GITHUB_REPOSITORY,,}-prod-$image:buildcache" \
+              --cache-to "type=registry,ref=ghcr.io/${GITHUB_REPOSITORY,,}-prod-$image:buildcache,mode=max" \
+              --tag "ghcr.io/${GITHUB_REPOSITORY,,}-prod-$image:$GITHUB_SHA" \
+              --push
+          done
+
+  # Runs only once the repository variable PREVIEW_SSH_HOST is set (docs/deploy.md); until then the images are built
+  # and nothing is deployed. Also runs on delete, when build is skipped.
+  preview:
+    needs: build
+    if: ${{ !failure() && !cancelled() && vars.PREVIEW_SSH_HOST != '' }}
+    uses: chrisdejager/branch-previews/.github/workflows/preview.yml@v1
+    with:
+      ssh_host: ${{ vars.PREVIEW_SSH_HOST }}
+      ssh_known_hosts: ${{ vars.PREVIEW_SSH_KNOWN_HOSTS }}
+    secrets:
+      ssh_key: ${{ secrets.PREVIEW_SSH_KEY }}
