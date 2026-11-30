@@ -45,7 +45,7 @@ flowchart LR
   `/srv/preview-config/flowkey/`) and passes each preview to the stack's nginx over a unix socket. In the stack,
   that nginx serves the built `web/` and passes `/api` to PHP-FPM (`docker/nginx/prod.conf`). Locally, the Angular dev
   server serves `web/` and proxies `/api`; no basic auth.
-- Deploy: CI (`images.yml`) builds the prod images on every push, tagged with the commit, and the branch-previews
+- Deploy: CI (`prod-images.yml`) builds the prod images on every push, tagged with the commit, and the branch-previews
   workflow tells the server to pull them and run `compose.preview.yml`; nothing is built on the server. At start the
   php container migrates, seeds the fake source from the fixtures the first time only, and syncs the index. The fake
   source's state lives in a named volume, so it survives a redeploy; removing the preview resets it.

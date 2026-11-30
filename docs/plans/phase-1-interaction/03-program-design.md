@@ -16,7 +16,7 @@ Repo root: the stack and its interface.
 | `docker/php/Dockerfile`, `docker/nginx/default.conf` | Dev image (built in CI, GHCR) and the local stack's nginx |
 | `docker/nginx/request-id.conf` | The request id map and log format, shared by `default.conf` and `prod.conf` (`00-request-id.conf` in `conf.d`) |
 | `docker/php/Dockerfile` target `prod`, `docker/php/prod-entrypoint.sh`, `docker/nginx/Dockerfile`, `docker/nginx/prod.conf`, `.dockerignore` | The preview images and the php start (migrate, seed once, sync); `.dockerignore` keeps `vendor/`, `node_modules/` and the like out of the `app` build context |
-| `.github/workflows/images.yml` | Builds the preview images per commit and calls branch-previews' deploy workflow; `docs/deploy.md` |
+| `.github/workflows/prod-images.yml` | Builds the preview images per commit and calls branch-previews' deploy workflow; `docs/deploy.md` |
 | `web/e2e/`, `web/playwright.config.ts` | The two Playwright flows (`make e2e`), against the preview build |
 | `docs/deploy.md` | The preview deploy: what runs, server and repository setup, commands on the server |
 | `fixtures/exportify-sample/` | Fictional Exportify export in the real format; replaced by a subset of hers later |

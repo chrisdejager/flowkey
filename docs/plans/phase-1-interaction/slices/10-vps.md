@@ -12,7 +12,7 @@ mounts of code. How it fits: `docs/deploy.md`.
   extra build context `app` (the repo), so the dev image keeps its small context and there is one Dockerfile for
   PHP. `docker/php/prod-entrypoint.sh`: migrations, seed only when the fake source has no state yet, index sync, then
   PHP-FPM. The dev image's tag is a hash of all of `docker/php/`, so this change, and every later edit of the prod stage or
-  the entrypoint, gives a new dev tag that `php-image.yml` builds and everyone pulls once. Accepted: one Dockerfile
+  the entrypoint, gives a new dev tag that `dev-image.yml` builds and everyone pulls once. Accepted: one Dockerfile
   for PHP is worth an occasional rebuild.
 - [x] 10b. nginx image (`docker/nginx/Dockerfile`): `ng build` on node:24-alpine, then nginx:1.30-alpine with
   `prod.conf` (the built app with an `index.html` fallback for deep links, `/api/` to `/app/public/index.php` in the
@@ -22,7 +22,7 @@ mounts of code. How it fits: `docs/deploy.md`.
 - [x] 10c. `compose.preview.yml`: nginx, php (healthy once PHP-FPM listens, so after the entrypoint), db, volumes for
   the database and the fake source. Images by `${PREVIEW_SHA:-local}`. Locally published on
   `127.0.0.1:${FLOWKEY_PREVIEW_PORT:-8090}`; branch-previews removes published ports on the server.
-- [x] 10d. `.github/workflows/images.yml`: on every push both images, tagged with the commit, GitHub's layer cache;
+- [x] 10d. `.github/workflows/prod-images.yml`: on every push both images, tagged with the commit;
   then branch-previews' reusable workflow (`@v1`), only when `PREVIEW_SSH_HOST` is set, also on branch delete.
   Branch pushes only (no tags); one run per branch name, so a delete cancels that branch's build and never `main`'s.
   Layer cache: a `buildcache` tag per image in GHCR.
@@ -33,6 +33,10 @@ mounts of code. How it fits: `docs/deploy.md`.
   `quality.yml` runs `make e2e` after `make quality`, with the traces as an artifact on failure.
 - [x] 10f. Docs: `docs/deploy.md` (new), Gate 2 (Fit, deploy, External, decision 11), Gate 3 (files, test plan),
   `docs/debugging.md`, `docs/external/README.md`, the slice plan.
+
+- [x] 10g. Clearer workflow names (Chris, 2026-11-30): `php-image.yml` became `dev-image.yml` (the one dev image,
+  no code inside) and the new `images.yml` became `prod-images.yml` (the two images with the code, then the deploy);
+  the reference in the php-ddd-stack skill too. Taskmaster gets the same rename in a `harness/` PR of its own.
 
 Proof: `make preview` serves the app on :8090 (`/`, a deep link and `/api/playlists` answer 200, `X-Request-Id` on
 every response, `Cache-Control: no-cache` on `index.html`); `make e2e`: 2 passed, also on a second run (the reset). `make test` and `make quality` green (PHPUnit 344, Behat 12,

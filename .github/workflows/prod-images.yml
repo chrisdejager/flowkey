@@ -2,7 +2,7 @@
 # https://flowkey--<branch>.<preview host>, and main is the one she tries. Deleting a branch removes its preview.
 # The images are tagged with the commit (ghcr.io/chrisdejager/flowkey-prod-{php,nginx}:<sha>); compose.preview.yml
 # names them by ${PREVIEW_SHA}. Server setup and the repository variables: docs/deploy.md.
-name: images
+name: prod images
 
 on:
   push:
@@ -13,7 +13,7 @@ on:
 # One run per branch: a newer push replaces a run still going, and deleting a branch cancels its build, so the build
 # cannot redeploy it after the remove. By branch name, as preview.yml does: on delete, github.ref is the default branch.
 concurrency:
-  group: images-${{ github.event_name == 'delete' && github.event.ref || github.ref_name }}
+  group: prod-images-${{ github.event_name == 'delete' && github.event.ref || github.ref_name }}
   cancel-in-progress: true
 
 permissions:

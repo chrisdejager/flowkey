@@ -6,7 +6,7 @@
 export UID := $(shell id -u)
 export GID := $(shell id -g)
 
-# The php dev image is built in CI (.github/workflows/php-image.yml) and tagged by a hash of docker/php/, so the
+# The php dev image is built in CI (.github/workflows/dev-image.yml) and tagged by a hash of docker/php/, so the
 # tag always matches the Dockerfile on disk. compose.yaml reads PHP_IMAGE and PHP_IMAGE_TAG.
 export PHP_IMAGE := ghcr.io/chrisdejager/flowkey-php
 export PHP_IMAGE_TAG := $(shell sh docker/php-image-tag.sh)
@@ -169,7 +169,7 @@ fe-mutation-all: ## Mutation testing on all of web/src (run now and then; report
 fe-quality: fe-build fe-lint fe-test fe-mutation ## The frontend gates: strict build, typed lint, tests, every mutant in the changed files killed
 
 # The preview build (compose.preview.yml): the images the server runs, built here with the tag `local` (CI tags them
-# with the commit, .github/workflows/images.yml). It runs as its own compose project next to the dev stack, on
+# with the commit, .github/workflows/prod-images.yml). It runs as its own compose project next to the dev stack, on
 # http://localhost:$FLOWKEY_PREVIEW_PORT (default 8090). Stop it with `docker compose -p flowkey-preview down`.
 # docs/deploy.md.
 PREVIEW := docker compose -f compose.preview.yml -f compose.e2e.yml

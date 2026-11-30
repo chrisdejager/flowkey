@@ -37,7 +37,7 @@ she or Chris can click through on the fixture sample (`fixtures/exportify-sample
    app's back in a test, return focus, see the change; Behat 10.
 10. **VPS** — changed 2026-11-28 (Chris): every branch is a preview made by branch-previews, not `compose.vps.yaml`
     with `make deploy`. Prod images (php `prod` stage, nginx with the built web app) built in CI per commit
-    (`images.yml`), `compose.preview.yml` with named volumes for the database and the fake source, the preview job,
+    (`prod-images.yml`), `compose.preview.yml` with named volumes for the database and the fake source, the preview job,
     `docs/deploy.md`, the two Playwright flows against that build (`make e2e`, also in CI). Proof: the preview build
     runs locally (`make preview`); Playwright green. Basic auth is branch-previews' htpasswd on the server. Chris sets
     up the server and the repository variables; the first push to `main` after that deploys.

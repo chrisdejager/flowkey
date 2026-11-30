@@ -5,7 +5,7 @@ Every branch runs as a preview on the VPS, made by [branch-previews](https://git
 
 ```mermaid
 flowchart LR
-    push([git push]) --> ci[images.yml<br/>build job]
+    push([git push]) --> ci[prod-images.yml<br/>build job]
     ci -- "flowkey-prod-php:&lt;sha&gt;<br/>flowkey-prod-nginx:&lt;sha&gt;" --> ghcr[(GHCR)]
     ci --> job[preview job<br/>branch-previews workflow]
     job -- "ssh: preview deploy flowkey &lt;branch&gt; &lt;sha&gt;<br/>+ compose.preview.yml" --> server
@@ -21,7 +21,7 @@ flowchart LR
 
 ## What runs
 
-- **Images** (`.github/workflows/images.yml`, on every push): `docker/php/Dockerfile` target `prod` (the app with
+- **Images** (`.github/workflows/prod-images.yml`, on every push): `docker/php/Dockerfile` target `prod` (the app with
   `composer install --no-dev`, the fixtures, an entrypoint) and `docker/nginx/Dockerfile` (the Angular build plus
   `docker/nginx/prod.conf`). Both get the repo as the extra build context `app`, so the php image has one Dockerfile
   for dev and prod. Tag: the commit sha.
@@ -43,7 +43,7 @@ gh variable set PREVIEW_SSH_KNOWN_HOSTS -R chrisdejager/flowkey --body "$(ssh-ke
 gh secret   set PREVIEW_SSH_KEY         -R chrisdejager/flowkey < preview_key
 ```
 
-Until `PREVIEW_SSH_HOST` is set, `images.yml` builds and pushes the images and skips the deploy.
+Until `PREVIEW_SSH_HOST` is set, `prod-images.yml` builds and pushes the images and skips the deploy.
 
 Basic auth for all flowkey previews, on the server (a hash, never the password itself; only a person sets it):
 
