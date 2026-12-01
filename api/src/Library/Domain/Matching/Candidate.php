@@ -12,8 +12,9 @@ use App\Library\Domain\ReleaseDate;
 use App\Library\Domain\TrackReference;
 
 /**
- * A Liked song that passed the key, BPM, source and not-double filters (the SQL pre-filter): what the Matcher sorts.
- * The reference is the one in her Liked songs, so the UI can insert and play exactly that one. The labels are the
+ * A track of the pool (her Liked songs plus every track in her playlists) that passed the key, BPM, source and
+ * not-double filters (the SQL pre-filter): what the Matcher sorts. The reference is the one picked from the pool (the
+ * one she liked last, else the one added to a playlist last), so the UI can insert and play exactly that one. The labels are the
  * ones she gave the recording by putting it in a label playlist.
  */
 final readonly class Candidate

@@ -145,8 +145,10 @@ final class ExportifyImporterTest extends TestCase
 
             self::assertSame($released, $this->onlyTrack()->released);
         }
-        $this->givenRow(['Album Release Date' => '']);
-        self::assertNull($this->onlyTrack()->released);
+        foreach (['', '0000'] as $unknown) { // Spotify says 0000 when it does not know the year
+            $this->givenRow(['Album Release Date' => $unknown]);
+            self::assertNull($this->onlyTrack()->released);
+        }
     }
 
     #[Test]

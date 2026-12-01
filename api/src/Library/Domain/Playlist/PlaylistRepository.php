@@ -20,4 +20,10 @@ interface PlaylistRepository
 
     /** Writes the playlist right away; a save with an outdated version fails (optimistic lock). */
     public function save(Playlist $playlist): void;
+
+    /**
+     * Stops tracking every playlist loaded so far, so a long sync's flush does not get slower with each playlist. A
+     * playlist the caller still holds must be fetched again before it is saved.
+     */
+    public function forgetLoaded(): void;
 }

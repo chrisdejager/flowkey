@@ -58,6 +58,22 @@ final class StoresTest extends TestCase
     }
 
     #[Test]
+    public function the_json_file_store_reads_the_file_once_until_it_changes(): void
+    {
+        $path = $this->directory.'/var/state.json';
+        $store = new JsonFileFakeSourceStore($path);
+        $store->save(self::state());
+
+        self::assertSame($store->load(), $store->load(), 'the same state, not read again');
+
+        $other = new FakeSourceState([new FakePlaylist('other-playlist-with-a-longer-id', 'Other', true, 's', [])]);
+        new JsonFileFakeSourceStore($path)->save($other); // another process writes the file
+        self::assertEquals($other, $store->load());
+        $store->save(self::state());
+        self::assertEquals(self::state(), $store->load());
+    }
+
+    #[Test]
     public function the_json_file_is_readable_for_debugging(): void
     {
         $path = $this->directory.'/var/state.json';

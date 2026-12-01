@@ -45,4 +45,9 @@ final readonly class DoctrinePlaylistRepository implements PlaylistRepository
         $this->entityManager->persist($playlist);
         $this->entityManager->flush();
     }
+
+    public function forgetLoaded(): void
+    {
+        $this->entityManager->clear();
+    }
 }

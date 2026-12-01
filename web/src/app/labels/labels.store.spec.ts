@@ -148,14 +148,16 @@ describe('LabelsStore', () => {
     const first = http.expectOne({ method: 'POST', url: '/api/commands/link-label-playlist' });
     expect(first.request.body).toEqual({ labelId: 'l-1', playlistId: 'p-2' });
     first.flush(null, { status: 204, statusText: 'No Content' });
-    await new Promise((resolve) => setTimeout(resolve));
+    await settled();
     const second = http.expectOne({ method: 'POST', url: '/api/commands/link-label-playlist' });
     expect(second.request.body).toEqual({ labelId: 'l-1', playlistId: 'p-3' });
     second.flush(null, { status: 204, statusText: 'No Content' });
-    await new Promise((resolve) => setTimeout(resolve));
-    http.expectOne({ method: 'GET', url: '/api/labels' }).flush([]);
+    await settled();
+    const linked = { ...flowing, playlists: [...flowing.playlists, { id: 'p-2', name: 'Flowing 2026' }, { id: 'p-3', name: 'Flowing 2027' }] };
+    http.expectOne({ method: 'GET', url: '/api/labels' }).flush([linked]);
 
     expect(await linking).toBe(true);
+    expect(store.labels()).toEqual([linked]);
   });
 
   it('linkMany that fails halfway shows the error and the labels as they are now', async () => {
@@ -163,9 +165,9 @@ describe('LabelsStore', () => {
 
     const linking = store.linkMany('l-1', ['p-2', 'p-3']);
     http.expectOne('/api/commands/link-label-playlist').flush(null, { status: 204, statusText: 'No Content' });
-    await new Promise((resolve) => setTimeout(resolve));
+    await settled();
     http.expectOne('/api/commands/link-label-playlist').flush({ error: 'unknown_playlist', requestId: 'r-5' }, { status: 404, statusText: 'Not Found' });
-    await new Promise((resolve) => setTimeout(resolve));
+    await settled();
     http.expectOne({ method: 'GET', url: '/api/labels' }).flush([]);
 
     expect(await linking).toBe(false);

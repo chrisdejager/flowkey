@@ -12,6 +12,8 @@ use App\Library\Domain\Playlist\PlaylistRepository;
 use App\Library\Domain\PlaylistReference;
 use App\Library\Domain\Position;
 use App\Library\Domain\UserId;
+use Psr\Log\LoggerInterface;
+use Psr\Log\LogLevel;
 
 /**
  * Sync 1 (syncAll): brings the index in line with the source: the playlists whose snapshot changed (with their
@@ -29,27 +31,49 @@ final readonly class PlaylistIndexSync
         private LikedSongStore $likedSongs,
         private FoundOnStore $foundOn,
         private AudioFeatureFill $audioFeatures,
+        private Transaction $transaction,
+        private LoggerInterface $logger,
     ) {
     }
 
     public function syncAll(UserId $user): SyncReport
     {
         $outcomes = ['added' => 0, 'changed' => 0, 'unchanged' => 0];
-        $earliest = new EarliestAddedAt();
 
-        foreach ($this->source->playlists() as $found) {
-            ++$outcomes[$this->playlist($user, $found, $earliest)];
+        $found = $this->source->playlists();
+        $total = \count($found);
+        foreach ($found as $n => $playlist) {
+            $started = hrtime(true);
+            $outcome = $this->playlist($user, $playlist);
+            ++$outcomes[$outcome];
+            // The index of a long run holds only what the tracker needs for the next playlist.
+            $this->playlists->forgetLoaded();
+            $this->logger->log('unchanged' === $outcome ? LogLevel::DEBUG : LogLevel::INFO, 'index.playlist_synced', [
+                'n' => $n + 1,
+                'total' => $total,
+                'playlist' => $playlist->name,
+                'outcome' => $outcome,
+                'ms' => (int) ((hrtime(true) - $started) / 1_000_000),
+            ]);
         }
 
+        $started = hrtime(true);
         $likedSongs = $this->source->likedSongs();
-        foreach ($likedSongs as $track) {
-            $earliest->add($this->recordings->resolve($track), $track->addedAt);
-        }
-        $this->likedSongs->replace($user, $likedSongs);
-        $this->foundOn->recordEarliest($user, $earliest->byRecording());
+        $this->transaction->run(function () use ($user, $likedSongs): void {
+            $earliest = new EarliestAddedAt();
+            foreach ($this->recordings->resolveAll($likedSongs) as $n => $recording) {
+                $earliest->add($recording, $likedSongs[$n]->addedAt);
+            }
+            $this->likedSongs->replace($user, $likedSongs);
+            $this->foundOn->recordEarliest($user, $earliest->byRecording());
+        });
+        $this->logger->info('index.liked_songs_synced', ['count' => \count($likedSongs), 'ms' => (int) ((hrtime(true) - $started) / 1_000_000)]);
 
-        return new SyncReport($outcomes['added'], $outcomes['changed'], $outcomes['unchanged'], \count($likedSongs),
-            $this->audioFeatures->fillMissing($user));
+        $started = hrtime(true);
+        $lookedUp = $this->audioFeatures->fillMissing($user);
+        $this->logger->info('index.audio_features_filled', ['count' => $lookedUp, 'ms' => (int) ((hrtime(true) - $started) / 1_000_000)]);
+
+        return new SyncReport($outcomes['added'], $outcomes['changed'], $outcomes['unchanged'], \count($likedSongs), $lookedUp);
     }
 
     /** Asks the source for the playlist's snapshot first, and for the rest only when it changed. */
@@ -60,43 +84,52 @@ final readonly class PlaylistIndexSync
             return;
         }
 
-        $earliest = new EarliestAddedAt();
         foreach ($this->source->playlists() as $found) {
             if ($found->reference->source === $reference->source && $found->reference->externalId === $reference->externalId) {
-                $this->playlist($user, $found, $earliest);
+                $this->playlist($user, $found);
             }
         }
-        $this->foundOn->recordEarliest($user, $earliest->byRecording());
         $this->audioFeatures->fillMissing($user);
     }
 
-    /** @return 'added'|'changed'|'unchanged' */
-    private function playlist(UserId $user, SourcePlaylist $found, EarliestAddedAt $earliest): string
+    /**
+     * One transaction per playlist: its new recordings, the playlist with its items and found on commit together, so a
+     * run that stops halfway has whole playlists or none, and the next run picks up where it was.
+     *
+     * @return 'added'|'changed'|'unchanged'
+     */
+    private function playlist(UserId $user, SourcePlaylist $found): string
     {
         $indexed = $this->playlists->byReference($user, $found->reference);
         if (null !== $indexed && $indexed->snapshot()->equals($found->snapshot)) {
             return 'unchanged';
         }
 
-        $items = $this->items($found, $earliest);
-        if (null === $indexed) {
-            $this->playlists->save(Playlist::fromSource($this->playlists->nextId(), $user, $found->reference, $found->name,
-                $found->snapshot, $found->editable, $found->itemsKnown, $found->trackCount, $items));
+        return $this->transaction->run(function () use ($user, $found, $indexed): string {
+            $earliest = new EarliestAddedAt();
+            $items = $this->items($found, $earliest);
+            $this->foundOn->recordEarliest($user, $earliest->byRecording());
+            if (null === $indexed) {
+                $this->playlists->save(Playlist::fromSource($this->playlists->nextId(), $user, $found->reference, $found->name,
+                    $found->snapshot, $found->editable, $found->itemsKnown, $found->trackCount, $items));
 
-            return 'added';
-        }
-        $indexed->replacedBySource($found->name, $found->snapshot, $found->editable, $found->itemsKnown, $found->trackCount, $items);
-        $this->playlists->save($indexed);
+                return 'added';
+            }
+            $indexed->replacedBySource($found->name, $found->snapshot, $found->editable, $found->itemsKnown, $found->trackCount, $items);
+            $this->playlists->save($indexed);
 
-        return 'changed';
+            return 'changed';
+        });
     }
 
     /** @return list<PlaylistItem> */
     private function items(SourcePlaylist $playlist, EarliestAddedAt $earliest): array
     {
-        $items = []; // MusicSource::items() is empty for a playlist whose items are not known
-        foreach ($this->source->items($playlist->reference) as $position => $track) {
-            $earliest->add($this->recordings->resolve($track), $track->addedAt);
+        $tracks = $this->source->items($playlist->reference); // empty for a playlist whose items are not known
+        $items = [];
+        foreach ($this->recordings->resolveAll($tracks) as $position => $recording) {
+            $track = $tracks[$position];
+            $earliest->add($recording, $track->addedAt);
             $items[] = new PlaylistItem(new Position($position), $track->reference, $track->addedAt);
         }
 

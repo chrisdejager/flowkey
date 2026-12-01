@@ -69,11 +69,11 @@ describe('PlaylistPickerComponent', () => {
     http.expectOne('/api/playlists');
   });
 
-  it('shows the first playlists with their track count and a hint to search when none was opened yet, marking the read-only ones', async () => {
+  it('shows the first playlists with their track count, marking the read-only ones, and no hint when there are ten or fewer', async () => {
     await answer(library.slice(0, 3));
 
     expect(items()).toEqual(['Afterglow favourites 4 tracks read-only', 'Flowing 2023 1 track', 'Flowing 2026 0 tracks']);
-    expect(text()).toBe('Open a playlist | The first of your 3 playlists. Search to find the others.');
+    expect(text()).toBe('Open a playlist');
     const links = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('li a'), (a) => a.getAttribute('href'));
     expect(links).toEqual(['/set/p-1', '/set/p-2', '/set/p-3']);
   });
@@ -82,6 +82,7 @@ describe('PlaylistPickerComponent', () => {
     await answer(Array.from({ length: 12 }, (_, i) => ({ id: `p-${i}`, name: `List ${i}`, trackCount: 1, editable: true })));
 
     expect(items()).toHaveLength(10);
+    expect(text()).toBe('Open a playlist | The first of your 12 playlists. Search to find the others.');
   });
 
   it('labels the search field and focuses it', async () => {
@@ -96,19 +97,13 @@ describe('PlaylistPickerComponent', () => {
     rememberPlaylist('p-4');
     rememberPlaylist('gone');
     rememberPlaylist('p-2');
-    await answer(library);
+    fixture = TestBed.createComponent(PlaylistPickerComponent); // reads the recent ids when it is created
+    await fixture.whenStable();
+    http.match('/api/playlists').forEach((request) => request.flush(library));
+    await settle();
 
     expect(items()).toEqual(['Flowing 2023 1 track', 'Stilte 2026 9 tracks']);
     expect(text()).toBe('Open a playlist | Recently opened');
-  });
-
-  it('opening a playlist by its link remembers it', async () => {
-    await answer(library);
-
-    (fixture.nativeElement as HTMLElement).querySelectorAll('li a').item(2).dispatchEvent(new MouseEvent('click', { bubbles: true, button: 0 }));
-    await fixture.whenStable();
-
-    expect(JSON.parse(localStorage.getItem('flowkey.recent-playlists') ?? '[]')).toEqual(['p-3']);
   });
 
   it('filters while typing, ignoring case, on any part of the name', async () => {
@@ -127,7 +122,7 @@ describe('PlaylistPickerComponent', () => {
     await type('   ');
 
     expect(items()).toHaveLength(4);
-    expect(text()).toBe('Open a playlist | The first of your 4 playlists. Search to find the others.');
+    expect(text()).toBe('Open a playlist');
   });
 
   it('says when no playlist matches', async () => {
@@ -139,7 +134,7 @@ describe('PlaylistPickerComponent', () => {
     expect(text()).toBe('Open a playlist | No playlists match “zzz”.');
   });
 
-  it('Enter opens the first hit and remembers it', async () => {
+  it('Enter opens the first hit', async () => {
     await answer(library);
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 
@@ -147,7 +142,6 @@ describe('PlaylistPickerComponent', () => {
     await key('Enter');
 
     expect(navigate).toHaveBeenCalledExactlyOnceWith(['/set', 'p-2']);
-    expect(JSON.parse(localStorage.getItem('flowkey.recent-playlists') ?? '[]')).toEqual(['p-2']);
   });
 
   it('Enter opens nothing without a query or without a hit', async () => {
@@ -161,7 +155,6 @@ describe('PlaylistPickerComponent', () => {
     await key('Enter');
 
     expect(navigate).not.toHaveBeenCalled();
-    expect(localStorage.getItem('flowkey.recent-playlists')).toBeNull();
     expect(errors).toEqual([]);
   });
 

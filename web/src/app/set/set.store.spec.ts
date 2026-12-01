@@ -12,6 +12,7 @@ describe('SetStore', () => {
     TestBed.configureTestingModule({ providers: [SetStore, provideHttpClient(), provideHttpClientTesting()] });
     store = TestBed.inject(SetStore);
     http = TestBed.inject(HttpTestingController);
+    localStorage.clear();
   });
 
   afterEach(() => {
@@ -48,6 +49,13 @@ describe('SetStore', () => {
 
     expect(store.failure()).toEqual({ requestId: 'r-1' });
     expect(store.playlist()).toBeNull();
+    expect(localStorage.getItem('flowkey.recent-playlists')).toBeNull();
+  });
+
+  it('remembers a playlist it opened, for "Recently opened" in the picker', async () => {
+    await opened();
+
+    expect(JSON.parse(localStorage.getItem('flowkey.recent-playlists') ?? '[]')).toEqual(['p-1']);
   });
 
   it('selecting a track loads its suggestions', async () => {

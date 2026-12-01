@@ -1,3 +1,4 @@
+import { rememberPlaylist } from '../playlists/playlist-search';
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FlowkeyApi } from '../api/flowkey-api';
 import { errorCodeOf, requestIdOf } from '../api/request-id';
@@ -330,6 +331,7 @@ export class SetStore {
   async open(playlistId: string): Promise<void> {
     try {
       this.playlistState.set(await this.api.playlist(playlistId));
+      rememberPlaylist(playlistId); // for "Recently opened" in the picker
     } catch (failure: unknown) {
       this.playlistFailure.set({ requestId: requestIdOf(failure) });
     }

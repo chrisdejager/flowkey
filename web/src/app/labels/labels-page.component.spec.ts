@@ -52,7 +52,7 @@ describe('LabelsPageComponent', () => {
     await fixture.whenStable();
   };
   const hitRows = (row: number): string[] =>
-    Array.from(root().querySelectorAll('ul.labels > li').item(row).querySelectorAll('.link-hits li, app-link-playlists ul li'), words);
+    Array.from(root().querySelectorAll('ul.labels > li').item(row).querySelectorAll('app-link-playlists .hits li'), words);
   const checkboxes = (row: number): HTMLInputElement[] =>
     Array.from(root().querySelectorAll('ul.labels > li').item(row).querySelectorAll<HTMLInputElement>('input[type=checkbox]'));
   const buttonNamed = (row: number, name: RegExp): HTMLButtonElement =>
@@ -134,6 +134,50 @@ describe('LabelsPageComponent', () => {
     expect(checkboxes(0).map((box) => box.checked)).toEqual([true, true]);
   });
 
+  it('keeps the picks of an earlier query as chips she can remove, and links exactly those', async () => {
+    await open([lyrisch]);
+    const chips = (): string[] => Array.from(root().querySelectorAll('app-link-playlists .picks li'), words);
+
+    await type(0, 'flowing 2026');
+    checkboxes(0)[0]?.click();
+    await type(0, 'flowing 2025');
+    checkboxes(0)[0]?.click();
+    await type(0, 'zzz');
+
+    expect(chips()).toEqual(['Flowing 2025 ×', 'Flowing 2026 ×']);
+    expect(text('.chosen')).toContain('2 chosen');
+    root().querySelector<HTMLButtonElement>('button[aria-label="Remove Flowing 2025"]')?.click();
+    await fixture.whenStable();
+    expect(chips()).toEqual(['Flowing 2026 ×']);
+    await type(0, 'flowing');
+    expect(buttonNamed(0, /^Link/).textContent.trim()).toBe('Link 1 playlist');
+    buttonNamed(0, /^Link/).click();
+    await fixture.whenStable();
+    expect(http.expectOne({ method: 'POST', url: '/api/commands/link-label-playlist' }).request.body).toEqual({ labelId: 'l-2', playlistId: 'p-2' });
+  });
+
+  it('the bulk buttons and the checkboxes wait while a command is on its way', async () => {
+    await open([lyrisch]);
+    await type(0, 'flowing');
+    checkboxes(0)[0]?.click();
+    await fixture.whenStable();
+    buttonNamed(0, /^Link/).click();
+    await fixture.whenStable();
+
+    expect(buttonNamed(0, /Select all/).disabled).toBe(true);
+    expect(buttonNamed(0, /Deselect all/).disabled).toBe(true);
+    expect(checkboxes(0).every((box) => box.disabled)).toBe(true);
+    http.expectOne('/api/commands/link-label-playlist').flush(null, noContent);
+    await reload([flowing, lyrisch]);
+  });
+
+  it('the linked marker is part of the label of its checkbox', async () => {
+    await open();
+    await type(0, 'flowing 2025');
+
+    expect(words(checkboxes(0)[0]?.closest('label'))).toBe('Flowing 2025 linked');
+  });
+
   it('Select all and Deselect all work over the current hits, and one button links the chosen ones', async () => {
     await open([lyrisch]);
     await type(0, 'flowing');
@@ -157,12 +201,12 @@ describe('LabelsPageComponent', () => {
     buttonNamed(0, /^Link 2/).click();
     await fixture.whenStable();
     const first = http.expectOne({ method: 'POST', url: '/api/commands/link-label-playlist' });
-    expect(first.request.body).toEqual({ labelId: 'l-2', playlistId: 'p-2' });
+    expect(first.request.body).toEqual({ labelId: 'l-2', playlistId: 'p-1' });
     expect(buttonNamed(0, /^Link/).disabled).toBe(true);
     first.flush(null, noContent);
     await settle();
     const second = http.expectOne({ method: 'POST', url: '/api/commands/link-label-playlist' });
-    expect(second.request.body).toEqual({ labelId: 'l-2', playlistId: 'p-1' });
+    expect(second.request.body).toEqual({ labelId: 'l-2', playlistId: 'p-2' });
     second.flush(null, noContent);
     await reload([flowing, { ...lyrisch, playlists: playlists.map(({ id, name }) => ({ id, name })) }]);
 

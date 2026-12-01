@@ -43,6 +43,11 @@ sequenceDiagram
   `fake_player.play` with source, reference and position, `fake_player.pause`, `fake_player.seek`, `fake_player.refused`
   with the command when there is no active device), so a session's log shows what Spotify would have received.
   `docker compose logs php | grep fake_player` shows exactly the commands the player bar sent: none on blur or focus.
+- The index sync logs its progress at info, so a long refresh is visibly not hung: `index.playlist_synced` per playlist
+  that was added or changed (context `n`, `total`, `playlist`, `outcome`, `ms`; an unchanged playlist logs it at debug),
+  `index.liked_songs_synced` and `index.audio_features_filled` (`count`, `ms`).
+  `docker compose logs -f php | grep index\.` follows a refresh; the last `n` shows where a stopped run got to, and the
+  next run continues there (a playlist is committed whole). Full library from empty: about 75 s.
 - `FAKE_PLAYER_ACTIVE_DEVICE=false` (in `api/.env.local`, then `make down && make up` or just reload: dev reads it per
   request) makes the fake player refuse every command like Spotify without a device: `409 no_active_device`.
 - A refusal the API answers (`409 playlist_changed`, `change_refused`, `400 invalid_command`, …) is one info line,

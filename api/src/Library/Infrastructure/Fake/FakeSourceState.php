@@ -17,7 +17,15 @@ final readonly class FakeSourceState
      */
     public function __construct(public array $playlists, public array $tracks = [], public array $likedSongs = [])
     {
+        $byId = [];
+        foreach ($tracks as $track) {
+            $byId[$track->id] ??= $track; // the first one wins, as when searching the list
+        }
+        $this->trackById = $byId;
     }
+
+    /** @var array<string, FakeTrack> the tracks by id: a library of 15,000 tracks is looked up 40,000 times in a sync */
+    private array $trackById;
 
     public function playlist(string $id): FakePlaylist
     {
@@ -44,18 +52,12 @@ final readonly class FakeSourceState
 
     public function hasTrack(string $id): bool
     {
-        return array_any($this->tracks, static fn (FakeTrack $track): bool => $track->id === $id);
+        return isset($this->trackById[$id]);
     }
 
     public function track(string $id): FakeTrack
     {
-        foreach ($this->tracks as $track) {
-            if ($track->id === $id) {
-                return $track;
-            }
-        }
-
-        throw new \RuntimeException(\sprintf('The fake source has no track "%s".', $id));
+        return $this->trackById[$id] ?? throw new \RuntimeException(\sprintf('The fake source has no track "%s".', $id));
     }
 
     /**

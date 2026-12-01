@@ -50,7 +50,7 @@ The phasing of this scope is in [`roadmap.md`](roadmap.md). Terms are defined in
 | Mode | Suggestions or Playlists: the two views next to the source playlist. |
 | Camelot code | Notation for key: 1–12 plus A (minor) or B (major), e.g. 8A. |
 | Match | A track in the pool within the key and BPM limits of the selected track. |
-| Index | Local copy of all her playlists (about 1,000), the tracks in them, and key/BPM per track. |
+| Index | Local copy of all her playlists (about 1,500), the tracks in them, and key/BPM per track. |
 | Recording | The track itself, independent of any music source. |
 | Source reference | The id of a recording in one music source (v1: a Spotify track id). |
 
@@ -92,7 +92,9 @@ Mockups: [`plans/phase-1-interaction/mockups/`](plans/phase-1-interaction/mockup
 
 ### US1 — Log in with Spotify
 
-As a DJ I want to log in with my Spotify account, so the app can read and change my playlists.
+As a DJ I want to log in with my Spotify account, so the app can read and change my playlists. With about 1,500
+playlists, I find one by typing part of its name (Enter opens the first hit); without typing I see the ones I opened
+last.
 
 ```gherkin
 Scenario: First login
@@ -105,7 +107,8 @@ Scenario: First login
 ### US2 — Define labels
 
 As a DJ I want to define my own labels and link playlists to them, so the app shows how I classify each track — for
-example my rhythms, which I keep in one playlist per rhythm per year.
+example my rhythms, which I keep in one playlist per rhythm per year. I find playlists by searching on name, tick
+several (or select all hits) and link them to the label in one go.
 
 ```gherkin
 Scenario: Define a label with a playlist

@@ -1,10 +1,10 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { FlowkeyApi } from '../api/flowkey-api';
 import { requestIdOf } from '../api/request-id';
 import { PlaylistSummary } from '../api/types';
 import { PlaylistSearchComponent } from './playlist-search.component';
-import { matchPlaylists, recentPlaylistIds, rememberPlaylist } from './playlist-search';
+import { matchPlaylists, recentPlaylistIds } from './playlist-search';
 
 /** How many playlists show without a query: the recent ones, or else the first in alphabetical order. */
 const SHOWN_WITHOUT_QUERY = 10;
@@ -24,19 +24,24 @@ const SHOWN_WITHOUT_QUERY = 10;
           Request id: {{ requestId }}
         }
       </p>
-    } @else if (playlists(); as playlists) {
+    } @else if (loaded()) {
+      @let playlists = all();
       @if (playlists.length > 0) {
         <div class="search"><app-playlist-search [(query)]="query" [autofocus]="true" (submitted)="openFirst(playlists)" /></div>
-        @let hits = shown(playlists);
+        @let hits = shown();
         @if (query().trim() === '') {
-          <p class="hint muted">{{ recent(playlists).length > 0 ? 'Recently opened' : 'The first of your ' + playlists.length + ' playlists. Search to find the others.' }}</p>
+          @if (recent().length > 0) {
+            <p class="hint muted">Recently opened</p>
+          } @else if (playlists.length > SHOWN_WITHOUT_QUERY) {
+            <p class="hint muted">The first of your {{ playlists.length }} playlists. Search to find the others.</p>
+          }
         } @else if (hits.length === 0) {
           <p class="pad muted">No playlists match “{{ query().trim() }}”.</p>
         }
         <ul>
           @for (playlist of hits; track playlist.id) {
             <li>
-              <a class="name" [routerLink]="['/set', playlist.id]" (click)="remember(playlist)">{{ playlist.name }}</a>
+              <a class="name" [routerLink]="['/set', playlist.id]">{{ playlist.name }}</a>
               <span class="count muted">{{ playlist.trackCount }} {{ playlist.trackCount === 1 ? 'track' : 'tracks' }}</span>
               @if (!playlist.editable) {
                 <span class="read-only muted">read-only</span>
@@ -66,49 +71,51 @@ const SHOWN_WITHOUT_QUERY = 10;
   `,
 })
 export class PlaylistPickerComponent implements OnInit {
+  protected readonly SHOWN_WITHOUT_QUERY = SHOWN_WITHOUT_QUERY;
   private readonly api = inject(FlowkeyApi);
   private readonly router = inject(Router);
 
-  /** Null while loading. */
-  protected readonly playlists = signal<readonly PlaylistSummary[] | null>(null);
+  /** Empty until loaded (the page says "Loading" meanwhile, so nothing reads it then). */
+  protected readonly all = signal<readonly PlaylistSummary[]>(Array.of());
+  protected readonly loaded = signal(false);
   protected readonly failure = signal<{ readonly requestId: string | null } | null>(null);
 
   protected readonly query = signal('');
 
+  /** Read once: the set page remembers a playlist when it loads it, so this page is new by then. */
+  private readonly recentIds = recentPlaylistIds();
+
   /** The recently opened playlists that still exist, most recent first. */
-  protected recent(playlists: readonly PlaylistSummary[]): readonly PlaylistSummary[] {
-    return recentPlaylistIds().flatMap((id) => playlists.find((playlist) => playlist.id === id) ?? []);
-  }
+  protected readonly recent = computed<readonly PlaylistSummary[]>(() => {
+    const playlists = this.all();
+    return this.recentIds.flatMap((id) => playlists.find((playlist) => playlist.id === id) ?? []);
+  });
 
   /** The hits of the query; without one the recent playlists, or the first ones. */
-  protected shown(playlists: readonly PlaylistSummary[]): readonly PlaylistSummary[] {
+  protected readonly shown = computed<readonly PlaylistSummary[]>(() => {
+    const playlists = this.all();
     if (this.query().trim() !== '') {
       return matchPlaylists(playlists, this.query());
     }
-    const recent = this.recent(playlists);
-    return recent.length > 0 ? recent : playlists.slice(0, SHOWN_WITHOUT_QUERY);
-  }
+    return this.recent().length > 0 ? this.recent() : playlists.slice(0, SHOWN_WITHOUT_QUERY);
+  });
 
   ngOnInit(): void {
     void this.load();
-  }
-
-  protected remember(playlist: PlaylistSummary): void {
-    rememberPlaylist(playlist.id);
   }
 
   /** Enter in the search field opens the first hit. */
   protected openFirst(playlists: readonly PlaylistSummary[]): void {
     const first = matchPlaylists(playlists, this.query())[0];
     if (first) {
-      this.remember(first);
       void this.router.navigate(['/set', first.id]);
     }
   }
 
   private async load(): Promise<void> {
     try {
-      this.playlists.set(await this.api.playlists());
+      this.all.set(await this.api.playlists());
+      this.loaded.set(true);
     } catch (failure: unknown) {
       this.failure.set({ requestId: requestIdOf(failure) });
     }
