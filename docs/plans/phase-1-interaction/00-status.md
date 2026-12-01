@@ -75,6 +75,9 @@ Each with its cost to change; details in the slice logs.
   images per commit; the preview of `main` is what she tries; basic auth is branch-previews' htpasswd. Gate 2,
   decision 11 is updated.
 
+- 2026-12-01 (Chris): the quality gates run locally only; `quality.yml` is a manual run. The free Actions minutes ran
+  out. Every PR body says which gates ran green on which commit (code-quality skill).
+
 ## Notes for a fresh session
 - Chat with Chris in Dutch; number open questions. The repo is English.
 - v1 scope: `docs/spec.md`; this phase builds the interaction offline, on fakes and fixtures (`docs/roadmap.md`).

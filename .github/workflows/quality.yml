@@ -1,15 +1,12 @@
-# Runs every test and every quality gate on every pull request and on every push to main: nothing reaches main
-# without them, even when they did not run locally (code-quality skill). Not on every branch push: mid-slice pushes
-# would cost free Actions minutes for nothing. `make quality` mutates only the files changed since the base below;
+# Every test and every quality gate, as a manual run only (Actions -> quality -> Run workflow): the gates run locally
+# before a pull request, and an automatic run on every pull request used up the free Actions minutes (code-quality
+# skill, user 2026-12-01). `make quality` mutates only the files changed since the base below;
 # PHPStan, lint, the strict build, CRAP and the Mermaid check always cover all code. A manual run with full=true
 # mutates everything (make infection-all, make fe-mutation-all), e.g. at the end of a phase, so a test removed or
 # weakened elsewhere cannot leave untouched code with surviving mutants unnoticed.
 name: quality
 
 on:
-  pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       full:
@@ -35,10 +32,9 @@ jobs:
         with:
           fetch-depth: 0 # the mutation gates diff against a merge base
 
-      # What "changed" means for make infection / fe-mutation (INFECTION_BASE):
-      # - a pull request (or a manual run on a branch): origin/main, as locally, so its whole diff is mutated;
-      # - main: the commit before the push (github.event.before), so a merge or a direct push is mutated too; a
-      #   manual run on main has none, then use full=true.
+      # What "changed" means for make infection / fe-mutation (INFECTION_BASE): on a branch origin/main, as locally,
+      # so its whole diff is mutated; on main there is no diff (HEAD), so use full=true there. (The push branch below
+      # is for when the workflow runs on push again, code-quality skill.)
       - name: Choose the mutation base
         id: base
         env:
