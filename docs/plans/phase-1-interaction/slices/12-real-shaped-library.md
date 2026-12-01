@@ -36,7 +36,7 @@ Log of the steps, decisions and proofs. The checklist lives in `../00-status.md`
 - [x] 12f. Review fixes and the index refresh at full size (1,451 playlists, 35,819 items, 14,906 recordings, 1,762
   Liked songs). The refresh did not finish in 18 minutes: the work was quadratic in the unit of work, and one
   transaction per new recording. Fixed in our code (the fake-source caching stays):
-  - `PlaylistRepository::forgetLoaded()` (EntityManager `clear()`) after each playlist, so the flush walks one playlist.
+  - `UnitOfWork::clear()` (Application port, `DoctrineUnitOfWork`: EntityManager `clear()`, labels too) after each playlist, so the flush walks one playlist.
   - One transaction per playlist (`Transaction` port, `DbalTransaction`): its new recordings, items and found on commit
     together; a run that stops halfway leaves whole playlists and the next run continues (tested). Found on is now
     recorded per playlist, not once at the end, so a stopped run no longer loses it.

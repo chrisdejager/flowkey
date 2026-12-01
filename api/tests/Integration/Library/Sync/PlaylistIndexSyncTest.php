@@ -19,6 +19,11 @@ use App\Library\Infrastructure\Dbal\DbalLikedSongStore;
 use App\Library\Infrastructure\Dbal\DbalRecordingStore;
 use App\Library\Infrastructure\Dbal\DbalTransaction;
 use App\Library\Infrastructure\Doctrine\DoctrinePlaylistRepository;
+use App\Library\Infrastructure\Doctrine\DoctrineUnitOfWork;
+use App\Library\Domain\Playlist\Playlist;
+use App\Library\Domain\Playlist\PlaylistRepository;
+use App\Library\Domain\PlaylistId;
+use App\Library\Domain\PlaylistReference as Reference;
 use App\Library\Infrastructure\Fake\FakeAudioFeatureProvider;
 use App\Library\Infrastructure\Fake\FakeMusicSource;
 use App\Library\Infrastructure\Fake\FakePlaylist;
@@ -306,33 +311,62 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
     #[Test]
     public function a_run_that_fails_halfway_keeps_the_finished_playlists_and_the_next_run_completes_it(): void
     {
-        $tracks = [FakeSource::track('a'), FakeSource::track('b')];
         $this->source->save(new FakeSourceState(
-            [new FakePlaylist('one', 'One', true, 's1', FakeSource::items([['a', '2026-01-01T10:00:00+00:00']])), new FakePlaylist('two', 'Two', true, 's1', FakeSource::items([['b', '2026-02-01T10:00:00+00:00']]))],
-            $tracks,
+            [
+                new FakePlaylist('one', 'One', true, 's1', FakeSource::items([['a', '2026-01-01T10:00:00+00:00']])),
+                new FakePlaylist('two', 'Two', true, 's1', FakeSource::items([['b', '2026-02-01T10:00:00+00:00']])),
+            ],
+            [FakeSource::track('a'), FakeSource::track('b')],
         ));
-        // The second playlist's items refer to a track the source does not have: its fetch fails in the middle of its transaction.
-        $broken = new FakeSourceState($this->source->load()->playlists, [FakeSource::track('a')]);
-        $healthy = $this->source->load();
-        $this->source->save($broken);
+        $doctrine = new DoctrinePlaylistRepository($this->entityManager());
+        // The save of the second playlist fails after its recording, its reference and its found on were written.
+        $failing = new class($doctrine) implements PlaylistRepository {
+            public function __construct(private readonly PlaylistRepository $inner)
+            {
+            }
+
+            public function nextId(): PlaylistId
+            {
+                return $this->inner->nextId();
+            }
+
+            public function get(UserId $user, PlaylistId $id): Playlist
+            {
+                return $this->inner->get($user, $id);
+            }
+
+            public function byReference(UserId $user, Reference $reference): ?Playlist
+            {
+                return $this->inner->byReference($user, $reference);
+            }
+
+            public function save(Playlist $playlist): void
+            {
+                if ('Two' === $playlist->name()) {
+                    throw new \DomainException('disk full');
+                }
+                $this->inner->save($playlist);
+            }
+        };
 
         try {
-            $this->sync->syncAll($this->user);
+            $this->sync(new FakeAudioFeatureProvider($this->source), $failing)->syncAll($this->user);
             self::fail('The second playlist should have failed.');
-        } catch (\Throwable) {
+        } catch (\DomainException $failure) {
+            self::assertSame('disk full', $failure->getMessage());
         }
 
         self::assertSame(['One'], $this->connection()->fetchFirstColumn('SELECT name FROM playlist'));
         self::assertSame(['a'], $this->connection()->fetchFirstColumn('SELECT title FROM recording'));
-        self::assertCount(1, $this->foundOn());
+        self::assertSame(['a'], $this->connection()->fetchFirstColumn('SELECT external_id FROM source_reference'));
+        self::assertSame(['2026-01-01 10:00:00+00'], $this->foundOn());
 
-        $this->source->save($healthy);
         $report = $this->sync->syncAll($this->user);
 
         self::assertSame(1, $report->added);
         self::assertSame(1, $report->unchanged);
         self::assertSame(['One', 'Two'], $this->connection()->fetchFirstColumn('SELECT name FROM playlist ORDER BY name'));
-        self::assertCount(2, $this->foundOn());
+        self::assertSame(['2026-01-01 10:00:00+00', '2026-02-01 10:00:00+00'], $this->foundOn());
     }
 
     #[Test]
@@ -377,27 +411,28 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
     }
 
     #[Test]
-    public function the_key_and_bpm_of_many_recordings_are_looked_up_in_pages(): void
+    public function the_key_and_bpm_of_more_recordings_than_a_page_holds_are_all_looked_up(): void
     {
-        $ids = array_map(static fn (int $n): string => 't'.$n, range(1, 7));
+        $ids = array_map(static fn (int $n): string => 't'.$n, range(1, 100));
         $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1', FakeSource::items($ids))], array_map(static fn (string $id): FakeTrack => FakeSource::track($id), $ids)));
 
-        self::assertSame(7, $this->sync->syncAll($this->user)->lookedUp);
-        self::assertSame(7, $this->connection()->fetchOne("SELECT count(*) FROM audio_features WHERE status = 'found'"));
+        self::assertSame(100, $this->sync->syncAll($this->user)->lookedUp);
+        self::assertSame(100, $this->connection()->fetchOne("SELECT count(*) FROM audio_features WHERE status = 'found'"));
     }
 
-    private function sync(AudioFeatureProvider $provider): PlaylistIndexSync
+    private function sync(AudioFeatureProvider $provider, ?PlaylistRepository $playlists = null): PlaylistIndexSync
     {
         $connection = $this->connection();
 
         return new PlaylistIndexSync(
             new FakeMusicSource($this->source, new Logger('test', [$this->sourceLog])),
-            new DoctrinePlaylistRepository($this->entityManager()),
+            $playlists ?? new DoctrinePlaylistRepository($this->entityManager()),
             new RecordingResolver(new DbalRecordingStore($connection)),
             new DbalLikedSongStore($connection),
             new DbalFoundOnStore($connection),
             new AudioFeatureFill($provider, new DbalAudioFeatureStore($connection), 2),
             new DbalTransaction($connection),
+            new DoctrineUnitOfWork($this->entityManager()),
             new Logger('sync', [$this->syncLog]),
         );
     }

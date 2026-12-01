@@ -167,6 +167,26 @@ final class SuggestionCandidatesTest extends DatabaseTestCase
     }
 
     #[Test]
+    public function what_only_someone_else_has_liked_or_put_in_a_playlist_is_not_in_her_pool(): void
+    {
+        $source = $this->given(['selected'], [FakeSource::track('selected', '8A', 110.0), FakeSource::track('mine', '8A', 111.0)], ['mine']);
+        $connection = $this->connection();
+        $connection->insert('app_user', ['id' => self::OTHER_USER]);
+        foreach (['theirs-liked', 'theirs-listed'] as $n => $externalId) {
+            $recording = \sprintf('019ab0c0-3333-7000-8000-00000000000%d', $n);
+            $connection->insert('recording', ['id' => $recording, 'title' => $externalId, 'artists' => '{x}', 'duration_ms' => 1]);
+            $connection->insert('source_reference', ['source' => 'fake', 'external_id' => $externalId, 'recording_id' => $recording]);
+            $connection->insert('audio_features', ['recording_id' => $recording, 'status' => 'found', 'camelot_key' => '8A', 'key_origin' => 'fake', 'bpm' => 111, 'bpm_origin' => 'fake', 'fetched_at' => '2026-01-01T00:00:00+00:00']);
+        }
+        $connection->insert('liked_song', ['user_id' => self::OTHER_USER, 'source' => 'fake', 'external_id' => 'theirs-liked']);
+        $connection->insert('playlist', ['id' => '019ab0c0-4444-7000-8000-000000000001', 'user_id' => self::OTHER_USER, 'source' => 'fake', 'external_id' => 'theirs',
+            'name' => 'Theirs', 'snapshot_id' => 's1', 'editable' => 1, 'items_known' => 1, 'track_count' => 1]);
+        $connection->insert('playlist_item', ['playlist_id' => '019ab0c0-4444-7000-8000-000000000001', 'position' => 0, 'source' => 'fake', 'external_id' => 'theirs-listed']);
+
+        self::assertSame(['mine'], $this->found($source));
+    }
+
+    #[Test]
     public function only_for_her_own_playlist(): void
     {
         $source = $this->given(['selected'], [FakeSource::track('selected', '8A', 110.0), FakeSource::track('a', '8A', 110.0)], ['a']);

@@ -32,6 +32,7 @@ final readonly class PlaylistIndexSync
         private FoundOnStore $foundOn,
         private AudioFeatureFill $audioFeatures,
         private Transaction $transaction,
+        private UnitOfWork $unitOfWork,
         private LoggerInterface $logger,
     ) {
     }
@@ -47,7 +48,7 @@ final readonly class PlaylistIndexSync
             $outcome = $this->playlist($user, $playlist);
             ++$outcomes[$outcome];
             // The index of a long run holds only what the tracker needs for the next playlist.
-            $this->playlists->forgetLoaded();
+            $this->unitOfWork->clear();
             $this->logger->log('unchanged' === $outcome ? LogLevel::DEBUG : LogLevel::INFO, 'index.playlist_synced', [
                 'n' => $n + 1,
                 'total' => $total,

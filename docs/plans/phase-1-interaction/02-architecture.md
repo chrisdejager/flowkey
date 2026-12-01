@@ -211,12 +211,13 @@ erDiagram
 
 Query outlines:
 
-- **Suggestions**: the pool — `liked_song` of the user plus the `playlist_item`s of all her playlists (followed and
-  read-only too), in the source playlist's source → `source_reference` → `recording` →
-  `audio_features` with `status = found`, `camelot_key = ANY(:neighbours)` and `bpm BETWEEN :low AND :high`; minus
-  the recordings in the source playlist; left join `found_on` and the labels (`label_playlist` → `playlist_item` →
-  `source_reference`, aggregated per recording). A recording under several references is picked once
-  (`DISTINCT ON`): liked first, then the latest `added_at`, then the lowest id. The label filter and the sort with its tie-breaks run in PHP
+- **Suggestions**: `audio_features` with `status = found`, `camelot_key = ANY(:neighbours)` and
+  `bpm BETWEEN :low AND :high` (index `audio_features_key_bpm`) → `recording` → its `source_reference`s in the source
+  playlist's source → the pool per reference (`PoolReferences::placesOf`: her `liked_song` rows and the `playlist_item`s
+  of all her playlists, followed and read-only too); minus the recordings in the source playlist; left join `found_on`
+  and the labels (`label_playlist` → `playlist_item` → `source_reference`, aggregated per recording). A recording under
+  several references is picked once (`DISTINCT ON`): liked first, then the latest `added_at`, then the lowest external
+  id. The label filter and the sort with its tie-breaks run in PHP
   (`Library\Domain`), on the candidates of one request (measured on the full library, 14.9k recordings: 750 for four keys and a 13 BPM window; the
   query takes 26 ms, it starts from `audio_features_key_bpm` and reaches the pool through the recording's references), so
   the matching rules are unit-tested.

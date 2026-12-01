@@ -45,7 +45,7 @@ Library/
   Application/
     Port/MusicSource.php, AudioFeatureProvider.php, CurrentUser.php, SourceTrack.php, SourcePlaylist.php, ChangeRefused.php
     Command/  InsertTrack(+Handler), RemoveTrack, RefreshSourcePlaylist, RefreshIndex, CreateLabel, LinkLabelPlaylist, UnlinkLabelPlaylist
-    Sync/PlaylistIndexSync.php, RecordingResolver.php, AudioFeatureFill.php, EarliestAddedAt.php, SyncReport.php, Transaction.php,
+    Sync/PlaylistIndexSync.php, RecordingResolver.php, AudioFeatureFill.php, EarliestAddedAt.php, SyncReport.php, Transaction.php, UnitOfWork.php,
          the stores it writes through: RecordingStore, LikedSongStore, FoundOnStore, AudioFeatureStore (interfaces)
     Query/ GetSuggestions.php (handler) + read-side interfaces: SuggestionCandidates, PlaylistsQuery, PlaylistDetailQuery,
            PlaylistsOfTrackQuery, LabelsQuery, IndexStatusQuery, and their view classes
@@ -230,6 +230,7 @@ final class RecordingResolver {      // one-way door 1: by source reference, els
     public function resolveAll(array $tracks): array;
 }
 interface Transaction { public function run(\Closure $work): mixed; }   // DbalTransaction; nested use joins the outer one
+interface UnitOfWork { public function clear(): void; }                  // DoctrineUnitOfWork: forgets every loaded entity, labels too
 final class PlaylistIndexSync {
     public function syncAll(UserId $user): SyncReport;                       // per playlist one transaction (recordings, items, found on), Liked songs, then AudioFeatureFill;
                                                                              // logs index.playlist_synced per playlist
@@ -421,23 +422,26 @@ sequenceDiagram
     participant R as RecordingResolver
     participant P as PlaylistRepository
     participant F as FoundOnStore
+    participant U as UnitOfWork
     participant A as AudioFeatureFill
 
     H->>S: syncAll(user)
     S->>Src: playlists()
-    loop each playlist whose snapshot changed or is new (one transaction each)
-        S->>Src: items(ref)
-        S->>R: resolveAll(tracks of the playlist)
-        S->>F: recordEarliest(user, earliest added at per recording)
-        S->>P: save(playlist replaced by source)
-        S->>P: forgetLoaded() (the unit of work stays small)
+    loop each playlist
+        opt snapshot changed or new (one transaction)
+            S->>Src: items(ref)
+            S->>R: resolveAll(tracks of the playlist)
+            S->>F: recordEarliest(user, earliest added at per recording)
+            S->>P: save(playlist replaced by source)
+        end
+        S->>U: clear() (every loaded entity, so the flush stays small)
         S->>S: log index.playlist_synced (n, total, ms)
     end
     S->>Src: likedSongs()
     S->>R: resolveAll(Liked songs)
     S->>S: LikedSongStore.replace(user, Liked songs), recordEarliest (one transaction)
     S->>A: fillMissing(user)
-    A->>A: AudioFeatureProvider.lookup in batches, store found and not found
+    A->>A: missing() per page of 20 batches, lookup per batch, store found and not found
     S-->>H: SyncReport
 ```
 
