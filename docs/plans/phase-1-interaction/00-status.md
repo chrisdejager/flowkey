@@ -82,6 +82,8 @@ Each with its cost to change; details in the slice logs.
   later, needs phase 2. Slice 12 also adds a search field to "Open a playlist" and multi-select linking with
   select all on the labels screen. Spike (slice 11) must check that tracks of followed playlists are readable in
   development mode.
+- 2026-12-01 (Chris): the quality gates run locally only; `quality.yml` is a manual run. The free Actions minutes ran
+  out. Every PR body says which gates ran green on which commit (code-quality skill).
 
 ## Notes for a fresh session
 - Chat with Chris in Dutch; number open questions. The repo is English.
