@@ -211,10 +211,12 @@ erDiagram
 
 Query outlines:
 
-- **Suggestions**: `liked_song` of the user in the source playlist's source → `source_reference` → `recording` →
+- **Suggestions**: the pool — `liked_song` of the user plus the `playlist_item`s of all her playlists (followed and
+  read-only too), in the source playlist's source → `source_reference` → `recording` →
   `audio_features` with `status = found`, `camelot_key = ANY(:neighbours)` and `bpm BETWEEN :low AND :high`; minus
   the recordings in the source playlist; left join `found_on` and the labels (`label_playlist` → `playlist_item` →
-  `source_reference`, aggregated per recording). The label filter and the sort with its tie-breaks run in PHP
+  `source_reference`, aggregated per recording). A recording under several references is picked once
+  (`DISTINCT ON`): liked first, then the latest `added_at`, then the lowest id. The label filter and the sort with its tie-breaks run in PHP
   (`Library\Domain`), on at most a few hundred candidates, so the matching rules are unit-tested.
 - **Playlists of a track**: `playlist_item` → `source_reference` with the selected recording, grouped per playlist
   (`min(position)`), excluding the source playlist, ordered by name.

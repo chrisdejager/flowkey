@@ -9,7 +9,9 @@ doctrine:
             label_id: App\Library\Infrastructure\Doctrine\Types\LabelIdType
             snapshot_id: App\Library\Infrastructure\Doctrine\Types\SnapshotIdType
 
-        profiling_collect_backtrace: '%kernel.debug%'
+        # The profiler's backtrace per query exhausted the memory of the index refresh on a real-shaped library
+        # (slice 12); the SQL stays in the profiler and the structured logs, the call site is one `--no-debug` away.
+        profiling_collect_backtrace: false
     orm:
         validate_xml_mapping: true
         naming_strategy: doctrine.orm.naming_strategy.underscore

@@ -66,7 +66,7 @@ normal requests and test runs pay nothing.
 
 ## Reproduce a problem locally
 
-- `make fixtures` resets the fake source to `fixtures/exportify-sample/` and refreshes the index from it through the
+- `make fixtures` resets the fake source to `fixtures/library-sample/` (the real-shaped sample; tests use `fixtures/exportify-sample/`) and refreshes the index from it through the
   real sync, so every session starts from the same state.
 - The fake source's whole state is `api/var/fake-source/state.json`, readable JSON: look at it, or edit it and run
   `docker compose exec php bin/console flowkey:index:refresh` to see what the sync does with a change in the source.

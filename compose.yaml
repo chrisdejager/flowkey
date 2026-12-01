@@ -21,7 +21,7 @@ services:
       - "host.docker.internal:host-gateway"
     volumes:
       - ./api:/app
-      # Next to /app, so `../fixtures/exportify-sample` is the same path in the container and on the host.
+      # Next to /app, so `../fixtures/library-sample` is the same path in the container and on the host.
       - ./fixtures:/fixtures:ro
     depends_on:
       db:

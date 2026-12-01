@@ -43,4 +43,14 @@ she or Chris can click through on the fixture sample (`fixtures/exportify-sample
     up the server and the repository variables; the first push to `main` after that deploys.
 11. **Spike** (guided, with Chris; outside autopilot) — `spike/` scripts with his Spotify app: insert at a position,
     insert and remove in a mixed playlist and which transitions survive, latency of play and seek. Proof:
-    `spike.md` with the findings.
+    `spike.md` with the findings. Added 2026-12-01: can the app read the tracks of a playlist she follows but does
+    not own (slice 12 counts them as suggestions)?
+12. **Real-shaped library** — added 2026-12-01 (Chris, after her real Exportify export: 1567 playlists, ~16k tracks,
+    Liked holds only 723 of the 5832 tracks in her sets). (a) Suggestions come from Liked songs **plus every track in
+    the playlists of her library** (her own and the ones she follows); spec, glossary and the SQL pre-filter change.
+    (b) `fixtures/library-sample/`: an anonymised subset of her export (158 playlists, 13 followed and read-only),
+    seeded on the previews and by `make fixtures`; tests and `make e2e` keep the fictional `exportify-sample`.
+    (c) "Open a playlist" gets a centred search field (autofocus, case-insensitive substring, Enter opens the first
+    hit); without a query it shows the recently opened playlists. (d) Linking playlists to a label uses the same
+    search, with a checkbox per hit and "Select all / Deselect all" over the hits, linked in one action. Proof: Behat
+    for the pool, component tests for both search fields, the Playwright flow opens its playlist through the search.

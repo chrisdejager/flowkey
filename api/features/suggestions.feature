@@ -1,5 +1,5 @@
 Feature: US4 — Mode Suggestions
-  As a DJ I want to see tracks from all my Liked songs that fit harmonically and in tempo, with key, BPM and labels,
+  As a DJ I want to see tracks from my whole library (Liked songs and all my playlists) that fit harmonically and in tempo, with key, BPM and labels,
   my most recent finds first.
 
   Scenario: Only matches within the limits
@@ -16,3 +16,9 @@ Feature: US4 — Mode Suggestions
   Scenario: A classic keeps the year it was found
     Given "Track N" was added to "Flowing 2023" in 2023 and to "Flowing 2026" in 2026
     Then "Track N" shows the year 2023
+
+  Scenario: Suggestions come from my whole library
+    Given "Track H" matches but is in none of my playlists and not in my Liked songs
+    And "Track J" matches and is only in a playlist I follow
+    Then "Track H" is not in the suggestions
+    And "Track J" is in the suggestions

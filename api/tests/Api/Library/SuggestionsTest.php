@@ -26,14 +26,14 @@ final class SuggestionsTest extends ApiTestCase
         self::assertSame(['low' => 102.11, 'high' => 122.11], $body['bpm']);
         self::assertIsArray($body['suggestions']);
         self::assertSame(
-            [['Iron Lattice', 2025], ['Basalt Choir', 2025], ['Night Market Loop', 2025], ['Tremor Garden', 2025], ['Ember Path', 2024],
-                ['Velvet Static', 2024], ['Paper Thunder', 2024], ['Hollow Sun', 2024], ['Red Clay Dance', 2023], ['Stone Circle', 2021]],
+            [['Moss & Ember', 2026], ['Iron Lattice', 2025], ['Basalt Choir', 2025], ['Night Market Loop', 2025], ['Tremor Garden', 2025], ['Ember Path', 2024],
+                ['Velvet Static', 2024], ['Paper Thunder', 2024], ['Hollow Sun', 2024], ['Red Clay Dance', 2023], ['Stone Circle', 2021]], // Moss & Ember is not liked: it is in playlists only, among them the followed, read-only Afterglow favourites
             array_map(static fn (mixed $s): array => \is_array($s) ? [$s['title'], $s['foundYear']] : [], $body['suggestions']),
         );
         self::assertSame(
             ['title' => 'Iron Lattice', 'artists' => ['Mika Holm'], 'key' => '9A', 'bpm' => 117.02, 'foundYear' => 2025, 'releaseYear' => 2026,
                 'durationMs' => 214000, 'source' => 'fake', 'reference' => 'Xr3wsk4HtE2keQBZ8PVcAu', 'labels' => []],
-            $body['suggestions'][0],
+            $body['suggestions'][1],
         );
     }
 
@@ -68,7 +68,7 @@ final class SuggestionsTest extends ApiTestCase
         self::assertResponseIsSuccessful();
         self::assertSame(
             ['Iron Lattice' => 2026, 'Basalt Choir' => 2025, 'Ember Path' => 2024, 'Velvet Static' => 2024, 'Night Market Loop' => 2024,
-                'Paper Thunder' => 2023, 'Tremor Garden' => 2021, 'Hollow Sun' => 2019, 'Stone Circle' => 2013, 'Red Clay Dance' => 2008],
+                'Paper Thunder' => 2023, 'Tremor Garden' => 2021, 'Hollow Sun' => 2019, 'Moss & Ember' => 2017, 'Stone Circle' => 2013, 'Red Clay Dance' => 2008],
             array_column($this->suggestions(), 'releaseYear', 'title'),
         );
     }
@@ -83,7 +83,7 @@ final class SuggestionsTest extends ApiTestCase
         self::assertResponseIsSuccessful();
         self::assertSame(
             ['Basalt Choir' => 112.02, 'Night Market Loop' => 111.02, 'Hollow Sun' => 113.96, 'Velvet Static' => 110.11, 'Ember Path' => 109.11,
-                'Red Clay Dance' => 108.96, 'Iron Lattice' => 117.02, 'Stone Circle' => 117.88, 'Tremor Garden' => 106.11, 'Paper Thunder' => 119.96],
+                'Red Clay Dance' => 108.96, 'Iron Lattice' => 117.02, 'Stone Circle' => 117.88, 'Tremor Garden' => 106.11, 'Paper Thunder' => 119.96, 'Moss & Ember' => 103.11],
             array_column($this->suggestions(), 'bpm', 'title'),
         );
     }
@@ -100,11 +100,11 @@ final class SuggestionsTest extends ApiTestCase
 
         self::assertResponseIsSuccessful();
         self::assertSame(
-            ['Ember Path' => ['Flowing'], 'Hollow Sun' => ['Lyrisch'], 'Red Clay Dance' => ['Flowing']],
+            ['Moss & Ember' => ['Flowing', 'Lyrisch'], 'Ember Path' => ['Flowing'], 'Hollow Sun' => ['Lyrisch'], 'Red Clay Dance' => ['Flowing']],
             array_column($this->suggestions(), 'labels', 'title'),
         );
         $this->client->request('GET', $this->url('?labels='.$lyrisch));
-        self::assertSame(['Hollow Sun' => ['Lyrisch']], array_column($this->suggestions(), 'labels', 'title'));
+        self::assertSame(['Moss & Ember' => ['Flowing', 'Lyrisch'], 'Hollow Sun' => ['Lyrisch']], array_column($this->suggestions(), 'labels', 'title'));
     }
 
     #[Test]
@@ -115,7 +115,7 @@ final class SuggestionsTest extends ApiTestCase
         $this->client->request('GET', $this->url('?labels=&sort=found'));
 
         self::assertResponseIsSuccessful();
-        self::assertCount(10, $this->suggestions());
+        self::assertCount(11, $this->suggestions());
     }
 
     /** @return iterable<string, array{string}> */

@@ -36,7 +36,7 @@ COPY --from=app api/config /app/config
 COPY --from=app api/migrations /app/migrations
 COPY --from=app api/public /app/public
 COPY --from=app api/src /app/src
-# Next to /app, as in compose.yaml: the seed reads ../fixtures/exportify-sample.
+# Next to /app, as in compose.yaml: the seed reads ../fixtures/library-sample (tests use exportify-sample).
 COPY --from=app fixtures /fixtures
 COPY prod-entrypoint.sh /usr/local/bin/prod-entrypoint.sh
 RUN composer dump-autoload --classmap-authoritative --no-dev \

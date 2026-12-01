@@ -1,7 +1,7 @@
 # Flowkey — functional spec (v1)
 
 Flowkey helps a DJ find fitting tracks quickly from a Spotify playlist and insert them into that playlist straight
-away. It works in two ways: suggestions by key and BPM from all her Liked songs, or other playlists (such as earlier
+away. It works in two ways: suggestions by key and BPM from her whole library (Liked songs and all her playlists), or other playlists (such as earlier
 sets) that already contain the selected track. Our first user is an Ecstatic Dance DJ; nothing in the model is
 specific to Ecstatic Dance — her rhythms are labels she defines herself.
 
@@ -13,7 +13,7 @@ The phasing of this scope is in [`roadmap.md`](roadmap.md). Terms are defined in
 
 - Spotify login, open a playlist, select a track
 - Labels she defines herself (e.g. her rhythms), each fed by one or more playlists
-- Mode **Suggestions**: matching tracks from all Liked songs by key (Camelot) and BPM, with labels and the year she
+- Mode **Suggestions**: matching tracks from her whole library (the pool: Liked songs plus every track in her playlists) by key (Camelot) and BPM, with labels and the year she
   found the track shown, an optional label filter, and a sort choice: newest found (default), newest release or
   closest BPM
 - Mode **Playlists**: every playlist that contains the selected track, alphabetically, with the 2 tracks before and
@@ -42,13 +42,14 @@ The phasing of this scope is in [`roadmap.md`](roadmap.md). Terms are defined in
 | Source playlist | The playlist she opens and builds in. Tracks are inserted here. |
 | Selected track | The track in the source playlist the active mode is about. |
 | Candidate | The one track in the Suggestions list or an opened playlist she is considering. |
-| Liked songs | Her standard Liked list; the only source of suggestions. |
+| Liked songs | Her standard Liked list; part of the pool. |
+| Pool | Where suggestions come from: Liked songs plus every track in any of her playlists, her own and the ones she follows, editable or not. Each recording once. |
 | Label | A name she defines, e.g. her rhythms Flowing, Staccato, Chaos, Lyrisch and Stilte. A track can have several. |
 | Label playlist | A playlist linked to a label; its tracks have that label. A label can have several, e.g. "Flowing 2025" and "Flowing 2026". |
 | Found on | The date she first added a recording to any of her playlists or Liked songs. |
 | Mode | Suggestions or Playlists: the two views next to the source playlist. |
 | Camelot code | Notation for key: 1–12 plus A (minor) or B (major), e.g. 8A. |
-| Match | A Liked song within the key and BPM limits of the selected track. |
+| Match | A track in the pool within the key and BPM limits of the selected track. |
 | Index | Local copy of all her playlists (about 1,000), the tracks in them, and key/BPM per track. |
 | Recording | The track itself, independent of any music source. |
 | Source reference | The id of a recording in one music source (v1: a Spotify track id). |
@@ -64,7 +65,7 @@ drag, and the time in minutes and seconds. The bar is a one-way remote control: 
 the app only sends commands and counts the progress itself. When the app loses focus the player turns grey and
 freezes; when focus returns it is reset and stopped.
 
-**Mode Suggestions** shows matches from Liked songs (see Matching rules). On top: a multi-select label filter and the
+**Mode Suggestions** shows matches from the pool (see Matching rules). On top: a multi-select label filter and the
 sort order: newest found (default), newest release or closest BPM. Each match shows title, artist, key, BPM, labels,
 the year it was found and the release year.
 
@@ -143,7 +144,7 @@ Scenario: Switch mode keeps the selection
 
 ### US4 — Mode Suggestions
 
-As a DJ I want to see tracks from all my Liked songs that fit harmonically and in tempo, with key, BPM and labels,
+As a DJ I want to see tracks from my whole library (Liked songs and all my playlists) that fit harmonically and in tempo, with key, BPM and labels,
 my most recent finds first.
 
 ```gherkin
@@ -173,9 +174,11 @@ Scenario: A classic keeps the year it was found
   Given "Track N" was added to "Flowing 2023" in 2023 and to "Flowing 2026" in 2026
   Then "Track N" shows the year 2023
 
-Scenario: Suggestions come from Liked songs
-  Given "Track H" matches but is not in my Liked songs
+Scenario: Suggestions come from my whole library
+  Given "Track H" matches but is in none of my playlists and not in my Liked songs
+  And "Track J" matches and is only in a playlist I follow
   Then "Track H" is not in the suggestions
+  And "Track J" is in the suggestions
 
 Scenario: Tracks already in the source playlist are hidden
   Given "Track B" is already in the source playlist
@@ -383,7 +386,7 @@ Scenario: Nightly sync
 
 ## Matching rules
 
-A Liked song is a match when it passes every filter below. Labels are shown per match when the track is in one or
+A track in the pool is a match when it passes every filter below. Labels are shown per match when the track is in one or
 more label playlists.
 
 **Sort order.** She picks one; ties are broken by ascending absolute BPM difference, then artist, then title.
@@ -399,11 +402,15 @@ Recordings without the sorted date go last.
 | --- | --- | --- |
 | 1 | Key | Camelot neighbours: same code, ±1 on the wheel (12 borders 1), or the same number with the other letter. For 8A: 8A, 7A, 9A, 8B. |
 | 2 | BPM | Candidate BPM between selected −10 and +10 (absolute BPM, limits inclusive). |
-| 3 | Source | Candidate is in Liked songs. |
+| 3 | Source | Candidate is in the pool: Liked songs or any of her playlists (followed and read-only ones too). |
 | 4 | Not double | Candidate is not yet in the source playlist. |
 | 5 | Label (optional) | When one or more labels are chosen: candidate has at least one of them. |
 
 Tracks without key or BPM are never a match, and get no suggestions themselves.
+
+**One reference per recording.** A recording that sits in the pool under several references (the same track as two
+Spotify ids) is suggested once, with the reference she liked last; if she never liked it, the one most recently added
+to a playlist; then the lowest id. "Found on" is not affected: it is the earliest add over everything.
 
 ## Data and sync
 

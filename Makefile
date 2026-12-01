@@ -59,8 +59,8 @@ psql: ## psql on the dev database
 
 # Resets the fake source to the fixture state (var/fake-source/state.json) and indexes it through the real sync, as
 # phase 2 will do against Spotify (architecture, decision 3).
-fixtures: ## Reset the fake source to fixtures/exportify-sample and refresh the index from it
-	docker compose exec php bin/console flowkey:fake-source:seed ../fixtures/exportify-sample
+fixtures: ## Reset the fake source to fixtures/library-sample and refresh the index from it
+	docker compose exec php bin/console flowkey:fake-source:seed ../fixtures/library-sample
 	docker compose exec php bin/console flowkey:index:refresh
 
 test: phpunit behat fe-test ## Run all tests (backend PHPUnit and Behat, frontend Vitest)

@@ -35,6 +35,8 @@ final class SuggestionsContext implements Context
     private array $tracks = [];
     /** @var array<string, list<FakeItem>> by playlist name, the source playlist first */
     private array $playlists = [];
+    /** @var list<string> names of the playlists she follows but cannot edit */
+    private array $followed = [];
     /** @var list<FakeItem> */
     private array $likedSongs = [];
     /** @var list<array{title: string, key: string, bpm: float, foundYear: int|null}>|null */
@@ -48,7 +50,7 @@ final class SuggestionsContext implements Context
     public function anEmptyIndexAndTheSourcePlaylist(): void
     {
         Database::empty($this->connection);
-        $this->tracks = $this->playlists = $this->likedSongs = [];
+        $this->tracks = $this->playlists = $this->likedSongs = $this->followed = [];
         $this->suggestions = null;
         $this->select('8A', 110.0);
     }
@@ -92,6 +94,34 @@ final class SuggestionsContext implements Context
         $this->playlists[$first][] = new FakeItem($title, \sprintf('%d-04-10T10:00:00+00:00', $firstYear));
         $this->playlists[$second][] = new FakeItem($title, \sprintf('%d-02-14T10:00:00+00:00', $secondYear));
         $this->liked($title, \sprintf('%d-02-14T10:00:00+00:00', $secondYear));
+    }
+
+    #[Given('":title" matches but is in none of my playlists and not in my Liked songs')]
+    public function matchesButIsNowhere(string $title): void
+    {
+        $selected = $this->tracks['Track A'];
+        $this->track($title, $selected->key, $selected->bpm);
+    }
+
+    #[Given('":title" matches and is only in a playlist I follow')]
+    public function matchesAndIsOnlyInAFollowedPlaylist(string $title): void
+    {
+        $selected = $this->tracks['Track A'];
+        $this->track($title, $selected->key, $selected->bpm);
+        $this->playlists['Followed mix'][] = new FakeItem($title, self::ADDED_AT);
+        $this->followed[] = 'Followed mix';
+    }
+
+    #[Then('":title" is in the suggestions')]
+    public function isInTheSuggestions(string $title): void
+    {
+        Assert::assertContains($title, array_column($this->suggestions(), 'title'));
+    }
+
+    #[Then('":title" is not in the suggestions')]
+    public function isNotInTheSuggestions(string $title): void
+    {
+        Assert::assertNotContains($title, array_column($this->suggestions(), 'title'));
     }
 
     #[Then('the suggestions only contain tracks in :a, :b, :c or :d')]
@@ -141,7 +171,7 @@ final class SuggestionsContext implements Context
     {
         if (null === $this->suggestions) {
             $this->source->save(new FakeSourceState(
-                array_map(static fn (string $name, array $items): FakePlaylist => new FakePlaylist(self::id($name), $name, true, 'snapshot-'.self::id($name), $items),
+                array_map(fn (string $name, array $items): FakePlaylist => new FakePlaylist(self::id($name), $name, !\in_array($name, $this->followed, true), 'snapshot-'.self::id($name), $items),
                     array_keys($this->playlists), array_values($this->playlists)),
                 array_values($this->tracks),
                 $this->likedSongs,

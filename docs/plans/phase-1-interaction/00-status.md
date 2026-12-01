@@ -27,6 +27,7 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - [x] 9. Sync on return and refresh — [log](slices/09-sync-on-return-and-refresh.md)
 - [x] 10. VPS, as branch previews — [log](slices/10-vps.md) (first deploy: Chris)
 - [ ] 11. Spike (guided)
+- [x] 12. Real-shaped library (autopilot, branch `phase-1-interaction/12-real-shaped-library`)
 
 ## Assumptions and open questions
 Each with its cost to change; details in the slice logs.
@@ -74,6 +75,13 @@ Each with its cost to change; details in the slice logs.
   workflow plus a script on the server), instead of `compose.vps.yaml` and `make deploy` by hand. CI builds the prod
   images per commit; the preview of `main` is what she tries; basic auth is branch-previews' htpasswd. Gate 2,
   decision 11 is updated.
+
+- 2026-12-01 (Chris, with her): suggestions come from Liked songs **plus all tracks in the playlists of her library**,
+  her own and the ones she follows (she does not like every track she uses; 723 of the 5832 tracks in her sets are
+  liked). Per-user choice of which playlists count: later. Copying playlists to Liked songs (one or all at once):
+  later, needs phase 2. Slice 12 also adds a search field to "Open a playlist" and multi-select linking with
+  select all on the labels screen. Spike (slice 11) must check that tracks of followed playlists are readable in
+  development mode.
 
 ## Notes for a fresh session
 - Chat with Chris in Dutch; number open questions. The repo is English.

@@ -73,7 +73,9 @@ Playback/
 
 ```text
 api/flowkey-api.ts, api/types.ts        HttpClient wrapper and the response/command types
-playlists/playlist-picker.component.ts  open a source playlist (route /)
+playlists/playlist-picker.component.ts  open a source playlist (route /): search, else the recent ones
+playlists/playlist-search.ts, playlist-search.component.ts  the shared name search (substring, Enter, Escape), the recent ids in localStorage
+labels/link-playlists.component.ts      search, checkbox per hit, select all, "Link N playlists" (LabelsStore.linkMany)
 set/set-page.component.ts               the two columns (route /set/:playlistId)
 set/set.store.ts                        signals: playlist, selected position, mode, candidate, label filter, sort, playlists of the track, opened playlist
 set/source-playlist.component.ts (with the insert slots), selected-track.component.ts
@@ -181,7 +183,7 @@ interface LabelRepository {
     public function save(Label $label): void;
 }
 
-final readonly class Candidate {     // the reference is the one in her Liked songs; labels: list<LabelTag>, none by default
+final readonly class Candidate {     // the reference is the one picked from the pool (liked last, else added last); labels: list<LabelTag>, none by default
     /** @param list<string> $artists */
     public function __construct(RecordingId $recording, TrackReference $reference, string $title, array $artists, CamelotKey $key,
         Bpm $bpm, ?DateTimeImmutable $foundOn, ?ReleaseDate $released, int $durationMs, array $labels = []);   // durationMs: slice 8, the player bar's end of track
@@ -256,7 +258,7 @@ final class GetSuggestions {
     // slice 2: __invoke(UserId, PlaylistId, Position); SuggestionsView {reason, keys, bpm {low, high}, suggestions}
 }
 interface SuggestionCandidates {
-    /** Liked songs in the source playlist's source, key in $keys, BPM in $window, not in $source, with labels and found on */
+    /** The pool (Liked songs and all her playlists' items) in the source playlist's source, key in $keys, BPM in $window, not in $source, with labels and found on */
     public function find(UserId $user, PlaylistId $source, array $keys, BpmWindow $window): array;
 }
 interface PlaylistsQuery { public function forUser(UserId $user): array; }
@@ -537,7 +539,9 @@ PHPUnit unless marked. Names are the test methods; each line says what it assert
   `an_artist_name_with_a_comma_or_quote_stays_one_artist` (slice 2)
 
 `tests/Integration/Library/Dbal/SuggestionCandidatesTest`
-- `only_liked_songs_in_the_key_set_and_bpm_window`
+- `only_the_pool_in_the_key_set_and_bpm_window`
+- `a_track_in_none_of_her_playlists_nor_liked_is_not_in_the_pool_but_one_in_any_playlist_is`
+- `a_recording_in_the_pool_under_several_references_comes_once_liked_first_then_the_latest_added`
 - `excludes_recordings_already_in_the_source_playlist_also_under_another_id`
 - `excludes_recordings_without_key_or_bpm`
 - `collects_labels_over_all_linked_playlists`
