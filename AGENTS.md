@@ -11,7 +11,8 @@ harmonic key and BPM, sees which earlier sets a track was in, and inserts tracks
   conventions: **php-ddd-stack**. Running docker in Claude cloud sessions: **claude-cloud-docker**. These skills
   and software-factory's subagent roles (`slice-builder`, `reviewer`) come from
   [chrisdejager/skills](https://github.com/chrisdejager/skills) and are installed per user, not kept in this repo;
-  agents that don't load skills read them there.
+  agents that don't load skills read them there. The SessionStart hook in `.claude/settings.json` updates an
+  installed copy to the latest release, because a cloud environment's setup script is cached.
 - **Quality gates run locally, not in CI** (2026-12-01: the free Actions minutes ran out). `quality.yml` is a manual
   run only (Actions → quality → Run workflow), e.g. at the end of a phase with `full=true`. When more people work on
   the project, bring CI back on pull requests: a self-hosted runner, or a public repo (free minutes).
