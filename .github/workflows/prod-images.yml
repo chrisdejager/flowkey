@@ -32,7 +32,7 @@ jobs:
 
       # The docker-container builder, which can export a layer cache (npm ci and composer install are skipped when the
       # lock files did not change). The cache is an image in GHCR next to the app images, so the login below suffices.
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@v4
 
       - name: Log in to GHCR
         env:
