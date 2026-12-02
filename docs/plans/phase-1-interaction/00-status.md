@@ -9,8 +9,9 @@ Mode: autopilot (since 2026-11-23). Slices 1–5b on `phase-1-interaction/01-10`
 `phase-1-interaction/06-09` from `main` (Chris, 2026-11-27); slice 10 (VPS) and slice 11 (spike) after that, with Chris.
 
 ## Resume here
-Slice 10 on `phase-1-interaction/10-vps`: built, `make e2e` green locally; review and PR. Then Chris sets up the
-server and the repository variables (`docs/deploy.md`) and a push to `main` deploys. After that: slice 11 (spike).
+Slices 1–10 and 12 are merged; the preview of `main` runs on the VPS. In progress: `main` as an environment at
+`flowkey.chrisdejager.nl` (plan `docs/plans/environments/plan.md`, outside the slices). Next: slice 11 (spike,
+guided, with Chris).
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
@@ -84,6 +85,10 @@ Each with its cost to change; details in the slice logs.
   development mode.
 - 2026-12-01 (Chris): the quality gates run locally only; `quality.yml` is a manual run. The free Actions minutes ran
   out. Every PR body says which gates ran green on which commit (code-quality skill).
+
+- 2026-12-02 (Chris): `main` becomes an **environment** on its own hostname (`flowkey.chrisdejager.nl`), dumped
+  before every deploy and never pruned; previews stay disposable and start empty. Built in branch-previews, so it
+  suits any app; plan in `docs/plans/environments/plan.md`. The rename away from "preview" names comes later.
 
 ## Notes for a fresh session
 - Chat with Chris in Dutch; number open questions. The repo is English.
