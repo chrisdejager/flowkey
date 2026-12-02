@@ -19,6 +19,9 @@ harmonic key and BPM, sees which earlier sets a track was in, and inserts tracks
 - Branches: `<plan>/<NN>-<slice-name>` (e.g. `phase-1-interaction/01-tracer`), one per pull request, merged with a
   merge commit; `harness/<topic>` for changes to the way of working; `deps/<topic>` for a package update outside a
   plan. Details: software-factory, *Branches*.
+- Pull requests: when creating one, start its body with `Preview: https://flowkey--<branch>-preview.chrisdejager.nl`
+  (branch lowercased, every run of other characters one `-`: `phase-1-interaction/13-x` →
+  `phase-1-interaction-13-x`).
 - Token budget: show only the command output you need (failures, warnings, counts), read docs by section, batch
   calls. Details: software-factory, *Token budget*.
 - Spec: `docs/spec.md`. Roadmap and phases: `docs/roadmap.md`. Plans and progress: `docs/plans/<phase>/`. At the
