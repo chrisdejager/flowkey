@@ -57,6 +57,12 @@ gh secret   set PREVIEW_SSH_KEY         -R chrisdejager/flowkey < preview_key
 
 Until `PREVIEW_SSH_HOST` is set, `prod-images.yml` builds and pushes the images and skips the deploy.
 
+Update the script (also after every new `v1` of branch-previews):
+
+```bash
+sudo curl -fsSL -o /usr/local/bin/preview https://raw.githubusercontent.com/chrisdejager/branch-previews/v1/bin/preview && sudo chmod 755 /usr/local/bin/preview
+```
+
 Server settings in `/etc/preview.env`:
 
 ```bash
