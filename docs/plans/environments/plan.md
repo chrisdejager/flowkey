@@ -33,9 +33,9 @@ via cron and `restore` (step 3), prod secrets and acceptance (step 4, phase 3).
 6. **Dump before every deploy of an environment.** Optional per repo: `/srv/preview-config/<repo>/dump`, one line of
    compose arguments whose stdout is the dump, e.g. `exec -T db pg_dump -U flowkey -Fc flowkey`. branch-previews
    stays database-agnostic. The dump runs after the new images are pulled and before `down`, while the old version
-   still runs. It goes to `$PREVIEW_BACKUP_ROOT/<instance>/<UTC time>-<old sha>.dump` (default
+   still runs (nothing running: deploy without dump, with a note). It goes to `$PREVIEW_BACKUP_ROOT/<instance>/<UTC time>-<old sha>.dump` (default
    `/srv/preview-backups`, written as `.part`, renamed when non-empty); the newest `PREVIEW_KEEP_DUMPS` (default 14)
-   are kept. **A failed dump stops the deploy**, the old version keeps running. No `dump` file: deploy without dump.
+   are kept, counting manual ones. **A failed or empty dump stops the deploy**, the old version keeps running. No `dump` file: deploy without dump.
 7. **`preview dump <repo> <branch>`** runs the same dump by hand; step 3 puts it in cron. Not allowed for the CI key.
 8. `PREVIEW_URL` of an environment is its own hostname. `list` shows it next to the preview hostname.
 9. Basic auth stays per repo (`htpasswd`) and also covers the environment. Per-environment auth or secrets: step 4.
@@ -64,7 +64,10 @@ config files nothing changes).
   - `env_label <repo> <branch>`: the label from `environments`, validated (slug, no `--`, fits a DNS label), or empty.
   - `deploy`: the dump (decision 6) between pull and `down`; afterwards create, update or drop the symlink. A label
     already pointing at another repo's instance is an error, before anything stops.
-  - `is_environment <name>`: a symlink in `.hosts` points at it. Used by `prune`, `remove` and `cmd_ssh`.
+  - `env_link_of <name>`: the label whose symlink in `.hosts` points at it. `prune`, `remove` and the CI remove
+    check it under the instance lock and skip an environment with a note (CI gets success).
+  - A deploy or CI remove for a branch whose name cleans up to another branch's instance (`Main` vs `main`) is
+    refused, so it cannot take over or delete an environment.
   - `dump` command; `list` with the environment URL; usage text.
   - `nginx-config`: the preview blocks as now, plus the environment blocks (80 → 443, then 443) when
     `PREVIEW_ENV_HOST` is set. Shared parts in one function so the two blocks cannot drift.
@@ -80,7 +83,7 @@ Verification, as in branch-previews' `CLAUDE.md` (no server needed):
   `htpasswd`, 502 for an unknown label, a preview hostname still reaches the preview block, a `--` name never reaches
   the environment block, 301 on port 80.
 - Functions with a fake `PREVIEW_ROOT` and a stub `docker` on `PATH`: `prune` and `remove <repo>` skip an
-  environment; `cmd_ssh remove` refuses one; the dump file is written, rotated to N, and a failing dump stops
+  environment; the CI remove skips one, and an empty branch slug removes nothing; the dump file is written, rotated to N, and a failing dump stops
   `deploy` before `down`.
 
 ## Step 2: flowkey
