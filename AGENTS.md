@@ -7,13 +7,15 @@ harmonic key and BPM, sees which earlier sets a track was in, and inserts tracks
 
 ## How we work
 
-- Features go through the **software-factory** workflow: `.agents/skills/software-factory/SKILL.md`. Every code change
-  follows **code-quality**: `.agents/skills/code-quality/SKILL.md`. Stack conventions:
-  `.agents/skills/php-ddd-stack/SKILL.md`. Running docker in Claude cloud sessions:
-  `.agents/skills/claude-cloud-docker/SKILL.md`. Skills follow the Agent Skills standard; `.claude/skills` is a
-  symlink to `.agents/skills` because Claude Code only reads its own folder. Agents that don't load skills
-  automatically read these files. Subagent roles (`slice-builder`, `reviewer`) are defined in `.agents/agents/`;
-  `.claude/agents` is a symlink to it, for the same reason.
+- Features go through the **software-factory** workflow. Every code change follows **code-quality**. Stack
+  conventions: **php-ddd-stack**. Running docker in Claude cloud sessions: **claude-cloud-docker**. These skills
+  and software-factory's subagent roles (`slice-builder`, `reviewer`) come from
+  [chrisdejager/skills](https://github.com/chrisdejager/skills) and are installed per user, not kept in this repo;
+  agents that don't load skills read them there. The SessionStart hook in `.claude/settings.json` updates an
+  installed copy to the latest release, because a cloud environment's setup script is cached.
+- **Quality gates run locally, not in CI** (2026-12-01: the free Actions minutes ran out). `quality.yml` is a manual
+  run only (Actions → quality → Run workflow), e.g. at the end of a phase with `full=true`. When more people work on
+  the project, bring CI back on pull requests: a self-hosted runner, or a public repo (free minutes).
 - Branches: `<plan>/<NN>-<slice-name>` (e.g. `phase-1-interaction/01-tracer`), one per pull request, merged with a
   merge commit; `harness/<topic>` for changes to the way of working; `deps/<topic>` for a package update outside a
   plan. Details: software-factory, *Branches*.
