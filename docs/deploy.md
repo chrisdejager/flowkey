@@ -12,15 +12,15 @@ flowchart LR
     ci --> job[preview job<br/>branch-previews workflow]
     job -- "ssh: preview deploy flowkey &lt;branch&gt; &lt;sha&gt;<br/>+ compose.preview.yml" --> server
     subgraph server[VPS]
-        env["host nginx: environment block<br/>flowkey.chrisdejager.nl"] -- ".hosts/flowkey symlink" --> nginx
-        prev["host nginx: preview block<br/>flowkey--branch-preview.chrisdejager.nl"] -- unix socket --> nginx
+        host["host nginx: one server block<br/>flowkey.chrisdejager.nl<br/>flowkey--branch-preview.chrisdejager.nl"] -- "unix socket<br/>(flowkey: a symlink to flowkey--main)" --> nginx
         nginx[nginx<br/>built app + /api] --> php[php<br/>PHP-FPM, prod]
         php --> db[(db)]
         php --> vol[(fake-source volume)]
         db -. "pg_dump before each deploy of main" .-> dumps[(/srv/preview-backups/<br/>flowkey--main/)]
     end
     ghcr -. pull .-> server
-    dj([DJ]) -- HTTPS --> env
+    dj([DJ]) -- HTTPS --> host
+    job -. "commit status 'preview'<br/>with the URL" .-> pr([pull request])
 ```
 
 ## What runs
@@ -37,6 +37,9 @@ flowchart LR
   dumps the database (`pg_dump -Fc`) to `/srv/preview-backups/flowkey--main/<UTC time>-<old sha>.dump` and keeps the
   newest 14. If the dump fails, the deploy stops and the old version keeps running. Her labels are real work, so
   this is the safety net for a migration that goes wrong. Restore and a daily dump come later.
+- **The URL on the pull request**: after a deploy, the workflow posts a commit status `preview`; its *Details* link
+  next to the checks opens the preview (or, for `main`, `flowkey.chrisdejager.nl`). That is why the preview job in
+  `prod-images.yml` has `statuses: write`.
 - **Deleting a branch** removes its preview, volumes included. `main` is kept: an environment is only removed by
   `preview remove flowkey main` on the server.
 
@@ -70,6 +73,13 @@ printf 'exec -T db pg_dump -U flowkey -Fc flowkey\n' > /srv/preview-config/flowk
 
 After a change to `/etc/preview.env`: `preview nginx-config | sudo tee …`, `sudo nginx -t`, one reload. The
 environment hostname appears at the next deploy of `main`.
+
+The directory for the dumps, and the nightly cleanup of previews not deployed for 14 days (`main` is kept):
+
+```bash
+sudo install -d -o deploy -g deploy -m 700 /srv/preview-backups
+echo '0 4 * * * deploy /usr/local/bin/preview prune 14' | sudo tee /etc/cron.d/preview-prune
+```
 
 Basic auth for all flowkey previews and the environment, on the server (a hash, never the password itself; only a
 person sets it):

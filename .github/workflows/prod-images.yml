@@ -61,6 +61,9 @@ jobs:
     needs: build
     if: ${{ !failure() && !cancelled() && vars.PREVIEW_SSH_HOST != '' }}
     uses: chrisdejager/branch-previews/.github/workflows/preview.yml@v1
+    permissions:
+      contents: read
+      statuses: write   # the 'preview' link with the URL on the commit and its pull request
     with:
       ssh_host: ${{ vars.PREVIEW_SSH_HOST }}
       ssh_known_hosts: ${{ vars.PREVIEW_SSH_KNOWN_HOSTS }}
