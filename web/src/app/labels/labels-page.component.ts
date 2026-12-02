@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Label, PlaylistSummary } from '../api/types';
+import { Label } from '../api/types';
+import { LinkPlaylistsComponent } from './link-playlists.component';
 import { labelChipClass } from './label-colour';
 import { CommandFailure, LabelsStore } from './labels.store';
 
@@ -10,7 +11,7 @@ import { CommandFailure, LabelsStore } from './labels.store';
  */
 @Component({
   selector: 'app-labels-page',
-  imports: [RouterLink],
+  imports: [RouterLink, LinkPlaylistsComponent],
   providers: [LabelsStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -50,15 +51,8 @@ import { CommandFailure, LabelsStore } from './labels.store';
                 <li class="none muted">No playlists linked yet.</li>
               }
             </ul>
-            @let available = unlinked(label);
-            @if (available.length > 0) {
-              <select [disabled]="store.busy()" [attr.aria-label]="'Link a playlist to ' + label.name" (change)="link($event, label.id)">
-                <option value="">Link a playlist…</option>
-                @for (playlist of available; track playlist.id) {
-                  <option [value]="playlist.id">{{ playlist.name }}</option>
-                }
-              </select>
-            }
+            <app-link-playlists [labelName]="label.name" [playlists]="store.playlists()" [linkedIds]="linkedIds(label)" [busy]="store.busy()"
+              (link)="store.linkMany(label.id, $event)" />
           </li>
         } @empty {
           <li class="none muted">No labels yet. Create the first one below.</li>
@@ -87,12 +81,10 @@ import { CommandFailure, LabelsStore } from './labels.store';
     .linked > li.none { background: none; border: 0; padding: 0; }
     .x { font: inherit; width: var(--touch); height: var(--touch); border: 0; background: transparent; color: var(--text-muted); cursor: pointer; }
     .x:hover:not(:disabled) { color: var(--danger); }
-    select { grid-column: 2; justify-self: start; min-height: var(--touch); font-size: var(--text-md); }
     form { display: flex; flex-wrap: wrap; gap: 10px; padding: var(--space-4) 18px; border-top: 1px solid var(--border); }
     input { flex: 1 1 220px; min-width: 0; }
     @media (max-width: 560px) {
       .labels > li { grid-template-columns: 1fr; gap: 10px; }
-      select { grid-column: 1; }
     }
   `,
 })
@@ -107,17 +99,8 @@ export class LabelsPageComponent implements OnInit {
     return labelChipClass(order);
   }
 
-  /** Her playlists that do not feed this label yet. */
-  protected unlinked(label: Label): readonly PlaylistSummary[] {
-    const linked = new Set(label.playlists.map((playlist) => playlist.id));
-    return this.store.playlists().filter((playlist) => !linked.has(playlist.id));
-  }
-
-  protected link(event: Event, labelId: string): void {
-    const choice = event.target as HTMLSelectElement;
-    if (choice.value !== '') {
-      void this.store.link(labelId, choice.value);
-    }
+  protected linkedIds(label: Label): ReadonlySet<string> {
+    return new Set(label.playlists.map((playlist) => playlist.id));
   }
 
   protected async create(event: Event, input: HTMLInputElement): Promise<void> {

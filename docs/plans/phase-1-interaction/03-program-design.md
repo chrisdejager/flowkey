@@ -45,13 +45,13 @@ Library/
   Application/
     Port/MusicSource.php, AudioFeatureProvider.php, CurrentUser.php, SourceTrack.php, SourcePlaylist.php, ChangeRefused.php
     Command/  InsertTrack(+Handler), RemoveTrack, RefreshSourcePlaylist, RefreshIndex, CreateLabel, LinkLabelPlaylist, UnlinkLabelPlaylist
-    Sync/PlaylistIndexSync.php, RecordingResolver.php, AudioFeatureFill.php, EarliestAddedAt.php, SyncReport.php,
+    Sync/PlaylistIndexSync.php, RecordingResolver.php, AudioFeatureFill.php, EarliestAddedAt.php, SyncReport.php, Transaction.php, UnitOfWork.php,
          the stores it writes through: RecordingStore, LikedSongStore, FoundOnStore, AudioFeatureStore (interfaces)
     Query/ GetSuggestions.php (handler) + read-side interfaces: SuggestionCandidates, PlaylistsQuery, PlaylistDetailQuery,
            PlaylistsOfTrackQuery, LabelsQuery, IndexStatusQuery, and their view classes
   Infrastructure/
     Doctrine/ DoctrinePlaylistRepository, DoctrineLabelRepository, Mapping/*.orm.xml (XML, outside the domain), Types/ for the value objects
-    Dbal/ DbalRecordingStore, DbalLikedSongStore, DbalFoundOnStore, DbalAudioFeatureStore (bulk upserts of the sync)
+    Dbal/ DbalRecordingStore, DbalLikedSongStore, DbalFoundOnStore, DbalAudioFeatureStore, DbalTransaction (multi-row upserts of the sync, one transaction per playlist)
     Dbal/Query/ one class per query interface (plain SQL)
     Fake/ FakeMusicSource, FakeAudioFeatureProvider, FakeSourceState (FakePlaylist, FakeItem, FakeTrack), FakeSourceStore (interface),
           JsonFileFakeSourceStore, InMemoryFakeSourceStore, ExportifyImporter
@@ -73,7 +73,9 @@ Playback/
 
 ```text
 api/flowkey-api.ts, api/types.ts        HttpClient wrapper and the response/command types
-playlists/playlist-picker.component.ts  open a source playlist (route /)
+playlists/playlist-picker.component.ts  open a source playlist (route /): search, else the recent ones
+playlists/playlist-search.ts, playlist-search.component.ts  the shared name search (substring, Enter, Escape), the recent ids in localStorage
+labels/link-playlists.component.ts      search, checkbox per hit, select all, "Link N playlists" (LabelsStore.linkMany)
 set/set-page.component.ts               the two columns (route /set/:playlistId)
 set/set.store.ts                        signals: playlist, selected position, mode, candidate, label filter, sort, playlists of the track, opened playlist
 set/source-playlist.component.ts (with the insert slots), selected-track.component.ts
@@ -181,7 +183,7 @@ interface LabelRepository {
     public function save(Label $label): void;
 }
 
-final readonly class Candidate {     // the reference is the one in her Liked songs; labels: list<LabelTag>, none by default
+final readonly class Candidate {     // the reference is the one picked from the pool (liked last, else added last); labels: list<LabelTag>, none by default
     /** @param list<string> $artists */
     public function __construct(RecordingId $recording, TrackReference $reference, string $title, array $artists, CamelotKey $key,
         Bpm $bpm, ?DateTimeImmutable $foundOn, ?ReleaseDate $released, int $durationMs, array $labels = []);   // durationMs: slice 8, the player bar's end of track
@@ -223,11 +225,15 @@ interface AudioFeatureProvider {
 }
 interface CurrentUser { public function id(): UserId; }
 
-final class RecordingResolver {      // one-way door 1: by source reference, else by ISRC, else new
-    public function resolve(SourceTrack $track): RecordingId;
+final class RecordingResolver {      // one-way door 1: by source reference, else by ISRC, else new; a whole playlist at once
+    /** @param list<SourceTrack> $tracks @return list<RecordingId> same order */
+    public function resolveAll(array $tracks): array;
 }
+interface Transaction { public function run(\Closure $work): mixed; }   // DbalTransaction; nested use joins the outer one
+interface UnitOfWork { public function clear(): void; }                  // DoctrineUnitOfWork: forgets every loaded entity, labels too
 final class PlaylistIndexSync {
-    public function syncAll(UserId $user): SyncReport;                       // playlists, changed items, Liked songs, found on, then AudioFeatureFill
+    public function syncAll(UserId $user): SyncReport;                       // per playlist one transaction (recordings, items, found on), Liked songs, then AudioFeatureFill;
+                                                                             // logs index.playlist_synced per playlist
     public function syncOne(UserId $user, PlaylistReference $ref): void;     // sync 2 and the reload after a refused change:
                                                                              // snapshotOf first, the rest only when it changed; no Liked songs
 }
@@ -238,7 +244,7 @@ final class AudioFeatureFill {                                  // Liked songs f
     public function fillMissing(UserId $user): int;
 }
 // The sync's stores (Application/Sync, DBAL in Infrastructure/Dbal):
-interface RecordingStore { nextId(); byReference(TrackReference); byIsrc(string); add(RecordingId, SourceTrack); addReference(TrackReference, RecordingId); }
+interface RecordingStore { nextId(); byReference(TrackReference); byReferences(list<TrackReference>); byIsrcs(list<string>); addAll(array $tracks); addReferences(list<pair>); }   // batch: a few statements per playlist
 interface LikedSongStore { public function replace(UserId $user, array $likedSongs): void; }       // v1: one source, so all of hers
 interface FoundOnStore { public function recordEarliest(UserId $user, array $earliest): void; }    // least(): only moves earlier
 interface AudioFeatureStore { missing(UserId, int $limit): list<RecordingLookup>; save(string $origin, array $lookedUp, array $found); }
@@ -256,7 +262,7 @@ final class GetSuggestions {
     // slice 2: __invoke(UserId, PlaylistId, Position); SuggestionsView {reason, keys, bpm {low, high}, suggestions}
 }
 interface SuggestionCandidates {
-    /** Liked songs in the source playlist's source, key in $keys, BPM in $window, not in $source, with labels and found on */
+    /** The pool (Liked songs and all her playlists' items) in the source playlist's source, key in $keys, BPM in $window, not in $source, with labels and found on */
     public function find(UserId $user, PlaylistId $source, array $keys, BpmWindow $window): array;
 }
 interface PlaylistsQuery { public function forUser(UserId $user): array; }
@@ -416,26 +422,33 @@ sequenceDiagram
     participant R as RecordingResolver
     participant P as PlaylistRepository
     participant F as FoundOnStore
+    participant U as UnitOfWork
     participant A as AudioFeatureFill
 
     H->>S: syncAll(user)
     S->>Src: playlists()
-    loop each playlist whose snapshot changed or is new
-        S->>Src: items(ref)
-        S->>R: resolve(track) for each item
-        S->>P: save(playlist replaced by source)
+    loop each playlist
+        opt snapshot changed or new (one transaction)
+            S->>Src: items(ref)
+            S->>R: resolveAll(tracks of the playlist)
+            S->>F: recordEarliest(user, earliest added at per recording)
+            S->>P: save(playlist replaced by source)
+        end
+        S->>U: clear() (every loaded entity, so the flush stays small)
+        S->>S: log index.playlist_synced (n, total, ms)
     end
     S->>Src: likedSongs()
-    S->>R: resolve(track) for each Liked song
-    S->>S: LikedSongStore.replace(user, Liked songs)
-    S->>F: recordEarliest(user, earliest added at per recording)
+    S->>R: resolveAll(Liked songs)
+    S->>S: LikedSongStore.replace(user, Liked songs), recordEarliest (one transaction)
     S->>A: fillMissing(user)
-    A->>A: AudioFeatureProvider.lookup in batches, store found and not found
+    A->>A: missing() per page of 20 batches, lookup per batch, store found and not found
     S-->>H: SyncReport
 ```
 
 Every step is idempotent: an unchanged snapshot is skipped, found on only moves earlier, and a recording with a key/BPM
-status is not looked up again.
+status is not looked up again. A playlist's new recordings, its items and its found on commit together, so a run that
+stops halfway leaves whole playlists, and the next run skips them (their snapshot matches) and continues. Measured on
+the full library (1,451 playlists, 35.8k items, 14.9k recordings): about 75 s from empty, linear in the items.
 
 **Player bar** (web only, no API calls except the commands): `PlayerBarComponent` → `PlayerStore.play` →
 `POST play` → state `playing`, `startedAt` = the moment the request was sent; a 250 ms timer reads `elapsedMs(...)`; at
@@ -531,13 +544,18 @@ PHPUnit unless marked. Names are the test methods; each line says what it assert
 - `unchanged_snapshot_is_not_fetched_again` — counts `items()` calls
 - `same_isrc_under_two_ids_is_one_recording`
 - `found_on_is_the_earliest_added_at_and_never_moves_later` — remove the early item, sync, year stays
-- `audio_features_are_looked_up_once_and_not_found_is_stored`
+- `audio_features_are_looked_up_once_and_not_found_is_stored`, `the_key_and_bpm_of_many_recordings_are_looked_up_in_pages`
+- `each_playlist_logs_its_progress`, `a_run_that_fails_halfway_keeps_the_finished_playlists_and_the_next_run_completes_it`,
+  `the_sync_does_not_keep_the_playlists_it_loaded`, `a_track_twice_or_two_ids_with_one_isrc_in_one_playlist_are_one_recording`,
+  `more_liked_songs_than_one_statement_holds_are_all_stored`; `DbalFoundOnStoreTest` (more rows than one statement, only earlier)
 - `second_sync_changes_nothing` — row counts and found on equal
 - also: `a_new_snapshot_replaces_the_items`, `liked_songs_are_looked_up_first_in_batches`,
   `an_artist_name_with_a_comma_or_quote_stays_one_artist` (slice 2)
 
 `tests/Integration/Library/Dbal/SuggestionCandidatesTest`
-- `only_liked_songs_in_the_key_set_and_bpm_window`
+- `only_the_pool_in_the_key_set_and_bpm_window`
+- `a_track_in_none_of_her_playlists_nor_liked_is_not_in_the_pool_but_one_in_any_playlist_is`
+- `a_recording_in_the_pool_under_several_references_comes_once_liked_first_then_the_latest_added`
 - `excludes_recordings_already_in_the_source_playlist_also_under_another_id`
 - `excludes_recordings_without_key_or_bpm`
 - `collects_labels_over_all_linked_playlists`
@@ -596,10 +614,15 @@ The other spec scenarios are covered by the PHPUnit tests above or by the web te
 - `set-page.component.spec.ts` — label filter and sort send the right query; "–" for unknown found year
 - `player-bar.component.spec.ts` — `+10` seeks to elapsed + 10 s; blur greys and freezes; focus resets and sends no
   request; `409 no_active_device` shows the message with the link
-- `labels-page.component.spec.ts` — create, link, unlink
+- `labels-page.component.spec.ts` — create, unlink; the link search (hits, linked ones not selectable, "no match"),
+  Select all / Deselect all, the chips of picks kept across queries, "Link N playlists"; `labels.store.spec.ts` —
+  `linkMany` (one call per playlist, labels reloaded once; a failure halfway shows which got linked)
+- `playlist-search.spec.ts` — `matchPlaylists` (substring, case, spaces, empty), the recent ids (order, max ten, rubbish)
+- `playlist-picker.component.spec.ts` — the search filters while typing, Enter opens the first hit, Escape clears,
+  the recent list, the first ten with a hint, "No playlists match"
 
 **Playwright** (two flows on the preview build, `web/e2e/`): select → candidate → insert below → the inserted track is
-selected; play → blur → focus resets the bar.
+selected; play → blur → focus resets the bar. Both open their playlist through the search field.
 
 ## Least confident decisions
 

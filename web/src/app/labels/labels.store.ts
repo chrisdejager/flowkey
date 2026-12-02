@@ -67,6 +67,23 @@ export class LabelsStore {
     return this.command(() => this.api.linkLabelPlaylist({ labelId, playlistId }), '');
   }
 
+  /**
+   * Links several playlists with the existing link command, one call each (idempotent on the API): no new endpoint for
+   * what is a loop. On a failure the ones before it are linked; the labels are shown again so she sees which.
+   */
+  linkMany(labelId: string, playlistIds: readonly string[]): Promise<boolean> {
+    return this.command(async () => {
+      try {
+        for (const playlistId of playlistIds) {
+          await this.api.linkLabelPlaylist({ labelId, playlistId });
+        }
+      } catch (failure: unknown) {
+        await this.api.labels().then((labels) => this.labelsState.set(labels), () => undefined);
+        throw failure;
+      }
+    }, '');
+  }
+
   unlink(labelId: string, playlistId: string): Promise<boolean> {
     return this.command(() => this.api.unlinkLabelPlaylist({ labelId, playlistId }), '');
   }

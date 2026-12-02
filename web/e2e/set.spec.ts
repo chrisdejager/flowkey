@@ -10,6 +10,9 @@ const SET = 'Perjantaitanssit 21.11.2026';
 
 async function openSet(page: Page): Promise<void> {
   await page.goto('/');
+  const search = page.getByRole('searchbox', { name: 'Search playlists' });
+  await expect(search).toBeFocused();
+  await search.fill('tanssit 21.11');
   await page.getByRole('link', { name: SET }).click();
   await expect(page.getByRole('heading', { name: SET })).toBeVisible();
 }

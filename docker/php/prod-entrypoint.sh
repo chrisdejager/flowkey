@@ -6,7 +6,7 @@ set -eu
 bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
 if [ ! -f var/fake-source/state.json ]; then
     echo "prod-entrypoint: no fake source state yet, seeding it from the fixtures"
-    bin/console flowkey:fake-source:seed ../fixtures/exportify-sample
+    bin/console flowkey:fake-source:seed ../fixtures/library-sample
 fi
 bin/console flowkey:index:refresh
 exec docker-php-entrypoint "$@"

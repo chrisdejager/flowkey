@@ -13,6 +13,8 @@ use App\Library\Domain\UserId;
  */
 final readonly class AudioFeatureFill
 {
+    private const int BATCHES_PER_PAGE = 20;
+
     public function __construct(private AudioFeatureProvider $provider, private AudioFeatureStore $store, private int $batchSize)
     {
         if ($batchSize < 1) {
@@ -23,10 +25,15 @@ final readonly class AudioFeatureFill
     /** @return int how many recordings were looked up */
     public function fillMissing(UserId $user): int
     {
+        /** @var int<1, max> $size checked in the constructor */
+        $size = $this->batchSize;
         $lookedUp = 0;
-        while ([] !== ($batch = $this->store->missing($user, $this->batchSize))) {
-            $this->store->save($this->provider->name(), $batch, $this->provider->lookup($batch));
-            $lookedUp += \count($batch);
+        // Finding what is missing scans her whole pool: ask for many batches at a time, not one.
+        while ([] !== ($page = $this->store->missing($user, $size * self::BATCHES_PER_PAGE))) {
+            foreach (array_chunk($page, $size) as $batch) {
+                $this->store->save($this->provider->name(), $batch, $this->provider->lookup($batch));
+                $lookedUp += \count($batch);
+            }
         }
 
         return $lookedUp;

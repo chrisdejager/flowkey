@@ -27,7 +27,7 @@ flowchart LR
   for dev and prod. Tag: the commit sha.
 - **`compose.preview.yml`**: nginx, php, db and two volumes (database, fake source state). It is the only file the
   server gets.
-- **Start of php** (`docker/php/prod-entrypoint.sh`): migrations, the fake source seeded from the fixtures the first
+- **Start of php** (`docker/php/prod-entrypoint.sh`): migrations, the fake source seeded from `fixtures/library-sample` the first
   time only, then the index sync. So her inserts and removes survive a redeploy; removing the preview resets them.
 - **Deleting a branch** removes its preview, volumes included.
 

@@ -211,11 +211,16 @@ erDiagram
 
 Query outlines:
 
-- **Suggestions**: `liked_song` of the user in the source playlist's source → `source_reference` → `recording` →
-  `audio_features` with `status = found`, `camelot_key = ANY(:neighbours)` and `bpm BETWEEN :low AND :high`; minus
-  the recordings in the source playlist; left join `found_on` and the labels (`label_playlist` → `playlist_item` →
-  `source_reference`, aggregated per recording). The label filter and the sort with its tie-breaks run in PHP
-  (`Library\Domain`), on at most a few hundred candidates, so the matching rules are unit-tested.
+- **Suggestions**: `audio_features` with `status = found`, `camelot_key = ANY(:neighbours)` and
+  `bpm BETWEEN :low AND :high` (index `audio_features_key_bpm`) → `recording` → its `source_reference`s in the source
+  playlist's source → the pool per reference (`PoolReferences::placesOf`: her `liked_song` rows and the `playlist_item`s
+  of all her playlists, followed and read-only too); minus the recordings in the source playlist; left join `found_on`
+  and the labels (`label_playlist` → `playlist_item` → `source_reference`, aggregated per recording). A recording under
+  several references is picked once (`DISTINCT ON`): liked first, then the latest `added_at`, then the lowest external
+  id. The label filter and the sort with its tie-breaks run in PHP
+  (`Library\Domain`), on the candidates of one request (measured on the full library, 14.9k recordings: 750 for four keys and a 13 BPM window; the
+  query takes 26 ms, it starts from `audio_features_key_bpm` and reaches the pool through the recording's references), so
+  the matching rules are unit-tested.
 - **Playlists of a track**: `playlist_item` → `source_reference` with the selected recording, grouped per playlist
   (`min(position)`), excluding the source playlist, ordered by name.
 - **Playlist with items**: `playlist_item` ordered by position, joined to recording, key/BPM, found year and labels.
@@ -334,7 +339,8 @@ adapters, the synchronous index refresh, the fixture format, the host nginx conf
    the sync that phase 2 runs against Spotify. Alternative: SQL fixtures straight into the index, which skips that
    code.
 4. Matching filters run in SQL as a pre-filter, the rules (label filter, sort, tie-breaks) in plain PHP — fast on
-   10,000 Liked songs and still unit-testable. Alternative: everything in SQL, rules only covered by slower API tests.
+   a pool of 15,000 recordings (her real library: Liked songs plus every playlist; about 750 candidates at most, 26 ms
+   for the query) and still unit-testable. Alternative: everything in SQL, rules only covered by slower API tests.
 5. Changes go to the source first, then the index; a refused change reloads the playlist from the source, so the app
    equals Spotify again (US8). Alternative: index first with a rollback, which can leave the two apart.
 6. Index refresh is a synchronous command in phase 1 (the fake answers in milliseconds). Phase 2 decides between the

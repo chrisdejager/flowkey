@@ -68,6 +68,9 @@ final class ExportifyImporter
         return $items;
     }
 
+    /** What Spotify's album release date says when it does not know the year. */
+    private const string UNKNOWN_YEAR = '0000';
+
     /** @param array<string, string> $row */
     private static function track(string $id, array $row): FakeTrack
     {
@@ -81,7 +84,7 @@ final class ExportifyImporter
             self::artists(self::column($row, 'Artist Name(s)')),
             self::number(self::column($row, 'Track Duration (ms)')),
             '' === $isrc ? null : $isrc,
-            '' === $released ? null : ReleaseDate::fromSourceString($released)->toSourceString(),
+            '' === $released || self::UNKNOWN_YEAR === $released ? null : ReleaseDate::fromSourceString($released)->toSourceString(),
             self::camelot(self::column($row, 'Key'), self::column($row, 'Mode')),
             '' === $tempo ? null : (float) $tempo,
         );

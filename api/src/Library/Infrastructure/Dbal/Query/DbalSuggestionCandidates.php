@@ -20,9 +20,10 @@ use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 
 /**
- * The SQL pre-filter of the suggestions (architecture, Data: query outlines): Liked songs → recording → key/BPM found,
- * in the key set and the BPM window, minus the recordings in the source playlist. A recording she liked under two
- * references comes once, with the reference she liked last.
+ * The SQL pre-filter of the suggestions (architecture, Data: query outlines): the pool (her Liked songs plus every track
+ * in any playlist of hers, followed and read-only ones too) → recording → key/BPM found, in the key set and the BPM
+ * window, minus the recordings in the source playlist. A recording under several references comes once, with the
+ * reference she liked last; if she never liked it, the one most recently added to a playlist; then the lowest id.
  */
 final readonly class DbalSuggestionCandidates implements SuggestionCandidates
 {
@@ -33,24 +34,24 @@ final readonly class DbalSuggestionCandidates implements SuggestionCandidates
     public function find(UserId $user, PlaylistId $source, array $keys, BpmWindow $window): array
     {
         $labelsSql = RecordingLabels::COLUMN;
+        $placesSql = PoolReferences::placesOf('sr');
         /** @var list<array{id: string, source: string, external_id: string, title: string, artists: string, camelot_key: string, bpm: string, found_on: string|null, release_date: string|null, release_precision: string|null, duration_ms: int, labels: string}> $rows */
         $rows = $this->connection->fetchAllAssociative(<<<SQL
-            SELECT DISTINCT ON (r.id) r.id, ls.source, ls.external_id, r.title, array_to_json(r.artists) AS artists, af.camelot_key, af.bpm,
+            SELECT DISTINCT ON (r.id) r.id, sr.source, sr.external_id, r.title, array_to_json(r.artists) AS artists, af.camelot_key, af.bpm,
                    f.found_on, r.release_date, r.release_precision, r.duration_ms, {$labelsSql}
             FROM playlist p
-            JOIN liked_song ls ON ls.user_id = p.user_id AND ls.source = p.source
-            JOIN source_reference sr ON sr.source = ls.source AND sr.external_id = ls.external_id
-            JOIN recording r ON r.id = sr.recording_id
-            JOIN audio_features af ON af.recording_id = r.id
+            JOIN audio_features af ON af.status = 'found' AND af.camelot_key IN (:keys) AND af.bpm BETWEEN :low AND :high
+            JOIN recording r ON r.id = af.recording_id
+            JOIN source_reference sr ON sr.recording_id = r.id AND sr.source = p.source
+            JOIN LATERAL {$placesSql} pool ON true
             LEFT JOIN found_on f ON f.user_id = p.user_id AND f.recording_id = r.id
             WHERE p.id = :playlist AND p.user_id = :user
-              AND af.status = 'found' AND af.camelot_key IN (:keys) AND af.bpm BETWEEN :low AND :high
               AND NOT EXISTS (
                   SELECT 1 FROM playlist_item i
                   JOIN source_reference isr ON isr.source = i.source AND isr.external_id = i.external_id
                   WHERE i.playlist_id = p.id AND isr.recording_id = r.id
               )
-            ORDER BY r.id, ls.added_at DESC NULLS LAST, ls.external_id
+            ORDER BY r.id, pool.liked DESC, pool.added_at DESC NULLS LAST, sr.external_id
             SQL, [
             'playlist' => $source->toString(),
             'user' => $user->toString(),

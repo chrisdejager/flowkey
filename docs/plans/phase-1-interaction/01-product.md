@@ -10,7 +10,7 @@ on fixture data). Her estimate today: about 8 hours. Target: half, about 4 hours
 is sure it saves her a lot of time, and that is enough to start.
 
 ## Announcement — the blog post before the feature
-Flowkey is here. Open the set you are working on, click a track, and Flowkey shows which of your Liked songs fit next
+Flowkey is here. Open the set you are working on, click a track, and Flowkey shows which of your Liked songs and playlist tracks fit next
 by key and tempo — your newest finds first, with the labels you gave them, like your rhythms. Or switch to Playlists
 and see every earlier set the track was in, with what you played around it. Play any track with one click, and drop it in right above or below; it is in your
 Spotify playlist at once, ready for you to shape the transition.

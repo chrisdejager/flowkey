@@ -10,20 +10,32 @@ namespace App\Library\Infrastructure\Fake;
  * A change (load, change, save) holds an exclusive flock on a lock file next to it, so two changes never overwrite
  * each other. Fine for one DJ; wrong for anything concurrent (program design, least confident decision 5).
  */
-final readonly class JsonFileFakeSourceStore implements FakeSourceStore
+final class JsonFileFakeSourceStore implements FakeSourceStore
 {
-    public function __construct(private string $path)
+    /** The state read last, with the file's modification time and size at that moment: a sync reads it thousands of times. */
+    private ?FakeSourceState $cached = null;
+    private ?string $cachedStamp = null;
+
+    public function __construct(private readonly string $path)
     {
     }
 
     public function load(): FakeSourceState
     {
+        clearstatcache(true, $this->path);
+        $stamp = is_file($this->path) ? filemtime($this->path).':'.filesize($this->path) : null;
+        if (null !== $this->cached && $stamp === $this->cachedStamp) {
+            return $this->cached;
+        }
+
         $json = is_file($this->path) ? file_get_contents($this->path) : false;
         if (false === $json) {
             throw new \RuntimeException(\sprintf('The fake source has no state at %s yet: run make fixtures.', $this->path));
         }
 
-        return FakeSourceState::fromArray(json_decode($json, true, flags: \JSON_THROW_ON_ERROR));
+        $this->cachedStamp = $stamp;
+
+        return $this->cached = FakeSourceState::fromArray(json_decode($json, true, flags: \JSON_THROW_ON_ERROR));
     }
 
     public function change(\Closure $change): FakeSourceState

@@ -13,8 +13,9 @@ use App\Library\Domain\UserId;
 interface SuggestionCandidates
 {
     /**
-     * Her Liked songs in the source playlist's source with a key in $keys and a BPM in $window, not in the source
-     * playlist (also not under another reference of the same recording), with found on. One per recording.
+     * The pool (her Liked songs plus the items of all her playlists) in the source playlist's source with a key in
+     * $keys and a BPM in $window, not in the source playlist (also not under another reference of the same
+     * recording), with found on. One per recording: the reference she liked last, else the one added last.
      *
      * @param list<CamelotKey> $keys
      *

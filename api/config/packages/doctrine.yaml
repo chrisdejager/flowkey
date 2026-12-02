@@ -9,7 +9,9 @@ doctrine:
             label_id: App\Library\Infrastructure\Doctrine\Types\LabelIdType
             snapshot_id: App\Library\Infrastructure\Doctrine\Types\SnapshotIdType
 
-        profiling_collect_backtrace: '%kernel.debug%'
+        # Off: DBAL's debug holder keeps every query of the run in memory (the index refresh ran out of memory). No
+        # profiler bundle reads it, and the dev logs drop the doctrine channel, so nothing is lost.
+        profiling: false
     orm:
         validate_xml_mapping: true
         naming_strategy: doctrine.orm.naming_strategy.underscore

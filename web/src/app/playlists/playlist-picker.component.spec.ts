@@ -1,16 +1,22 @@
+import { ErrorHandler } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { PlaylistSummary } from '../api/types';
 import { PlaylistPickerComponent } from './playlist-picker.component';
+import { rememberPlaylist } from './playlist-search';
 
 describe('PlaylistPickerComponent', () => {
   let fixture: ComponentFixture<PlaylistPickerComponent>;
   let http: HttpTestingController;
 
+  let errors: unknown[];
+
   beforeEach(async () => {
-    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+    localStorage.clear();
+    errors = [];
+    TestBed.configureTestingModule({ providers: [{ provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } }, provideRouter([{ path: 'set/:id', children: [] }]), provideHttpClient(), provideHttpClientTesting()] });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(PlaylistPickerComponent);
     await fixture.whenStable();
@@ -41,22 +47,125 @@ describe('PlaylistPickerComponent', () => {
     await settle();
   }
 
+  const field = (): HTMLInputElement => (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('input[role=searchbox]')!;
+  async function type(query: string): Promise<void> {
+    field().value = query;
+    field().dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+  }
+  const key = async (name: string): Promise<void> => {
+    field().dispatchEvent(new KeyboardEvent('keydown', { key: name }));
+    await fixture.whenStable();
+  };
+  const library: readonly PlaylistSummary[] = [
+    { id: 'p-1', name: 'Afterglow favourites', trackCount: 4, editable: false },
+    { id: 'p-2', name: 'Flowing 2023', trackCount: 1, editable: true },
+    { id: 'p-3', name: 'Flowing 2026', trackCount: 0, editable: true },
+    { id: 'p-4', name: 'Stilte 2026', trackCount: 9, editable: true },
+  ];
+
   it('says it is loading until the playlists arrive', () => {
     expect(text()).toBe('Open a playlist | Loading your playlists…');
     http.expectOne('/api/playlists');
   });
 
-  it('lists the playlists in the order of the API with their track count, marking the read-only ones', async () => {
-    await answer([
-      { id: 'p-1', name: 'Afterglow favourites', trackCount: 4, editable: false },
-      { id: 'p-2', name: 'Flowing 2023', trackCount: 1, editable: true },
-      { id: 'p-3', name: 'Stilte 2026', trackCount: 0, editable: true },
-    ]);
+  it('shows the first playlists with their track count, marking the read-only ones, and no hint when there are ten or fewer', async () => {
+    await answer(library.slice(0, 3));
 
-    expect(items()).toEqual(['Afterglow favourites 4 tracks read-only', 'Flowing 2023 1 track', 'Stilte 2026 0 tracks']);
+    expect(items()).toEqual(['Afterglow favourites 4 tracks read-only', 'Flowing 2023 1 track', 'Flowing 2026 0 tracks']);
     expect(text()).toBe('Open a playlist');
     const links = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('li a'), (a) => a.getAttribute('href'));
     expect(links).toEqual(['/set/p-1', '/set/p-2', '/set/p-3']);
+  });
+
+  it('shows only the first ten playlists without a query', async () => {
+    await answer(Array.from({ length: 12 }, (_, i) => ({ id: `p-${i}`, name: `List ${i}`, trackCount: 1, editable: true })));
+
+    expect(items()).toHaveLength(10);
+    expect(text()).toBe('Open a playlist | The first of your 12 playlists. Search to find the others.');
+  });
+
+  it('labels the search field and focuses it', async () => {
+    await answer(library);
+
+    expect(document.activeElement).toBe(field());
+    expect(field().getAttribute('aria-label')).toBe('Search playlists');
+    expect(field().placeholder).toBe('Search playlists');
+  });
+
+  it('shows the recently opened playlists, most recent first, instead', async () => {
+    rememberPlaylist('p-4');
+    rememberPlaylist('gone');
+    rememberPlaylist('p-2');
+    fixture = TestBed.createComponent(PlaylistPickerComponent); // reads the recent ids when it is created
+    await fixture.whenStable();
+    http.match('/api/playlists').forEach((request) => request.flush(library));
+    await settle();
+
+    expect(items()).toEqual(['Flowing 2023 1 track', 'Stilte 2026 9 tracks']);
+    expect(text()).toBe('Open a playlist | Recently opened');
+  });
+
+  it('filters while typing, ignoring case, on any part of the name', async () => {
+    await answer(library);
+
+    await type('  2026 ');
+    expect(items()).toEqual(['Flowing 2026 0 tracks', 'Stilte 2026 9 tracks']);
+    await type('GLOW');
+    expect(items()).toEqual(['Afterglow favourites 4 tracks read-only']);
+    expect(text()).toBe('Open a playlist');
+  });
+
+  it('treats a query of spaces as none', async () => {
+    await answer(library);
+
+    await type('   ');
+
+    expect(items()).toHaveLength(4);
+    expect(text()).toBe('Open a playlist');
+  });
+
+  it('says when no playlist matches', async () => {
+    await answer(library);
+
+    await type('zzz');
+
+    expect(items()).toEqual([]);
+    expect(text()).toBe('Open a playlist | No playlists match “zzz”.');
+  });
+
+  it('Enter opens the first hit', async () => {
+    await answer(library);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+    await type('flowing');
+    await key('Enter');
+
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(['/set', 'p-2']);
+  });
+
+  it('Enter opens nothing without a query or without a hit', async () => {
+    await answer(library);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+    await key('Enter');
+    await type('   ');
+    await key('Enter');
+    await type('zzz');
+    await key('Enter');
+
+    expect(navigate).not.toHaveBeenCalled();
+    expect(errors).toEqual([]);
+  });
+
+  it('Escape clears the query and brings the list back', async () => {
+    await answer(library);
+    await type('flowing');
+
+    await key('Escape');
+
+    expect(field().value).toBe('');
+    expect(items()).toHaveLength(4);
   });
 
   it('says how to get playlists when there are none', async () => {

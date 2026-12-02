@@ -38,7 +38,7 @@ final class SuggestionCandidatesTest extends DatabaseTestCase
     }
 
     #[Test]
-    public function only_liked_songs_in_the_key_set_and_bpm_window(): void
+    public function only_the_pool_in_the_key_set_and_bpm_window(): void
     {
         $source = $this->given(
             ['selected'],
@@ -47,13 +47,35 @@ final class SuggestionCandidatesTest extends DatabaseTestCase
                 FakeSource::track('8A-low', '8A', 100.0), FakeSource::track('7A-high', '7A', 120.0), FakeSource::track('9A', '9A', 111.0),
                 FakeSource::track('8B', '8B', 109.0), FakeSource::track('too-slow', '8A', 99.99), FakeSource::track('too-fast', '9A', 120.01),
                 FakeSource::track('6A', '6A', 110.0), FakeSource::track('10A', '10A', 110.0), FakeSource::track('7B', '7B', 110.0),
-                FakeSource::track('not-liked', '8A', 110.0),
             ],
             ['selected', '8A-low', '7A-high', '9A', '8B', 'too-slow', 'too-fast', '6A', '10A', '7B'],
-            otherPlaylist: ['not-liked'],
         );
 
         self::assertEqualsCanonicalizing(['8A-low', '7A-high', '9A', '8B'], $this->found($source));
+    }
+
+    #[Test]
+    public function a_track_in_none_of_her_playlists_nor_liked_is_not_in_the_pool_but_one_in_any_playlist_is(): void
+    {
+        $source = $this->given(['selected'], [
+            FakeSource::track('selected', '8A', 110.0),
+            FakeSource::track('in-nothing', '8A', 110.0), FakeSource::track('in-playlist', '8A', 110.0),
+            FakeSource::track('in-followed', '8A', 110.0), FakeSource::track('liked-only', '8A', 110.0),
+        ], ['liked-only'], otherPlaylist: ['in-playlist'], followed: ['in-followed']);
+
+        self::assertEqualsCanonicalizing(['in-playlist', 'in-followed', 'liked-only'], $this->found($source));
+    }
+
+    #[Test]
+    public function a_recording_in_the_pool_under_several_references_comes_once_liked_first_then_the_latest_added(): void
+    {
+        $source = $this->given(['selected'], [
+            FakeSource::track('selected', '8A', 110.0),
+            FakeSource::track('plain', '8A', 112.0, isrc: 'ZZ1'), FakeSource::track('liked', '8A', 112.0, isrc: 'ZZ1'),
+            FakeSource::track('x', '8A', 113.0, isrc: 'ZZ2'), FakeSource::track('y', '8A', 113.0, isrc: 'ZZ2'),
+        ], [['liked', '2020-01-01T00:00:00+00:00']], otherPlaylist: ['plain', 'x'], more: ['later' => [['y', '2026-06-01T00:00:00+00:00']]]);
+
+        self::assertEqualsCanonicalizing(['liked', 'y'], $this->found($source), 'liked beats a later playlist add; else the latest add');
     }
 
     #[Test]
@@ -145,6 +167,26 @@ final class SuggestionCandidatesTest extends DatabaseTestCase
     }
 
     #[Test]
+    public function what_only_someone_else_has_liked_or_put_in_a_playlist_is_not_in_her_pool(): void
+    {
+        $source = $this->given(['selected'], [FakeSource::track('selected', '8A', 110.0), FakeSource::track('mine', '8A', 111.0)], ['mine']);
+        $connection = $this->connection();
+        $connection->insert('app_user', ['id' => self::OTHER_USER]);
+        foreach (['theirs-liked', 'theirs-listed'] as $n => $externalId) {
+            $recording = \sprintf('019ab0c0-3333-7000-8000-00000000000%d', $n);
+            $connection->insert('recording', ['id' => $recording, 'title' => $externalId, 'artists' => '{x}', 'duration_ms' => 1]);
+            $connection->insert('source_reference', ['source' => 'fake', 'external_id' => $externalId, 'recording_id' => $recording]);
+            $connection->insert('audio_features', ['recording_id' => $recording, 'status' => 'found', 'camelot_key' => '8A', 'key_origin' => 'fake', 'bpm' => 111, 'bpm_origin' => 'fake', 'fetched_at' => '2026-01-01T00:00:00+00:00']);
+        }
+        $connection->insert('liked_song', ['user_id' => self::OTHER_USER, 'source' => 'fake', 'external_id' => 'theirs-liked']);
+        $connection->insert('playlist', ['id' => '019ab0c0-4444-7000-8000-000000000001', 'user_id' => self::OTHER_USER, 'source' => 'fake', 'external_id' => 'theirs',
+            'name' => 'Theirs', 'snapshot_id' => 's1', 'editable' => 1, 'items_known' => 1, 'track_count' => 1]);
+        $connection->insert('playlist_item', ['playlist_id' => '019ab0c0-4444-7000-8000-000000000001', 'position' => 0, 'source' => 'fake', 'external_id' => 'theirs-listed']);
+
+        self::assertSame(['mine'], $this->found($source));
+    }
+
+    #[Test]
     public function only_for_her_own_playlist(): void
     {
         $source = $this->given(['selected'], [FakeSource::track('selected', '8A', 110.0), FakeSource::track('a', '8A', 110.0)], ['a']);
@@ -161,9 +203,10 @@ final class SuggestionCandidatesTest extends DatabaseTestCase
      * @param list<FakeTrack>                         $tracks
      * @param list<string|array{string, string|null}> $liked
      * @param list<string>                            $otherPlaylist
-     * @param array<string, list<string>>             $more        more playlists by id (their name is the id)
+     * @param array<string, list<string|array{string, string|null}>> $more more playlists by id (their name is the id)
+     * @param list<string>                            $followed    a followed playlist, read-only
      */
-    private function given(array $set, array $tracks, array $liked, array $otherPlaylist = [], array $more = []): PlaylistId
+    private function given(array $set, array $tracks, array $liked, array $otherPlaylist = [], array $more = [], array $followed = []): PlaylistId
     {
         $store = self::getContainer()->get(FakeSourceStore::class);
         $sync = self::getContainer()->get(PlaylistIndexSync::class);
@@ -173,6 +216,7 @@ final class SuggestionCandidatesTest extends DatabaseTestCase
             [
                 new FakePlaylist('set', 'Set', true, 's1', FakeSource::items($set)),
                 new FakePlaylist('other', 'Other', true, 's2', FakeSource::items($otherPlaylist)),
+                new FakePlaylist('followed', 'Followed', false, 's4', FakeSource::items($followed)),
                 ...array_map(static fn (string $id, array $items): FakePlaylist => new FakePlaylist($id, $id, true, 's3', FakeSource::items($items)), array_keys($more), $more),
             ],
             $tracks,

@@ -1,7 +1,7 @@
 # Flowkey
 
 A set-building companion for Ecstatic Dance DJs. Open a Spotify playlist, pick a track, and Flowkey suggests tracks
-from your Liked songs that fit by harmonic key (Camelot) and BPM — or shows the earlier sets the track was in, with
+from your Liked songs and playlists that fit by harmonic key (Camelot) and BPM — or shows the earlier sets the track was in, with
 what came before and after. Insert a track with one click; the change lands in Spotify immediately.
 
 - What it does: [`docs/spec.md`](docs/spec.md)
@@ -17,7 +17,7 @@ php image tag.
 
 ```sh
 make setup      # fresh clone or after a pull: php image, dependencies, containers, migrations
-make fixtures   # reset the fake source to fixtures/exportify-sample and index it
+make fixtures   # reset the fake source to fixtures/library-sample and index it
 ```
 
 Then open http://localhost:4300 (`FLOWKEY_WEB_PORT`; the API via nginx is on `FLOWKEY_HTTP_PORT`, default 8080).

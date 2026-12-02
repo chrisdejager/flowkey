@@ -12,7 +12,8 @@ Domain terms as used in code and conversation. Keep in sync with the code.
 | Selected track | The track in the source playlist the active mode is about. |
 | Candidate | The one track in Suggestions or an opened playlist the DJ is considering. |
 | Insert slot | A dashed row above or below the selected track that inserts the candidate there. |
-| Liked songs | The DJ's standard Spotify Liked list; the only source of suggestions. |
+| Liked songs | The DJ's standard Spotify Liked list; part of the pool. |
+| Pool | Where suggestions come from: Liked songs plus every track in any of her playlists (her own and followed, editable or not), each recording once. |
 | Label | A name the DJ defines to classify tracks, e.g. a rhythm (Flowing, Staccato, Chaos, Lyrisch, Stilte). A recording can have several. |
 | Label playlist | A playlist the DJ links to a label; its tracks have that label. A label can have several (e.g. one per year). |
 | Found on | The earliest date the DJ added a recording to any of her playlists or Liked songs (Spotify's `added_at`). |
@@ -20,20 +21,20 @@ Domain terms as used in code and conversation. Keep in sync with the code.
 | Set | A playlist the DJ played at an event, e.g. "Perjantaitanssit 12.9.2025" (Friday dances). |
 | Camelot key | Harmonic key as 1–12 plus A (minor) or B (major), e.g. 8A. |
 | Camelot neighbours | Same code, ±1 number, or the same number with the other letter. |
-| Match | A Liked song within the key and BPM limits of the selected track. |
+| Match | A track of the pool within the key and BPM limits of the selected track. |
 | Mode | Suggestions or Playlists: the two views next to the source playlist. |
 | Snapshot id | Spotify's version stamp of a playlist; changes whenever the playlist changes. |
 | Mix transition | A transition the DJ set between two adjacent tracks in Spotify's Mix feature. |
 | Index | The local copy of playlists, their items, and key/BPM per recording. |
 | Playlist reference | A playlist as its source knows it: the source plus the source's own id (`PlaylistReference`). Our own id is the `PlaylistId`. |
 | Fake source | The music source of phase 1 (`FakeMusicSource`): a real adapter of `MusicSource` whose state is one JSON file, seeded from the fixtures. Stands in for Spotify. |
-| Fixtures | An Exportify export (one CSV per playlist) plus our `playlists.csv` manifest; `make fixtures` resets the fake source to it and refreshes the index. |
+| Fixtures | An Exportify export (one CSV per playlist) plus our `playlists.csv` manifest. Two sets: `fixtures/exportify-sample` (fictional, for all tests and `make e2e`) and `fixtures/library-sample` (anonymised, real-shaped, for `make fixtures` and the previews). `make fixtures` resets the fake source to the second and refreshes the index. |
 | Refresh source playlist | Sync 2: `RefreshSourcePlaylist` → `PlaylistIndexSync::syncOne`; compares the snapshot id with the source and reloads only when it changed. Sent on focus and by the source playlist's Refresh button. |
 | Refresh index | Sync 1: brings the index in line with the source (`RefreshIndex`, `PlaylistIndexSync::syncAll`); a playlist with an unchanged snapshot id is skipped. |
 | Playlist item | One entry of a playlist: a source reference at a position (`PlaylistItem`). Addressed by position, since a playlist can hold a track twice. |
 | Key/BPM status | Per recording: found (with the key and BPM the provider knew, each with its origin) or not found. A recording with a status is never looked up again (`audio_features`, `AudioFeatureFill`). |
 | Audio feature provider | Where key and BPM come from (`AudioFeatureProvider`); phase 1: the fake one, which knows the fixtures' Key, Mode and Tempo. |
-| Suggestion candidate | In code `Matching\Candidate`: a Liked song that passed the SQL pre-filter (key, BPM, source, not double), before the `Matcher` sorts it. Not the same as *Candidate* above, the one track she is considering. |
+| Suggestion candidate | In code `Matching\Candidate`: a track of the pool that passed the SQL pre-filter (key, BPM, source, not double), before the `Matcher` sorts it. Not the same as *Candidate* above, the one track she is considering. |
 | Targeted change | Inserting or removing one track at a position, sent with the snapshot id the page showed (`InsertTrack`, `RemoveTrack`); never replacing a whole playlist. A stale snapshot id answers `409 playlist_changed`, so a double click inserts or removes once; a remove also names the track it expects at that position. |
 | Refused change | The source said no to a targeted change (`ChangeRefused`, `409 change_refused`); the playlist is then reloaded from the source (`PlaylistIndexSync::syncOne`), so the app equals the source again. |
 | Request id | The id of one HTTP request (`X-Request-Id`), in the response, the error body and every log line of that request. |

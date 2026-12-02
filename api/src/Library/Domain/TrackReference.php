@@ -17,6 +17,12 @@ final readonly class TrackReference
         }
     }
 
+    /** One string per reference, to look it up in a map. */
+    public function key(): string
+    {
+        return $this->source->value.':'.$this->externalId;
+    }
+
     public function equals(self $other): bool
     {
         return $this->source === $other->source && $this->externalId === $other->externalId;
