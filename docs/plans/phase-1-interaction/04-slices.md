@@ -54,3 +54,9 @@ she or Chris can click through on the fixture sample (`fixtures/exportify-sample
     hit); without a query it shows the recently opened playlists. (d) Linking playlists to a label uses the same
     search, with a checkbox per hit and "Select all / Deselect all" over the hits, linked in one action. Proof: Behat
     for the pool, component tests for both search fields, the Playwright flow opens its playlist through the search.
+13. **Feedback round 1** — added 2026-12-03 (Chris, after trying `main`; depends on: 12). (a) The player bar is
+    always visible on the edit-playlist screen; with no track selected its controls are greyed out (disabled).
+    (b) Hovering a track in the source playlist highlights the whole row, as in the playlist on the right. (c) The
+    source playlist gets column headers for BPM and key, as the playlist on the right has. (d) Opening the labels
+    screen from the edit screen offers a "Back" to that playlist; now the only way back is "All playlists". Proof:
+    component tests for (a), (c) and (d); (b) by a screenshot of the hover; the Playwright flow still green.
