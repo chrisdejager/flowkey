@@ -8,7 +8,7 @@ What Flowkey uses that lives outside this repository.
 
 | preview images | GHCR packages `ghcr.io/chrisdejager/flowkey-prod-php` and `-prod-nginx`, tagged with the commit; pushed by `.github/workflows/prod-images.yml` with the workflow's own `GITHUB_TOKEN` | Private. The VPS's deploy user pulls them after a `docker login ghcr.io` with a classic token with only `read:packages` (`docs/deploy.md`) |
 | preview deploy | Repository variables `PREVIEW_SSH_HOST`, `PREVIEW_SSH_KNOWN_HOSTS`, secret `PREVIEW_SSH_KEY`: a key whose public half may only run `preview ssh` on the VPS | `prod-images.yml`'s preview job (branch-previews' workflow); without `PREVIEW_SSH_HOST` it is skipped |
-| basic auth | `/srv/preview-config/flowkey/htpasswd` on the VPS: a hash, never in the repo | The host nginx of branch-previews, for every flowkey preview |
+| basic auth | `/var/apps/preview-config/flowkey/htpasswd` on the VPS: a hash, never in the repo | The host nginx of branch-previews, for every flowkey preview |
 
 Phase 1 has no other runtime secrets. The Spotify spike (slice 11) adds its own here: see
 `docs/plans/phase-1-interaction/02-architecture.md`, *External*.

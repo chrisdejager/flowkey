@@ -16,7 +16,7 @@ flowchart LR
         nginx[nginx<br/>built app + /api] --> php[php<br/>PHP-FPM, prod]
         php --> db[(db)]
         php --> vol[(fake-source volume)]
-        db -. "pg_dump before each deploy of main" .-> dumps[(/srv/preview-backups/<br/>flowkey--main/)]
+        db -. "pg_dump before each deploy of main" .-> dumps[(/var/apps/preview-backups/<br/>flowkey--main/)]
     end
     ghcr -. pull .-> server
     dj([DJ]) -- HTTPS --> host
@@ -34,7 +34,7 @@ flowchart LR
 - **Start of php** (`docker/php/prod-entrypoint.sh`): migrations, the fake source seeded from `fixtures/library-sample` the first
   time only, then the index sync. So her inserts and removes survive a redeploy; removing the preview resets them.
 - **Before a deploy of `main`**: after the new images are pulled and while the old version still runs, branch-previews
-  dumps the database (`pg_dump -Fc`) to `/srv/preview-backups/flowkey--main/<UTC time>-<old sha>.dump` and keeps the
+  dumps the database (`pg_dump -Fc`) to `/var/apps/preview-backups/flowkey--main/<UTC time>-<old sha>.dump` and keeps the
   newest 14. If the dump fails, the deploy stops and the old version keeps running. Her labels are real work, so
   this is the safety net for a migration that goes wrong. Restore and a daily dump come later.
 - **The URL on the pull request**: after a deploy, the workflow posts a commit status `preview`; its *Details* link
@@ -68,22 +68,32 @@ Server settings in `/etc/preview.env`:
 ```bash
 PREVIEW_HOST={name}-preview.chrisdejager.nl
 PREVIEW_ENV_HOST={name}.chrisdejager.nl
+PREVIEW_ROOT=/var/apps/previews
+PREVIEW_CONFIG_DIR=/var/apps/preview-config
+PREVIEW_BACKUP_ROOT=/var/apps/preview-backups
 ```
 
 `main` as an environment, and its dump command (the postgres image trusts local connections, so no password):
 
 ```bash
-printf 'main flowkey\n' > /srv/preview-config/flowkey/environments
-printf 'exec -T db pg_dump -U flowkey -Fc flowkey\n' > /srv/preview-config/flowkey/dump
+printf 'main flowkey\n' > /var/apps/preview-config/flowkey/environments
+printf 'exec -T db pg_dump -U flowkey -Fc flowkey\n' > /var/apps/preview-config/flowkey/dump
 ```
 
-After a change to `/etc/preview.env`: `preview nginx-config | sudo tee …`, `sudo nginx -t`, one reload. The
-environment hostname appears at the next deploy of `main`.
+After a change to `/etc/preview.env`, regenerate the nginx config, test it and reload. The config lives in
+`sites-available`, with a symlink of the same name in `sites-enabled`:
+
+```bash
+preview nginx-config | sudo tee /etc/nginx/sites-available/preview > /dev/null
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+The environment hostname appears at the next deploy of `main`.
 
 The directory for the dumps, and the nightly cleanup of previews not deployed for 14 days (`main` is kept):
 
 ```bash
-sudo install -d -o deploy -g deploy -m 700 /srv/preview-backups
+sudo install -d -o deploy -g deploy -m 700 /var/apps/preview-backups
 echo '0 4 * * * deploy /usr/local/bin/preview prune 14' | sudo tee /etc/cron.d/preview-prune
 ```
 
@@ -91,11 +101,11 @@ Basic auth for all flowkey previews and the environment, on the server (a hash, 
 person sets it):
 
 ```bash
-printf 'dj:%s\n' "$(openssl passwd -apr1)" > /srv/preview-config/flowkey/htpasswd
+printf 'dj:%s\n' "$(openssl passwd -apr1)" > /var/apps/preview-config/flowkey/htpasswd
 ```
 
 It takes effect at the next deploy of each branch. Phase 1 needs no `.env` there. `DB_PASSWORD` may be set in
-`/srv/preview-config/flowkey/.env` (the database is only reachable inside the preview's network anyway), with two
+`/var/apps/preview-config/flowkey/.env` (the database is only reachable inside the preview's network anyway), with two
 catches: PostgreSQL reads it only when it creates an empty database, so a preview that already exists keeps its old
 password and must be removed (`preview remove`) to pick it up; and it goes unescaped into `DATABASE_URL`, so use
 letters and digits only.
@@ -106,7 +116,7 @@ letters and digits only.
 preview list                        # all previews and environments; * = password protected
 preview logs flowkey main           # recent logs; grep for the request id from an error message
 preview dump flowkey main           # a dump now, next to the ones made before each deploy
-ls -l /srv/preview-backups/flowkey--main/
+ls -l /var/apps/preview-backups/flowkey--main/
 preview remove flowkey <branch>     # removes a preview and its data; the next push starts it fresh
 ```
 
