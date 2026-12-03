@@ -29,8 +29,9 @@ flowchart LR
 
 - **Images** (`.github/workflows/prod-images.yml`, on a push to `main` and on a pull request):
   `docker/php/Dockerfile` target `prod` (the app with `composer install --no-dev`, the fixtures, an entrypoint) and
-  `docker/nginx/Dockerfile` (the Angular build plus `docker/nginx/prod.conf`). Both get the repo as the extra build context `app`, so the php image has one Dockerfile
-  for dev and prod. Tag: the commit sha; for a pull request its head commit.
+  `docker/nginx/Dockerfile` (the Angular build plus `docker/nginx/prod.conf`). Both get the repo as the extra build
+  context `app`, so the php image has one Dockerfile for dev and prod. Tag: the commit sha; for a pull request its head
+  commit.
 - **`compose.preview.yml`**: nginx, php, db and two volumes (database, fake source state). It is the only file the
   server gets.
 - **Start of php** (`docker/php/prod-entrypoint.sh`): migrations, the fake source seeded from `fixtures/library-sample` the first
