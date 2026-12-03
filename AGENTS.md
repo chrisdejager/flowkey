@@ -7,13 +7,12 @@ harmonic key and BPM, sees which earlier sets a track was in, and inserts tracks
 
 ## How we work
 
-- Features go through the **software-factory** workflow. Every code change follows **code-quality**. Structure:
-  **ddd-architecture**. Docs: **living-docs**. Debugging: **debuggability**. Running docker in Claude cloud
-  sessions: **claude-cloud-docker**. These skills and software-factory's subagent roles (`slice-builder`,
-  `reviewer`) come from [chrisdejager/skills](https://github.com/chrisdejager/skills) and are installed per user,
-  not kept in this repo; agents that don't load skills read them there. The SessionStart hook in
-  `.claude/settings.json` updates an installed copy to the latest release, because a cloud environment's setup
-  script is cached.
+- This project follows **way-of-working**: one skill that says which of the other skills applies when (features,
+  every code change, tests, structure, docs, debugging). Running docker in Claude cloud sessions:
+  **claude-cloud-docker**. These skills and software-factory's subagent roles (`slice-builder`, `reviewer`) come
+  from [chrisdejager/skills](https://github.com/chrisdejager/skills) and are installed per user, not kept in this
+  repo; agents that don't load skills read them there. The SessionStart hook in `.claude/settings.json` updates an
+  installed copy to the latest release, because a cloud environment's setup script is cached.
 - **Commands the skills leave to the project.** Tests: `make test` (narrowest: `make phpunit`, `make fe-test`, or
   the tool with a filter inside the container). Quality gates: `make quality`, which includes the docs check
   (`make docs-check`). End-to-end: `make e2e`, when a change touches a flow. Mutation testing on changed code compares
