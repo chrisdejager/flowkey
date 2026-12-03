@@ -14,6 +14,11 @@ harmonic key and BPM, sees which earlier sets a track was in, and inserts tracks
   not kept in this repo; agents that don't load skills read them there. The SessionStart hook in
   `.claude/settings.json` updates an installed copy to the latest release, because a cloud environment's setup
   script is cached.
+- **Commands the skills leave to the project.** Tests: `make test` (narrowest: `make phpunit`, `make fe-test`, or
+  the tool with a filter inside the container). Quality gates: `make quality`, which includes the docs check
+  (`make docs-check`). End-to-end: `make e2e`, when a change touches a flow. Mutation testing on changed code compares
+  with `INFECTION_BASE` (default `HEAD`: uncommitted changes); a slice passes its base branch:
+  `make quality INFECTION_BASE=origin/<base>`.
 - **Quality gates run locally, not in CI** (2026-12-01: the free Actions minutes ran out). `quality.yml` is a manual
   run only (Actions → quality → Run workflow), e.g. at the end of a phase with `full=true`. When more people work on
   the project, bring CI back on pull requests: a self-hosted runner, or a public repo (free minutes).
