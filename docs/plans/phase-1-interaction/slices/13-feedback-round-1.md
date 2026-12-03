@@ -24,9 +24,9 @@ items 1–4 (`../00-status.md`). Frontend only.
   `from`, none with an empty one), `app.spec.ts` (the href on the set screen and on the labels screen, Back's href).
 - [x] 13e. `docs/design.md`: player bar (pinned, idle), rows (full-row hover, column headers), layout (the Back nav).
 
-Decisions and assumptions (also in `../00-status.md`, assumptions 11–13, for Chris to confirm):
-1. "No track selected" means nothing played yet: the bar plays what she pressed play on, not the selected row. Chris
-   is asked; if he means the selected row, (a) changes.
+Decisions and assumptions (also in `../00-status.md`, assumptions 11–13):
+1. "No track selected" means nothing played yet: the bar plays what she pressed play on, not the selected row.
+   Confirmed by Chris, 2026-12-03: "grey until something plays".
 2. The source playlist stays a list of row buttons with a header row on the same grid, not a `<table>`: a table would
    rewrite the row, slot and remove markup and many tests for the same look.
 3. Back is the query param `?from=<playlistId>`, next to "All playlists" rather than instead of it.
@@ -45,4 +45,4 @@ Cloud session only: the preview images (`make preview-images`) cannot be built h
 both Dockerfiles that add the CA for that one step, then `make -o preview-images e2e`. The repo is unchanged; on a
 laptop and in CI `make e2e` builds them as is.
 
-Full run: pending (after Chris's answer on assumption 1).
+Full run: pending.

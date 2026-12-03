@@ -61,9 +61,9 @@ Each with its cost to change; details in the slice logs.
    a refusal code. Cost: a line per exception in `LibraryErrorCodes`.
 10. Slice 3: the fake source refuses what Spotify would (not hers, past the end, unknown track); Spotify's own
     answers are for the spike (slice 11). Cost: none.
-11. Slice 13 (to confirm, Chris): "no track selected" for the player bar means nothing played yet — the bar plays
-    what she pressed play on, not the selected row. Pinned on the set screen only. Cost if it means the selected row:
-    the bar shows the selected track ready to play; a computed in `PlayerBarComponent` and its tests.
+11. Slice 13 (confirmed by Chris, 2026-12-03: "grey until something plays"): "no track selected" for the player bar
+    means nothing played yet — the bar plays what she pressed play on, not the selected row. Pinned on the set screen
+    only.
 12. Slice 13 (to confirm): the source playlist keeps its list of row buttons and gets a header row on the same grid,
     rather than becoming a `<table>`. Cost: none to her; a table would rewrite the row, slot and remove markup.
 13. Slice 13 (to confirm): Back from labels is a query param `?from=<playlistId>` (survives a reload) and sits next to
