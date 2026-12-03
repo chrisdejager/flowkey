@@ -3,8 +3,13 @@
 	quality audit db-migrate db-test-reset docs-check fe-sh fe-test fe-build fe-lint fe-mutation fe-mutation-all fe-quality \
 	preview-images preview e2e
 
+# Containers run as the host user, so the files they create are yours.
 export UID := $(shell id -u)
 export GID := $(shell id -g)
+
+# Settings for one machine, git-ignored (written by .claude/hooks/cloud-up.sh in a Claude cloud session): UID and GID
+# to run the containers as another user, BUILD_CA_CERTS for the preview image builds (preview-images).
+-include local.mk
 
 # The php dev image is built in CI (.github/workflows/dev-image.yml) and tagged by a hash of docker/php/, so the
 # tag always matches the Dockerfile on disk. compose.yaml reads PHP_IMAGE and PHP_IMAGE_TAG.
@@ -174,9 +179,15 @@ fe-quality: fe-build fe-lint fe-test fe-mutation ## The frontend gates: strict b
 # docs/deploy.md.
 PREVIEW := docker compose -f compose.preview.yml -f compose.e2e.yml
 
+# Behind a TLS-intercepting proxy, BUILD_CA_CERTS is a CA bundle (the usual roots plus the proxy's): the builds pass it
+# as the optional secret ca-certificates, which composer install and npm ci in the Dockerfiles then trust. Unset (a
+# laptop, CI): no secret, and the builds are what they always were.
+comma := ,
+BUILD_SECRETS := $(if $(BUILD_CA_CERTS),--secret id=ca-certificates$(comma)src=$(BUILD_CA_CERTS))
+
 preview-images: ## Build the preview images (php prod stage, nginx with the built app) with the tag `local`
-	docker buildx build docker/php --target prod --build-context app=. --load -t ghcr.io/chrisdejager/flowkey-prod-php:local
-	docker buildx build docker/nginx --build-context app=. --load -t ghcr.io/chrisdejager/flowkey-prod-nginx:local
+	docker buildx build docker/php --target prod --build-context app=. $(BUILD_SECRETS) --load -t ghcr.io/chrisdejager/flowkey-prod-php:local
+	docker buildx build docker/nginx --build-context app=. $(BUILD_SECRETS) --load -t ghcr.io/chrisdejager/flowkey-prod-nginx:local
 
 preview: preview-images ## Build and start the preview build locally (keeps its data), on FLOWKEY_PREVIEW_PORT (8090)
 	$(PREVIEW) up -d --wait

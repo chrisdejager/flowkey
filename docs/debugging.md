@@ -103,3 +103,27 @@ normal requests and test runs pay nothing.
   method, Infection (every mutant killed in the PHP files changed since `INFECTION_BASE`, by default the uncommitted ones), the frontend gates
   (`make fe-quality`) and `make docs-check`. Reports: `api/var/coverage/html`, `api/var/infection/`,
   `web/reports/mutation/`.
+
+## Claude cloud sessions
+
+A cloud session runs docker as root behind a TLS-intercepting proxy. One cloud-only SessionStart hook,
+`.claude/hooks/cloud-up.sh` (wired in `.claude/settings.json`, skill `claude-cloud-docker`), makes `make test`,
+`make quality` and `make e2e` work there as they are; it does nothing unless `CLAUDE_CODE_REMOTE=true`, so a laptop
+and CI never run it. On every start and resume it:
+
+- starts dockerd (a resumed session restarts the machine, so docker is down), with Google's Docker Hub mirror;
+- writes two git-ignored files: `compose.override.yaml` (the proxy's CA bundle in the `php` and `web` containers,
+  for Composer and npm) and `local.mk`, which the Makefile includes when present: `UID`/`GID` 1000 and
+  `BUILD_CA_CERTS`;
+- gives `api/`, `web/` and `tools/` to uid 1000, because the containers run as that uid: as root they would ignore
+  file permissions, and two `StoresTest` cases need a directory they cannot write to;
+- runs `make setup`.
+
+`BUILD_CA_CERTS` is not cloud-specific: any machine behind a TLS-intercepting proxy can set it (in `local.mk` or on
+the command line) to a CA bundle with the usual roots plus the proxy's. `make preview-images` then passes it as the
+optional build secret `ca-certificates`, which `composer install` (`docker/php/Dockerfile`) and `npm ci`
+(`docker/nginx/Dockerfile`) trust. Without it the builds are what they always were.
+
+The machine can also restart between two turns; then no hook runs. When `docker info` fails mid-session, run the hook
+by hand: `CLAUDE_PROJECT_DIR=$PWD bash .claude/hooks/cloud-up.sh`. The same goes after a checkout that leaves new
+root-owned files the containers must write.
