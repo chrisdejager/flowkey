@@ -7,57 +7,65 @@ harmonic key and BPM, sees which earlier sets a track was in, and inserts tracks
 
 ## How we work
 
-- Features go through the **software-factory** workflow. Every code change follows **code-quality**. Stack
-  conventions: **php-ddd-stack**. Running docker in Claude cloud sessions: **claude-cloud-docker**. These skills
-  and software-factory's subagent roles (`slice-builder`, `reviewer`) come from
-  [chrisdejager/skills](https://github.com/chrisdejager/skills) and are installed per user, not kept in this repo;
-  agents that don't load skills read them there. The SessionStart hook in `.claude/settings.json` updates an
-  installed copy to the latest release, because a cloud environment's setup script is cached.
+- Features go through the **software-factory** workflow. Every code change follows **code-quality**. Structure:
+  **ddd-architecture**. Docs: **living-docs**. Debugging: **debuggability**. Running docker in Claude cloud
+  sessions: **claude-cloud-docker**. These skills and software-factory's subagent roles (`slice-builder`,
+  `reviewer`) come from [chrisdejager/skills](https://github.com/chrisdejager/skills) and are installed per user,
+  not kept in this repo; agents that don't load skills read them there. The SessionStart hook in
+  `.claude/settings.json` updates an installed copy to the latest release, because a cloud environment's setup
+  script is cached.
 - **Quality gates run locally, not in CI** (2026-12-01: the free Actions minutes ran out). `quality.yml` is a manual
   run only (Actions → quality → Run workflow), e.g. at the end of a phase with `full=true`. When more people work on
   the project, bring CI back on pull requests: a self-hosted runner, or a public repo (free minutes).
-- Branches: `<plan>/<NN>-<slice-name>` (e.g. `phase-1-interaction/01-tracer`), one per pull request, merged with a
-  merge commit; `harness/<topic>` for changes to the way of working; `deps/<topic>` for a package update outside a
-  plan. Details: software-factory, *Branches*.
 - Pull requests: when creating one, start its body with `Preview: https://flowkey--<branch>-preview.chrisdejager.nl`
   (branch lowercased, every run of other characters one `-`: `phase-1-interaction/13-x` →
   `phase-1-interaction-13-x`).
-- Token budget: show only the command output you need (failures, warnings, counts), read docs by section, batch
-  calls. Details: software-factory, *Token budget*.
 - Spec: `docs/spec.md`. Roadmap and phases: `docs/roadmap.md`. Plans and progress: `docs/plans/<phase>/`. At the
   start of a session, read `00-status.md` of the current phase and continue from there. Current phase:
   `docs/plans/phase-1-interaction/`.
-- Current architecture (after a phase is done): `docs/architecture.md`. Debugging: `docs/debugging.md`. Deploy (branch previews): `docs/deploy.md`. Visual design (tokens, components): `docs/design.md`. Domain terms:
-  `docs/glossary.md`. Updating packages and `make audit`: `docs/dependencies.md`.
+- Current architecture (after a phase is done): `docs/architecture.md`. Debugging: `docs/debugging.md`. Deploy
+  (branch previews): `docs/deploy.md`. Visual design (tokens, components): `docs/design.md`. Domain terms:
+  `docs/glossary.md`. Updating packages and `make audit`: `docs/dependencies.md`. The php dev image from CI:
+  `docs/dev-image.md`.
 
 ## Project rules
 
 - **English in the repo**: docs, file names, code, Gherkin, UI text.
-- **Minimal dependencies.** If it's ~30 lines, write it yourself, unless the package is the de-facto standard.
-  Justify every new package in one line in the plan.
-- **Explicit over magic.** Prefer what is visible in config and can be stepped through in a debugger over hidden
-  framework or ORM hooks.
-- **Framework at the edges only.** Domain and application code are plain PHP / TypeScript.
-- **Domain boundaries** are checked before an architecture is approved: core / supporting / generic, dependencies
-  point towards the core, technical concerns stay out of the core model.
-- **Debuggability is a design requirement**: request ids, structured logs, a debugger without rebuild, production
-  problems reproducible locally, `docs/debugging.md`.
-- **Docs follow the code.** Architecture and program-design docs contain Mermaid diagrams, kept up to date in the same
-  edit as the text, and a code change updates the docs that describe it in the same commit. `make docs-check` (part of
-  `make quality`) parses every diagram with Mermaid's own parser.
-- **No generated agent-instruction files** from recipes or generators (Symfony's `AGENTS.md`, Angular's AI config).
-  This file is the only one.
 
 ## Stack (decided, don't reopen)
 
-- Backend: Symfony 8.1 on PHP 8.5-FPM, DDD with a command API (`api/`).
-- Frontend: Angular 22 (`web/`).
-- Database: PostgreSQL 18.
-- Write side: yes. Commands via Symfony Messenger on the **sync** transport, behind our own `CommandBus` interface.
-  Interactive actions (insert, remove) answer synchronously: the DJ checks the result in Spotify right away.
-- Background playlist sync: a console command started by cron (a scheduler container), not Messenger async — until
-  resume/retry needs prove otherwise.
-- Everything runs through docker compose; `make help` lists the commands.
+- Backend: Symfony 8.1 on PHP 8.5-FPM (`api/`). Frontend: Angular 22 (`web/`). Database: PostgreSQL 18.
+- **Environment.** Everything runs through docker compose + the Makefile; `make help` lists the commands. nginx +
+  PHP-FPM. The php dev image is built in CI and pulled from GHCR, tagged by a hash of `docker/php/`; `make php-image`
+  uses it if local, else pulls that exact tag, else builds locally (`docs/dev-image.md`). `compose.yaml` and the
+  Dockerfile know nothing about proxies or a particular sandbox.
+- **Backend layout.** `App\<Context>\{Domain,Application,Infrastructure,UI}`; `App\Shared` holds technical building
+  blocks only. The architecture test enforces a domain without Symfony or Doctrine.
+- **Persistence.** Doctrine ORM for writes, XML mapping outside the domain; plain SQL for read models where simpler.
+  Relational for connected data, `jsonb` only for truly flexible parts. Aggregate versions via Doctrine optimistic
+  locking.
+- **Command API.** `POST /api/commands/<command-name>`, one endpoint per use case; commands hold primitives and return
+  `204`. Symfony Messenger on the **sync** transport, behind our own `CommandBus` interface: interactive actions
+  (insert, remove) answer synchronously, because the DJ checks the result in Spotify right away. Cross-cutting steps
+  are explicit middleware in `messenger.yaml`, not Doctrine lifecycle hooks. One invokable controller per command,
+  `#[MapRequestPayload]` into the command until API and command diverge. Domain events are collected explicitly
+  after the handler.
+- **Queries.** A plain `GET` endpoint → query handler, no bus.
+- **Errors.** One exception → status + code map per context (tagged services) in the UI layer.
+- **Background playlist sync**: a console command started by cron (a scheduler container), not Messenger async —
+  until resume/retry needs prove otherwise.
+- **Tests.** PHPUnit for nearly everything, including API tests through the real container. Behat (English,
+  FriendsOfBehat SymfonyExtension in-process, one `api` suite) for the few scenarios the DJ reads. Playwright for a
+  handful of critical flows. DB isolation: a small `TRUNCATE` hook. Frontend: Vitest unit tests for the store and
+  rules; component tests through the DOM with TestBed, the real store and `HttpTestingController`. Client UUIDs,
+  optimistic updates and rollback only when the product asks for it.
+- **Quality gates** (`make quality`): PHPStan at max level, PHPUnit coverage with CRAP per method (Xdebug,
+  `XDEBUG_MODE=coverage`), Infection on the changed code, `make fe-quality` (strict `ng build`, `angular-eslint`
+  with typed rules, Stryker on the changed files), `make docs-check`. Stryker cannot go through `ng test`, so it
+  drives plain Vitest with `@analogjs/vite-plugin-angular` (ahead-of-time compile: in JIT `viewChild()`/`input()`
+  stay unset) and a setup that mirrors Angular's builder.
+- **Debugging.** Monolog to stderr with the request id on every line; a command-logging middleware (name, payload,
+  duration); Xdebug in trigger mode, on by default in dev (`docs/debugging.md`).
 
 ## Domain constraints (decided, details in `docs/spec.md`)
 

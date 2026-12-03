@@ -1,6 +1,6 @@
 # Builds the php dev image and pushes it to GHCR, tagged by docker/php-image-tag.sh.
 # `make up` / `make setup` pull that exact tag and fall back to a local build when it is missing.
-# See references/dev-image.md of the php-ddd-stack skill (github.com/chrisdejager/skills).
+# See docs/dev-image.md.
 name: dev image
 
 on:
