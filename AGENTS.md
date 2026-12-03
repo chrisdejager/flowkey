@@ -7,9 +7,9 @@ harmonic key and BPM, sees which earlier sets a track was in, and inserts tracks
 
 ## How we work
 
-- Features go through the **software-factory** workflow. Every code change follows **code-quality**. Structure:
-  **ddd-architecture**. Docs: **living-docs**. Debugging: **debuggability**. Running docker in Claude cloud
-  sessions: **claude-cloud-docker**. These skills and software-factory's subagent roles (`slice-builder`,
+- Features go through the **software-factory** workflow. Every code change follows **code-quality**. Tests:
+  **test-pyramid**. Structure: **ddd-architecture**. Docs: **living-docs**. Debugging: **debuggability**. Running
+  docker in Claude cloud sessions: **claude-cloud-docker**. These skills and software-factory's subagent roles (`slice-builder`,
   `reviewer`) come from [chrisdejager/skills](https://github.com/chrisdejager/skills) and are installed per user,
   not kept in this repo; agents that don't load skills read them there. The SessionStart hook in
   `.claude/settings.json` updates an installed copy to the latest release, because a cloud environment's setup
