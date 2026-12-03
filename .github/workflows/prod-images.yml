@@ -1,19 +1,22 @@
-# Builds the preview images on every branch push and tells the server to run them (branch-previews): every branch gets
-# https://flowkey--<branch>.<preview host>, and main is the one she tries. Deleting a branch removes its preview.
-# The images are tagged with the commit (ghcr.io/chrisdejager/flowkey-prod-{php,nginx}:<sha>); compose.preview.yml
-# names them by ${PREVIEW_SHA}. Server setup and the repository variables: docs/deploy.md.
+# Builds the preview images and tells the server to run them (branch-previews): a push to main deploys what she uses,
+# and every pull request gets https://flowkey--<branch>-preview.chrisdejager.nl, updated on each push to it and removed
+# when it is closed. A branch without a pull request builds nothing, to save Actions minutes. The images are tagged
+# with the commit (ghcr.io/chrisdejager/flowkey-prod-{php,nginx}:<sha>; for a pull request its head commit, not
+# GitHub's merge commit); compose.preview.yml names them by ${PREVIEW_SHA}. Server setup and the repository variables:
+# docs/deploy.md.
 name: prod images
 
 on:
   push:
-    branches: ['**'] # not tags: a tag would get a preview of its own
-  delete: # branch deleted -> preview removed
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, closed] # closed -> preview removed
   workflow_dispatch:
 
-# One run per branch: a newer push replaces a run still going, and deleting a branch cancels its build, so the build
-# cannot redeploy it after the remove. By branch name, as preview.yml does: on delete, github.ref is the default branch.
+# One run per branch: a newer push replaces a run still going, and closing a pull request cancels its build, so the
+# build cannot redeploy it after the remove. By branch name, as branch-previews' workflow does.
 concurrency:
-  group: prod-images-${{ github.event_name == 'delete' && github.event.ref || github.ref_name }}
+  group: prod-images-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 permissions:
@@ -21,14 +24,18 @@ permissions:
 
 jobs:
   build:
-    if: github.event_name != 'delete'
+    if: github.event.action != 'closed'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: read
       packages: write
+    env:
+      SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.SHA }}
 
       # The docker-container builder, which can export a layer cache (npm ci and composer install are skipped when the
       # lock files did not change). The cache is an image in GHCR next to the app images, so the login below suffices.
@@ -51,12 +58,12 @@ jobs:
               --label "$source" \
               --cache-from "type=registry,ref=ghcr.io/${GITHUB_REPOSITORY,,}-prod-$image:buildcache" \
               --cache-to "type=registry,ref=ghcr.io/${GITHUB_REPOSITORY,,}-prod-$image:buildcache,mode=max" \
-              --tag "ghcr.io/${GITHUB_REPOSITORY,,}-prod-$image:$GITHUB_SHA" \
+              --tag "ghcr.io/${GITHUB_REPOSITORY,,}-prod-$image:$SHA" \
               --push
           done
 
   # Runs only once the repository variable PREVIEW_SSH_HOST is set (docs/deploy.md); until then the images are built
-  # and nothing is deployed. Also runs on delete, when build is skipped.
+  # and nothing is deployed. Also runs when a pull request is closed, when build is skipped.
   preview:
     needs: build
     if: ${{ !failure() && !cancelled() && vars.PREVIEW_SSH_HOST != '' }}
