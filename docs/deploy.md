@@ -77,8 +77,15 @@ printf 'main flowkey\n' > /srv/preview-config/flowkey/environments
 printf 'exec -T db pg_dump -U flowkey -Fc flowkey\n' > /srv/preview-config/flowkey/dump
 ```
 
-After a change to `/etc/preview.env`: `preview nginx-config | sudo tee …`, `sudo nginx -t`, one reload. The
-environment hostname appears at the next deploy of `main`.
+After a change to `/etc/preview.env`, regenerate the nginx config, test it and reload. The config lives in
+`sites-available`, with a symlink of the same name in `sites-enabled`:
+
+```bash
+preview nginx-config | sudo tee /etc/nginx/sites-available/preview > /dev/null
+sudo nginx -t && sudo systemctl reload nginx
+```
+
+The environment hostname appears at the next deploy of `main`.
 
 The directory for the dumps, and the nightly cleanup of previews not deployed for 14 days (`main` is kept):
 
