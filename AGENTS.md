@@ -11,8 +11,10 @@ harmonic key and BPM, sees which earlier sets a track was in, and inserts tracks
   every code change, tests, structure, docs, debugging). Running docker in Claude cloud sessions:
   **claude-cloud-docker**. These skills and software-factory's subagent roles (`slice-builder`, `reviewer`) come
   from [chrisdejager/skills](https://github.com/chrisdejager/skills) and are installed per user, not kept in this
-  repo; agents that don't load skills read them there. The SessionStart hook in `.claude/settings.json` updates an
-  installed copy to the latest release, because a cloud environment's setup script is cached.
+  repo; agents that don't load skills read them there. `.claude/settings.json` has two SessionStart hooks: one updates
+  an installed copy to the latest release, because a cloud environment's setup script is cached; the other,
+  `.claude/hooks/cloud-up.sh`, runs only in a Claude cloud session and starts docker there, so the make commands below
+  work as they are (`docs/debugging.md`, *Claude cloud sessions*).
 - **Commands the skills leave to the project.** Tests: `make test` (narrowest: `make phpunit`, `make fe-test`, or
   the tool with a filter inside the container). Quality gates: `make quality`, which includes the docs check
   (`make docs-check`). End-to-end: `make e2e`, when a change touches a flow. Mutation testing on changed code compares

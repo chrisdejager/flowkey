@@ -10,3 +10,7 @@
 
 # Playwright (make e2e): traces of failed tests
 /web/test-results/
+
+# Settings for one machine (.claude/hooks/cloud-up.sh writes both in a Claude cloud session)
+/compose.override.yaml
+/local.mk

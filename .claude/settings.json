@@ -4,7 +4,8 @@
       {
         "matcher": "startup|resume",
         "hooks": [
-          { "type": "command", "command": "f=~/.local/share/agent-skills/install.sh; [ -f \"$f\" ] && bash \"$f\"; exit 0", "timeout": 60 }
+          { "type": "command", "command": "f=~/.local/share/agent-skills/install.sh; [ -f \"$f\" ] && bash \"$f\"; exit 0", "timeout": 60 },
+          { "type": "command", "command": "bash \"$CLAUDE_PROJECT_DIR\"/.claude/hooks/cloud-up.sh", "timeout": 900 }
         ]
       }
     ]

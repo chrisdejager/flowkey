@@ -28,7 +28,11 @@ FROM base AS prod
 ENV APP_ENV=prod APP_DEBUG=0
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 COPY --from=app api/composer.json api/composer.lock api/symfony.lock /app/
-RUN COMPOSER_HOME=/tmp/composer composer install --no-dev --no-scripts --no-autoloader --no-interaction --no-progress \
+# The optional build secret ca-certificates is a CA bundle for Composer to trust instead of the image's own
+# (Makefile: BUILD_CA_CERTS). Without it (CI, a laptop) nothing changes.
+RUN --mount=type=secret,id=ca-certificates \
+    if [ -s /run/secrets/ca-certificates ]; then export SSL_CERT_FILE=/run/secrets/ca-certificates; fi \
+    && COMPOSER_HOME=/tmp/composer composer install --no-dev --no-scripts --no-autoloader --no-interaction --no-progress \
     && rm -rf /tmp/composer
 COPY --from=app api/.env /app/.env
 COPY --from=app api/bin /app/bin
