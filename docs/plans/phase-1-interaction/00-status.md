@@ -9,10 +9,12 @@ Mode: autopilot (since 2026-11-23). Slices 1–5b on `phase-1-interaction/01-10`
 `phase-1-interaction/06-09` from `main` (Chris, 2026-11-27); slice 10 (VPS) and slice 11 (spike) after that, with Chris.
 
 ## Resume here
-Slices 1–10 and 12 are merged. `main` runs as an environment at `flowkey.chrisdejager.nl` (since 2026-12-03,
-dumped before every deploy; plan `docs/plans/environments/plan.md`); other branches are previews. Open on the server:
-basic auth (`htpasswd`, `docs/deploy.md`); without it no instance is password protected. Slice 13 (feedback 1–4) is
-done on `phase-1-interaction/13-feedback-round-1`. Next: slice 11 (spike, guided, with Chris).
+Slices 1–10, 12 and 13 are merged. `main` runs as an environment at `flowkey.chrisdejager.nl` (since 2026-12-03,
+dumped before every deploy; plan `docs/plans/environments/plan.md`); other branches are previews. In Claude cloud
+sessions `.claude/hooks/cloud-up.sh` starts docker and the gates run as they are (`docs/debugging.md`). Open on the
+server: basic auth (`htpasswd`, `docs/deploy.md`); without it no instance is password protected. Next: slice 11
+(spike, guided, with Chris; he needs his Spotify app's client id and secret, entered as a network secret, never in
+chat). Feedback item 5 (BPM ×2 / ½ per user) is not yet planned.
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
