@@ -1,5 +1,5 @@
-# The preview build: what every branch gets as a preview, and what she uses: `main` is also an environment with its
-# own hostname, dumped before every deploy (branch-previews, .github/workflows/prod-images.yml, docs/deploy.md). On
+# The preview build: what every pull request gets as a preview, and what she uses: `main` is also an environment with
+# its own hostname, dumped before every deploy (branch-previews, .github/workflows/prod-images.yml, docs/deploy.md). On
 # the server, `preview deploy` runs this file alone with PREVIEW_SHA set to the pushed commit: the
 # images are pulled from GHCR, never built there, and the host nginx in front does HTTPS and basic auth (an htpasswd
 # in /var/apps/preview-config/flowkey/, docs/deploy.md). Locally `make preview` builds the same images with the tag
