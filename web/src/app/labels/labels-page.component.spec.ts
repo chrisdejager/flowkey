@@ -94,6 +94,22 @@ describe('LabelsPageComponent', () => {
     expect(unlinkButtons().map((b) => b.getAttribute('aria-label'))).toEqual(['Unlink Flowing 2025 from Flowing']);
   });
 
+  it('opened from a set screen, offers Back to that playlist next to All playlists', async () => {
+    fixture.componentRef.setInput('from', 'p 9');
+    await open();
+
+    const links = Array.from(root().querySelectorAll<HTMLAnchorElement>('nav a'));
+    expect(links.map(words)).toEqual(['Back', 'All playlists']);
+    expect(links[0]?.getAttribute('href')).toBe('/set/p%209');
+  });
+
+  it('opened from elsewhere, offers only All playlists', async () => {
+    fixture.componentRef.setInput('from', '');
+    await open();
+
+    expect(Array.from(root().querySelectorAll('nav a'), words)).toEqual(['All playlists']);
+  });
+
   it('shows no playlists to link until she searches', async () => {
     await open();
 

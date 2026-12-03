@@ -69,6 +69,45 @@ describe('PlayerBarComponent', () => {
     expect(root().querySelector('footer')).toBeNull();
   });
 
+  it('pinned (the set screen), it is there before anything was played: greyed out, every control disabled', async () => {
+    fixture.componentRef.setInput('pinned', true);
+    await settle();
+
+    expect(root().querySelector('footer')?.classList.contains('idle')).toBe(true);
+    expect(text('.now .title')).toBe('Nothing playing');
+    expect(text('.now .sub')).toBe('Play a track from a list.');
+    expect(button('Back 10 seconds').disabled).toBe(true);
+    expect(button('Play').disabled).toBe(true);
+    expect(button('Forward 10 seconds').disabled).toBe(true);
+    expect(range().disabled).toBe(true);
+    expect(range().max).toBe('0');
+    expect(Array.from(root().querySelectorAll('.time'), (time) => time.textContent)).toEqual(['0:00', '0:00']);
+    expect(root().querySelector('.state')).toBeNull();
+  });
+
+  it('pinned, a played track lights the bar up and its controls work', async () => {
+    fixture.componentRef.setInput('pinned', true);
+    await startTrack();
+
+    expect(root().querySelector('footer')?.classList.contains('idle')).toBe(false);
+    expect(text('.title')).toBe('Track D');
+    expect(button('Pause').disabled).toBe(false);
+    expect(button('Back 10 seconds').disabled).toBe(false);
+    expect(range().disabled).toBe(false);
+  });
+
+  it('pinned, a refused first play shows the message above the disabled controls', async () => {
+    fixture.componentRef.setInput('pinned', true);
+    void store.play(trackD, 0);
+    http.expectOne('/api/commands/play').flush({ error: 'no_active_device', requestId: 'r-1' }, { status: 409, statusText: 'Conflict' });
+    await settle();
+
+    expect(text('.alert')).toContain('No active Spotify device.');
+    expect(button('Play').disabled).toBe(true);
+    expect(text('.now .title')).toBe('Nothing playing');
+    expect(text('.now .sub')).toBe('Play a track from a list.');
+  });
+
   it('shows title, artists, key and BPM, the elapsed time and the duration of the track that plays', async () => {
     await startTrack(30_000);
 

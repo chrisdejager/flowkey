@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Label } from '../api/types';
 import { LinkPlaylistsComponent } from './link-playlists.component';
@@ -7,7 +7,8 @@ import { CommandFailure, LabelsStore } from './labels.store';
 
 /**
  * Route /labels: her labels with the playlists that feed them. A track has a label when it is in one of its
- * playlists, so a rhythm kept in one playlist per year is one label with several playlists (US2).
+ * playlists, so a rhythm kept in one playlist per year is one label with several playlists (US2). Opened from a set
+ * screen (?from=<playlistId>) it offers Back to that playlist.
  */
 @Component({
   selector: 'app-labels-page',
@@ -15,7 +16,12 @@ import { CommandFailure, LabelsStore } from './labels.store';
   providers: [LabelsStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <nav class="back"><a class="btn ghost" routerLink="/">All playlists</a></nav>
+    <nav class="back">
+      @if (from(); as playlistId) {
+        <a class="btn ghost" [routerLink]="['/set', playlistId]">Back</a>
+      }
+      <a class="btn ghost" routerLink="/">All playlists</a>
+    </nav>
     <h1 class="visually-hidden">Labels</h1>
     @if (store.failure(); as failure) {
       <p class="alert" role="alert">
@@ -69,7 +75,7 @@ import { CommandFailure, LabelsStore } from './labels.store';
   `,
   styles: `
     :host { display: block; }
-    .back { margin-bottom: var(--space-3); }
+    .back { display: flex; gap: var(--space-2); margin-bottom: var(--space-3); }
     ul { list-style: none; margin: 0; padding: 0; }
     .intro { padding: 14px 18px; border-bottom: 1px solid var(--border); }
     .alert { padding: var(--space-3) 18px; }
@@ -90,6 +96,8 @@ import { CommandFailure, LabelsStore } from './labels.store';
 })
 export class LabelsPageComponent implements OnInit {
   protected readonly store = inject(LabelsStore);
+  /** Query param ?from=<playlistId> (withComponentInputBinding): opened from that playlist's set screen, so Back leads there. */
+  readonly from = input<string>();
 
   ngOnInit(): void {
     void this.store.load();

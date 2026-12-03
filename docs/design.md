@@ -29,19 +29,24 @@ and uses the tokens (`var(--accent)`), never a literal colour. Later slices styl
 | checkbox list (in `LinkPlaylistsComponent`) | one row per hit under `app-playlist-search`: a `label` of at least `--touch` height with a checkbox (`accent-color: --accent`) and the name, the track count (`.muted`) on the right; a playlist that is linked already has a disabled, checked box and says "linked". Above it two `.btn.ghost` buttons, "Select all" and "Deselect all" (over the hits), below it one `.btn` "Link N playlists" (disabled at 0) |
 | `.filter` (in `SuggestionsComponent`) | a pill button of the multi-select label filter: `aria-pressed="true"` gets `--accent-bg`, `--accent` border and text; one per label, in her label order. Next to it a `select` for the sort (newest found, newest release, closest BPM) |
 | `.plrow` (in `PlaylistsModeComponent`) | one playlist of the selected track in mode Playlists: a full-width button with ▸/▾, the name and "#position of count"; the opened playlist follows it in a `--surface-inset` block with a table (selected row `--accent`, candidate row `--candidate`, "already in source playlist" in the muted artists line) and a `--accent` "Show all (n)" link |
-| `PlayerBarComponent` (`app-player-bar`, under `main` in `App`) | the sticky `--surface` footer with a `--border` top line: −10, play/pause (the round `--touch-large` button in `--text` on `--bg`), +10, title with artists · key · BPM, the progress (`input[type=range]` in `--accent`) between elapsed time and duration. Frozen: `grayscale(1)` and 55% opacity, controls disabled, "Frozen" on the right; stopped says "Stopped". A refusal sits above the controls as `.alert` (for `no_active_device` with a link that opens the track in Spotify). Only there once something was played or refused |
+| `PlayerBarComponent` (`app-player-bar`, under `main` in `App`) | the sticky `--surface` footer with a `--border` top line: −10, play/pause (the round `--touch-large` button in `--text` on `--bg`), +10, title with artists · key · BPM, the progress (`input[type=range]` in `--accent`) between elapsed time and duration. Frozen: `grayscale(1)` and 55% opacity, controls disabled, "Frozen" on the right; stopped says "Stopped". A refusal sits above the controls as `.alert` (for `no_active_device` with a link that opens the track in Spotify). On the set screen it is pinned (`[pinned]`, set by `App` while a `/set/:playlistId` route is open): always there, and before anything was played it is idle — "Nothing playing" with the hint "Play a track from a list.", 0:00 / 0:00, every control disabled, `grayscale(1)` and 55% opacity on everything but a refusal. On other screens only there once something was played or refused |
 | `PlayButtonComponent` (`app-play-button`) | the round `.btn.icon` with a play triangle, first column of every track row (source playlist, suggestions, opened playlist), a sibling of the row's own button, never inside it |
 | `.muted`, `.sub`, `.note`, `.alert` | secondary text, small text, explanatory paragraph, error message |
 | `.visually-hidden` | a heading screen readers need but the design does not show |
 
 Rows are not shared classes, they are layout of their component, built the same way: a CSS grid with fixed columns for
 number, key and BPM, `box-shadow: inset 3px 0 0 <colour>` for the selection marker (`--accent` selected, `--candidate`
-candidate), a `--border-row` line below. Insert slots are a full-width dashed `--candidate` button of `--touch-large`
+candidate), a `--border-row` line below. Hovering a row gives all of it, its play and remove buttons included,
+`--surface-hover` (a selected row keeps `--accent-bg`). Column headers above the rows are `--text-muted`, 500,
+`--text-sm`, with a `--border` line below; the tables of the right column use `thead`, the source playlist (a list) a
+`.head` row on the same grid as its rows (#, Track, Key, BPM). Insert slots are a full-width dashed `--candidate` button of `--touch-large`
 height.
 
 ## Layout
 
 Header: brand on the left, on the right the index status (`Index: 7,412 of 10,083 tracks with key/BPM`, muted mono, hidden until loaded), `Labels` and a `Refresh` button with a refresh icon; a failed refresh shows a danger-coloured message with the request id. The source playlist's card head has an icon button `Refresh source playlist` on the right (disabled while it runs). `main` is a
 flex row that wraps: the left column (`flex: 1 1 420px`) and the right column (`flex: 1.5 1 560px`) go under each other
-below about 1050px; the labels screen is one card. Under 560px the gutter shrinks to 16px and the labels screen drops
+below about 1050px; the labels screen is one card. Above the content a `nav` of `.btn.ghost` links: "All playlists"
+on the set and labels screens; on a set screen `Labels` in the header opens `/labels?from=<playlistId>`, and the labels
+screen then shows "Back" to that playlist first. Under 560px the gutter shrinks to 16px and the labels screen drops
 to one column. Mode tabs are a `nav` of two buttons (Suggestions, Playlists) with a 2px `--accent` underline on the active one (`aria-current="page"`).
