@@ -45,4 +45,15 @@ Cloud session only: the preview images (`make preview-images`) cannot be built h
 both Dockerfiles that add the CA for that one step, then `make -o preview-images e2e`. The repo is unchanged; on a
 laptop and in CI `make e2e` builds them as is.
 
-Full run: pending.
+Full run on `bec8309` (against `origin/main`): green.
+- `make test`: PHPUnit 355 tests, 4656 assertions; Behat 13 scenarios, 56 steps; Vitest 294.
+- `make quality INFECTION_BASE=origin/main`: PHPStan max clean; CRAP all 352 methods below 10; Infection nothing to
+  mutate (no PHP changed); Behat 13; strict build and typed lint clean; Stryker 78 mutants in the 4 changed files,
+  100%; Mermaid 11 diagrams parse.
+- `make e2e` (preview images built with the CA workaround above): 2 passed.
+
+Cloud session only: the session runs as root, so the containers do (`UID` from `id -u`), and root ignores the
+read-only directory of two `StoresTest` cases (`a_change_that_cannot_lock_says_where`, `a_write_that_fails_says_where`),
+which then fail. Both pass as uid 1000 (`docker compose exec -u 1000:1000 php vendor/bin/phpunit --filter StoresTest`);
+this slice changes no PHP. `make coverage` therefore exits non-zero here with exactly those two failures and still
+writes its reports; the rest of the gates ran on them with `make -o coverage quality INFECTION_BASE=origin/main`.

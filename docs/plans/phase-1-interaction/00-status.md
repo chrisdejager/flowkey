@@ -11,8 +11,8 @@ Mode: autopilot (since 2026-11-23). Slices 1–5b on `phase-1-interaction/01-10`
 ## Resume here
 Slices 1–10 and 12 are merged. `main` runs as an environment at `flowkey.chrisdejager.nl` (since 2026-12-03,
 dumped before every deploy; plan `docs/plans/environments/plan.md`); other branches are previews. Open on the server:
-basic auth (`htpasswd`, `docs/deploy.md`); without it no instance is password protected. Next: slice 13 (feedback 1–4,
-autopilot), then slice 11 (spike, guided, with Chris).
+basic auth (`htpasswd`, `docs/deploy.md`); without it no instance is password protected. Slice 13 (feedback 1–4) is
+done on `phase-1-interaction/13-feedback-round-1`. Next: slice 11 (spike, guided, with Chris).
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
@@ -30,7 +30,7 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - [x] 10. VPS, as branch previews — [log](slices/10-vps.md) (first deploy: Chris)
 - [ ] 11. Spike (guided)
 - [x] 12. Real-shaped library (autopilot, branch `phase-1-interaction/12-real-shaped-library`)
-- [ ] 13. Feedback round 1 — [log](slices/13-feedback-round-1.md) (autopilot; feedback 1–4 below; full run pending)
+- [x] 13. Feedback round 1 — [log](slices/13-feedback-round-1.md) (autopilot; feedback 1–4 below)
 
 ## Feedback from Chris, 2026-12-03
 After trying `main`. 1–4 are slice 13; 5 is not yet planned.
