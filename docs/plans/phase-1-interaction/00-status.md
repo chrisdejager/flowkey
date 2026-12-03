@@ -64,10 +64,10 @@ Each with its cost to change; details in the slice logs.
 11. Slice 13 (confirmed by Chris, 2026-12-03: "grey until something plays"): "no track selected" for the player bar
     means nothing played yet — the bar plays what she pressed play on, not the selected row. Pinned on the set screen
     only.
-12. Slice 13 (to confirm): the source playlist keeps its list of row buttons and gets a header row on the same grid,
-    rather than becoming a `<table>`. Cost: none to her; a table would rewrite the row, slot and remove markup.
-13. Slice 13 (to confirm): Back from labels is a query param `?from=<playlistId>` (survives a reload) and sits next to
-    "All playlists" rather than replacing it. Cost: one line to drop "All playlists" there.
+12. Slice 13 (confirmed by Chris, 2026-12-03): the source playlist keeps its list of row buttons and gets a header row
+    on the same grid, rather than becoming a `<table>`.
+13. Slice 13 (Chris, 2026-12-03): Back from labels is a query param `?from=<playlistId>` (survives a reload); with
+    `from` the labels screen shows only "Back", which replaces "All playlists" there; without `from` it is unchanged.
 
 ## Decisions during the gates
 - 2026-11-23: rhythms became generic **labels** (user-defined, each fed by one or more playlists), because her rhythm

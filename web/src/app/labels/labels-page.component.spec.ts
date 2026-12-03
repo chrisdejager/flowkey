@@ -94,12 +94,12 @@ describe('LabelsPageComponent', () => {
     expect(unlinkButtons().map((b) => b.getAttribute('aria-label'))).toEqual(['Unlink Flowing 2025 from Flowing']);
   });
 
-  it('opened from a set screen, offers Back to that playlist next to All playlists', async () => {
+  it('opened from a set screen, offers only Back to that playlist', async () => {
     fixture.componentRef.setInput('from', 'p 9');
     await open();
 
     const links = Array.from(root().querySelectorAll<HTMLAnchorElement>('nav a'));
-    expect(links.map(words)).toEqual(['Back', 'All playlists']);
+    expect(links.map(words)).toEqual(['Back']);
     expect(links[0]?.getAttribute('href')).toBe('/set/p%209');
   });
 
