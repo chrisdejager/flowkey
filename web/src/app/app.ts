@@ -11,6 +11,7 @@ import { PlayerBarComponent } from './player/player-bar.component';
   selector: 'app-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
+    <p class="test-data" role="note"><strong>Test data</strong> — this is a sample library. Real Spotify connection coming soon.</p>
     <header>
       <a class="brand" routerLink="/">Flowkey</a>
       <div class="actions">
@@ -34,6 +35,8 @@ import { PlayerBarComponent } from './player/player-bar.component';
   `,
   styles: `
     :host { display: flex; flex-direction: column; min-height: 100vh; }
+    .test-data { padding: var(--space-2) var(--gutter); background: var(--surface-raised); border-bottom: 1px solid var(--border); color: var(--text-muted); font-size: var(--text-md); text-align: center; }
+    .test-data strong { color: var(--text); font-weight: 600; }
     header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-4); padding: var(--space-4) var(--gutter); border-bottom: 1px solid var(--border); }
     .actions { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
     .brand { font-size: var(--text-lg); font-weight: 600; color: var(--text); text-decoration: none; }

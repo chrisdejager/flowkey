@@ -19,6 +19,18 @@ describe('App', () => {
     expect(root.querySelector('header .btn')?.getAttribute('href')).toBe('/labels');
   });
 
+  it('says above the header, on every screen, that the library is test data', async () => {
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    const banner = root.firstElementChild;
+
+    expect(banner?.getAttribute('role')).toBe('note');
+    expect(banner?.nextElementSibling?.tagName).toBe('HEADER');
+    expect(banner?.textContent.replace(/\s+/g, ' ').trim()).toBe('Test data — this is a sample library. Real Spotify connection coming soon.');
+    expect(banner?.querySelector('strong')?.textContent).toBe('Test data');
+  });
+
   it('shows the playlist picker on / under the Flowkey header', async () => {
     const fixture = TestBed.createComponent(App);
     await TestBed.inject(Router).navigateByUrl('/');
