@@ -11,8 +11,8 @@ Mode: autopilot (since 2026-11-23). Slices 1–5b on `phase-1-interaction/01-10`
 ## Resume here
 Slices 1–10 and 12 are merged. `main` runs as an environment at `flowkey.chrisdejager.nl` (since 2026-12-03,
 dumped before every deploy; plan `docs/plans/environments/plan.md`); other branches are previews. Open on the server:
-basic auth (`htpasswd`, `docs/deploy.md`); without it no instance is password protected. Next: slice 11 (spike,
-guided, with Chris). Feedback of 2026-12-03 is below, not yet planned as a slice.
+basic auth (`htpasswd`, `docs/deploy.md`); without it no instance is password protected. Slice 13 (feedback 1–4) is
+done on `phase-1-interaction/13-feedback-round-1`. Next: slice 11 (spike, guided, with Chris).
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
@@ -30,9 +30,10 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - [x] 10. VPS, as branch previews — [log](slices/10-vps.md) (first deploy: Chris)
 - [ ] 11. Spike (guided)
 - [x] 12. Real-shaped library (autopilot, branch `phase-1-interaction/12-real-shaped-library`)
+- [x] 13. Feedback round 1 — [log](slices/13-feedback-round-1.md) (autopilot; feedback 1–4 below)
 
-## Feedback from Chris, 2026-12-03 (not yet planned)
-After trying `main`. Each is still to be placed in a slice.
+## Feedback from Chris, 2026-12-03
+After trying `main`. 1–4 are slice 13; 5 is not yet planned.
 
 1. The player bar is always visible on the edit-playlist screen; with no track selected it is greyed out.
 2. Hovering a track in the source playlist highlights the whole row, as in the playlist on the right.
@@ -60,6 +61,13 @@ Each with its cost to change; details in the slice logs.
    a refusal code. Cost: a line per exception in `LibraryErrorCodes`.
 10. Slice 3: the fake source refuses what Spotify would (not hers, past the end, unknown track); Spotify's own
     answers are for the spike (slice 11). Cost: none.
+11. Slice 13 (confirmed by Chris, 2026-12-03: "grey until something plays"): "no track selected" for the player bar
+    means nothing played yet — the bar plays what she pressed play on, not the selected row. Pinned on the set screen
+    only.
+12. Slice 13 (confirmed by Chris, 2026-12-03): the source playlist keeps its list of row buttons and gets a header row
+    on the same grid, rather than becoming a `<table>`.
+13. Slice 13 (Chris, 2026-12-03): Back from labels is a query param `?from=<playlistId>` (survives a reload); with
+    `from` the labels screen shows only "Back", which replaces "All playlists" there; without `from` it is unchanged.
 
 ## Decisions during the gates
 - 2026-11-23: rhythms became generic **labels** (user-defined, each fed by one or more playlists), because her rhythm

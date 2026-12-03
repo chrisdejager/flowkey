@@ -74,6 +74,8 @@ describe('SetPageComponent', () => {
 
     expect(text('h1')).toBe('Perjantaitanssit 21.11.2026');
     expect(text('app-source-playlist h2')).toBe('Source playlist 3 tracks');
+    expect(all('app-source-playlist .head .cols > span')).toEqual(['#', 'Track', 'Key', 'BPM']);
+    expect(root().querySelector('app-source-playlist .head + ol')).not.toBeNull();
     expect(rows().map(words)).toEqual([
       '1 Ochre Morning Nordvik Collective 4A 92',
       '2 Lantern Steps Nordvik Collective – –',
@@ -283,12 +285,14 @@ describe('SetPageComponent', () => {
     await open();
 
     expect(removeButtons().map((b) => b.getAttribute('aria-label'))).toEqual(['Remove Ochre Morning', 'Remove Lantern Steps', 'Remove Copper Wire']);
+    expect(root().querySelector('app-source-playlist .head .tail')).not.toBeNull();
   });
 
   it('shows no remove buttons in a read-only playlist', async () => {
     await open(false);
 
     expect(removeButtons()).toEqual([]);
+    expect(root().querySelector('app-source-playlist .head .tail')).toBeNull();
   });
 
   it('removing the selected track selects the track before it and shows its suggestions', async () => {

@@ -10,6 +10,15 @@ describe('App', () => {
     TestBed.configureTestingModule({ providers: [...appConfig.providers, provideHttpClientTesting()] });
   });
 
+  it('before the first navigation pins no player bar and Labels leads to /labels', async () => {
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+
+    expect(root.querySelector('app-player-bar footer')).toBeNull();
+    expect(root.querySelector('header .btn')?.getAttribute('href')).toBe('/labels');
+  });
+
   it('shows the playlist picker on / under the Flowkey header', async () => {
     const fixture = TestBed.createComponent(App);
     await TestBed.inject(Router).navigateByUrl('/');
@@ -86,6 +95,33 @@ describe('App', () => {
     expect(document.title).toBe('Flowkey – set');
   });
 
+  it('on a set screen pins the player bar before anything was played, and the Labels link knows the way back, also from the labels screen', async () => {
+    const fixture = TestBed.createComponent(App);
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/set/p-1');
+    await fixture.whenStable();
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/playlists/p-1').flush({ id: 'p-1', name: 'Perjantaitanssit 21.11.2026', snapshotId: 's1', editable: true, items: [] });
+    http.expectOne('/api/labels').flush([]);
+    await new Promise((resolve) => setTimeout(resolve));
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+
+    expect(root.querySelector('app-player-bar footer.idle')).not.toBeNull();
+    expect(root.querySelector('header .btn')?.getAttribute('href')).toBe('/labels?from=p-1');
+
+    await router.navigateByUrl('/labels?from=p-1');
+    await fixture.whenStable();
+    http.expectOne('/api/labels').flush([]);
+    http.expectOne('/api/playlists').flush([]);
+    await new Promise((resolve) => setTimeout(resolve));
+    await fixture.whenStable();
+
+    expect(root.querySelector('app-player-bar footer')).toBeNull();
+    expect(root.querySelector('header .btn')?.getAttribute('href')).toBe('/labels?from=p-1');
+    expect(root.querySelector('main app-labels-page nav a')?.getAttribute('href')).toBe('/set/p-1');
+  });
+
   it('opens the labels screen on /labels', async () => {
     const fixture = TestBed.createComponent(App);
     await TestBed.inject(Router).navigateByUrl('/labels');
@@ -97,6 +133,7 @@ describe('App', () => {
     await fixture.whenStable();
 
     expect((fixture.nativeElement as HTMLElement).querySelector('main app-labels-page h1')?.textContent).toBe('Labels');
+    expect((fixture.nativeElement as HTMLElement).querySelector('header .btn')?.getAttribute('href')).toBe('/labels');
     expect(document.title).toBe('Flowkey – labels');
   });
 

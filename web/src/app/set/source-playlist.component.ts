@@ -4,8 +4,9 @@ import { LabelChipsComponent } from './label-chips.component';
 import { SetStore } from './set.store';
 
 /**
- * The left column: the source playlist, one row per item; a click selects the track, and an editable playlist has a remove button per row. While there is a candidate and
- * the playlist is editable, two dashed insert slots sit directly above and below the selected track.
+ * The left column: the source playlist under column headers (#, Track, Key, BPM), one row per item; a click selects the track, and an editable playlist has a remove
+ * button per row. Hovering a row highlights all of it, play and remove buttons included. While there is a candidate and the playlist is editable, two dashed insert
+ * slots sit directly above and below the selected track.
  */
 @Component({
   selector: 'app-source-playlist',
@@ -32,7 +33,15 @@ import { SetStore } from './set.store';
           }
         </p>
       }
-      <div class="scroll"><ol>
+      <div class="scroll">
+      <div class="head" aria-hidden="true">
+        <span class="lead"></span>
+        <div class="cols"><span>#</span><span>Track</span><span class="key">Key</span><span class="bpm">BPM</span></div>
+        @if (playlist.editable) {
+          <span class="tail"></span>
+        }
+      </div>
+      <ol>
         @for (item of playlist.items; track item.position) {
           @let slots = playlist.editable && item.position === store.selected() ? store.candidate() : null;
           @if (slots) {
@@ -70,6 +79,9 @@ import { SetStore } from './set.store';
     :host { display: block; }
     .alert { padding: var(--space-3) 18px; border-bottom: 1px solid var(--border-row); }
     ol { list-style: none; margin: 0; padding: 0; min-width: 480px; }
+    .head { display: flex; min-width: 480px; padding: 0 6px 0 10px; border-bottom: 1px solid var(--border); color: var(--text-muted); font-weight: 500; font-size: var(--text-sm); }
+    .lead, .tail { flex: none; width: var(--touch); }
+    .cols { flex: 1; min-width: 0; padding: 8px 8px 8px 10px; }
     .slot-row { padding: 6px 14px; border-bottom: 1px solid var(--border-row); }
     .slot {
       width: 100%; min-height: var(--touch-large); display: flex; align-items: center; gap: var(--space-2); padding: 0 14px; font: inherit; font-size: var(--text-md); font-weight: 500;
@@ -80,12 +92,12 @@ import { SetStore } from './set.store';
     .remove { flex: none; font-size: 18px; }
     .remove::before { content: '×'; }
     .remove:hover:not(:disabled) { color: var(--danger); }
+    .cols, .row { display: grid; grid-template-columns: 28px minmax(0, 1fr) 40px 40px; gap: 10px; align-items: center; }
     .row {
-      flex: 1; min-width: 0; display: grid; grid-template-columns: 28px minmax(0, 1fr) 40px 40px; gap: 10px; align-items: center; min-height: 52px; padding: 8px 8px 8px 10px;
+      flex: 1; min-width: 0; min-height: 52px; padding: 8px 8px 8px 10px;
       border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
     }
-    .row:hover { background: var(--surface-hover); }
-    .item.selected .row:hover { background: none; }
+    .item:hover { background: var(--surface-hover); }
     .item.selected { background: var(--accent-bg); box-shadow: inset 3px 0 0 var(--accent); }
     .track { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
     .name { min-width: 0; }

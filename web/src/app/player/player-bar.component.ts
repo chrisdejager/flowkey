@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { PlayTrack } from '../api/types';
 import { formatTime } from './player-clock';
 import { PlayerStore } from './player.store';
@@ -8,15 +8,16 @@ const SKIP_MS = 10_000;
 /**
  * The player bar across the bottom: title and artist, −10 s, play/pause, +10 s, the progress she can click or drag,
  * and the time. Grey and frozen while the app has no focus. A refused command shows here too; for no_active_device
- * with a link that opens the track in Spotify.
+ * with a link that opens the track in Spotify. Elsewhere it appears once something was played or refused; pinned (the
+ * set screen) it is always there, greyed out with every control disabled until a track is played.
  */
 @Component({
   selector: 'app-player-bar',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let track = player.track();
-    @if (track || player.error()) {
-      <footer aria-label="Player" [class.frozen]="player.state() === 'frozen'">
+    @if (track || player.error() || pinned()) {
+      <footer aria-label="Player" [class.frozen]="player.state() === 'frozen'" [class.idle]="!track">
         @if (player.error(); as failure) {
           <p class="alert" role="alert">
             @if (failure.code === 'no_active_device') {
@@ -30,11 +31,11 @@ const SKIP_MS = 10_000;
             }
           </p>
         }
-        @if (track) {
+        @if (track || pinned()) {
           <div class="controls">
             <button type="button" class="btn icon" aria-label="Back 10 seconds" [disabled]="!movable()" (click)="player.skip(-skip)">−10</button>
             <button type="button" class="btn icon main" [attr.aria-label]="player.state() === 'playing' ? 'Pause' : 'Play'"
-              [disabled]="player.state() === 'frozen' || player.busy()" (click)="player.toggle()">
+              [disabled]="!track || player.state() === 'frozen' || player.busy()" (click)="player.toggle()">
               @if (player.state() === 'playing') {
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z" /></svg>
               } @else {
@@ -44,16 +45,21 @@ const SKIP_MS = 10_000;
             <button type="button" class="btn icon" aria-label="Forward 10 seconds" [disabled]="!movable()" (click)="player.skip(skip)">+10</button>
           </div>
           <div class="now">
-            <div class="title">{{ track.title }}</div>
-            <div class="muted sub">{{ info(track) }}</div>
+            @if (track) {
+              <div class="title">{{ track.title }}</div>
+              <div class="muted sub">{{ info(track) }}</div>
+            } @else {
+              <div class="title">Nothing playing</div>
+              <div class="muted sub">Play a track from a list.</div>
+            }
           </div>
           <div class="prog">
             <span class="time muted sub">{{ time(shown()) }}</span>
-            <input type="range" min="0" step="1000" aria-label="Position in track" [max]="track.durationMs" [value]="shown()"
+            <input type="range" min="0" step="1000" aria-label="Position in track" [max]="track?.durationMs ?? 0" [value]="shown()"
               [disabled]="!movable()" (input)="scrub($event)" (change)="seekTo($event)" />
-            <span class="time muted sub">{{ time(track.durationMs) }}</span>
+            <span class="time muted sub">{{ time(track?.durationMs ?? 0) }}</span>
           </div>
-          @if (player.state() === 'stopped' || player.state() === 'frozen') {
+          @if (track && (player.state() === 'stopped' || player.state() === 'frozen')) {
             <span class="state muted sub">{{ player.state() === 'stopped' ? 'Stopped' : 'Frozen' }}</span>
           }
         }
@@ -63,7 +69,7 @@ const SKIP_MS = 10_000;
   styles: `
     :host { display: block; position: sticky; bottom: 0; }
     footer { background: var(--surface); border-top: 1px solid var(--border); padding: var(--space-3) var(--gutter); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-5); }
-    footer.frozen { filter: grayscale(1); opacity: 0.55; }
+    footer.frozen, footer.idle > :not(.alert) { filter: grayscale(1); opacity: 0.55; }
     .alert { flex: 1 0 100%; margin: 0; }
     .controls { display: flex; gap: var(--space-2); align-items: center; }
     .main { width: var(--touch-large); height: var(--touch-large); background: var(--text); color: var(--bg); }
@@ -77,6 +83,8 @@ const SKIP_MS = 10_000;
 })
 export class PlayerBarComponent {
   protected readonly player = inject(PlayerStore);
+  /** Always there, also before anything was played (the set screen). */
+  readonly pinned = input(false);
   protected readonly skip = SKIP_MS;
   protected readonly time = formatTime;
   /** The position of the thumb while she drags it; null otherwise. */
