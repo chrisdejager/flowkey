@@ -70,6 +70,7 @@ harmonic key and BPM, sees which earlier sets a track was in, and inserts tracks
   stay unset) and a setup that mirrors Angular's builder.
 - **Debugging.** Monolog to stderr with the request id on every line; a command-logging middleware (name, payload,
   duration); Xdebug in trigger mode, on by default in dev (`docs/debugging.md`).
+- **Diagrams.** Mermaid, in the docs as text; `make docs-check` parses every diagram with Mermaid's own parser.
 
 ## Domain constraints (decided, details in `docs/spec.md`)
 
