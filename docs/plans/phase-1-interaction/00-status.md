@@ -9,9 +9,10 @@ Mode: autopilot (since 2026-11-23). Slices 1–5b on `phase-1-interaction/01-10`
 `phase-1-interaction/06-09` from `main` (Chris, 2026-11-27); slice 10 (VPS) and slice 11 (spike) after that, with Chris.
 
 ## Resume here
-Slices 1–10 and 12 are merged; the preview of `main` runs on the VPS. In progress: `main` as an environment at
-`flowkey.chrisdejager.nl` (plan `docs/plans/environments/plan.md`, outside the slices). Next: slice 11 (spike,
-guided, with Chris).
+Slices 1–10 and 12 are merged. `main` runs as an environment at `flowkey.chrisdejager.nl` (since 2026-12-03,
+dumped before every deploy; plan `docs/plans/environments/plan.md`); other branches are previews. Open on the server:
+basic auth (`htpasswd`, `docs/deploy.md`); without it no instance is password protected. Next: slice 11 (spike,
+guided, with Chris). Feedback of 2026-12-03 is below, not yet planned as a slice.
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
@@ -29,6 +30,16 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - [x] 10. VPS, as branch previews — [log](slices/10-vps.md) (first deploy: Chris)
 - [ ] 11. Spike (guided)
 - [x] 12. Real-shaped library (autopilot, branch `phase-1-interaction/12-real-shaped-library`)
+
+## Feedback from Chris, 2026-12-03 (not yet planned)
+After trying `main`. Each is still to be placed in a slice.
+
+1. The player bar is always visible on the edit-playlist screen; with no track selected it is greyed out.
+2. Hovering a track in the source playlist highlights the whole row, as in the playlist on the right.
+3. The source playlist has column headers for BPM and key, as the playlist on the right has.
+4. Editing labels from the edit screen offers a way back to it ("Back"); now the only way is "All playlists".
+5. Later: a track's BPM is sometimes half or double the real one. The DJ can correct it per track (×2 or ½), saved
+   per user. Touches the recording's BPM and matching; a phase is still to be chosen.
 
 ## Assumptions and open questions
 Each with its cost to change; details in the slice logs.

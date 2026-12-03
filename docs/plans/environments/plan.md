@@ -1,6 +1,7 @@
 # Plan: environments next to previews
 
-Status: APPROVED 2026-12-02 (Chris). Step 1 and 2 built 2026-12-02; server steps by Chris.
+Status: APPROVED 2026-12-02 (Chris). Step 1 and 2 built 2026-12-02; server steps done by Chris 2026-12-03 (`main` live at
+`flowkey.chrisdejager.nl`).
 
 ## Why
 
