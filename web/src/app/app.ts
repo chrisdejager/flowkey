@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRouteSnapshot, NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
@@ -25,7 +25,7 @@ import { PlayerBarComponent } from './player/player-bar.component';
         @if (index.status(); as status) {
           <span class="muted mono sub">Index: {{ status.withKeyAndBpm | number }} of {{ status.tracks | number }} tracks with key/BPM</span>
         }
-        <a class="btn" routerLink="/labels" [queryParams]="openSet() === null ? null : { from: openSet() }">Labels</a>
+        <a class="btn" routerLink="/labels" [queryParams]="labelsFrom() === null ? null : { from: labelsFrom() }">Labels</a>
         <button type="button" class="btn" [disabled]="index.refreshing()" (click)="index.refresh()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg> Refresh</button>
       </div>
     </header>
@@ -43,25 +43,29 @@ import { PlayerBarComponent } from './player/player-bar.component';
 export class App {
   protected readonly index = inject(IndexStore);
   private readonly router = inject(Router);
-  /** The playlist whose set screen is open, null on any other screen: pins the player bar, and Labels can lead back to it. */
-  protected readonly openSet = toSignal(
+  /** What the active route says about a set screen, after every navigation. */
+  private readonly screen = toSignal(
     this.router.events.pipe(
       filter((event) => event instanceof NavigationEnd),
-      map(() => playlistIdOf(this.router.routerState.snapshot.root)),
+      map(() => screenOf(this.router.routerState.snapshot.root)),
     ),
-    { initialValue: null },
+    { initialValue: { playlistId: null, from: null } },
   );
+  /** The playlist whose set screen is open, null on any other screen: pins the player bar. */
+  protected readonly openSet = computed(() => this.screen().playlistId);
+  /** The playlist Labels leads back to: the open set screen, or the one the labels screen was opened from (?from=). */
+  protected readonly labelsFrom = computed(() => this.screen().playlistId ?? this.screen().from);
 
   constructor() {
     void this.index.load();
   }
 }
 
-/** The :playlistId of the deepest active route; only the set screen has one. */
-function playlistIdOf(root: ActivatedRouteSnapshot): string | null {
+/** The :playlistId of the deepest active route (only the set screen has one) and its ?from= (only the labels screen reads it). */
+function screenOf(root: ActivatedRouteSnapshot): { readonly playlistId: string | null; readonly from: string | null } {
   let route = root;
   while (route.firstChild !== null) {
     route = route.firstChild;
   }
-  return route.paramMap.get('playlistId');
+  return { playlistId: route.paramMap.get('playlistId'), from: route.queryParamMap.get('from') };
 }

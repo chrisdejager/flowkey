@@ -30,7 +30,7 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - [x] 10. VPS, as branch previews — [log](slices/10-vps.md) (first deploy: Chris)
 - [ ] 11. Spike (guided)
 - [x] 12. Real-shaped library (autopilot, branch `phase-1-interaction/12-real-shaped-library`)
-- [ ] 13. Feedback round 1 (autopilot; feedback 1–4 below)
+- [ ] 13. Feedback round 1 — [log](slices/13-feedback-round-1.md) (autopilot; feedback 1–4 below; full run pending)
 
 ## Feedback from Chris, 2026-12-03
 After trying `main`. 1–4 are slice 13; 5 is not yet planned.
@@ -61,6 +61,13 @@ Each with its cost to change; details in the slice logs.
    a refusal code. Cost: a line per exception in `LibraryErrorCodes`.
 10. Slice 3: the fake source refuses what Spotify would (not hers, past the end, unknown track); Spotify's own
     answers are for the spike (slice 11). Cost: none.
+11. Slice 13 (to confirm, Chris): "no track selected" for the player bar means nothing played yet — the bar plays
+    what she pressed play on, not the selected row. Pinned on the set screen only. Cost if it means the selected row:
+    the bar shows the selected track ready to play; a computed in `PlayerBarComponent` and its tests.
+12. Slice 13 (to confirm): the source playlist keeps its list of row buttons and gets a header row on the same grid,
+    rather than becoming a `<table>`. Cost: none to her; a table would rewrite the row, slot and remove markup.
+13. Slice 13 (to confirm): Back from labels is a query param `?from=<playlistId>` (survives a reload) and sits next to
+    "All playlists" rather than replacing it. Cost: one line to drop "All playlists" there.
 
 ## Decisions during the gates
 - 2026-11-23: rhythms became generic **labels** (user-defined, each fed by one or more playlists), because her rhythm

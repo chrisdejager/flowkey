@@ -39,8 +39,8 @@ number, key and BPM, `box-shadow: inset 3px 0 0 <colour>` for the selection mark
 candidate), a `--border-row` line below. Hovering a row gives all of it, its play and remove buttons included,
 `--surface-hover` (a selected row keeps `--accent-bg`). Column headers above the rows are `--text-muted`, 500,
 `--text-sm`, with a `--border` line below; the tables of the right column use `thead`, the source playlist (a list) a
-`.head` row on the same grid as its rows (#, Track, Key, BPM). Insert slots are a full-width dashed `--candidate` button of `--touch-large`
-height.
+`.head` row on the same grid as its rows (#, Track, Key, BPM), `aria-hidden` because each row's button already reads
+its values. Insert slots are a full-width dashed `--candidate` button of `--touch-large` height.
 
 ## Layout
 

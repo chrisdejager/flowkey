@@ -34,7 +34,7 @@ import { SetStore } from './set.store';
         </p>
       }
       <div class="scroll">
-      <div class="head">
+      <div class="head" aria-hidden="true">
         <span class="lead"></span>
         <div class="cols"><span>#</span><span>Track</span><span class="key">Key</span><span class="bpm">BPM</span></div>
         @if (playlist.editable) {

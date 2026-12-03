@@ -95,7 +95,7 @@ describe('App', () => {
     expect(document.title).toBe('Flowkey – set');
   });
 
-  it('on a set screen pins the player bar before anything was played, and the Labels link knows the way back', async () => {
+  it('on a set screen pins the player bar before anything was played, and the Labels link knows the way back, also from the labels screen', async () => {
     const fixture = TestBed.createComponent(App);
     const router = TestBed.inject(Router);
     await router.navigateByUrl('/set/p-1');
@@ -118,7 +118,7 @@ describe('App', () => {
     await fixture.whenStable();
 
     expect(root.querySelector('app-player-bar footer')).toBeNull();
-    expect(root.querySelector('header .btn')?.getAttribute('href')).toBe('/labels');
+    expect(root.querySelector('header .btn')?.getAttribute('href')).toBe('/labels?from=p-1');
     expect(root.querySelector('main app-labels-page nav a')?.getAttribute('href')).toBe('/set/p-1');
   });
 
@@ -133,6 +133,7 @@ describe('App', () => {
     await fixture.whenStable();
 
     expect((fixture.nativeElement as HTMLElement).querySelector('main app-labels-page h1')?.textContent).toBe('Labels');
+    expect((fixture.nativeElement as HTMLElement).querySelector('header .btn')?.getAttribute('href')).toBe('/labels');
     expect(document.title).toBe('Flowkey – labels');
   });
 
