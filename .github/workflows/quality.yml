@@ -87,4 +87,4 @@ jobs:
         if: failure()
         run: |
           docker compose logs --tail=200
-          docker compose -f compose.preview.yml logs --tail=200
+          docker compose -f compose.deploy.yml logs --tail=200

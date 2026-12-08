@@ -20,7 +20,7 @@ COPY conf.d/xdebug.ini /usr/local/etc/php/conf.d/zz-xdebug.ini
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 ENV COMPOSER_HOME=/tmp/composer
 
-# prod: the app itself, for the preview build (compose.preview.yml). Built in CI with the repo as the extra build
+# prod: the app itself, for the preview build (compose.deploy.yml). Built in CI with the repo as the extra build
 # context "app" (docker buildx build docker/php --target prod --build-context app=.), so this Dockerfile stays the
 # one place for PHP and its extensions. Only the files the app runs on are copied, never vendor/ or var/ from disk.
 FROM base AS prod

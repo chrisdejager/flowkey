@@ -1,8 +1,8 @@
-# Builds the preview images and tells the server to run them (branch-previews): a push to main deploys what she uses,
+# Builds the preview images and tells the server to run them (compose-deploy): a push to main deploys what she uses,
 # and every pull request gets https://flowkey--<branch>-preview.chrisdejager.nl, updated on each push to it and removed
 # when it is closed. A branch without a pull request builds nothing, to save Actions minutes. The images are tagged
 # with the commit (ghcr.io/chrisdejager/flowkey-prod-{php,nginx}:<sha>; for a pull request its head commit, not
-# GitHub's merge commit); compose.preview.yml names them by ${PREVIEW_SHA}. Server setup and the repository variables:
+# GitHub's merge commit); compose.deploy.yml names them by ${DEPLOY_SHA}. Server setup and the repository variables:
 # docs/deploy.md.
 name: prod images
 
@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
 
 # One run per branch: a newer push replaces a run still going, and closing a pull request cancels its build, so the
-# build cannot redeploy it after the remove. By branch name, as branch-previews' workflow does.
+# build cannot redeploy it after the remove. By branch name, as compose-deploy's workflow does.
 concurrency:
   group: prod-images-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
@@ -67,10 +67,10 @@ jobs:
   preview:
     needs: build
     if: ${{ !failure() && !cancelled() && vars.PREVIEW_SSH_HOST != '' }}
-    uses: chrisdejager/branch-previews/.github/workflows/preview.yml@v1
+    uses: chrisdejager/compose-deploy/.github/workflows/deploy.yml@v2
     permissions:
       contents: read
-      statuses: write   # the 'preview' link with the URL on the commit and its pull request
+      statuses: write   # the 'deploy' link with the URL on the commit and its pull request
     with:
       ssh_host: ${{ vars.PREVIEW_SSH_HOST }}
       ssh_known_hosts: ${{ vars.PREVIEW_SSH_KNOWN_HOSTS }}
