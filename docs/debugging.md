@@ -87,14 +87,14 @@ normal requests and test runs pay nothing.
   `found_on`, the recording behind a Spotify id in `source_reference`. A suggestion's SQL pre-filter is
   `DbalSuggestionCandidates`; the keys and BPM window it gets are in the response (`keys`, `bpm`).
 - On the VPS (a branch preview, `docs/deploy.md`): take the request id from the error message, then
-  `preview logs flowkey <branch> | grep <id>` on the server shows the request and the command lines with their
+  `compose-deploy logs flowkey <branch> | grep <id>` on the server shows the request and the command lines with their
   payload; replay them locally on the fixtures, or on the same build with `make preview`.
 
 ## Tests and gates
 
 - One test: `docker compose exec php vendor/bin/phpunit --filter <name>`; the frontend:
   `docker compose exec web npx ng test --watch=false`.
-- End to end: `make e2e` builds the preview images, starts the preview build (`compose.preview.yml`, port 8090), resets
+- End to end: `make e2e` builds the preview images, starts the preview build (`compose.deploy.yml`, port 8090), resets
   its fake source to the fixtures and runs Playwright (`web/e2e/`). One flow: `make e2e E2E_ARGS='--grep insert'`.
   A failed test leaves a trace in `web/test-results/` (in CI: the `playwright-traces` artifact); open it with
   `docker compose run --rm web npx playwright show-trace test-results/<test>/trace.zip` or at trace.playwright.dev.

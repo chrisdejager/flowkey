@@ -1,5 +1,5 @@
 #!/bin/sh
-# Start of the prod image (compose.preview.yml): migrate the database, seed the fake source from the fixtures the
+# Start of the prod image (compose.deploy.yml): migrate the database, seed the fake source from the fixtures the
 # first time (its state lives in a volume, so her inserts and removes survive a redeploy), sync the index with it,
 # then run the command. Idempotent: a redeploy runs only new migrations, and the sync changes nothing that is current.
 set -eu

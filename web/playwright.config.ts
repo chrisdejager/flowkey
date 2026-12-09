@@ -2,7 +2,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 /**
  * End-to-end tests (`make e2e`): the two critical flows in a real browser against the preview build
- * (compose.preview.yml), the same images the server runs. They run in the `e2e` service of compose.e2e.yml (the
+ * (compose.deploy.yml), the same images the server runs. They run in the `e2e` service of compose.e2e.yml (the
  * official Playwright image, same version as @playwright/test) on the preview project's network, so the app is
  * http://nginx (E2E_BASE_URL). `make e2e` resets the fake source to the fixtures first, so every run starts from the
  * same state.
