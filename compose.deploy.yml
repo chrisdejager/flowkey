@@ -28,9 +28,13 @@ services:
     # The entrypoint migrates, seeds and syncs before PHP-FPM listens; nginx waits for that.
     healthcheck:
       test: ["CMD-SHELL", "php -r 'exit(@fsockopen(\"127.0.0.1\", 9000) ? 0 : 1);'"]
-      interval: 2s
-      timeout: 2s
-      retries: 60
+      # Every 2s while starting (start_interval, so a deploy sees it healthy quickly), then every 30s: on a small
+      # VPS with many previews, checks every 2s kept the Docker daemon busy. start_period covers the migrations.
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+      start_interval: 2s
     volumes:
       # Her inserts and removes in the fake source survive a redeploy; `compose-deploy remove` deletes them.
       - fake-source:/app/var/fake-source
@@ -48,9 +52,11 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:-flowkey}
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "flowkey", "-d", "flowkey"]
-      interval: 2s
-      timeout: 2s
-      retries: 15
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
     volumes:
       - db-data:/var/lib/postgresql
 
