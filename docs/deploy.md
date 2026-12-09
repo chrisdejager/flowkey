@@ -18,7 +18,7 @@ flowchart LR
         nginx[nginx<br/>built app + /api] --> php[php<br/>PHP-FPM, prod]
         php --> db[(db)]
         php --> vol[(fake-source volume)]
-        db -. "pg_dump before each deploy of main" .-> dumps[(/var/apps/preview-backups/<br/>flowkey--main/)]
+        db -. "pg_dump before each deploy of main" .-> dumps[(/var/apps/deploy-backups/<br/>flowkey--main/)]
     end
     ghcr -. pull .-> server
     dj([DJ]) -- HTTPS --> host
@@ -38,7 +38,7 @@ flowchart LR
   time only, then the index sync. So her inserts and removes survive a redeploy; removing the preview resets them.
 - **Before a deploy of `main`**, compose-deploy dumps the database with the `dump` service in `compose.deploy.yml`
   (`pg_dump -Fc`) to
-  `/var/apps/preview-backups/flowkey--main/`; a failed dump stops the deploy. Her labels are real work, so this is the
+  `/var/apps/deploy-backups/flowkey--main/`; a failed dump stops the deploy. Her labels are real work, so this is the
   safety net for a migration that goes wrong. Restore and a daily dump come later.
 - **The URL on the pull request**: the commit status `deploy`, which is why the preview job in `prod-images.yml` has
   `statuses: write`.
@@ -48,7 +48,7 @@ flowchart LR
 ## Once: server and repository
 
 The server setup is compose-deploy's README (*Server setup*, *SSH key for GitHub*, *Environments*); the VPS's settings
-are in `/etc/compose-deploy.env` on the server, the per-repo files under `/var/apps/preview-config/`. Taskmaster runs
+are in `/etc/compose-deploy.env` on the server, the per-repo files under `/var/apps/deploy-config/`. Taskmaster runs
 on the same server with the same key. For this repository:
 
 ```bash
@@ -64,11 +64,11 @@ never the password itself; only a person sets it; it takes effect at the next de
 not set here: it is the `dump` service in `compose.deploy.yml`.
 
 ```bash
-printf 'main flowkey\n' > /var/apps/preview-config/flowkey/environments
-printf 'dj:%s\n' "$(openssl passwd -apr1)" > /var/apps/preview-config/flowkey/htpasswd
+printf 'main flowkey\n' > /var/apps/deploy-config/flowkey/environments
+printf 'dj:%s\n' "$(openssl passwd -apr1)" > /var/apps/deploy-config/flowkey/htpasswd
 ```
 
-Phase 1 needs no `.env` there. `DB_PASSWORD` may be set in `/var/apps/preview-config/flowkey/.env` (the database is
+Phase 1 needs no `.env` there. `DB_PASSWORD` may be set in `/var/apps/deploy-config/flowkey/.env` (the database is
 only reachable inside the preview's network anyway), with two catches: PostgreSQL reads it only when it creates an
 empty database, so a preview that already exists keeps its old password and must be removed (`compose-deploy remove`) to
 pick it up; and it goes unescaped into `DATABASE_URL`, so use letters and digits only.
@@ -77,7 +77,7 @@ pick it up; and it goes unescaped into `DATABASE_URL`, so use letters and digits
 
 `compose-deploy list`, `compose-deploy logs flowkey main` (grep for the request id from an error message),
 `compose-deploy dump flowkey main`, `compose-deploy remove flowkey <branch>`: compose-deploy's README, *Usage on the
-server*. The dumps are in `/var/apps/preview-backups/flowkey--main/`. `compose-deploy remove flowkey main` also removes
+server*. The dumps are in `/var/apps/deploy-backups/flowkey--main/`. `compose-deploy remove flowkey main` also removes
 the environment and her data; the dumps stay.
 
 ## Locally

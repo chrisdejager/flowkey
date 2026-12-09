@@ -2,7 +2,7 @@
 # its own hostname, dumped before every deploy by the `dump` service below (compose-deploy,
 # .github/workflows/prod-images.yml, docs/deploy.md). On the server, `compose-deploy deploy` runs this file alone with
 # DEPLOY_SHA set to the pushed commit: the images are pulled from GHCR, never built there, and the host nginx in front
-# does HTTPS and basic auth (an htpasswd in /var/apps/preview-config/flowkey/, docs/deploy.md). Locally `make preview`
+# does HTTPS and basic auth (an htpasswd in /var/apps/deploy-config/flowkey/, docs/deploy.md). Locally `make preview`
 # builds the same images with the tag `local` and starts this file as its own project, on FLOWKEY_PREVIEW_PORT;
 # `make e2e` runs Playwright against it.
 #
@@ -21,7 +21,7 @@ services:
 
   php:
     image: ghcr.io/chrisdejager/flowkey-prod-php:${DEPLOY_SHA:-local}
-    # Phase 1 needs no secrets. Later ones (Spotify, phase 2) go in /var/apps/preview-config/flowkey/.env on the server
+    # Phase 1 needs no secrets. Later ones (Spotify, phase 2) go in /var/apps/deploy-config/flowkey/.env on the server
     # and are passed here by name; that file is also what ${DB_PASSWORD} is read from.
     environment:
       DATABASE_URL: "postgresql://flowkey:${DB_PASSWORD:-flowkey}@db:5432/flowkey?charset=utf8"
