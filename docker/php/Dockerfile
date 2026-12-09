@@ -43,6 +43,7 @@ COPY --from=app api/src /app/src
 # Next to /app, as in compose.yaml: the seed reads ../fixtures/library-sample (tests use exportify-sample).
 COPY --from=app fixtures /fixtures
 COPY prod-entrypoint.sh /usr/local/bin/prod-entrypoint.sh
+COPY php-fpm.d/zz-ondemand.conf /usr/local/etc/php-fpm.d/zz-ondemand.conf
 RUN composer dump-autoload --classmap-authoritative --no-dev \
     && rm /usr/bin/composer \
     && mkdir -p var/fake-source \

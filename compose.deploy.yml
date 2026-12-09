@@ -44,6 +44,9 @@ services:
 
   db:
     image: postgres:18-alpine
+    # Small on purpose: the VPS runs many instances at once, and these databases are tiny. The default
+    # shared_buffers (128MB) is held by every instance; PHP-FPM has at most 5 workers.
+    command: ["postgres", "-c", "shared_buffers=32MB", "-c", "max_connections=20"]
     # Only reachable inside this project's network, so a fixed password is no exposure; set DB_PASSWORD in the
     # preview .env to change it.
     environment:
