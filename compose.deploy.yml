@@ -28,9 +28,10 @@ services:
     # The entrypoint migrates, seeds and syncs before PHP-FPM listens; nginx waits for that.
     healthcheck:
       test: ["CMD-SHELL", "php -r 'exit(@fsockopen(\"127.0.0.1\", 9000) ? 0 : 1);'"]
-      # Every 2s while starting (start_interval, so a deploy sees it healthy quickly), then every 30s: on a small
-      # VPS with many previews, checks every 2s kept the Docker daemon busy. start_period covers the migrations.
-      interval: 30s
+      # Only for starting: every 2s (start_interval) until healthy, so nginx can start; start_period covers the
+      # migrations. After that hardly at all (interval 1h): nothing reads the status once running, and on a small
+      # VPS with many previews checks every 2s kept the Docker daemon busy. Real production: a short interval again.
+      interval: 1h
       timeout: 5s
       retries: 3
       start_period: 120s
@@ -55,7 +56,7 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:-flowkey}
     healthcheck:
       test: ["CMD", "pg_isready", "-U", "flowkey", "-d", "flowkey"]
-      interval: 30s
+      interval: 1h   # only for starting, as for php
       timeout: 5s
       retries: 3
       start_period: 30s
