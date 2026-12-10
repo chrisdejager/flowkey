@@ -34,7 +34,7 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - [x] 11. Spike (guided) — [findings](spike.md)
 - [x] 12. Real-shaped library (autopilot, branch `phase-1-interaction/12-real-shaped-library`)
 - [x] 13. Feedback round 1 — [log](slices/13-feedback-round-1.md) (autopilot; feedback 1–4 below)
-- [ ] 14. BPM correction (autopilot; feedback 5 below)
+- [ ] 14. BPM correction (autopilot; plan approved 2026-12-10; feedback 5 below)
 
 ## Feedback from Chris, 2026-12-03
 After trying `main`. 1–4 are slice 13; 5 is slice 14.
