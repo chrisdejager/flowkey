@@ -17,3 +17,4 @@
 
 # Spike state: Spotify client id, PKCE verifier, tokens (slice 11)
 spike/.state/
+__pycache__/
