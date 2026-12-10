@@ -14,8 +14,8 @@ Slices 1–13 are merged (slice 11, the spike, in PR #27). `main` runs as an env
 Claude cloud sessions `.claude/hooks/cloud-up.sh` starts docker and the gates run as they are (`docs/debugging.md`).
 Open on the server: basic auth (`htpasswd`, `docs/deploy.md`); without it no instance is password protected. Slice 11
 (spike) done 2026-12-10, findings in `spike.md`: nothing blocks phase 2; its *Summary* lists what the phase 2 adapter,
-spec and Gate 2 decisions must take on. Next (Chris, 2026-12-10): slice 14, BPM correction (feedback item 5), in phase 1; then phase 2 with the spike's
-findings. Basic auth on the server: not needed (Chris).
+spec and Gate 2 decisions must take on. Slice 14 (BPM correction, feedback item 5) built, reviewed and green on the session branch; its pull request waits
+for Chris's look at the ⋯ menu. Next: phase 2, Gate 1 (`../phase-2-spotify/00-status.md`). Basic auth on the server: not needed (Chris).
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
@@ -34,7 +34,7 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - [x] 11. Spike (guided) — [findings](spike.md)
 - [x] 12. Real-shaped library (autopilot, branch `phase-1-interaction/12-real-shaped-library`)
 - [x] 13. Feedback round 1 — [log](slices/13-feedback-round-1.md) (autopilot; feedback 1–4 below)
-- [ ] 14. BPM correction (autopilot; plan approved 2026-12-10; feedback 5 below)
+- [x] 14. BPM correction — [log](slices/14-bpm-correction.md) (autopilot; feedback 5 below)
 
 ## Feedback from Chris, 2026-12-03
 After trying `main`. 1–4 are slice 13; 5 is slice 14.
