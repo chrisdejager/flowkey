@@ -16,9 +16,12 @@ final class IdsTest extends TestCase
     private const string UUID = '019ab0c0-1111-7000-8000-000000000001';
 
     #[Test]
-    public function a_user_id_holds_a_uuid(): void
+    public function a_user_id_holds_a_uuid_also_as_string(): void
     {
-        self::assertSame(self::UUID, UserId::fromString(self::UUID)->toString());
+        $id = UserId::fromString(self::UUID);
+
+        self::assertSame(self::UUID, $id->toString());
+        self::assertSame(self::UUID, (string) $id);
     }
 
     #[Test]

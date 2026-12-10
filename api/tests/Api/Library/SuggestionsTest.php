@@ -31,7 +31,8 @@ final class SuggestionsTest extends ApiTestCase
             array_map(static fn (mixed $s): array => \is_array($s) ? [$s['title'], $s['foundYear']] : [], $body['suggestions']),
         );
         self::assertSame(
-            ['title' => 'Iron Lattice', 'artists' => ['Mika Holm'], 'key' => '9A', 'bpm' => 117.02, 'foundYear' => 2025, 'releaseYear' => 2026,
+            ['recordingId' => $this->recordingId('Iron Lattice'), 'title' => 'Iron Lattice', 'artists' => ['Mika Holm'], 'key' => '9A', 'bpm' => 117.02,
+                'bpmFactor' => 1, 'foundYear' => 2025, 'releaseYear' => 2026,
                 'durationMs' => 214000, 'source' => 'fake', 'reference' => 'Xr3wsk4HtE2keQBZ8PVcAu', 'labels' => []],
             $body['suggestions'][1],
         );

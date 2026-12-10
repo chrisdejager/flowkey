@@ -22,6 +22,7 @@ Domain terms as used in code and conversation. Keep in sync with the code.
 | Camelot key | Harmonic key as 1–12 plus A (minor) or B (major), e.g. 8A. |
 | Camelot neighbours | Same code, ±1 number, or the same number with the other letter. |
 | Match | A track of the pool within the key and BPM limits of the selected track. |
+| BPM correction | The DJ's ×2 or ½ on a recording whose provider BPM is half or double the real one (`BpmCorrection`, a `BpmFactor`; `correct-bpm` with factor 1 takes it away). Per user, a factor rather than a BPM, so it holds when the provider's BPM is fetched again. The corrected BPM (provider's × factor) is what every list shows, with a marker, and what matching uses. Not entering a BPM by hand. |
 | Mode | Suggestions or Playlists: the two views next to the source playlist. |
 | Snapshot id | Spotify's version stamp of a playlist; changes whenever the playlist changes. |
 | Mix transition | A transition the DJ set between two adjacent tracks in Spotify's Mix feature. |

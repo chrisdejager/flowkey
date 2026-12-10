@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { PlayTrack } from '../api/types';
+import { BpmComponent } from '../bpm/bpm.component';
 import { formatTime } from './player-clock';
 import { PlayerStore } from './player.store';
 
@@ -13,6 +14,7 @@ const SKIP_MS = 10_000;
  */
 @Component({
   selector: 'app-player-bar',
+  imports: [BpmComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let track = player.track();
@@ -47,7 +49,7 @@ const SKIP_MS = 10_000;
           <div class="now">
             @if (track) {
               <div class="title">{{ track.title }}</div>
-              <div class="muted sub">{{ info(track) }}</div>
+              <div class="muted sub">{{ info(track) }}@if (track.bpm !== null) { · <app-bpm [bpm]="track.bpm" [factor]="track.bpmFactor" /> BPM}</div>
             } @else {
               <div class="title">Nothing playing</div>
               <div class="muted sub">Play a track from a list.</div>
@@ -93,8 +95,9 @@ export class PlayerBarComponent {
   /** The progress and ±10 s work while the track plays or is paused. */
   protected readonly movable = computed(() => (this.player.state() === 'playing' || this.player.state() === 'paused') && !this.player.busy());
 
+  /** Artists and key; the BPM follows in the template, with its marker when she corrected it. */
   protected info(track: PlayTrack): string {
-    return [track.artists.join(', '), track.key, track.bpm === null ? null : `${Math.round(track.bpm)} BPM`].filter((part) => part !== null).join(' · ');
+    return [track.artists.join(', '), track.key].filter((part) => part !== null).join(' · ');
   }
 
   protected spotifyUrl(track: PlayTrack): string {

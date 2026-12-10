@@ -57,6 +57,15 @@ abstract class ApiTestCase extends WebTestCase
         return $id;
     }
 
+    /** Our id of the recording with this title (unique in the sample), as the API hands it out with an item or a match. */
+    protected function recordingId(string $title): string
+    {
+        $id = $this->service(Connection::class)->fetchOne('SELECT id FROM recording WHERE title = :title', ['title' => $title]);
+        self::assertIsString($id, $title);
+
+        return $id;
+    }
+
     /** @return array<mixed> */
     protected function json(): array
     {

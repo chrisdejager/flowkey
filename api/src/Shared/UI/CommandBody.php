@@ -53,6 +53,16 @@ final readonly class CommandBody
         return \is_int($value) && $value >= 0 ? $value : throw new InvalidCommand(\sprintf('%s is not an integer of 0 or more.', $name));
     }
 
+    /** One of the numbers given; a JSON integer counts as the same number (1 is 1.0). */
+    public function numberIn(string $name, float ...$allowed): float
+    {
+        $value = $this->fields[$name] ?? null;
+        $number = \is_int($value) || \is_float($value) ? (float) $value : null;
+
+        return null !== $number && \in_array($number, $allowed, true) ? $number
+            : throw new InvalidCommand(\sprintf('%s is not one of %s.', $name, implode(', ', $allowed)));
+    }
+
     /**
      * One of an enum's values.
      *

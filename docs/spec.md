@@ -22,12 +22,15 @@ The phasing of this scope is in [`roadmap.md`](roadmap.md). Terms are defined in
 - Insert a candidate above or below the selected track, and remove tracks from the source playlist; every change goes
   to Spotify immediately
 - The source playlist refreshes automatically when she returns to the app, plus a refresh button
+- Correct a BPM that is half or double the real one: ×2 or ½ per track, saved per user; the corrected BPM is shown and
+  matched everywhere (US10)
 - A local index of playlists, key and BPM, with a nightly and a manual sync
 
 **Not in v1:**
 
 - Multiple users (the data model is prepared for it)
-- Entering missing key/BPM by hand
+- Entering missing key/BPM by hand, or any BPM of her own: US10 only corrects the provider's BPM by ×2 or ½, and a
+  track without a BPM stays without one
 - Labels set by hand per track (a label always comes from its label playlists)
 - Suggesting new label playlists during sync (e.g. "Flowing 2027" for the label Flowing)
 - Label groups (e.g. rhythm and energy, filtered with "or" inside a group and "and" across groups)
@@ -50,6 +53,7 @@ The phasing of this scope is in [`roadmap.md`](roadmap.md). Terms are defined in
 | Mode | Suggestions or Playlists: the two views next to the source playlist. |
 | Camelot code | Notation for key: 1–12 plus A (minor) or B (major), e.g. 8A. |
 | Match | A track in the pool within the key and BPM limits of the selected track. |
+| BPM correction | Her ×2 or ½ on a recording whose provider BPM is half or double the real one; per user. Every list and the matching use the corrected BPM. |
 | Index | Local copy of all her playlists (about 1,500), the tracks in them, and key/BPM per track. |
 | Recording | The track itself, independent of any music source. |
 | Source reference | The id of a recording in one music source (v1: a Spotify track id). |
@@ -80,6 +84,10 @@ the year it was found and the release year.
 4. Every track has a play button and can become the candidate.
 5. After an insert, the inserted track becomes the selected track and the same playlist stays open around it, so she
    can take over a sequence from an earlier set track by track.
+
+**BPM correction.** Hovering a track row (source playlist, suggestions, an opened playlist) shows a small control next
+to its BPM: ×2 and ½, or ↺ back to the provider's BPM once corrected; a track without a BPM has none. A corrected BPM
+carries a small marker wherever it shows (US10).
 
 **Candidate and insert slots.** In the suggestions and in an opened playlist there is always at most one candidate.
 She makes a track the candidate by clicking it or playing it. While there is a candidate, the source playlist shows
@@ -387,6 +395,38 @@ Scenario: Nightly sync
   Then key and BPM are only fetched for tracks not yet in the index
 ```
 
+### US10 — Correct a BPM
+
+As a DJ I want to correct a BPM that is half or double the real one, so the app shows and matches the track at the
+tempo I dance to. The correction is a factor on the recording (×2 or ½), not a new BPM, so it still holds when the
+provider's BPM is fetched again; it is mine, other users keep the provider's BPM. It is not entering a BPM by hand
+(not in v1): a track without a BPM has nothing to correct.
+
+```gherkin
+Scenario: A corrected track becomes a match
+  Given "Track A" is selected at 8A and 120 BPM
+  And "Track P" is in 8A at 61 BPM, half its real tempo
+  Then "Track P" is no match
+  When I double the BPM of "Track P"
+  Then "Track P" is a match at 122 BPM, marked as corrected
+
+Scenario: The selected track's corrected BPM sets the limits
+  Given the selected track is at 224 BPM, double its real tempo
+  When I halve its BPM
+  Then its suggestions are between 102 and 122 BPM
+
+Scenario: Back to the provider's BPM
+  Given I doubled the BPM of "Track P" to 122
+  When I take the correction away
+  Then "Track P" shows 61 BPM without a marker
+
+Scenario: The control shows on hover only
+  Given the source playlist shows "Track P" at 61 BPM
+  Then I see no correction control
+  When I hover the row of "Track P"
+  Then I see ×2 and ½ next to its BPM
+```
+
 ## Matching rules
 
 A track in the pool is a match when it passes every filter below. Labels are shown per match when the track is in one or
@@ -404,7 +444,7 @@ Recordings without the sorted date go last.
 | # | Filter | Rule |
 | --- | --- | --- |
 | 1 | Key | Camelot neighbours: same code, ±1 on the wheel (12 borders 1), or the same number with the other letter. For 8A: 8A, 7A, 9A, 8B. |
-| 2 | BPM | Candidate BPM between selected −10 and +10 (absolute BPM, limits inclusive). |
+| 2 | BPM | Candidate BPM between selected −10 and +10 (absolute BPM, limits inclusive). Both as she corrected them (US10). |
 | 3 | Source | Candidate is in the pool: Liked songs or any of her playlists (followed and read-only ones too). |
 | 4 | Not double | Candidate is not yet in the source playlist. |
 | 5 | Label (optional) | When one or more labels are chosen: candidate has at least one of them. |
@@ -444,6 +484,7 @@ Insert and remove go to Spotify directly, apart from these. Spotify's rate limit
 | Labels: name, order | User | Per user |
 | Label playlists: which playlists feed which label | User | Per user |
 | Found on per recording: the earliest added at over her playlists and Liked songs | Derived | Per user |
+| BPM correction per recording: a factor of ×2 or ½ on the provider's BPM | User | Per user |
 
 **Source-independent.** Spotify is the only source in v1, but the model does not depend on it. Key, BPM and matching
 belong to the recording; playlists, playback and changes belong to a source. A playlist only holds tracks with a
@@ -497,6 +538,7 @@ usable in the meantime with the tracks that already have key and BPM, and shows 
 - Sync suggests linking a new playlist whose name starts with an existing label (e.g. "Flowing 2027"); she confirms
 - Label groups, for DJs who classify along several dimensions (rhythm, energy, genre)
 - A found-on year per label playlist as a fallback, if added at turns out wrong for re-created playlists
-- Half/double tempo as a match, and a configurable BPM margin
+- Half/double tempo as a match (a track at 60 matching one at 120 as it is, unlike US10, which corrects a wrong BPM),
+  and a configurable BPM margin
 - Other sources than Spotify (streaming services, local files); multiple users with their own Spotify client id, plus
   global and personal label ratings

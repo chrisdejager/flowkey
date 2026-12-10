@@ -23,8 +23,8 @@ test('select, choose a candidate, insert it below: the inserted track is selecte
   await page.getByRole('button', { name: /^6 Copper Wire / }).click();
   await expect(page.getByRole('region', { name: 'Selected track' })).toContainText('Copper Wire');
 
-  // A suggestion's choose button (not its "Play Basalt Choir" button) makes it the candidate.
-  await page.getByRole('button', { name: /^(?!Play ).*Basalt Choir/ }).click();
+  // A suggestion's choose button (not its "Play Basalt Choir" button, nor its BPM correction) makes it the candidate.
+  await page.getByRole('button', { name: /^(?!Play |Double |Halve |Back to ).*Basalt Choir/ }).click();
   const inserted = page.waitForResponse((response) => response.url().endsWith('/api/commands/insert-track'));
   await page.getByRole('button', { name: 'Insert Basalt Choir below Copper Wire' }).click();
   expect((await inserted).status()).toBe(204);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Library\Application\Query;
 
+use App\Library\Domain\BpmFactor;
 use App\Library\Domain\Label\LabelTag;
 use App\Library\Domain\Matching\Candidate;
 
@@ -11,14 +12,19 @@ use App\Library\Domain\Matching\Candidate;
 final readonly class SuggestionView
 {
     /**
+     * @param string       $recordingId our id of the recording, for her BPM correction
      * @param list<string> $artists
-     * @param list<string> $labels  the names of its labels, in her label order
+     * @param float        $bpm       corrected by her factor (spec, US10)
+     * @param float        $bpmFactor her BPM correction: 0.5 or 2, 1 when she made none
+     * @param list<string> $labels    the names of its labels, in her label order
      */
     public function __construct(
+        public string $recordingId,
         public string $title,
         public array $artists,
         public string $key,
         public float $bpm,
+        public float $bpmFactor,
         public ?int $foundYear,
         public ?int $releaseYear,
         public int $durationMs,
@@ -31,10 +37,12 @@ final readonly class SuggestionView
     public static function of(Candidate $candidate): self
     {
         return new self(
+            $candidate->recording->toString(),
             $candidate->title,
             $candidate->artists,
             $candidate->key->toString(),
             $candidate->bpm->value,
+            $candidate->bpmCorrection?->number() ?? BpmFactor::NONE,
             null === $candidate->foundOn ? null : (int) $candidate->foundOn->format('Y'),
             $candidate->released?->year(),
             $candidate->durationMs,
