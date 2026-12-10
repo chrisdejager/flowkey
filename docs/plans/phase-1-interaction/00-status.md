@@ -9,12 +9,12 @@ Mode: autopilot (since 2026-11-23). Slices 1–5b on `phase-1-interaction/01-10`
 `phase-1-interaction/06-09` from `main` (Chris, 2026-11-27); slice 10 (VPS) and slice 11 (spike) after that, with Chris.
 
 ## Resume here
-Slices 1–10, 12 and 13 are merged. `main` runs as an environment at `flowkey.chrisdejager.nl` (since 2026-12-03,
-dumped before every deploy; plan `docs/plans/environments/plan.md`); other branches are previews. In Claude cloud
-sessions `.claude/hooks/cloud-up.sh` starts docker and the gates run as they are (`docs/debugging.md`). Open on the
-server: basic auth (`htpasswd`, `docs/deploy.md`); without it no instance is password protected. Now: slice 11
-(spike, guided, with Chris), started 2026-12-10: login with PKCE (client id only, no secret), scripts in `spike/`,
-findings in `spike.md`. Feedback item 5 (BPM ×2 / ½ per user) is not yet planned.
+Slices 1–10, 12 and 13 are merged; slice 11 is on `claude/modest-davinci-uerrrt`. `main` runs as an environment at
+`flowkey.chrisdejager.nl` (since 2026-12-03, dumped before every deploy; plan `docs/plans/environments/plan.md`); other
+branches are previews. In Claude cloud sessions `.claude/hooks/cloud-up.sh` starts docker and the gates run as they are
+(`docs/debugging.md`). Open on the server: basic auth (`htpasswd`, `docs/deploy.md`); without it no instance is password
+protected. Slice 11 (spike) done 2026-12-10, findings in `spike.md`: nothing blocks phase 2; its *Summary* lists what
+the phase 2 adapter, spec and Gate 2 decisions must take on. Feedback item 5 (BPM ×2 / ½ per user) is not yet planned.
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
@@ -30,7 +30,7 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - [x] 8. Player bar — [log](slices/08-player-bar.md)
 - [x] 9. Sync on return and refresh — [log](slices/09-sync-on-return-and-refresh.md)
 - [x] 10. VPS, as branch previews — [log](slices/10-vps.md) (first deploy: Chris)
-- [ ] 11. Spike (guided)
+- [x] 11. Spike (guided) — [findings](spike.md)
 - [x] 12. Real-shaped library (autopilot, branch `phase-1-interaction/12-real-shaped-library`)
 - [x] 13. Feedback round 1 — [log](slices/13-feedback-round-1.md) (autopilot; feedback 1–4 below)
 
