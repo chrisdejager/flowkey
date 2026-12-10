@@ -34,3 +34,39 @@ Chris's library: 29 own playlists, 15 followed (another user's), 1 collaborative
 - The item sits under **`item`**, not `track` (renamed in the February 2026 changes), and the old `/tracks`
   endpoint is closed: the adapter uses `/items` only.
 - Latency of a one-item read: 0.2–0.4 s.
+- Liked songs (`GET /me/tracks`) still put the entry under `track`; playlist items use `item`.
+
+## 2. Insert and remove (2026-12-10, `spike/insert.py`, `remove_probe.py`, `snapshot_probe.py`)
+
+A private test playlist "Flowkey spike: insert" in Chris's account, tracks from his Liked songs labelled A–F.
+
+| What | Request | Result |
+|---|---|---|
+| Create a playlist | `POST /me/playlists` | 201 |
+| Insert at a position | `POST /playlists/{id}/items` `{uris, position}` | 201, lands exactly there (ABCDE → ABFCDE), new snapshot id |
+| Insert with a stale `snapshot_id` | same, plus `snapshot_id` | 201: the snapshot id is ignored on insert |
+| Insert past the end | `position: 99` on 6 items | 400 `Index out of bounds` |
+| Remove by uri, no snapshot | `DELETE …/items` `{items: [{uri}]}` | removes **every** occurrence (ABCAD → BCD) |
+| Remove by uri with a snapshot id | `{items: [{uri}], snapshot_id}` | removes the occurrences that were in **that snapshot's version**; with a snapshot of a version without the track: 200 and nothing removed |
+| Remove one occurrence | `{positions: [3]}` (top level, uri optional) | removes exactly that index (ABCAD → ABCD) |
+| `positions` inside the item | `{items: [{uri, positions: [3]}]}` | 200 and **nothing removed**: silently ignored |
+| Old body key | `{tracks: [{uri}]}` | 400 `No uris provided` |
+| Remove by position with a stale or made-up snapshot | `{positions: [3], snapshot_id: <old or invented>}` | 200; the index is applied to the **current** playlist: after someone inserted at 0 it removed the neighbour, not the intended track |
+
+- Every write answers in 0.2–0.5 s.
+- **`GET /playlists/{id}` returns a cached snapshot id for 30–60 s after a write**, while `GET …/items` already shows the
+  new order after a second. The adapter keeps the snapshot id that a write returns and never reads it back right
+  after a write.
+- **The snapshot id is no guard.** Spotify ignores it on insert and on removal by position, and accepts an invented
+  one. So "targeted changes with the snapshot id" (spec, *Constraints*) cannot lean on Spotify to refuse a stale
+  change: Flowkey has to check itself, right before the write, that the playlist is still the one she sees
+  (re-read the items; compare the order or the track at the position), and refuse as stale otherwise. A small race
+  remains between that read and the write; acceptable for one DJ editing her own set.
+- Removing one track of a set where it appears once: `{positions: [i]}` after that check. A track in the set twice
+  needs positions too; removal by uri would take out both.
+- A Spotify 400 on an insert past the end is the "position out of range" refusal the fake source already models.
+- The spec compares a playlist's snapshot id on focus return, on refresh and in the sync (spec, *Sync*). With the
+  snapshot cached for up to a minute, a change she made in Spotify just before switching back can be missed until
+  the next check, and right after Flowkey's own write the read-back snapshot is the old one. So after its own write
+  Flowkey stores the snapshot id the write returned, and on focus return a changed snapshot or a changed item order
+  both count as changed (phase 2 adapter).
