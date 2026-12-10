@@ -85,9 +85,9 @@ the year it was found and the release year.
 5. After an insert, the inserted track becomes the selected track and the same playlist stays open around it, so she
    can take over a sequence from an earlier set track by track.
 
-**BPM correction.** Hovering a track row (source playlist, suggestions, an opened playlist) shows a small control next
-to its BPM: ×2 and ½, or ↺ back to the provider's BPM once corrected; a track without a BPM has none. A corrected BPM
-carries a small marker wherever it shows (US10).
+**BPM correction.** Hovering a track row (source playlist, suggestions, an opened playlist) shows a more-options
+button (⋯) at the end of the row. Its menu holds "BPM ×2" and "BPM ½", or "Reset BPM (56)" (the provider's BPM) once
+corrected; a track without a BPM has no ⋯. A corrected BPM carries a small marker wherever it shows (US10).
 
 **Candidate and insert slots.** In the suggestions and in an opened playlist there is always at most one candidate.
 She makes a track the candidate by clicking it or playing it. While there is a candidate, the source playlist shows
@@ -420,11 +420,12 @@ Scenario: Back to the provider's BPM
   When I take the correction away
   Then "Track P" shows 61 BPM without a marker
 
-Scenario: The control shows on hover only
+Scenario: The options show on hover only
   Given the source playlist shows "Track P" at 61 BPM
-  Then I see no correction control
+  Then I see no more-options button on its row
   When I hover the row of "Track P"
-  Then I see ×2 and ½ next to its BPM
+  And I open its more options
+  Then I see "BPM ×2" and "BPM ½"
 ```
 
 ## Matching rules

@@ -73,18 +73,22 @@ Each with its cost to change; details in the slice logs.
     on the same grid, rather than becoming a `<table>`.
 13. Slice 13 (Chris, 2026-12-03): Back from labels is a query param `?from=<playlistId>` (survives a reload); with
     `from` the labels screen shows only "Back", which replaces "All playlists" there; without `from` it is unchanged.
-14. Slice 14 (chosen by the slice-builder, for Chris to confirm): the marker of a corrected BPM is a 5px `--accent`
-    dot at the top of the digits, labelled "corrected ×2 from 56"; the control is two small buttons ×2 and ½ (↺ back
-    to the provider's BPM once corrected) in a 64px slot right after the BPM, hidden until the row is hovered or has
-    keyboard focus. Why: quiet but visible on every row colour, the factor and the original one hover away; the slot
-    keeps its place, so nothing shifts or covers key and labels on hover. Cost: CSS and a template in `BpmComponent`
-    and `BpmCorrectionComponent`, the slot width in three rows.
-15. Slice 14: a corrected BPM offers only ↺, not ×2 or ½ again: factors do not stack (×4 is never right), so the stored
-    factor is ½ or 2 of the provider's BPM. The control also shows in read-only playlists (the correction is hers, not
-    the playlist's). Cost: the template of `BpmCorrectionComponent`.
+14. Slice 14 (the marker chosen by the slice-builder, for Chris to confirm; the menu Chris's, 2026-12-10): the marker
+    of a corrected BPM is a 5px `--accent` dot at the top of the digits, labelled "corrected ×2 from 56". The
+    correction sits in a more-options menu: a ⋯ button at the very end of every track row (source playlist after the
+    remove button, suggestions and an opened playlist in a last column), hidden until the row is hovered or has
+    keyboard focus, keeping its slot. Its menu, a plain element fixed to the viewport (no CDK overlay), holds "BPM ×2"
+    and "BPM ½". Placement at the end of the row chosen by the slice-builder: play and remove stay where they are, and
+    the menu has room for later options. Cost: CSS and a template in `BpmComponent` and `TrackOptionsComponent`, a
+    44px column in three rows.
+15. Slice 14: a corrected BPM offers only "Reset BPM (56)", not ×2 or ½ again: factors do not stack (×4 is never
+    right), so the stored factor is ½ or 2 of the provider's BPM. The menu also shows in read-only playlists (the
+    correction is hers, not the playlist's). Cost: the template of `TrackOptionsComponent`.
 16. Slice 14: a correction reads the source playlist and the suggestions (or the opened playlist) again and keeps the
-    selection and the candidate; the bar shows the corrected BPM at once. An unknown recording id is a client bug
-    (500, logged), as assumption 9. Cost: `SetStore.correctBpm`, a line in `LibraryErrorCodes`.
+    selection and the candidate; the bar shows the corrected BPM at once. Corrections, refreshes and changes do not
+    overlap: a correction waits for the other two, a refresh asked for during a correction runs after it. An unknown
+    recording id is a client bug (a foreign-key violation, so a generic 500, logged), as assumption 9. Cost:
+    `SetStore.correctBpm`.
 
 ## Decisions during the gates
 - 2026-11-23: rhythms became generic **labels** (user-defined, each fed by one or more playlists), because her rhythm

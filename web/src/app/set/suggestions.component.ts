@@ -3,10 +3,10 @@ import { LabelPalette } from '../labels/label-palette';
 import { SuggestionSort } from '../api/types';
 import { bpmDifference, keyRelation } from './matching';
 import { PlayButtonComponent } from '../player/play-button.component';
-import { BpmCorrectionComponent } from './bpm-correction.component';
 import { BpmComponent } from '../bpm/bpm.component';
 import { LabelChipsComponent } from './label-chips.component';
 import { SetStore } from './set.store';
+import { TrackOptionsComponent } from './track-options.component';
 
 /**
  * Mode Suggestions: the matches of the selected track, with the multi-select label filter and the sort choice on top.
@@ -14,7 +14,7 @@ import { SetStore } from './set.store';
  */
 @Component({
   selector: 'app-suggestions',
-  imports: [BpmComponent, BpmCorrectionComponent, LabelChipsComponent, PlayButtonComponent],
+  imports: [BpmComponent, LabelChipsComponent, PlayButtonComponent, TrackOptionsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (store.selectedItem(); as selected) {
@@ -54,7 +54,7 @@ import { SetStore } from './set.store';
           @if (result.suggestions.length > 0) {
             <div class="scroll"><table>
               <thead>
-                <tr><th scope="col"><span class="visually-hidden">Play</span></th><th scope="col">Track</th><th scope="col">Key</th><th scope="col">BPM</th><th scope="col" class="fix"><span class="visually-hidden">Correct the BPM</span></th><th scope="col">Found</th><th scope="col">Released</th></tr>
+                <tr><th scope="col"><span class="visually-hidden">Play</span></th><th scope="col">Track</th><th scope="col">Key</th><th scope="col">BPM</th><th scope="col">Found</th><th scope="col">Released</th><th scope="col" class="more"><span class="visually-hidden">More options</span></th></tr>
               </thead>
               <tbody>
                 @for (suggestion of result.suggestions; track suggestion.reference) {
@@ -69,9 +69,9 @@ import { SetStore } from './set.store';
                     </td>
                     <td>{{ suggestion.key }} <span class="relation muted">{{ relation(selected.key, suggestion.key) }}</span></td>
                     <td><app-bpm [bpm]="suggestion.bpm" [factor]="suggestion.bpmFactor" /> <span class="relation muted">{{ difference(selected.bpm, suggestion.bpm) }}</span></td>
-                    <td class="fix"><app-bpm-correction [track]="suggestion" /></td>
                     <td>{{ suggestion.foundYear ?? '–' }}</td>
                     <td>{{ suggestion.releaseYear ?? '–' }}</td>
+                    <td class="more"><app-track-options [track]="suggestion" /></td>
                   </tr>
                 }
               </tbody>
@@ -108,8 +108,8 @@ import { SetStore } from './set.store';
     .title { font-size: var(--text-base); font-weight: 500; display: block; }
     td:nth-child(2) button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 6px 16px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
     tbody tr:hover { background: var(--surface-hover); }
-    .fix { width: 64px; }
-    tr:hover app-bpm-correction, tr:has(:focus-visible) app-bpm-correction { visibility: visible; }
+    .more { width: 44px; }
+    tr:hover app-track-options, tr:has(:focus-visible) app-track-options { visibility: visible; }
     tr.candidate { background: var(--surface-hover); box-shadow: inset 3px 0 0 var(--candidate); }
   `,
 })

@@ -56,6 +56,8 @@ export class SetStore {
   private readonly correctionFailure = signal<Failure | null>(null);
   /** The suggestions being loaded or shown: the latest load's answer counts, an older one is dropped; null when no track is selected. */
   private target: { readonly playlistId: string; readonly position: number } | null = null;
+  /** Refreshes asked for while a correction was on its way (on return to the app, the button, the index): they run after it. */
+  private readonly heldSyncs: ((shown: PlaylistDetail) => Promise<void>)[] = [];
   /** The same for the playlists of the selected track: which load counts (only its identity matters). */
   private playlistsTarget: symbol | null = null;
   /** The selected track in the playlist it was selected in; null before a selection and after the last track is removed. */
@@ -77,8 +79,13 @@ export class SetStore {
   /** True while the source playlist is being refreshed (focus, the list's button or the header's refresh). */
   readonly refreshing = this.refreshingState.asReadonly();
   readonly refreshError = this.refreshFailure.asReadonly();
-  /** True while a BPM correction is on its way: the correction buttons wait, so a second click sends nothing. */
+  /** True while a BPM correction is on its way. */
   readonly correcting = this.correctingState.asReadonly();
+  /**
+   * The correction menu items wait while a correction, a refresh or a change is on its way: each reads the source playlist
+   * again, and a correction's read would hide the refresh's newer one (and the other way round).
+   */
+  readonly correctionWaits = computed(() => this.correctingState() || this.refreshingState() || this.changingState());
   readonly correctionError = this.correctionFailure.asReadonly();
   /** The ids of the labels she filters on, in the order she picked them; none: no filter. Stays when she selects another track. */
   readonly labelFilter = this.labelFilterState.asReadonly();
@@ -243,22 +250,33 @@ export class SetStore {
   /**
    * Her BPM correction of a recording: ×2, ½, or 1 for the provider's BPM again. The corrected BPM shows everywhere and
    * changes the matches, so the source playlist, the suggestions (or, in mode Playlists, the opened playlist) are read
-   * again, and the bar shows it at once. The selection, the candidate and an opened playlist stay.
+   * again, and the bar shows it at once. The selection, the candidate and an opened playlist stay. Nothing is sent
+   * while a correction, a refresh or a change is on its way (`correctionWaits`); a refresh asked for meanwhile runs after.
+   * A refused correction shows its request id; a list that cannot be read again says so as its refresh or load would.
    */
   async correctBpm(recordingId: string, factor: BpmFactor): Promise<void> {
-    if (this.correctingState()) {
+    if (this.correctionWaits()) {
       return;
     }
     this.correctingState.set(true);
     this.correctionFailure.set(null);
-    try {
-      await this.api.correctBpm({ recordingId, factor });
+    if (await this.sent(recordingId, factor)) {
       this.player.bpmCorrected(recordingId, factor);
       await this.showCorrected();
+    }
+    this.correctingState.set(false);
+    for (const work of this.heldSyncs.splice(0)) {
+      await this.syncing(work);
+    }
+  }
+
+  private async sent(recordingId: string, factor: BpmFactor): Promise<boolean> {
+    try {
+      await this.api.correctBpm({ recordingId, factor });
+      return true;
     } catch (failure: unknown) {
       this.correctionFailure.set({ requestId: requestIdOf(failure) });
-    } finally {
-      this.correctingState.set(false);
+      return false;
     }
   }
 
@@ -279,16 +297,26 @@ export class SetStore {
 
   /** The same playlist with the corrected BPM. One that changed meanwhile (another snapshot) is left to the refresh that changed it. */
   private async rereadSource(shown: PlaylistDetail): Promise<void> {
-    const fresh = await this.api.playlist(shown.id);
-    if (this.playlistState() === shown && fresh.snapshotId === shown.snapshotId) {
-      this.playlistState.set(fresh);
+    try {
+      const fresh = await this.api.playlist(shown.id);
+      if (this.playlistState() === shown && fresh.snapshotId === shown.snapshotId) {
+        this.playlistState.set(fresh);
+      }
+    } catch (failure: unknown) {
+      this.refreshFailure.set({ requestId: requestIdOf(failure) }); // the list stays, as after a failed refresh
     }
   }
 
   private async rereadOpened(id: string): Promise<void> {
-    const detail = await this.api.playlist(id);
-    if (this.openedIdState() === id) {
-      this.openedState.set(detail);
+    try {
+      const detail = await this.api.playlist(id);
+      if (this.openedIdState() === id) {
+        this.openedState.set(detail);
+      }
+    } catch (failure: unknown) {
+      if (this.openedIdState() === id) {
+        this.openedFailure.set({ requestId: requestIdOf(failure) });
+      }
     }
   }
 
@@ -307,6 +335,10 @@ export class SetStore {
   private async syncing(work: (shown: PlaylistDetail) => Promise<void>): Promise<void> {
     const playlist = this.playlistState();
     if (playlist === null || this.changingState() || this.refreshingState()) {
+      return;
+    }
+    if (this.correctingState()) {
+      this.heldSyncs.push(work);
       return;
     }
     this.refreshingState.set(true);

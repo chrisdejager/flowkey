@@ -33,34 +33,64 @@ item 5; plan in `../04-slices.md`, entry 14. Spec: US10.
   bpmCorrected` shows the corrected BPM of the track in the bar at once (bpm / old factor × new factor). Tests:
   `set.store.bpm-correction.spec.ts`, `player.store.spec.ts`.
 - [x] 14g. Frontend UI. `BpmComponent` (`app-bpm`, in `bpm/`): the rounded BPM, with a marker when corrected; used in
-  the source playlist, the suggestions, an opened playlist, the selected track's card and the player bar.
-  `BpmCorrectionComponent` (`app-bpm-correction`): ×2 and ½, or ↺ once corrected, nothing without a BPM;
-  `visibility: hidden` until its row is hovered or has keyboard focus (`:has(:focus-visible)`), in a 64px slot after
-  the BPM (source row; a `td` with a visually hidden "Correct the BPM" header in both tables). A failed correction shows
-  an alert above the columns. The specs' "words she reads" skip the hidden control. The e2e locator of a suggestion's
-  choose button also leaves out the correction buttons. Tests: `bpm.component.spec.ts`,
-  `set-page.bpm-correction.spec.ts` (control only with a BPM, hidden by default, in a read-only playlist too, ×2, ½
-  and ↺ with what is sent and shown after, disabled while on its way, the failure alert, in the suggestions and in an
-  opened playlist, the selected track's marker), `player-bar.component.spec.ts`.
+  the source playlist, the suggestions, an opened playlist, the selected track's card and the player bar. First an
+  inline control of small buttons ×2, ½ and ↺ in a slot after the BPM; replaced by the ⋯ menu in 14j. A failed
+  correction shows an alert above the columns. Tests: `bpm.component.spec.ts`, `player-bar.component.spec.ts`.
 - [x] 14h. Docs: spec (scope, not-in-v1 made precise, term, screen section, US10 with four scenarios, matching filter 2,
-  what the index holds, "Later" half/double matching set apart), glossary, `docs/design.md` (`app-bpm`,
-  `app-bpm-correction`, hover-only controls), `02-architecture.md` (ER diagram, endpoint, query outline; there is no
+  what the index holds, "Later" half/double matching set apart), glossary, `docs/design.md` (`app-bpm`, the row
+  options menu since 14j, hover-only controls), `02-architecture.md` (ER diagram, endpoint, query outline; there is no
   `docs/architecture.md` until the phase is done, and earlier slices kept 02 current the same way).
 
+- [x] 14i. Review fixes. Corrections, refreshes and changes no longer overlap, in either direction: the correction
+  waits while a refresh or a change is on its way (`SetStore.correctionWaits`, which also greys the menu items out),
+  and a refresh asked for during a correction (focus, the list's button, the index refresh) is held and runs after it,
+  so the newer playlist of the refresh is not hidden by the correction's reread. Only a refused POST sets
+  `correctionError`; a source playlist that cannot be read again afterwards is reported as a failed refresh
+  (`refreshError`, the list stays), an opened playlist as its load would (`openedError`). Tests in
+  `set.store.bpm-correction.spec.ts`: no correction during a refresh, none during a change, a refresh during a
+  correction held and run after (each red with its guard taken out), the two failed rereads, and one for an opened
+  playlist closed meanwhile. Docs: assumption 16 (cost line), the Suggestions query outline in `02-architecture.md`.
+  `make e2e` hovers a source row: ⋯ hidden before, visible on hover (14j).
+- [x] 14j. The ⋯ menu (Chris, 2026-12-10: no ×2 / ½ next to the BPM, a more-options menu instead).
+  `TrackOptionsComponent` (`app-track-options`, replaces `BpmCorrectionComponent`): a ⋯ button at the very end of each
+  track row (source playlist after the remove button, with a spacer in its head row; a last 44px column under a
+  visually hidden "More options" header in the suggestions and an opened playlist). Hidden (`visibility`, keeping its
+  slot) until the row is hovered or has keyboard focus, and while its menu is open. The menu is a plain element fixed
+  to the viewport (no CDK overlay, no new dependency), below ⋯ or above it when there is no room, its right edge in
+  line with ⋯: "BPM ×2" and "BPM ½", or "Reset BPM (56)" once corrected; no ⋯ without a BPM. `aria-haspopup="menu"`,
+  `aria-expanded`, `role="menu"`/`menuitem`; opening focuses the first item, the arrows move to the other item (two at
+  most); Escape, a click outside, Tab, scrolling and resizing close it; Escape, a choice and ⋯ again give the focus back
+  to ⋯. The specs' "words she reads" skip it; the e2e locator of a suggestion's choose button leaves out "More options
+  for …". Tests: `set-page.track-options.spec.ts` (renamed from `set-page.bpm-correction.spec.ts`: ⋯ only with a BPM,
+  at the end of the row, hidden by default, in a read-only playlist too; the menu's items per state, focus, Escape,
+  outside click, Tab, scroll, resize, arrows, placement above and below, one menu at a time, no listener left; the
+  choices with what is sent and shown after, disabled while waiting, the failure alert; in the suggestions and an
+  opened playlist; the selected track's marker), `make e2e` (hover, open the menu, the two BPM items, Escape).
+  Proof: Vitest 339; strict build and typed lint clean; Stryker on `set.store.ts` and `track-options.component.ts`:
+  first 19 survivors, mostly dead guards in the menu (closing a closed menu, optional chains on what is always there,
+  an arrow direction that two items cannot show), removed or killed by a test, then 100%; `make e2e` 2 passed; Mermaid
+  parses. Screenshots (dev stack, `library-sample`, deviceScaleFactor 2): a hovered source row with ⋯ at its end, its
+  open menu with "BPM ×2" and "BPM ½", and after ×2 the corrected row (245 with its dot) with "Reset BPM (123)".
+
 Decisions and assumptions (also in `../00-status.md`, assumptions 14–16):
-1. Marker: a 5px `--accent` dot at the top of the digits, with "corrected ×2 from 56" as label and title. Control: two
-   small buttons (×2, ½; ↺ once corrected) of `--touch` height in a reserved 64px slot right after the BPM, hidden until
-   hover or keyboard focus. Why: quiet but visible on every row colour; the slot keeps its place, so nothing shifts and
-   nothing covers key or labels while she moves the mouse down a list. Cost: CSS and templates of the two components,
-   the slot width in three rows.
-2. Corrected, the control offers only ↺: factors do not stack, the stored factor is ½ or 2 of the provider's BPM.
-3. The control shows in read-only playlists too: the correction belongs to her and the recording, not the playlist.
+1. Marker: a 5px `--accent` dot at the top of the digits, with "corrected ×2 from 56" as label and title. The
+   correction sits in the ⋯ menu (Chris's choice); placing ⋯ at the very end of the row is the slice-builder's: play and
+   remove stay where they are, and the menu has room for later options. Hidden until hover or keyboard focus, keeping
+   its slot, so nothing shifts. Cost: CSS and templates of `BpmComponent` and `TrackOptionsComponent`, a 44px column in
+   three rows.
+2. Corrected, the menu offers only "Reset BPM (56)": factors do not stack, the stored factor is ½ or 2 of the
+   provider's BPM.
+3. The menu shows in read-only playlists too: the correction belongs to her and the recording, not the playlist.
 4. A correction keeps the selection and the candidate (a candidate that no longer matches can still be inserted, as
    after a filter change).
 
 Deviations from Gate 3: none in shape (a new aggregate, command, controller and a shared SQL fragment in the existing
-layers). The suggestions' BPM window is now a filter on the corrected BPM after the `camelot_key` part of
-`audio_features_key_bpm`, not part of the index range (`02-architecture.md`, query outlines).
+layers). Details:
+- The suggestions' BPM window is now a filter on the corrected BPM after the `camelot_key` part of
+  `audio_features_key_bpm`, not part of the index range (`02-architecture.md`, query outlines).
+- `SetStore` now injects `PlayerStore`, so a correction shows in the bar at once (`PlayerStore.bpmCorrected`).
+- `PlayTrack` (what a play button hands the bar) gained `recordingId` and `bpmFactor`, so the bar can mark and update a
+  corrected BPM.
 
 Proof so far (fast checks): PHPUnit with coverage 386 tests; Behat 14 scenarios; PHPStan max clean; CRAP all 375
 methods below 10; Infection on the changed PHP files 135 mutants, MSI 100%; Vitest 322; strict build and typed lint
@@ -68,7 +98,8 @@ clean; Stryker on the 12 changed TypeScript files: 4 survivors at first (a null 
 three guards in `SetStore`: no playlist open, a playlist read meanwhile, an opened playlist closed meanwhile), each
 killed by a new test, then 100% on both files; Mermaid 11 diagrams parse; `make e2e` 2 passed. The hidden-by-default
 test was red with the `visibility` rule taken out. Screenshots (dev stack, `library-sample`, deviceScaleFactor 2): a
-hovered source row with ×2 and ½ next to its BPM, a corrected BPM with its dot, the corrected row hovered with ↺.
+hovered source row with ×2 and ½ next to its BPM, a corrected BPM with its dot, the corrected row hovered with ↺ (the
+inline control before 14j; new screenshots of the ⋯ menu below).
 
 Full run on `88ae9d3` (against `origin/main`): green.
 - `make test`: PHPUnit 386 tests, 4968 assertions; Behat 14 scenarios, 61 steps; Vitest 323.

@@ -1,18 +1,18 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { PlayButtonComponent } from '../player/play-button.component';
-import { BpmCorrectionComponent } from './bpm-correction.component';
 import { BpmComponent } from '../bpm/bpm.component';
 import { LabelChipsComponent } from './label-chips.component';
 import { SetStore } from './set.store';
+import { TrackOptionsComponent } from './track-options.component';
 
 /**
  * The left column: the source playlist under column headers (#, Track, Key, BPM), one row per item; a click selects the track, and an editable playlist has a remove
- * button per row. Next to the BPM the BPM correction, shown while the row is hovered. Hovering a row highlights all of it, play and remove buttons included. While there is a candidate and the playlist is editable, two dashed insert
+ * button per row. At the end of a row its more-options menu (⋯), shown while the row is hovered. Hovering a row highlights all of it, play and remove buttons included. While there is a candidate and the playlist is editable, two dashed insert
  * slots sit directly above and below the selected track.
  */
 @Component({
   selector: 'app-source-playlist',
-  imports: [BpmComponent, BpmCorrectionComponent, LabelChipsComponent, PlayButtonComponent],
+  imports: [BpmComponent, LabelChipsComponent, PlayButtonComponent, TrackOptionsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (store.playlist(); as playlist) {
@@ -39,10 +39,10 @@ import { SetStore } from './set.store';
       <div class="head" aria-hidden="true">
         <span class="lead"></span>
         <div class="cols"><span>#</span><span>Track</span><span class="key">Key</span><span class="bpm">BPM</span></div>
-        <span class="fix"></span>
         @if (playlist.editable) {
           <span class="tail"></span>
         }
+        <span class="tail"></span>
       </div>
       <ol>
         @for (item of playlist.items; track item.position) {
@@ -62,11 +62,11 @@ import { SetStore } from './set.store';
               <span class="key">{{ item.key ?? '–' }}</span>
               <span class="bpm"><app-bpm [bpm]="item.bpm" [factor]="item.bpmFactor" /></span>
             </button>
-            <app-bpm-correction class="fix" [track]="item" />
             @if (playlist.editable) {
               <button type="button" class="remove btn ghost icon" [disabled]="store.changing()" [attr.aria-label]="'Remove ' + item.title"
                 (click)="store.remove(item.position)"></button>
             }
+            <app-track-options class="tail" [track]="item" />
           </li>
           @if (slots) {
             <li class="slot-row">
@@ -85,8 +85,7 @@ import { SetStore } from './set.store';
     ol { list-style: none; margin: 0; padding: 0; min-width: 480px; }
     .head { display: flex; min-width: 480px; padding: 0 6px 0 10px; border-bottom: 1px solid var(--border); color: var(--text-muted); font-weight: 500; font-size: var(--text-sm); }
     .lead, .tail { flex: none; width: var(--touch); }
-    .fix { flex: none; width: 64px; }
-    .item:hover app-bpm-correction, .item:has(:focus-visible) app-bpm-correction { visibility: visible; }
+    .item:hover app-track-options, .item:has(:focus-visible) app-track-options { visibility: visible; }
     .cols { flex: 1; min-width: 0; padding: 8px 8px 8px 10px; }
     .slot-row { padding: 6px 14px; border-bottom: 1px solid var(--border-row); }
     .slot {

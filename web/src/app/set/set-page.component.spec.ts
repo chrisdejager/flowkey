@@ -32,9 +32,9 @@ describe('SetPageComponent', () => {
     if (element === null) {
       return '';
     }
-    // The BPM correction is out of sight until a row is hovered (set-page.bpm-correction.spec.ts), so it is not read here.
+    // The more-options menu (⋯) is out of sight until a row is hovered (set-page.track-options.spec.ts), so it is not read here.
     const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, (node) =>
-      node.parentElement?.closest('app-bpm-correction') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+      node.parentElement?.closest('app-track-options') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
     );
     const parts: string[] = [];
     for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
@@ -113,7 +113,7 @@ describe('SetPageComponent', () => {
     await settle();
 
     expect(text('app-suggestions .summary')).toBe('Key 8A · 7A · 9A · 8B — BPM 102–122 — 3 matches');
-    expect(all('app-suggestions th')).toEqual(['Play', 'Track', 'Key', 'BPM', 'Correct the BPM', 'Found', 'Released']);
+    expect(all('app-suggestions th')).toEqual(['Play', 'Track', 'Key', 'BPM', 'Found', 'Released', 'More options']);
     expect(all('app-suggestions tbody tr')).toEqual([
       'Iron Lattice Mika Holm, Lune 9A +1 117 +5 2025 2026',
       'Tremor Garden Mika Holm, Lune 8B A↔B 106 −6 2025 –',
@@ -288,14 +288,14 @@ describe('SetPageComponent', () => {
     await open();
 
     expect(removeButtons().map((b) => b.getAttribute('aria-label'))).toEqual(['Remove Ochre Morning', 'Remove Lantern Steps', 'Remove Copper Wire']);
-    expect(root().querySelector('app-source-playlist .head .tail')).not.toBeNull();
+    expect(root().querySelectorAll('app-source-playlist .head .tail').length).toBe(2); // remove and ⋯
   });
 
   it('shows no remove buttons in a read-only playlist', async () => {
     await open(false);
 
     expect(removeButtons()).toEqual([]);
-    expect(root().querySelector('app-source-playlist .head .tail')).toBeNull();
+    expect(root().querySelectorAll('app-source-playlist .head .tail').length).toBe(1); // only the column of ⋯
   });
 
   it('removing the selected track selects the track before it and shows its suggestions', async () => {

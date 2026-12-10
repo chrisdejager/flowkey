@@ -220,8 +220,9 @@ erDiagram
 
 Query outlines:
 
-- **Suggestions**: `audio_features` with `status = found`, `camelot_key = ANY(:neighbours)` and
-  `bpm BETWEEN :low AND :high` (index `audio_features_key_bpm`) → `recording` → its `source_reference`s in the source
+- **Suggestions**: `audio_features` with `status = found` and `camelot_key = ANY(:neighbours)` (the key part of index
+  `audio_features_key_bpm`) → `recording`, left joined to her `bpm_correction`, filtered on the corrected BPM
+  `af.bpm * coalesce(factor, 1) BETWEEN :low AND :high` (see *Corrected BPM*) → its `source_reference`s in the source
   playlist's source → the pool per reference (`PoolReferences::placesOf`: her `liked_song` rows and the `playlist_item`s
   of all her playlists, followed and read-only too); minus the recordings in the source playlist; left join `found_on`
   and the labels (`label_playlist` → `playlist_item` → `source_reference`, aggregated per recording). A recording under

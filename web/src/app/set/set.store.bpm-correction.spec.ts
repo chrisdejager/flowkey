@@ -158,6 +158,7 @@ describe('SetStore, BPM correction', () => {
     await correcting;
 
     expect(store.correctionError()).toBeNull();
+    expect(store.refreshError()).toBeNull();
     expect(store.playlist()).toBeNull();
   });
 
@@ -197,5 +198,116 @@ describe('SetStore, BPM correction', () => {
 
     expect(store.openedId()).toBeNull();
     expect(store.opened()).toBeNull();
+  });
+
+  it('sends no correction while a refresh is on its way: its read would hide the newer playlist of the refresh', async () => {
+    await opened();
+    const refreshing = store.refresh();
+    expect(store.correctionWaits()).toBe(true);
+
+    await store.correctBpm('rec-Copper Wire', 2);
+
+    http.expectNone('/api/commands/correct-bpm');
+    expect(store.correcting()).toBe(false);
+    http.expectOne('/api/commands/refresh-source-playlist').flush(null, { status: 204, statusText: 'No Content' });
+    await settled();
+    http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Warm Field'), half]));
+    await refreshing;
+    expect(store.correctionWaits()).toBe(false);
+  });
+
+  it('sends no correction while a change is on its way', async () => {
+    await opened();
+    const removing = store.remove(0);
+    expect(store.correctionWaits()).toBe(true);
+
+    await store.correctBpm('rec-Copper Wire', 2);
+
+    http.expectNone('/api/commands/correct-bpm');
+    http.expectOne('/api/commands/remove-track').flush(null, { status: 204, statusText: 'No Content' });
+    await settled();
+    http.expectOne('/api/playlists/p-1').flush(playlist([half]));
+    await removing;
+  });
+
+  it('holds a refresh asked for during a correction and runs it after, so the newer playlist of the refresh stays', async () => {
+    await opened();
+    const correcting = store.correctBpm('rec-Copper Wire', 2);
+    expect(store.correctionWaits()).toBe(true);
+
+    await store.refresh();
+    http.expectNone('/api/commands/refresh-source-playlist');
+    expect(store.refreshing()).toBe(false);
+
+    http.expectOne('/api/commands/correct-bpm').flush(null, { status: 204, statusText: 'No Content' });
+    await settled();
+    http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Warm Field'), doubled]));
+    await settled();
+    expect(store.refreshing()).toBe(true);
+    http.expectOne('/api/commands/refresh-source-playlist').flush(null, { status: 204, statusText: 'No Content' });
+    await settled();
+    http.expectOne('/api/playlists/p-1').flush({ ...playlist([doubled]), snapshotId: 's2' });
+    await correcting;
+
+    expect(store.playlist()?.snapshotId).toBe('s2');
+    expect(store.playlist()?.items.map((i) => i.title)).toEqual(['Copper Wire']);
+    expect(store.refreshing()).toBe(false);
+  });
+
+  it('reports a source playlist it cannot read again as a failed refresh, not as a refused correction', async () => {
+    await opened();
+    const correcting = store.correctBpm('rec-Copper Wire', 2);
+    http.expectOne('/api/commands/correct-bpm').flush(null, { status: 204, statusText: 'No Content' });
+    await settled();
+    http.expectOne('/api/playlists/p-1').flush({ error: 'internal_error', requestId: 'req-9' }, { status: 500, statusText: 'Server Error' });
+    await correcting;
+
+    expect(store.refreshError()).toEqual({ requestId: 'req-9' });
+    expect(store.correctionError()).toBeNull();
+    expect(store.playlist()?.items.map((i) => i.bpm)).toEqual([112.11, 56.06]); // the list stays
+    expect(store.correcting()).toBe(false);
+  });
+
+  it('reports an opened playlist it cannot read again as its load would', async () => {
+    await opened();
+    await selected(1);
+    const switching = store.setMode('playlists');
+    http.expectOne('/api/playlists/p-1/items/1/playlists').flush([{ id: 'p-3', name: 'Flowing 2026', position: 0, trackCount: 1 }]);
+    await switching;
+    const opening = store.togglePlaylist('p-3');
+    http.expectOne('/api/playlists/p-3').flush({ ...playlist([item(0, 'Copper Wire', '8A', 56.06)]), id: 'p-3' });
+    await opening;
+
+    const correcting = store.correctBpm('rec-Copper Wire', 2);
+    http.expectOne('/api/commands/correct-bpm').flush(null, { status: 204, statusText: 'No Content' });
+    await settled();
+    http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Warm Field'), doubled]));
+    http.expectOne('/api/playlists/p-3').flush({ error: 'internal_error', requestId: 'req-4' }, { status: 500, statusText: 'Server Error' });
+    await correcting;
+
+    expect(store.openedError()).toEqual({ requestId: 'req-4' });
+    expect(store.correctionError()).toBeNull();
+    expect(store.refreshError()).toBeNull();
+  });
+
+  it('says nothing about an opened playlist she closed meanwhile that it cannot read again', async () => {
+    await opened();
+    await selected(1);
+    const switching = store.setMode('playlists');
+    http.expectOne('/api/playlists/p-1/items/1/playlists').flush([{ id: 'p-3', name: 'Flowing 2026', position: 0, trackCount: 1 }]);
+    await switching;
+    const opening = store.togglePlaylist('p-3');
+    http.expectOne('/api/playlists/p-3').flush({ ...playlist([item(0, 'Copper Wire', '8A', 56.06)]), id: 'p-3' });
+    await opening;
+
+    const correcting = store.correctBpm('rec-Copper Wire', 2);
+    http.expectOne('/api/commands/correct-bpm').flush(null, { status: 204, statusText: 'No Content' });
+    await settled();
+    await store.togglePlaylist('p-3');
+    http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Warm Field'), doubled]));
+    http.expectOne('/api/playlists/p-3').flush({ error: 'internal_error', requestId: 'req-4' }, { status: 500, statusText: 'Server Error' });
+    await correcting;
+
+    expect(store.openedError()).toBeNull();
   });
 });
