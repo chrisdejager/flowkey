@@ -70,3 +70,27 @@ A private test playlist "Flowkey spike: insert" in Chris's account, tracks from 
   the next check, and right after Flowkey's own write the read-back snapshot is the old one. So after its own write
   Flowkey stores the snapshot id the write returned, and on focus return a changed snapshot or a changed item order
   both count as changed (phase 2 adapter).
+
+## 3. Mix transitions (2026-12-10, `spike/mix.py`)
+
+Chris's playlist "Flowkey spike: mix": 6 tracks, automatic transitions by default, custom transitions 1→2, 3→4 and
+5→6 made in the Spotify app. One change per run through the API; Chris checked the app after each.
+
+| Change (by the API) | Order after | What the app showed |
+|---|---|---|
+| Insert X between 2 and 3 (outside a transition) | 1 2 X 3 4 5 6 | all custom transitions unchanged; 2→X and X→3 automatic |
+| Insert Y between 3 and 4 (inside the custom 3→4) | 1 2 X 3 Y 4 5 6 | 3→Y and Y→4 automatic; 1→2 and 5→6 still custom |
+| Remove 6 by position (second half of 5→6) | 1 2 X 3 Y 4 5 | 5→6 gone, nothing after 5; 1→2 still custom |
+| Remove X and Y by position | 1 2 3 4 5 | **3→4 custom again** |
+| Add 6 at the end | 1 2 3 4 5 6 | **5→6 custom again** |
+
+- **Targeted inserts and removes keep every transition they do not touch.** Only the pair a track is inserted into
+  loses its custom transition (both new neighbours get automatic ones), and removing a track drops the transitions
+  on its sides. This confirms the spec's rule: never replace the whole playlist.
+- **Spotify remembers a custom transition per pair of tracks**, not per position: once two tracks are neighbours
+  again, their custom transition comes back. So trying a candidate in a transition and removing it again restores
+  the mix exactly; the DJ loses nothing by trying.
+- The API shows no transitions: no field on the playlist or on an item mentions them. Flowkey cannot read or show
+  them, and does not need to.
+- Not tested: how long Spotify keeps a pair's transition while the tracks are apart, and whether it is kept per
+  playlist or per user.
