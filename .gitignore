@@ -14,3 +14,7 @@
 # Settings for one machine (.claude/hooks/cloud-up.sh writes both in a Claude cloud session)
 /compose.override.yaml
 /local.mk
+
+# Spike state: Spotify client id, PKCE verifier, tokens (slice 11)
+spike/.state/
+__pycache__/
