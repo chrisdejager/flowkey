@@ -69,3 +69,11 @@ three guards in `SetStore`: no playlist open, a playlist read meanwhile, an open
 killed by a new test, then 100% on both files; Mermaid 11 diagrams parse; `make e2e` 2 passed. The hidden-by-default
 test was red with the `visibility` rule taken out. Screenshots (dev stack, `library-sample`, deviceScaleFactor 2): a
 hovered source row with ×2 and ½ next to its BPM, a corrected BPM with its dot, the corrected row hovered with ↺.
+
+Full run on `88ae9d3` (against `origin/main`): green.
+- `make test`: PHPUnit 386 tests, 4968 assertions; Behat 14 scenarios, 61 steps; Vitest 323.
+- `make quality INFECTION_BASE=origin/main`: PHPStan max clean; CRAP all 375 methods below 10; Infection 135 mutants
+  in the changed PHP files, MSI 100%; Behat 14; strict build and typed lint clean; Stryker 654 mutants in the changed
+  TypeScript files, 100% (one mutant in `suggestions.component.ts` does not compile, counted as an error, not a
+  survivor); Mermaid 11 diagrams parse.
+- `make e2e`: 2 passed (on the working tree just before the commit; the commit only added this log's proof lines).
