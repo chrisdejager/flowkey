@@ -108,3 +108,11 @@ Full run on `88ae9d3` (against `origin/main`): green.
   TypeScript files, 100% (one mutant in `suggestions.component.ts` does not compile, counted as an error, not a
   survivor); Mermaid 11 diagrams parse.
 - `make e2e`: 2 passed (on the working tree just before the commit; the commit only added this log's proof lines).
+
+Full run on `c33501f` (review fixes and the ⋯ menu, against `origin/main`): green.
+- `make test`: PHPUnit 386 tests, 4968 assertions; Behat 14 scenarios, 61 steps; Vitest 339.
+- `make quality INFECTION_BASE=origin/main`: PHPStan max clean; CRAP all 375 methods below 10; Infection 135 mutants,
+  MSI 100%; Behat 14; strict build and typed lint clean; Stryker 752 mutants in the changed TypeScript files, 751
+  killed, 100% (the one mutant in `suggestions.component.ts` that does not compile is counted as an error, as before);
+  Mermaid 11 diagrams parse.
+- `make e2e`: 2 passed. The commit after `c33501f` only adds these lines.
