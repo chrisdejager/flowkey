@@ -60,3 +60,13 @@ she or Chris can click through on the fixture sample (`fixtures/exportify-sample
     source playlist gets column headers for BPM and key, as the playlist on the right has. (d) Opening the labels
     screen from the edit screen offers a "Back" to that playlist; now the only way back is "All playlists". Proof:
     component tests for (a), (c) and (d); (b) by a screenshot of the hover; the Playwright flow still green.
+14. **BPM correction** — added 2026-12-10 (Chris, feedback item 5; depends on: 13). A track's BPM is sometimes half
+    or double the real one. The DJ corrects it per track: ×2, ½, or back to the original; saved per user, as a factor
+    (½, 2) on the recording, not as a new BPM, so it stays right when the provider's BPM is fetched again in phase 3.
+    The corrected BPM is used everywhere: every list that shows a BPM (source playlist, Suggestions, Playlists mode,
+    the playlist on the right, the player bar if it shows one) and matching (the selected track's window, the
+    candidates, sort by closest BPM). A corrected BPM carries a small marker. The control appears only on hover of a
+    row (Chris: keep the interface clean), next to the BPM; a track without a BPM has none. One command
+    (`correct-bpm`, recording id and factor; factor 1 removes the correction). Spec, glossary and `docs/design.md`
+    change with it. Proof: Behat for a corrected track that becomes a match, component tests for the control and the
+    marker, a screenshot of the hover for Chris; the Playwright flow still green.
