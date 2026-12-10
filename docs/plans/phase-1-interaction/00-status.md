@@ -12,9 +12,9 @@ Mode: autopilot (since 2026-11-23). Slices 1–5b on `phase-1-interaction/01-10`
 Slices 1–10, 12 and 13 are merged. `main` runs as an environment at `flowkey.chrisdejager.nl` (since 2026-12-03,
 dumped before every deploy; plan `docs/plans/environments/plan.md`); other branches are previews. In Claude cloud
 sessions `.claude/hooks/cloud-up.sh` starts docker and the gates run as they are (`docs/debugging.md`). Open on the
-server: basic auth (`htpasswd`, `docs/deploy.md`); without it no instance is password protected. Next: slice 11
-(spike, guided, with Chris; he needs his Spotify app's client id and secret, entered as a network secret, never in
-chat). Feedback item 5 (BPM ×2 / ½ per user) is not yet planned.
+server: basic auth (`htpasswd`, `docs/deploy.md`); without it no instance is password protected. Now: slice 11
+(spike, guided, with Chris), started 2026-12-10: login with PKCE (client id only, no secret), scripts in `spike/`,
+findings in `spike.md`. Feedback item 5 (BPM ×2 / ½ per user) is not yet planned.
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
@@ -110,6 +110,14 @@ Each with its cost to change; details in the slice logs.
 - 2026-12-02 (Chris): `main` becomes an **environment** on its own hostname (`flowkey.chrisdejager.nl`), dumped
   before every deploy and never pruned; previews stay disposable and start empty. Built in branch-previews, so it
   suits any app; plan in `docs/plans/environments/plan.md`. The rename away from "preview" names comes later.
+
+- 2026-12-10 (Chris, spike): Spotify allows a Development Mode app at most 5 users (owner needs Premium); extended
+  quota needs a business with 250k monthly users. So Flowkey stays one app for Chris and her, no per-user apps: the
+  Developer Terms allow one client id per app and forbid sharing it. Chris read the Developer Terms (2026-12-08) and
+  accepts the risk of the parts Flowkey stretches (small and non-commercial): storing Spotify content in the
+  database beyond a cache (IV.3), Spotify content seen by an AI coding tool (IV.4). Kept cheap anyway: spike scripts
+  print statuses, counts and timings, no titles. Phase 2 still owes what the terms ask of a login: privacy policy and
+  end user terms, disconnect with deletion within 5 days, tokens encrypted at rest, MFA on the developer account.
 
 ## Notes for a fresh session
 - Chat with Chris in Dutch; number open questions. The repo is English.
