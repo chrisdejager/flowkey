@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import {
+  CorrectBpm,
   CreateLabel,
   IndexStatus,
   InsertTrack,
@@ -57,6 +58,11 @@ export class FlowkeyApi {
   /** Answers 204 without a body; a refusal is an HttpErrorResponse with ApiError. */
   async removeTrack(command: RemoveTrack): Promise<void> {
     await firstValueFrom(this.http.post('/api/commands/remove-track', command));
+  }
+
+  /** Answers 204 without a body, also for the same factor again; the caller reads the lists again after. */
+  async correctBpm(command: CorrectBpm): Promise<void> {
+    await firstValueFrom(this.http.post('/api/commands/correct-bpm', command));
   }
 
   /** Answers 204 without a body, whether or not the playlist changed; the caller reads it again after. */

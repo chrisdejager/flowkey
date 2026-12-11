@@ -1,4 +1,4 @@
-import { PlaylistDetail, PlaylistItem, Suggestion, Suggestions } from '../api/types';
+import { BpmFactor, PlaylistDetail, PlaylistItem, Suggestion, Suggestions } from '../api/types';
 
 /** Answers as the API gives them, for the set page's tests. */
 export function item(
@@ -7,8 +7,22 @@ export function item(
   key: string | null = '8A',
   bpm: number | null = 112.11,
   labels: readonly string[] = [],
+  bpmFactor: BpmFactor = 1,
 ): PlaylistItem {
-  return { position, title, artists: ['Nordvik Collective'], key, bpm, foundYear: 2023, durationMs: 200000, source: 'fake', reference: `ref-${title}`, labels };
+  return {
+    position,
+    recordingId: `rec-${title}`,
+    title,
+    artists: ['Nordvik Collective'],
+    key,
+    bpm,
+    bpmFactor,
+    foundYear: 2023,
+    durationMs: 200000,
+    source: 'fake',
+    reference: `ref-${title}`,
+    labels,
+  };
 }
 
 export function playlist(items: readonly PlaylistItem[], editable = true): PlaylistDetail {
@@ -22,8 +36,22 @@ export function suggestion(
   foundYear: number | null,
   releaseYear: number | null = 2024,
   labels: readonly string[] = [],
+  bpmFactor: BpmFactor = 1,
 ): Suggestion {
-  return { title, artists: ['Mika Holm', 'Lune'], key, bpm, foundYear, releaseYear, durationMs: 200000, source: 'fake', reference: `ref-${title}`, labels };
+  return {
+    recordingId: `rec-${title}`,
+    title,
+    artists: ['Mika Holm', 'Lune'],
+    key,
+    bpm,
+    bpmFactor,
+    foundYear,
+    releaseYear,
+    durationMs: 200000,
+    source: 'fake',
+    reference: `ref-${title}`,
+    labels,
+  };
 }
 
 export function suggestions(list: readonly Suggestion[]): Suggestions {

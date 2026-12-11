@@ -1,11 +1,12 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { BpmComponent } from '../bpm/bpm.component';
 import { LabelChipsComponent } from './label-chips.component';
 import { SetStore } from './set.store';
 
 /** The card on top of the right column: the selected track's key and BPM and labels. */
 @Component({
   selector: 'app-selected-track',
-  imports: [LabelChipsComponent],
+  imports: [BpmComponent, LabelChipsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (store.selectedItem(); as item) {
@@ -20,7 +21,7 @@ import { SetStore } from './set.store';
           <dt>Key</dt>
           <dd>{{ item.key ?? '–' }}</dd>
           <dt>BPM</dt>
-          <dd>{{ item.bpm === null ? '–' : round(item.bpm) }}</dd>
+          <dd><app-bpm [bpm]="item.bpm" [factor]="item.bpmFactor" /></dd>
         </dl>
       </section>
     } @else {
@@ -40,5 +41,4 @@ import { SetStore } from './set.store';
 })
 export class SelectedTrackComponent {
   protected readonly store = inject(SetStore);
-  protected readonly round = Math.round;
 }

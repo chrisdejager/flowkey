@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Mapping of the BpmCorrection aggregate, kept outside the domain so BpmCorrection stays plain PHP. -->
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping
+                                      https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd">
+    <entity name="App\Library\Domain\BpmCorrection\BpmCorrection" table="bpm_correction">
+        <!-- One per user and recording: the pair is the key (UserId and RecordingId cast to string for the identity map). -->
+        <id name="userId" column="user_id" type="user_id"/>
+        <id name="recordingId" column="recording_id" type="recording_id"/>
+        <field name="factor" type="float"/>
+        <!-- Optimistic locking: Doctrine adds "AND version = ?" to every UPDATE and increments it. -->
+        <field name="version" type="integer" version="true"/>
+    </entity>
+</doctrine-mapping>

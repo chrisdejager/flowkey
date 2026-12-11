@@ -16,6 +16,7 @@ services:
     # Domain interfaces are excluded above with the rest of the domain, so their implementation is named here.
     App\Library\Domain\Playlist\PlaylistRepository: '@App\Library\Infrastructure\Doctrine\DoctrinePlaylistRepository'
     App\Library\Domain\Label\LabelRepository: '@App\Library\Infrastructure\Doctrine\DoctrineLabelRepository'
+    App\Library\Domain\BpmCorrection\BpmCorrectionRepository: '@App\Library\Infrastructure\Doctrine\DoctrineBpmCorrectionRepository'
 
     # Command handlers stay free of framework attributes; registering them for the command bus happens here.
     # Messenger reads the handled command from the type of __invoke().

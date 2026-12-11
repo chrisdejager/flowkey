@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Library\Domain\Matching;
 
 use App\Library\Domain\Bpm;
+use App\Library\Domain\BpmFactor;
 use App\Library\Domain\CamelotKey;
 use App\Library\Domain\Label\LabelTag;
 use App\Library\Domain\RecordingId;
@@ -21,7 +22,9 @@ final readonly class Candidate
 {
     /**
      * @param list<string>   $artists
-     * @param list<LabelTag> $labels  in her label order; none when the recording is in no label playlist
+     * @param Bpm            $bpm           corrected by her factor (spec, US10)
+     * @param list<LabelTag> $labels        in her label order; none when the recording is in no label playlist
+     * @param BpmFactor|null $bpmCorrection her correction of the provider's BPM; null when she made none
      */
     public function __construct(
         public RecordingId $recording,
@@ -34,6 +37,7 @@ final readonly class Candidate
         public ?ReleaseDate $released,
         public int $durationMs,
         public array $labels = [],
+        public ?BpmFactor $bpmCorrection = null,
     ) {
     }
 }

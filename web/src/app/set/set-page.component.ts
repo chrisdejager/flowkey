@@ -29,6 +29,14 @@ import { SuggestionsComponent } from './suggestions.component';
           <span class="read-only muted">read-only</span>
         }
       </h1>
+      @if (store.correctionError(); as failure) {
+        <p class="alert correction" role="alert">
+          Could not correct the BPM.
+          @if (failure.requestId; as requestId) {
+            Request id: {{ requestId }}
+          }
+        </p>
+      }
       <div class="columns">
         <app-source-playlist class="left" />
         <div class="right">
@@ -55,6 +63,7 @@ import { SuggestionsComponent } from './suggestions.component';
     .back { margin-bottom: var(--space-3); }
     h1 { font-size: 18px; font-weight: 600; margin: 0 0 var(--space-4); }
     .read-only { font-size: var(--text-md); font-weight: normal; }
+    .correction { margin: 0 0 var(--space-4); }
     .columns { display: flex; flex-wrap: wrap; gap: var(--space-5); align-items: flex-start; }
     .left { flex: 1 1 420px; min-width: 0; }
     .right { flex: 1.5 1 560px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-4); }

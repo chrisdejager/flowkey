@@ -111,6 +111,7 @@ to `Playback` or link to Spotify.
 | `POST /api/commands/refresh-index` | Sync 1 for all her playlists and Liked songs, synchronous in phase 1 |
 | `POST /api/commands/create-label` | `{labelId, name}`, the id made by the client so a retry is a no-op |
 | `POST /api/commands/link-label-playlist` / `unlink-label-playlist` | `{labelId, playlistId}` |
+| `POST /api/commands/correct-bpm` | `{recordingId, factor}`: her BPM correction (slice 14, spec US10), factor 0.5 or 2, 1 takes it away; idempotent. Items and suggestions carry `recordingId` and `bpmFactor`, their `bpm` corrected |
 | `POST /api/commands/play` | `{source, reference, positionMs}`; `409 no_active_device` when there is none |
 | `POST /api/commands/pause` / `seek` | `{}` / `{positionMs}` |
 
@@ -132,6 +133,8 @@ erDiagram
     app_user ||--o{ label : defines
     app_user ||--o{ found_on : "found"
     recording ||--o{ found_on : "found"
+    app_user ||--o{ bpm_correction : corrects
+    recording ||--o{ bpm_correction : "corrected by"
     playlist ||--o{ playlist_item : contains
     source_reference ||--o{ playlist_item : "appears as"
     source_reference ||--o{ liked_song : "appears as"
@@ -207,12 +210,19 @@ erDiagram
         uuid recording_id PK
         timestamptz found_on "only ever moves earlier"
     }
+    bpm_correction {
+        uuid user_id PK
+        uuid recording_id PK
+        float factor "0.5 or 2; no row is no correction"
+        int version "optimistic lock"
+    }
 ```
 
 Query outlines:
 
-- **Suggestions**: `audio_features` with `status = found`, `camelot_key = ANY(:neighbours)` and
-  `bpm BETWEEN :low AND :high` (index `audio_features_key_bpm`) → `recording` → its `source_reference`s in the source
+- **Suggestions**: `audio_features` with `status = found` and `camelot_key = ANY(:neighbours)` (the key part of index
+  `audio_features_key_bpm`) → `recording`, left joined to her `bpm_correction`, filtered on the corrected BPM
+  `af.bpm * coalesce(factor, 1) BETWEEN :low AND :high` (see *Corrected BPM*) → its `source_reference`s in the source
   playlist's source → the pool per reference (`PoolReferences::placesOf`: her `liked_song` rows and the `playlist_item`s
   of all her playlists, followed and read-only too); minus the recordings in the source playlist; left join `found_on`
   and the labels (`label_playlist` → `playlist_item` → `source_reference`, aggregated per recording). A recording under
@@ -224,6 +234,9 @@ Query outlines:
 - **Playlists of a track**: `playlist_item` → `source_reference` with the selected recording, grouped per playlist
   (`min(position)`), excluding the source playlist, ordered by name.
 - **Playlist with items**: `playlist_item` ordered by position, joined to recording, key/BPM, found year and labels.
+- **Corrected BPM** (slice 14): the suggestions and the playlist with items left join her `bpm_correction` and use `af.bpm * coalesce(factor, 1)`
+  (`CorrectedBpm`) for what they hand out and, in the suggestions, for the BPM window; the window is then a filter
+  after the `camelot_key` part of `audio_features_key_bpm`, not part of the index range (a few thousand rows at most).
 - **Index status**: count of recordings in her playlists and Liked songs, and of those with `status = found`.
 - **Found on, on sync**: `INSERT … ON CONFLICT DO UPDATE SET found_on = least(found_on.found_on, excluded.found_on)`.
 

@@ -14,9 +14,8 @@ Slices 1–13 are merged (slice 11, the spike, in PR #27). `main` runs as an env
 Claude cloud sessions `.claude/hooks/cloud-up.sh` starts docker and the gates run as they are (`docs/debugging.md`).
 Open on the server: basic auth (`htpasswd`, `docs/deploy.md`); without it no instance is password protected. Slice 11
 (spike) done 2026-12-10, findings in `spike.md`: nothing blocks phase 2; its *Summary* lists what the phase 2 adapter,
-spec and Gate 2 decisions must take on. Feedback item 5 (BPM ×2 / ½ per user) is not yet planned.
-Next, Chris to choose: basic auth on the server, planning feedback item 5, or preparing phase 2 with the spike's
-findings.
+spec and Gate 2 decisions must take on. Slice 14 (BPM correction, feedback item 5) built, reviewed and green on the session branch; its pull request waits
+for Chris's look at the ⋯ menu. Next: phase 2, Gate 1 (`../phase-2-spotify/00-status.md`). Basic auth on the server: not needed (Chris).
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
@@ -35,16 +34,18 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - [x] 11. Spike (guided) — [findings](spike.md)
 - [x] 12. Real-shaped library (autopilot, branch `phase-1-interaction/12-real-shaped-library`)
 - [x] 13. Feedback round 1 — [log](slices/13-feedback-round-1.md) (autopilot; feedback 1–4 below)
+- [x] 14. BPM correction — [log](slices/14-bpm-correction.md) (autopilot; feedback 5 below)
 
 ## Feedback from Chris, 2026-12-03
-After trying `main`. 1–4 are slice 13; 5 is not yet planned.
+After trying `main`. 1–4 are slice 13; 5 is slice 14.
 
 1. The player bar is always visible on the edit-playlist screen; with no track selected it is greyed out.
 2. Hovering a track in the source playlist highlights the whole row, as in the playlist on the right.
 3. The source playlist has column headers for BPM and key, as the playlist on the right has.
 4. Editing labels from the edit screen offers a way back to it ("Back"); now the only way is "All playlists".
 5. Later: a track's BPM is sometimes half or double the real one. The DJ can correct it per track (×2 or ½), saved
-   per user. Touches the recording's BPM and matching; a phase is still to be chosen.
+   per user. Phase 1, slice 14 (Chris, 2026-12-10): the corrected BPM is used everywhere, matching included; a
+   corrected BPM is marked; the control shows only on hover of a row.
 
 ## Assumptions and open questions
 Each with its cost to change; details in the slice logs.
@@ -72,6 +73,22 @@ Each with its cost to change; details in the slice logs.
     on the same grid, rather than becoming a `<table>`.
 13. Slice 13 (Chris, 2026-12-03): Back from labels is a query param `?from=<playlistId>` (survives a reload); with
     `from` the labels screen shows only "Back", which replaces "All playlists" there; without `from` it is unchanged.
+14. Slice 14 (the marker chosen by the slice-builder, for Chris to confirm; the menu Chris's, 2026-12-10): the marker
+    of a corrected BPM is a 5px `--accent` dot at the top of the digits, labelled "corrected ×2 from 56". The
+    correction sits in a more-options menu: a ⋯ button at the very end of every track row (source playlist after the
+    remove button, suggestions and an opened playlist in a last column), hidden until the row is hovered or has
+    keyboard focus, keeping its slot. Its menu, a plain element fixed to the viewport (no CDK overlay), holds "BPM ×2"
+    and "BPM ½". Placement at the end of the row chosen by the slice-builder: play and remove stay where they are, and
+    the menu has room for later options. Cost: CSS and a template in `BpmComponent` and `TrackOptionsComponent`, a
+    44px column in three rows.
+15. Slice 14: a corrected BPM offers only "Reset BPM (56)", not ×2 or ½ again: factors do not stack (×4 is never
+    right), so the stored factor is ½ or 2 of the provider's BPM. The menu also shows in read-only playlists (the
+    correction is hers, not the playlist's). Cost: the template of `TrackOptionsComponent`.
+16. Slice 14: a correction reads the source playlist and the suggestions (or the opened playlist) again and keeps the
+    selection and the candidate; the bar shows the corrected BPM at once. Corrections, refreshes and changes do not
+    overlap: a correction waits for the other two, a refresh asked for during a correction runs after it. An unknown
+    recording id is a client bug (a foreign-key violation, so a generic 500, logged), as assumption 9. Cost:
+    `SetStore.correctBpm`.
 
 ## Decisions during the gates
 - 2026-11-23: rhythms became generic **labels** (user-defined, each fed by one or more playlists), because her rhythm

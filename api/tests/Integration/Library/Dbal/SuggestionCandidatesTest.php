@@ -6,6 +6,7 @@ namespace App\Tests\Integration\Library\Dbal;
 
 use App\Library\Application\Sync\PlaylistIndexSync;
 use App\Library\Domain\Bpm;
+use App\Library\Domain\BpmFactor;
 use App\Library\Domain\CamelotKey;
 use App\Library\Domain\Label\LabelTag;
 use App\Library\Domain\LabelId;
@@ -93,6 +94,39 @@ final class SuggestionCandidatesTest extends DatabaseTestCase
         self::assertIsString($recording);
         self::assertEquals(new Candidate(RecordingId::fromString($recording), new TrackReference(Source::Fake, 'copper'), 'Copper Wire', ['Nordvik Collective'],
             CamelotKey::fromString('8A'), new Bpm(112.11), new \DateTimeImmutable('2023-01-15T20:00:00+00:00'), ReleaseDate::fromSourceString('2021-11'), 218000), $candidates[0]);
+    }
+
+    #[Test]
+    public function her_bpm_correction_counts_for_the_window_and_the_candidate(): void
+    {
+        $source = $this->given(['selected'], [
+            FakeSource::track('selected', '8A', 110.0),
+            FakeSource::track('half-time', '8A', 55.5), FakeSource::track('double-time', '8A', 219.0), FakeSource::track('halved-out', '8A', 110.0),
+        ], ['half-time', 'double-time', 'halved-out']);
+        $this->correct('half-time', 2.0);
+        $this->correct('double-time', 0.5);
+        $this->correct('halved-out', 0.5);
+
+        $candidates = $this->candidates($source);
+
+        self::assertEqualsCanonicalizing(['half-time' => 111.0, 'double-time' => 109.5],
+            array_column(array_map(static fn (Candidate $c): array => [$c->reference->externalId, $c->bpm->value], $candidates), 1, 0));
+        self::assertEqualsCanonicalizing([BpmFactor::Double, BpmFactor::Half], array_map(static fn (Candidate $c): ?BpmFactor => $c->bpmCorrection, $candidates));
+    }
+
+    #[Test]
+    public function a_bpm_correction_of_someone_else_does_not_count(): void
+    {
+        $source = $this->given(['selected'], [FakeSource::track('selected', '8A', 110.0), FakeSource::track('half-time', '8A', 55.5),
+            FakeSource::track('k', '8A', 111.0)], ['half-time', 'k']);
+        $this->connection()->insert('app_user', ['id' => self::OTHER_USER]);
+        $this->correct('half-time', 2.0, self::OTHER_USER);
+        $this->correct('k', 2.0, self::OTHER_USER);
+
+        $candidates = $this->candidates($source);
+
+        self::assertSame(['k'], $this->found($source));
+        self::assertSame([111.0, null], [$candidates[0]->bpm->value, $candidates[0]->bpmCorrection]);
     }
 
     #[Test]
@@ -238,6 +272,12 @@ final class SuggestionCandidatesTest extends DatabaseTestCase
             $this->connection()->executeStatement('INSERT INTO label_playlist (label_id, playlist_id) SELECT :label, id FROM playlist WHERE external_id = :external',
                 ['label' => $id, 'external' => $playlist]);
         }
+    }
+
+    private function correct(string $externalId, float $factor, string $user = SeededCurrentUser::ID): void
+    {
+        $this->connection()->executeStatement('INSERT INTO bpm_correction (user_id, recording_id, factor) SELECT :user, recording_id, :factor FROM source_reference WHERE external_id = :external',
+            ['user' => $user, 'factor' => $factor, 'external' => $externalId]);
     }
 
     /** @return list<Candidate> for a selected track at 8A, 110 BPM */

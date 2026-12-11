@@ -20,11 +20,25 @@ async function openSet(page: Page): Promise<void> {
 test('select, choose a candidate, insert it below: the inserted track is selected', async ({ page }) => {
   await openSet(page);
   // A row's select button is named by its position, title, artist, key and BPM ("6 Copper Wire Nordvik ...").
-  await page.getByRole('button', { name: /^6 Copper Wire / }).click();
+  const copperWire = page.getByRole('button', { name: /^6 Copper Wire / });
+
+  // The more-options button of a row (⋯) shows on hover only; its menu holds the BPM correction.
+  const more = page.getByRole('button', { name: 'More options for Copper Wire' });
+  await page.mouse.move(0, 0);
+  await expect(more).toBeHidden();
+  await copperWire.hover();
+  await expect(more).toBeVisible();
+  await more.click();
+  const menu = page.getByRole('menu', { name: 'Options for Copper Wire' });
+  await expect(menu.getByRole('menuitem')).toHaveText(['BPM ×2', 'BPM ½']);
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+
+  await copperWire.click();
   await expect(page.getByRole('region', { name: 'Selected track' })).toContainText('Copper Wire');
 
-  // A suggestion's choose button (not its "Play Basalt Choir" button) makes it the candidate.
-  await page.getByRole('button', { name: /^(?!Play ).*Basalt Choir/ }).click();
+  // A suggestion's choose button (not its "Play Basalt Choir" button, nor its "More options for Basalt Choir") makes it the candidate.
+  await page.getByRole('button', { name: /^(?!Play |More options ).*Basalt Choir/ }).click();
   const inserted = page.waitForResponse((response) => response.url().endsWith('/api/commands/insert-track'));
   await page.getByRole('button', { name: 'Insert Basalt Choir below Copper Wire' }).click();
   expect((await inserted).status()).toBe(204);

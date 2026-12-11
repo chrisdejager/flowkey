@@ -7,6 +7,7 @@ doctrine:
             user_id: App\Library\Infrastructure\Doctrine\Types\UserIdType
             playlist_id: App\Library\Infrastructure\Doctrine\Types\PlaylistIdType
             label_id: App\Library\Infrastructure\Doctrine\Types\LabelIdType
+            recording_id: App\Library\Infrastructure\Doctrine\Types\RecordingIdType
             snapshot_id: App\Library\Infrastructure\Doctrine\Types\SnapshotIdType
 
         # Off: DBAL's debug holder keeps every query of the run in memory (the index refresh ran out of memory). No

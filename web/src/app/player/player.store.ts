@@ -1,7 +1,7 @@
 import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FlowkeyApi } from '../api/flowkey-api';
 import { errorCodeOf, requestIdOf } from '../api/request-id';
-import { PlayTrack } from '../api/types';
+import { BpmFactor, PlayTrack } from '../api/types';
 import { FocusService } from './focus.service';
 import { clampMs, elapsedMs } from './player-clock';
 
@@ -69,6 +69,17 @@ export class PlayerStore {
       this.durationMs.set(track.durationMs);
       this.begin(atMs, startedAt);
     });
+  }
+
+  /**
+   * Her BPM correction of a recording: when the bar shows that recording, it shows the corrected BPM at once (the
+   * provider's BPM is the one shown divided by its old factor).
+   */
+  bpmCorrected(recordingId: string, factor: BpmFactor): void {
+    const track = this.trackState();
+    if (track?.recordingId === recordingId && track.bpm !== null) {
+      this.trackState.set({ ...track, bpm: (track.bpm / track.bpmFactor) * factor, bpmFactor: factor });
+    }
   }
 
   /** Pauses and holds the position of the click. */

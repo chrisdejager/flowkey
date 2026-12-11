@@ -50,6 +50,7 @@ final class ValuesTest extends TestCase
     public function a_recording_id_holds_a_uuid(): void
     {
         self::assertSame('019ab0c0-3333-7000-8000-000000000001', RecordingId::fromString('019ab0c0-3333-7000-8000-000000000001')->toString());
+        self::assertSame('019ab0c0-3333-7000-8000-000000000001', (string) RecordingId::fromString('019ab0c0-3333-7000-8000-000000000001'));
 
         $this->expectException(InvalidValue::class);
         $this->expectExceptionMessage('A recording id is a lowercase UUID, got "ZZFK2110005".');

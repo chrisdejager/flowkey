@@ -9,7 +9,7 @@ describe('PlayButtonComponent', () => {
   let fixture: ComponentFixture<PlayButtonComponent>;
   let http: HttpTestingController;
 
-  const track: PlayTrack = { title: 'Track D', artists: ['Mika Holm'], key: '8A', bpm: 112, durationMs: 200_000, source: 'fake', reference: 'ref-d' };
+  const track: PlayTrack = { recordingId: 'rec-d', title: 'Track D', artists: ['Mika Holm'], key: '8A', bpm: 112, bpmFactor: 1, durationMs: 200_000, source: 'fake', reference: 'ref-d' };
 
   beforeEach(async () => {
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });

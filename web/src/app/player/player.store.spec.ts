@@ -9,7 +9,7 @@ describe('PlayerStore', () => {
   let store: PlayerStore;
   let http: HttpTestingController;
 
-  const trackD: PlayTrack = { title: 'Track D', artists: ['Mika Holm'], key: '8A', bpm: 112, durationMs: 200_000, source: 'fake', reference: 'ref-d' };
+  const trackD: PlayTrack = { recordingId: 'rec-d', title: 'Track D', artists: ['Mika Holm'], key: '8A', bpm: 112, bpmFactor: 1, durationMs: 200_000, source: 'fake', reference: 'ref-d' };
   const trackE: PlayTrack = { ...trackD, title: 'Track E', reference: 'ref-e', durationMs: 100_000 };
 
   beforeEach(() => {
@@ -444,6 +444,35 @@ describe('PlayerStore', () => {
       focus();
       await playing(trackE);
       expect(store.state()).toBe('playing');
+    });
+  });
+
+  describe('bpmCorrected', () => {
+    it('shows the corrected BPM of the track in the bar, from the provider BPM', async () => {
+      await playing();
+
+      store.bpmCorrected('rec-d', 0.5);
+      expect(store.track()).toMatchObject({ title: 'Track D', bpm: 56, bpmFactor: 0.5 });
+
+      store.bpmCorrected('rec-d', 2);
+      expect(store.track()).toMatchObject({ bpm: 224, bpmFactor: 2 });
+
+      store.bpmCorrected('rec-d', 1);
+      expect(store.track()).toMatchObject({ bpm: 112, bpmFactor: 1 });
+      expect(store.state()).toBe('playing');
+    });
+
+    it('leaves another recording, a track without BPM and an empty bar alone', async () => {
+      store.bpmCorrected('rec-d', 2);
+      expect(store.track()).toBeNull();
+
+      await playing();
+      store.bpmCorrected('rec-e', 2);
+      expect(store.track()).toBe(trackD);
+
+      await playing({ ...trackD, bpm: null });
+      store.bpmCorrected('rec-d', 2);
+      expect(store.track()).toMatchObject({ bpm: null, bpmFactor: 1 });
     });
   });
 });

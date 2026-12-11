@@ -18,14 +18,21 @@ export interface PlaylistDetail {
   readonly items: readonly PlaylistItem[];
 }
 
+/** Her correction of a BPM that is half or double the real one: 1 when she made none. */
+export type BpmFactor = 0.5 | 1 | 2;
+
 /** One item of a playlist, addressed by its position (a playlist can hold a track twice). */
 export interface PlaylistItem {
   readonly position: number;
+  /** Our id of the recording, for her BPM correction. */
+  readonly recordingId: string;
   readonly title: string;
   readonly artists: readonly string[];
   /** Camelot code, e.g. "8A"; null when unknown. */
   readonly key: string | null;
+  /** Corrected by her factor; null when unknown. */
   readonly bpm: number | null;
+  readonly bpmFactor: BpmFactor;
   /** The year she first added it anywhere; null when unknown. */
   readonly foundYear: number | null;
   /** The length of the track, for the player bar's end of track. */
@@ -58,10 +65,13 @@ export interface Suggestions {
 }
 
 export interface Suggestion {
+  readonly recordingId: string;
   readonly title: string;
   readonly artists: readonly string[];
   readonly key: string;
+  /** Corrected by her factor. */
   readonly bpm: number;
+  readonly bpmFactor: BpmFactor;
   readonly foundYear: number | null;
   readonly releaseYear: number | null;
   readonly durationMs: number;
@@ -84,7 +94,16 @@ export interface PlaylistOfTrack {
 export type Candidate = Pick<Suggestion, 'title' | 'source' | 'reference'>;
 
 /** What the player bar needs to play a track and to show it: an item of a playlist or a suggestion. */
-export type PlayTrack = Pick<PlaylistItem, 'title' | 'artists' | 'key' | 'bpm' | 'durationMs' | 'source' | 'reference'>;
+export type PlayTrack = Pick<PlaylistItem, 'recordingId' | 'title' | 'artists' | 'key' | 'bpm' | 'bpmFactor' | 'durationMs' | 'source' | 'reference'>;
+
+/** What the BPM correction needs of a track: an item of a playlist or a suggestion. */
+export type CorrectableTrack = Pick<PlaylistItem, 'recordingId' | 'title' | 'bpm' | 'bpmFactor'>;
+
+/** POST /api/commands/correct-bpm: her BPM correction of a recording, as a factor; 1 takes it away. Idempotent. */
+export interface CorrectBpm {
+  readonly recordingId: string;
+  readonly factor: BpmFactor;
+}
 
 /** POST /api/commands/play: play a track from a position; 409 no_active_device when Spotify has no device. */
 export interface PlayCommand {

@@ -36,7 +36,10 @@ describe('SetPageComponent, mode Playlists', () => {
     if (element === null) {
       return '';
     }
-    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    // The more-options menu (⋯) is out of sight until a row is hovered (set-page.track-options.spec.ts), so it is not read here.
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, (node) =>
+      node.parentElement?.closest('app-track-options') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+    );
     const parts: string[] = [];
     for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
       parts.push(node.textContent ?? '');
@@ -164,7 +167,7 @@ describe('SetPageComponent, mode Playlists', () => {
 
     expect(playlistRows()[1]?.getAttribute('aria-expanded')).toBe('true');
     expect(text('app-playlists-mode .plrow[aria-expanded=true]')).toBe('▾ Perjantaitanssit 12.9.2025 #9 of 12');
-    expect(all('app-playlists-mode thead th')).toEqual(['Play', '#', 'Track', 'Key', 'BPM', 'Found', 'Labels']);
+    expect(all('app-playlists-mode thead th')).toEqual(['Play', '#', 'Track', 'Key', 'BPM', 'Found', 'Labels', 'More options']);
     expect(all('app-playlists-mode tbody tr')).toEqual([
       '7 Opener 6 Nordvik Collective 8A 112 2023',
       '8 Ochre Morning Nordvik Collective · already in source playlist 4A 92 –',

@@ -1,9 +1,11 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { PlaylistItem } from '../api/types';
 import { PlayButtonComponent } from '../player/play-button.component';
+import { BpmComponent } from '../bpm/bpm.component';
 import { LabelChipsComponent } from './label-chips.component';
 import { playlistWindow } from './playlist-window';
 import { SetStore } from './set.store';
+import { TrackOptionsComponent } from './track-options.component';
 
 /**
  * Mode Playlists: every other playlist that holds the selected track, alphabetically, each with the track's position
@@ -12,7 +14,7 @@ import { SetStore } from './set.store';
  */
 @Component({
   selector: 'app-playlists-mode',
-  imports: [LabelChipsComponent, PlayButtonComponent],
+  imports: [BpmComponent, LabelChipsComponent, PlayButtonComponent, TrackOptionsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (store.selectedItem(); as selected) {
@@ -52,7 +54,7 @@ import { SetStore } from './set.store';
                     @let shown = window(opened.items, at, 2, store.showAll());
                     <div class="scroll"><table>
                       <thead>
-                        <tr><th scope="col"><span class="visually-hidden">Play</span></th><th scope="col">#</th><th scope="col">Track</th><th scope="col">Key</th><th scope="col">BPM</th><th scope="col">Found</th><th scope="col">Labels</th></tr>
+                        <tr><th scope="col"><span class="visually-hidden">Play</span></th><th scope="col">#</th><th scope="col">Track</th><th scope="col">Key</th><th scope="col">BPM</th><th scope="col">Found</th><th scope="col">Labels</th><th scope="col" class="more"><span class="visually-hidden">More options</span></th></tr>
                       </thead>
                       <tbody>
                         @for (item of shown; track item.position) {
@@ -75,9 +77,10 @@ import { SetStore } from './set.store';
                               }
                             </td>
                             <td class="key">{{ item.key ?? '–' }}</td>
-                            <td>{{ item.bpm === null ? '–' : round(item.bpm) }}</td>
+                            <td><app-bpm [bpm]="item.bpm" [factor]="item.bpmFactor" /></td>
                             <td>{{ item.foundYear ?? '–' }}</td>
                             <td><app-label-chips [labels]="item.labels" /></td>
+                            <td class="more"><app-track-options [track]="item" /></td>
                           </tr>
                         }
                       </tbody>
@@ -120,6 +123,8 @@ import { SetStore } from './set.store';
     .key { font-weight: 600; }
     td.track button { display: block; width: 100%; min-height: 56px; padding: 6px 8px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
     tbody tr:hover { background: var(--surface-hover); }
+    .more { width: 44px; }
+    tr:hover app-track-options, tr:has(:focus-visible) app-track-options { visibility: visible; }
     tr.selected { background: var(--accent-bg); box-shadow: inset 3px 0 0 var(--accent); }
     tr.candidate { background: var(--surface-hover); box-shadow: inset 3px 0 0 var(--candidate); }
     .link { display: block; font: inherit; font-size: var(--text-md); color: var(--accent); background: transparent; border: 0; min-height: 44px; padding: 0 14px; cursor: pointer; }
@@ -127,6 +132,5 @@ import { SetStore } from './set.store';
 })
 export class PlaylistsModeComponent {
   protected readonly store = inject(SetStore);
-  protected readonly round = Math.round;
   protected readonly window = playlistWindow<PlaylistItem>;
 }

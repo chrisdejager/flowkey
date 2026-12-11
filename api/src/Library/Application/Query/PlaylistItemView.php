@@ -8,18 +8,23 @@ namespace App\Library\Application\Query;
 final readonly class PlaylistItemView
 {
     /**
+     * @param string       $recordingId our id of the recording, for her BPM correction
      * @param list<string> $artists
      * @param string|null  $key       Camelot code; null when unknown
+     * @param float|null   $bpm       corrected by her factor (spec, US10); null when unknown
+     * @param float        $bpmFactor her BPM correction: 0.5 or 2, 1 when she made none
      * @param int|null     $foundYear  the year of found on; null when unknown
      * @param int          $durationMs the length of the track, for the player bar's end of track
      * @param list<string> $labels    the names of its labels, in her label order
      */
     public function __construct(
         public int $position,
+        public string $recordingId,
         public string $title,
         public array $artists,
         public ?string $key,
         public ?float $bpm,
+        public float $bpmFactor,
         public ?int $foundYear,
         public int $durationMs,
         public string $source,

@@ -11,7 +11,7 @@ describe('PlayerBarComponent', () => {
   let store: PlayerStore;
   let http: HttpTestingController;
 
-  const trackD: PlayTrack = { title: 'Track D', artists: ['Mika Holm', 'Lune'], key: '8A', bpm: 111.6, durationMs: 221_000, source: 'fake', reference: 'ref d/1' };
+  const trackD: PlayTrack = { recordingId: 'rec-d', title: 'Track D', artists: ['Mika Holm', 'Lune'], key: '8A', bpm: 111.6, bpmFactor: 1, durationMs: 221_000, source: 'fake', reference: 'ref d/1' };
 
   beforeEach(async () => {
     vi.useFakeTimers();
@@ -119,6 +119,14 @@ describe('PlayerBarComponent', () => {
     expect(range().max).toBe('221000');
     expect(range().value).toBe('30000');
     expect(button('Pause')).toBeTruthy();
+  });
+
+  it('marks a BPM she corrected, as every list does', async () => {
+    void store.play({ ...trackD, bpm: 223.2, bpmFactor: 2 }, 0);
+    await answer('/api/commands/play', { source: 'fake', reference: 'ref d/1', positionMs: 0 });
+
+    expect(text('.now .sub')).toBe('Mika Holm, Lune · 8A · 223 BPM');
+    expect(root().querySelector('.now app-bpm .marker')?.getAttribute('aria-label')).toBe('corrected ×2 from 112');
   });
 
   it('leaves out the key and the BPM it does not know', async () => {

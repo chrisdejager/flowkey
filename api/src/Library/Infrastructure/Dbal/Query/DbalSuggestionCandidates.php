@@ -6,6 +6,7 @@ namespace App\Library\Infrastructure\Dbal\Query;
 
 use App\Library\Application\Query\SuggestionCandidates;
 use App\Library\Domain\Bpm;
+use App\Library\Domain\BpmFactor;
 use App\Library\Domain\BpmWindow;
 use App\Library\Domain\CamelotKey;
 use App\Library\Domain\Matching\Candidate;
@@ -35,17 +36,21 @@ final readonly class DbalSuggestionCandidates implements SuggestionCandidates
     {
         $labelsSql = RecordingLabels::COLUMN;
         $placesSql = PoolReferences::placesOf('sr');
-        /** @var list<array{id: string, source: string, external_id: string, title: string, artists: string, camelot_key: string, bpm: string, found_on: string|null, release_date: string|null, release_precision: string|null, duration_ms: int, labels: string}> $rows */
+        $correctionSql = CorrectedBpm::JOIN;
+        $bpmSql = CorrectedBpm::BPM;
+        $factorSql = CorrectedBpm::FACTOR;
+        /** @var list<array{id: string, source: string, external_id: string, title: string, artists: string, camelot_key: string, bpm: float|string, bpm_factor: float|string, found_on: string|null, release_date: string|null, release_precision: string|null, duration_ms: int, labels: string}> $rows */
         $rows = $this->connection->fetchAllAssociative(<<<SQL
-            SELECT DISTINCT ON (r.id) r.id, sr.source, sr.external_id, r.title, array_to_json(r.artists) AS artists, af.camelot_key, af.bpm,
-                   f.found_on, r.release_date, r.release_precision, r.duration_ms, {$labelsSql}
+            SELECT DISTINCT ON (r.id) r.id, sr.source, sr.external_id, r.title, array_to_json(r.artists) AS artists, af.camelot_key, {$bpmSql} AS bpm,
+                   {$factorSql}, f.found_on, r.release_date, r.release_precision, r.duration_ms, {$labelsSql}
             FROM playlist p
-            JOIN audio_features af ON af.status = 'found' AND af.camelot_key IN (:keys) AND af.bpm BETWEEN :low AND :high
+            JOIN audio_features af ON af.status = 'found' AND af.camelot_key IN (:keys)
             JOIN recording r ON r.id = af.recording_id
+            {$correctionSql}
             JOIN source_reference sr ON sr.recording_id = r.id AND sr.source = p.source
             JOIN LATERAL {$placesSql} pool ON true
             LEFT JOIN found_on f ON f.user_id = p.user_id AND f.recording_id = r.id
-            WHERE p.id = :playlist AND p.user_id = :user
+            WHERE p.id = :playlist AND p.user_id = :user AND {$bpmSql} BETWEEN :low AND :high
               AND NOT EXISTS (
                   SELECT 1 FROM playlist_item i
                   JOIN source_reference isr ON isr.source = i.source AND isr.external_id = i.external_id
@@ -76,6 +81,7 @@ final readonly class DbalSuggestionCandidates implements SuggestionCandidates
                     : ReleaseDate::fromStored($row['release_date'], ReleasePrecision::from($row['release_precision'])),
                 $row['duration_ms'],
                 RecordingLabels::tags($row['labels']),
+                BpmFactor::NONE === (float) $row['bpm_factor'] ? null : BpmFactor::fromNumber((float) $row['bpm_factor']),
             );
         }, $rows);
     }

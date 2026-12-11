@@ -26,4 +26,10 @@ final readonly class RecordingId
     {
         return $this->value;
     }
+
+    /** Doctrine needs it for an id in a composite key (BpmCorrection): its identity map joins the parts as strings. */
+    public function __toString(): string
+    {
+        return $this->value;
+    }
 }
