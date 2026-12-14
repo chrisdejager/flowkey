@@ -8,8 +8,9 @@
 Mode: not chosen yet.
 
 ## Resume here
-Gate 1 inputs from Chris (2026-12-10) are below; `01-product.md` is next, after slice 14 of phase 1 is done. Gate 2
-starts from `docs/architecture.md`, the code, and the *Summary* of `../phase-1-interaction/spike.md`.
+Gate 1: `01-product.md` and `mockups/` drafted (2026-12-14), waiting for Chris's approval and answers to the open
+questions below. Gate 2 starts from `docs/architecture.md`, the code, and the *Summary* of
+`../phase-1-interaction/spike.md`.
 
 ## Gate 1 inputs (Chris, 2026-12-10)
 1. Two users log in, each with their own Spotify account: Chris and her, on the `main` environment
@@ -29,4 +30,10 @@ starts from `docs/architecture.md`, the code, and the *Summary* of `../phase-1-i
   rotated. Not pgcrypto: the key would travel to the database with every query.
 
 ## Assumptions and open questions
-None yet.
+Drafted in Gate 1, for Chris to confirm (cost to change: a sentence until Gate 2).
+1. The test data on `main` (fixture library, the labels made on it) goes when phase 2 deploys; she starts clean.
+2. She stays logged in on her laptop until she logs out (no daily login).
+3. The header shows "Signed in as <name>" and a plain "Log out" button, no account menu.
+4. "Refresh" in the header reads the library again in the background (unchanged playlists skipped); she keeps working.
+5. The header index status stays as it is ("0 of 10,083 tracks with key/BPM") until phase 3 fills it.
+6. A login refused because her account is not an allowed tester says so and names Chris as the one to ask.

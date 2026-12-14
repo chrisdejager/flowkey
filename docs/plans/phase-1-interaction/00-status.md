@@ -14,8 +14,7 @@ Slices 1–13 are merged (slice 11, the spike, in PR #27). `main` runs as an env
 Claude cloud sessions `.claude/hooks/cloud-up.sh` starts docker and the gates run as they are (`docs/debugging.md`).
 Open on the server: basic auth (`htpasswd`, `docs/deploy.md`); without it no instance is password protected. Slice 11
 (spike) done 2026-12-10, findings in `spike.md`: nothing blocks phase 2; its *Summary* lists what the phase 2 adapter,
-spec and Gate 2 decisions must take on. Slice 14 (BPM correction, feedback item 5) built, reviewed and green on the session branch; its pull request waits
-for Chris's look at the ⋯ menu. Next: phase 2, Gate 1 (`../phase-2-spotify/00-status.md`). Basic auth on the server: not needed (Chris).
+spec and Gate 2 decisions must take on. Slice 14 (BPM correction, feedback item 5) merged (PR #28). Next: phase 2, Gate 1 (`../phase-2-spotify/00-status.md`). Basic auth on the server: not needed (Chris).
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
