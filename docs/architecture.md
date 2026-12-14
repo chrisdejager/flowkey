@@ -1,0 +1,379 @@
+# Architecture
+
+The current state of Flowkey: phase 1 (interaction, offline) as built. Brought over from
+`plans/phase-1-interaction/02-architecture.md`, which phase 1 kept current slice by slice; that plan file is now
+frozen and this page is updated by every slice from phase 2 on. Phase 2 (Spotify) is designed in
+`plans/phase-2-spotify/02-architecture.md`. *Decisions* below are phase 1's, with why.
+
+## Fit
+
+Three containers in docker compose. On the VPS, where she tries phase 1 as a branch preview, the host nginx of
+branch-previews sits in front (decision 11). The API talks to three ports; in this phase every port has a fake adapter only.
+The spike against the real Spotify API is throwaway code in `spike/`, outside the app.
+
+```mermaid
+flowchart LR
+    dj([DJ in her browser])
+    edge[host nginx on the VPS<br/>branch-previews: HTTPS + basic auth]
+    subgraph compose[docker compose, on the VPS and locally]
+        web[web<br/>Angular 22]
+        api[api<br/>nginx + PHP-FPM, Symfony 8.1]
+        db[(db<br/>PostgreSQL 18)]
+    end
+    subgraph fakes[fake adapters, phase 1]
+        src[FakeMusicSource<br/>state in var/fake-source/]
+        player[FakePlayer<br/>logs commands]
+        feat[FakeAudioFeatureProvider<br/>key/BPM from fixtures]
+    end
+    fixtures[/fixtures/<br/>from her Exportify export/]
+    spike[spike/<br/>throwaway scripts]
+    spotify[(Spotify Web API)]
+
+    dj -- HTTPS --> edge
+    edge -- unix socket per preview --> api
+    api -- serves the built app --> web
+    api --> db
+    api -- MusicSource --> src
+    api -- Player --> player
+    api -- AudioFeatureProvider --> feat
+    fixtures --> src
+    fixtures --> feat
+    spike -.-> spotify
+```
+
+- On the VPS, every branch is a preview made by branch-previews (`https://flowkey--<branch>.<preview host>`); `main`
+  is the one she tries. Its host nginx terminates HTTPS, asks for basic auth (an htpasswd in
+  `/srv/preview-config/flowkey/`) and passes each preview to the stack's nginx over a unix socket. In the stack,
+  that nginx serves the built `web/` and passes `/api` to PHP-FPM (`docker/nginx/prod.conf`). Locally, the Angular dev
+  server serves `web/` and proxies `/api`; no basic auth.
+- Deploy: CI (`prod-images.yml`) builds the prod images on every push, tagged with the commit, and the branch-previews
+  workflow tells the server to pull them and run `compose.preview.yml`; nothing is built on the server. At start the
+  php container migrates, seeds the fake source from the fixtures the first time only, and syncs the index. The fake
+  source's state lives in a named volume, so it survives a redeploy; removing the preview resets it.
+  `docs/deploy.md`.
+- No scheduler container yet: the nightly sync is phase 3. Phase 1 runs the index sync on "Refresh" and from
+  `make fixtures`.
+- No login: one user is seeded and `CurrentUser` returns them. Spotify login is phase 2.
+
+## Domain map
+
+| Context | Kind | Holds |
+| --- | --- | --- |
+| `Library` | core | Recordings, key/BPM, her playlists and Liked songs as indexed, labels, found on, matching, playlist changes, the index sync |
+| `Playback` | supporting | The one-way remote control: play at a position, pause, seek |
+| Source adapters | generic | One per music source behind `MusicSource` and `Player`: `Fake` now, `Spotify` in phase 2 |
+| Key/BPM providers | generic | Behind `AudioFeatureProvider`: `Fake` now, the provider chain in phase 3 |
+| `Shared` | technical | Request id, logging, `CommandBus`, error-code mapping. No domain |
+
+`Library` stays one context: matching needs recordings, Liked songs, labels and found on together, and splitting them
+now would only add translation between contexts we do not need yet. `Playback` knows nothing of `Library`; the UI hands
+it a source reference.
+
+```mermaid
+flowchart TB
+    subgraph core[core]
+        library[Library]
+    end
+    subgraph supporting[supporting]
+        playback[Playback]
+    end
+    subgraph generic[generic]
+        source[Source adapters<br/>Fake, later Spotify]
+        provider[Key/BPM providers<br/>Fake, later chain]
+    end
+    ui[UI layer<br/>composes responses]
+    ui --> library
+    ui --> playback
+    source -- implements MusicSource --> library
+    source -- implements Player --> playback
+    provider -- implements AudioFeatureProvider --> library
+```
+
+Dependencies point to the core: adapters implement ports that `Library` and `Playback` own. `Library` and `Playback`
+do not depend on each other.
+
+## Endpoints
+
+Queries are plain `GET` → query handler. Commands are `POST /api/commands/<name>` with primitives, answering `204`, or
+an error code (see *Decisions* 7). All ids are our own UUIDs; a source reference only appears where the UI must hand it
+to `Playback` or link to Spotify.
+
+| Verb + route | Purpose |
+| --- | --- |
+| `GET /api/playlists` | Her playlists to open as source playlist (name, track count, editable) |
+| `GET /api/playlists/{id}` | One playlist with every item: position, title, artists, key, BPM, duration, labels, found year, source reference, snapshot id. Serves the source playlist and an opened playlist in mode Playlists |
+| `GET /api/playlists/{id}/items/{position}/suggestions?labels=…&sort=found\|release\|bpm` | Matches for the track at that position (Matching rules), each with its duration; a bad `labels` or `sort` answers `400 invalid_query` |
+| `GET /api/playlists/{id}/items/{position}/playlists` | The other playlists containing that track: name, first position, track count, alphabetical |
+| `GET /api/labels` | Labels with their linked playlists |
+| `GET /api/index` | Index status for the header: tracks with key/BPM of all tracks |
+| `POST /api/commands/insert-track` | `{playlistId, snapshotId, position, source, reference}`: insert one track at a position; `409 playlist_changed` / `playlist_not_editable` / `change_refused`, `400 invalid_command` for a malformed body |
+| `POST /api/commands/remove-track` | `{playlistId, snapshotId, position, source, reference}`: remove the one item at that position (the track must be the one there); `409 playlist_changed` / `playlist_not_editable` / `change_refused`, `404 no_item_at_position` |
+| `POST /api/commands/refresh-source-playlist` | `{playlistId}`: sync 2, reload only when the snapshot id changed |
+| `POST /api/commands/refresh-index` | Sync 1 for all her playlists and Liked songs, synchronous in phase 1 |
+| `POST /api/commands/create-label` | `{labelId, name}`, the id made by the client so a retry is a no-op |
+| `POST /api/commands/link-label-playlist` / `unlink-label-playlist` | `{labelId, playlistId}` |
+| `POST /api/commands/correct-bpm` | `{recordingId, factor}`: her BPM correction (slice 14, spec US10), factor 0.5 or 2, 1 takes it away; idempotent. Items and suggestions carry `recordingId` and `bpmFactor`, their `bpm` corrected |
+| `POST /api/commands/play` | `{source, reference, positionMs}`; `409 no_active_device` when there is none |
+| `POST /api/commands/pause` / `seek` | `{}` / `{positionMs}` |
+
+Items are addressed by position, not by recording, because a playlist can hold the same track twice. The client
+windows an opened playlist (2 before, 2 after, "Show all") from the full item list; her largest playlists hold a
+few hundred items.
+
+## Data
+
+Global rows (no user) for recordings and key/BPM; every other row belongs to a user. `CamelotKey` and the BPM window
+are computed in the domain and passed to SQL as parameters.
+
+```mermaid
+erDiagram
+    recording ||--o{ source_reference : "known in a source as"
+    recording ||--o| audio_features : has
+    app_user ||--o{ playlist : owns
+    app_user ||--o{ liked_song : likes
+    app_user ||--o{ label : defines
+    app_user ||--o{ found_on : "found"
+    recording ||--o{ found_on : "found"
+    app_user ||--o{ bpm_correction : corrects
+    recording ||--o{ bpm_correction : "corrected by"
+    playlist ||--o{ playlist_item : contains
+    source_reference ||--o{ playlist_item : "appears as"
+    source_reference ||--o{ liked_song : "appears as"
+    label ||--o{ label_playlist : "fed by"
+    playlist ||--o{ label_playlist : feeds
+
+    recording {
+        uuid id PK
+        text title
+        text_array artists
+        int duration_ms
+        text isrc "nullable, indexed"
+        date release_date "nullable"
+        text release_precision "year, month or day"
+    }
+    source_reference {
+        text source PK "spotify, fake"
+        text external_id PK
+        uuid recording_id FK
+    }
+    audio_features {
+        uuid recording_id PK
+        text status "found or not_found"
+        text camelot_key "nullable"
+        text key_origin "provider name"
+        numeric bpm "nullable"
+        text bpm_origin "provider name"
+        timestamptz fetched_at
+    }
+    app_user {
+        uuid id PK
+    }
+    playlist {
+        uuid id PK
+        uuid user_id FK
+        text source
+        text external_id
+        text name
+        text snapshot_id
+        bool editable "she owns or collaborates"
+        bool items_known "false for followed playlists"
+        int track_count
+        int version "optimistic lock"
+    }
+    playlist_item {
+        int id PK "identity, never leaves the database"
+        uuid playlist_id FK
+        int position "unique per playlist, deferrable"
+        text source FK
+        text external_id FK
+        timestamptz added_at "nullable"
+    }
+    liked_song {
+        uuid user_id PK
+        text source PK
+        text external_id PK
+        timestamptz added_at "nullable"
+    }
+    label {
+        uuid id PK
+        uuid user_id FK
+        text name "unique per user, any case"
+        int sort_order
+        int version "optimistic lock"
+    }
+    label_playlist {
+        int id PK "identity, like playlist_item"
+        uuid label_id FK "unique with playlist_id"
+        uuid playlist_id FK
+    }
+    found_on {
+        uuid user_id PK
+        uuid recording_id PK
+        timestamptz found_on "only ever moves earlier"
+    }
+    bpm_correction {
+        uuid user_id PK
+        uuid recording_id PK
+        float factor "0.5 or 2; no row is no correction"
+        int version "optimistic lock"
+    }
+```
+
+Query outlines:
+
+- **Suggestions**: `audio_features` with `status = found` and `camelot_key = ANY(:neighbours)` (the key part of index
+  `audio_features_key_bpm`) → `recording`, left joined to her `bpm_correction`, filtered on the corrected BPM
+  `af.bpm * coalesce(factor, 1) BETWEEN :low AND :high` (see *Corrected BPM*) → its `source_reference`s in the source
+  playlist's source → the pool per reference (`PoolReferences::placesOf`: her `liked_song` rows and the `playlist_item`s
+  of all her playlists, followed and read-only too); minus the recordings in the source playlist; left join `found_on`
+  and the labels (`label_playlist` → `playlist_item` → `source_reference`, aggregated per recording). A recording under
+  several references is picked once (`DISTINCT ON`): liked first, then the latest `added_at`, then the lowest external
+  id. The label filter and the sort with its tie-breaks run in PHP
+  (`Library\Domain`), on the candidates of one request (measured on the full library, 14.9k recordings: 750 for four keys and a 13 BPM window; the
+  query takes 26 ms, it starts from `audio_features_key_bpm` and reaches the pool through the recording's references), so
+  the matching rules are unit-tested.
+- **Playlists of a track**: `playlist_item` → `source_reference` with the selected recording, grouped per playlist
+  (`min(position)`), excluding the source playlist, ordered by name.
+- **Playlist with items**: `playlist_item` ordered by position, joined to recording, key/BPM, found year and labels.
+- **Corrected BPM** (slice 14): the suggestions and the playlist with items left join her `bpm_correction` and use `af.bpm * coalesce(factor, 1)`
+  (`CorrectedBpm`) for what they hand out and, in the suggestions, for the BPM window; the window is then a filter
+  after the `camelot_key` part of `audio_features_key_bpm`, not part of the index range (a few thousand rows at most).
+- **Index status**: count of recordings in her playlists and Liked songs, and of those with `status = found`.
+- **Found on, on sync**: `INSERT … ON CONFLICT DO UPDATE SET found_on = least(found_on.found_on, excluded.found_on)`.
+
+Indexes beyond the keys: `source_reference(recording_id)`, `recording(isrc)`, `playlist(user_id, source,
+external_id)` unique, `playlist_item(source, external_id)`, `audio_features(camelot_key, bpm)`.
+
+## Flow
+
+The main path: insert the candidate below the selected track. Remove and refresh follow the same shape.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor DJ
+    participant Web as web (Angular)
+    participant Api as InsertTrack controller
+    participant Bus as CommandBus
+    participant Handler as InsertTrackHandler
+    participant Repo as PlaylistRepository
+    participant Source as MusicSource (Fake)
+
+    DJ->>Web: click "+ Insert here" below the selected track
+    Web->>Api: POST /api/commands/insert-track {playlistId, snapshotId, position, source, reference}
+    Api->>Bus: dispatch(InsertTrack)
+    Bus->>Handler: InsertTrack
+    Handler->>Repo: get(playlistId)
+    Repo-->>Handler: Playlist with items and snapshot id
+    Handler->>Handler: Playlist.assertCanInsert(position, reference, expected snapshot)
+    alt snapshot differs or not editable
+        Handler-->>Web: 409 playlist_changed / playlist_not_editable
+    else allowed
+        Handler->>Source: insert(playlist ref, position, track ref)
+        alt source refuses
+            Handler->>Source: snapshotOf, then playlists and items (PlaylistIndexSync.syncOne)
+            Handler->>Repo: save(playlist as the source has it)
+            Handler-->>Web: 409 change_refused
+        else done
+            Source-->>Handler: new snapshot id
+            Handler->>Handler: Playlist.inserted(position, reference, now, new snapshot)
+            Handler->>Repo: save(playlist), update found on
+            Handler-->>Web: 204
+        end
+    end
+    Web->>Api: GET /api/playlists/{id}
+    Web->>DJ: inserted track is selected, opened playlist stays open around it
+```
+
+The source is changed first and the index second: if saving fails after the source changed, the next refresh sees a
+new snapshot id and reloads. The expected snapshot id makes a double click fail with `409` instead of inserting twice.
+
+The player bar is frontend-only state: after `play` the client counts the progress itself, freezes on `blur` and
+`visibilitychange`, and on focus resets the bar and sends `refresh-source-playlist`. It never asks the source what is
+playing. `refresh-source-playlist` answers `204` whether or not the snapshot changed (`404 unknown_playlist`); the web then
+reads `GET /api/playlists/{id}` and changes nothing on screen when the snapshot id is the one it shows. `refresh-index` answers
+`204` when the sync is done; the header then reads `GET /api/index` (`{tracks, withKeyAndBpm}`).
+
+## Debugging & observability
+
+- Request id (`X-Request-Id`, taken from the request or generated) in every response, error body and log line.
+- Monolog JSON to stderr; a Messenger middleware logs each command: name, payload, duration, outcome.
+- The fake adapters log every call at `info` (`fake_source.insert`, `fake_player.play`), so a session shows what
+  Spotify would have received.
+- Xdebug in trigger mode, on by default in dev. `docs/debugging.md` is written in slice 1.
+- A problem is reproduced locally from the fixtures: `make fixtures` resets the fake source to the fixture state. On
+  the VPS, `preview logs flowkey <branch>` with the request id from the error message finds the request.
+
+## External
+
+At runtime only the host nginx of branch-previews on the VPS; the basic auth lives in an htpasswd file on the server
+(a hash, never the password itself), outside the repo. CI needs the repository variables `PREVIEW_SSH_HOST` and
+`PREVIEW_SSH_KNOWN_HOSTS` and the secret `PREVIEW_SSH_KEY` (a key that can only run `preview`), `docs/deploy.md`. No third-party API
+at runtime. The spike only, from `spike/` with a local `.env` that is never committed:
+`SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_REDIRECT_URI`. Her Exportify export stays outside the repo;
+a converter turns a chosen subset into `fixtures/`.
+
+The Spotify adapter for `Playback` (phase 2) maps Spotify's `404 NO_ACTIVE_DEVICE` to the port's `NoActiveDevice`.
+
+## One-way doors
+
+1. **Recording identity.** A recording has our own UUID; source ids live only in `source_reference` (source +
+   external id), and a recording can have several per source. On sync a new Spotify id joins an existing recording
+   when the ISRC matches, else it becomes a new recording. Protects: other sources later, and key/BPM fetched once
+   per recording, not per Spotify id. Cheapest form: one join table, no merging logic beyond ISRC.
+2. **Global versus per-user rows.** Recordings, source references and key/BPM are global; playlists, items, Liked
+   songs, labels and found on carry `user_id`. Protects: more users later without a data migration. Cheapest form:
+   one seeded user, no accounts.
+3. **Found on is stored and only moves earlier.** When she removes a track from every playlist, Spotify forgets its
+   `added_at`; recomputing found on from the current playlists would then make a classic look new. Protects: "a
+   classic keeps the year it was found". Cheapest form: one table updated with `least()` on every sync.
+4. **Key/BPM stored with origin per value and a not-found status.** The first indexing takes days to weeks on free
+   tiers, and the providers' terms are still open (spec, *Open questions*). Protects: never asking twice, and removing
+   one provider's values if its terms require it. Cheapest form: one row per recording, no history.
+5. **Release date with its precision** (year, month or day). Spotify gives all three; the precision cannot be
+   recovered once a date is stored as a full date. Protects: sort by newest release.
+6. **Items addressed by position, not by recording.** A playlist can hold a track twice, and Spotify's targeted
+   changes work on positions. An item row has its own id and a position that is unique per playlist (a deferred
+   constraint, so an insert can shift the positions after it in one transaction). Protects: remove one occurrence;
+   insert relative to the selected item.
+
+Two-way doors, deliberately light: the HTTP API (only our own web client uses it), the Angular state, the fake
+adapters, the synchronous index refresh, the fixture format, the host nginx config and the deploy.
+
+## Decisions (phase 1)
+
+1. One core context `Library`, plus `Playback` — matching reads recordings, Liked songs, labels and found on
+   together; alternative: separate `Catalog` and `Collection` contexts, which would need a read model across both
+   for every suggestion.
+2. Fakes are real adapters of the ports, not test doubles only. `FakeMusicSource` keeps its state in a JSON file
+   under `var/fake-source/`, seeded by `make fixtures`, so the app she tries survives restarts and inserts persist;
+   tests use the same class on an in-memory store. Alternative: fake tables in PostgreSQL, which would mix the fake
+   Spotify with our own index.
+3. The fixtures are loaded through the real index sync (fake source → sync 1 → index), so phase 1 already exercises
+   the sync that phase 2 runs against Spotify. Alternative: SQL fixtures straight into the index, which skips that
+   code.
+4. Matching filters run in SQL as a pre-filter, the rules (label filter, sort, tie-breaks) in plain PHP — fast on
+   a pool of 15,000 recordings (her real library: Liked songs plus every playlist; about 750 candidates at most, 26 ms
+   for the query) and still unit-testable. Alternative: everything in SQL, rules only covered by slower API tests.
+5. Changes go to the source first, then the index; a refused change reloads the playlist from the source, so the app
+   equals Spotify again (US8). Alternative: index first with a rollback, which can leave the two apart.
+6. Index refresh is a synchronous command in phase 1 (the fake answers in milliseconds). Phase 2 decides between the
+   cron container and a background run once a real sync of ~1,000 playlists is measured.
+7. Errors: one exception → status + code map in `Library\UI` and `Playback\UI`: `playlist_changed` (409),
+   `playlist_not_editable` (409), `change_refused` (409), `no_active_device` (409), `unknown_label` (404),
+   `label_name_taken` (409), `invalid_label_name` (400); `invalid_command` (400) for a command body of the wrong shape and `invalid_query` (400) for a bad query string (`Shared\UI`);
+   `unknown_playlist` (404) and `no_item_at_position` (404) for a playlist or position that is not there.
+8. No authentication in phase 1; a fixed seeded user behind `CurrentUser`. Phase 2 replaces it with the Spotify
+   login.
+9. The spike lives in `spike/`, outside `make quality`, and is removed at the end of the phase; `spike.md` is the
+   record.
+10. Opening a source playlist: a plain list of her editable playlists (`GET /api/playlists`), not mocked at Gate 1 —
+    the smallest screen that lets her pick one.
+11. She tries phase 1 on the VPS behind basic auth (Chris, 2026-11-23), so a minimal deploy moves forward from phase 3:
+    the nginx already on the VPS (Chris) does HTTPS and basic auth, `make deploy` by hand. Alternative: an own
+    proxy container (Caddy), which would compete with the host nginx for ports 80 and 443. Phase 2's Spotify login
+    replaces basic auth as the way in, but basic auth may stay as an outer gate while the app is in Spotify's
+    development mode.
+    Changed in slice 10 (Chris, 2026-11-28): instead of `compose.vps.yaml`, a host server block and `make deploy` by
+    hand, every branch is a preview made by his branch-previews tool, from images CI builds per commit. The host nginx
+    still does HTTPS and basic auth; a push to `main` deploys what she tries.
