@@ -67,7 +67,7 @@ harmonic key and BPM, sees which earlier sets a track was in, and inserts tracks
   optimistic updates and rollback only when the product asks for it.
 - **Quality gates** (`make quality`): PHPStan at max level, PHPUnit coverage with CRAP per method (Xdebug,
   `XDEBUG_MODE=coverage`), Infection on the changed code, `make fe-quality` (strict `ng build`, `angular-eslint`
-  with typed rules, Stryker on the changed files), `make docs-check`. Stryker cannot go through `ng test`, so it
+  with typed rules, Stryker on the changed code: logic 100%, changed lines of screen components reported, incremental), `make docs-check`. Stryker cannot go through `ng test`, so it
   drives plain Vitest with `@analogjs/vite-plugin-angular` (ahead-of-time compile: in JIT `viewChild()`/`input()`
   stay unset) and a setup that mirrors Angular's builder.
 - **Debugging.** Monolog to stderr with the request id on every line; a command-logging middleware (name, payload,

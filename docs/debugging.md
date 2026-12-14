@@ -101,8 +101,9 @@ normal requests and test runs pay nothing.
   The preview's own logs: `docker compose -p flowkey-preview logs php nginx`.
 - `make quality` runs every gate, cheapest first, and stops at the first red one: PHPStan (max), CRAP < 10 per
   method, Infection (every mutant killed in the PHP files changed since `INFECTION_BASE`, by default the uncommitted ones), the frontend gates
-  (`make fe-quality`) and `make docs-check`. Reports: `api/var/coverage/html`, `api/var/infection/`,
-  `web/reports/mutation/`.
+  (`make fe-quality`; Stryker kills every mutant in changed logic files and only reports the changed lines of screen
+  components, reusing earlier results: `STRYKER_ARGS=--force` reruns all) and `make docs-check`. Reports:
+  `api/var/coverage/html`, `api/var/infection/`, `web/reports/mutation/` (`screens.html` for the screens).
 
 ## Claude cloud sessions
 

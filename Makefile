@@ -155,23 +155,22 @@ fe-build: ## Strict production build of the frontend, plus a type check of the s
 fe-lint: ## Lint the frontend (angular-eslint, typed rules: recommendedTypeChecked + stylisticTypeChecked)
 	docker compose exec web npx ng lint
 
-STRYKER := docker compose exec web npx stryker run tools/stryker/stryker.config.mjs
+# Two levels (code-quality; Chris, 2026-12-14, as in taskmaster). Logic, a .ts without a template (the stores,
+# the api client, rules): mutated whole, every mutant killed (stryker.config.mjs, break 100). Screen components, a
+# .ts with template: or templateUrl:: reported only (stryker.screens.config.mjs, no break), and fe-mutation
+# mutates only their changed lines. Both run incrementally (web/reports/*-incremental.json); STRYKER_ARGS=--force
+# reruns every mutant. tools/fe-mutation.sh runs on the host, the web container has no git.
+STRYKER_ARGS ?=
 
 # Same rule as make infection: the TypeScript files in web/src added or modified since the merge base with
-# INFECTION_BASE (committed or not) plus untracked new files; specs, their *.testing.ts helpers and main.ts
-# excluded. Every mutant must be killed, covered or not (thresholds.break 100 in the config).
-fe-mutation: ## Mutation testing (Stryker) on the frontend files changed since INFECTION_BASE (default: uncommitted): every mutant must be killed
-	@files=$$( { git diff --name-only --diff-filter=AM $$(git merge-base $(INFECTION_BASE) HEAD) -- web/src; \
-		git ls-files --others --exclude-standard -- web/src; } | grep '\.ts$$' | grep -v '\.spec\.ts$$' | grep -v '\.testing\.ts$$' \
-		| grep -v '^web/src/main\.ts$$' | sed 's|^web/||' | sort -u ); \
-	if [ -z "$$files" ]; then echo "No changed TypeScript files in web/src since $(INFECTION_BASE): nothing to mutate."; exit 0; fi; \
-	echo "Mutating the files changed since $(INFECTION_BASE):"; echo "$$files" | sed 's/^/  /'; \
-	$(STRYKER) --mutate "$$(echo $$files | tr ' ' ',')"
+# INFECTION_BASE (committed or not) plus untracked new files; specs, their *.testing.ts helpers and main.ts excluded.
+fe-mutation: ## Mutation testing (Stryker) on the frontend changed since INFECTION_BASE: logic files 100%, changed lines of screen components reported
+	@tools/fe-mutation.sh changed $(INFECTION_BASE) $(STRYKER_ARGS)
 
-fe-mutation-all: ## Mutation testing on all of web/src (run now and then; report in web/reports/mutation)
-	$(STRYKER)
+fe-mutation-all: ## Mutation testing on all of web/src, same two levels, whole files (STRYKER_ARGS=--force: no incremental reuse)
+	@tools/fe-mutation.sh all $(STRYKER_ARGS)
 
-fe-quality: fe-build fe-lint fe-test fe-mutation ## The frontend gates: strict build, typed lint, tests, every mutant in the changed files killed
+fe-quality: fe-build fe-lint fe-test fe-mutation ## The frontend gates: strict build, typed lint, tests, mutation testing on the changed code
 
 # The preview build (compose.deploy.yml): the images the server runs, built here with the tag `local` (CI tags them
 # with the commit, .github/workflows/prod-images.yml). It runs as its own compose project next to the dev stack, on

@@ -1,12 +1,14 @@
 // @ts-check
-/** Mutation testing of the frontend, the counterpart of Infection in the backend (make fe-mutation). */
+/** Mutation testing of the frontend logic (no template), the counterpart of Infection in the backend (make
+ * fe-mutation): every mutant killed. Screen components go through stryker.screens.config.mjs, reported only. */
 /** @type {import('@stryker-mutator/api/core').PartialStrykerOptions} */
 export default {
   testRunner: 'vitest',
   vitest: { configFile: 'tools/stryker/vitest.config.mts' },
   // Per test: Stryker runs only the tests that reach a mutant, not the whole suite.
   coverageAnalysis: 'perTest',
-  // The default set; make fe-mutation passes only the changed files with --mutate. main.ts is
+  // make fe-mutation (tools/fe-mutation.sh) passes the changed logic files, whole, with --mutate,
+  // overriding this set. main.ts is
   // bootstrap code no unit test runs, like Kernel.php in Infection.
   // *.testing.ts: answers shared by specs, test code like the specs themselves.
   mutate: ['src/**/*.ts', '!src/**/*.spec.ts', '!src/**/*.testing.ts', '!src/main.ts'],
@@ -16,4 +18,8 @@ export default {
   clearTextReporter: { reportTests: false }, // the score table and the surviving mutants are enough
   htmlReporter: { fileName: 'reports/mutation/index.html' },
   tempDirName: '.stryker-tmp',
+  // A rerun after review fixes retests only the mutants whose code or covering tests changed. One file per
+  // config, so the logic and screen runs don't overwrite each other's results. --force reruns everything.
+  incremental: true,
+  incrementalFile: 'reports/stryker-incremental-logic.json',
 };
