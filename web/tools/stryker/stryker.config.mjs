@@ -7,6 +7,11 @@ export default {
   vitest: { configFile: 'tools/stryker/vitest.config.mts' },
   // Per test: Stryker runs only the tests that reach a mutant, not the whole suite.
   coverageAnalysis: 'perTest',
+  // Static mutants (code run when a module loads: component style strings, constant tables) cannot be traced
+  // to a test, so Stryker runs the whole suite for each; in taskmaster they took most of the time. Skipped
+  // (Chris, 2026-12-14): the tests still check those values, only "every such value is read by a test" is not
+  // proven.
+  ignoreStatic: true,
   // make fe-mutation (tools/fe-mutation.sh) passes the changed logic files, whole, with --mutate,
   // overriding this set. main.ts is
   // bootstrap code no unit test runs, like Kernel.php in Infection.
