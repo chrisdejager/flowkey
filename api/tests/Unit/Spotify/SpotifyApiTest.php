@@ -1,0 +1,134 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Spotify;
+
+use App\Library\Application\Port\SourceBusy;
+use App\Spotify\SpotifyRefused;
+use App\Spotify\UnexpectedSpotifyAnswer;
+use App\Tests\Support\SpotifyTesting;
+use Monolog\Handler\TestHandler;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpClient\Response\MockResponse;
+
+final class SpotifyApiTest extends TestCase
+{
+    #[Test]
+    public function a_call_carries_her_access_token_and_the_query(): void
+    {
+        $requests = [];
+        $api = SpotifyTesting::api(static function (string $method, string $url, array $options) use (&$requests): MockResponse {
+            $requests[] = [$method, $url, SpotifyTesting::authorization($options)];
+
+            return SpotifyTesting::json('me');
+        });
+
+        $me = $api->get('me', ['market' => 'from_token']);
+
+        self::assertSame('her-spotify-id', $me['id']);
+        self::assertSame([['GET', 'https://api.spotify.com/v1/me?market=from_token', 'Authorization: Bearer '.SpotifyTesting::HER_TOKEN]], $requests);
+    }
+
+    #[Test]
+    public function pages_follow_the_next_links_until_there_is_none(): void
+    {
+        $urls = [];
+        $api = SpotifyTesting::api(static function (string $method, string $url) use (&$urls): MockResponse {
+            $urls[] = $url;
+
+            return SpotifyTesting::json(1 === \count($urls) ? 'playlists-1' : 'playlists-2');
+        });
+
+        $names = array_map(static fn (array $playlist): mixed => $playlist['name'], iterator_to_array($api->pages('me/playlists', ['limit' => 50])));
+
+        self::assertSame(['Friday Flow 2026-12', 'Warm-ups together', 'Deep Listening (by another DJ)'], $names);
+        self::assertSame(['https://api.spotify.com/v1/me/playlists?limit=50', 'https://api.spotify.com/v1/me/playlists?offset=50&limit=50'], $urls);
+    }
+
+    #[Test]
+    public function every_call_is_logged_without_the_token_or_the_answer(): void
+    {
+        $log = new TestHandler();
+        $api = SpotifyTesting::api([SpotifyTesting::json('me')], $log);
+
+        $api->get('me', ['limit' => 1]);
+
+        self::assertCount(1, $log->getRecords());
+        $record = $log->getRecords()[0];
+        self::assertSame('spotify.call', $record->message);
+        self::assertSame(['method' => 'GET', 'path' => '/v1/me?limit=1', 'status' => 200], array_diff_key($record->context, ['duration_ms' => true]));
+        self::assertIsInt($record->context['duration_ms']);
+        self::assertGreaterThanOrEqual(0, $record->context['duration_ms']);
+        self::assertStringNotContainsString(SpotifyTesting::HER_TOKEN, json_encode($record->toArray(), \JSON_THROW_ON_ERROR));
+        self::assertStringNotContainsString('Her', json_encode($record->context, \JSON_THROW_ON_ERROR));
+    }
+
+    /** @return iterable<string, array{int, array<string, string>, int}> */
+    public static function busy(): iterable
+    {
+        yield 'rate limited' => [429, ['retry-after' => '7'], 7];
+        yield 'rate limited without a wait' => [429, [], 1];
+        yield 'rate limited with no wait at all' => [429, ['retry-after' => '0'], 1];
+        yield 'a server error' => [500, [], 1];
+        yield 'unavailable' => [503, ['retry-after' => '30'], 30];
+    }
+
+    /** @param array<string, string> $headers */
+    #[Test]
+    #[DataProvider('busy')]
+    public function a_rate_limit_or_a_server_error_is_source_busy_with_the_wait(int $status, array $headers, int $wait): void
+    {
+        $log = new TestHandler();
+        $api = SpotifyTesting::api([SpotifyTesting::json(['error' => ['status' => $status]], $status, $headers)], $log);
+
+        try {
+            $api->get('me/playlists');
+            self::fail('A busy Spotify should be SourceBusy.');
+        } catch (SourceBusy $busy) {
+            self::assertSame($wait, $busy->retryAfterSeconds);
+            self::assertSame(\sprintf('Spotify answered GET /v1/me/playlists with %d.', $status), $busy->getMessage());
+            self::assertSame($status, $log->getRecords()[0]->context['status']);
+        }
+    }
+
+    /** @return iterable<string, array{int}> */
+    public static function refused(): iterable
+    {
+        yield 'forbidden' => [403];
+        yield 'not found' => [404];
+        yield 'bad request' => [400];
+        yield 'a redirect it should not send' => [302];
+    }
+
+    #[Test]
+    #[DataProvider('refused')]
+    public function another_refusal_is_refused_with_its_status(int $status): void
+    {
+        $api = SpotifyTesting::api([SpotifyTesting::json(['error' => ['status' => $status, 'message' => 'Forbidden']], $status)]);
+
+        try {
+            $api->get('playlists/7dLMMa2dQ3tMcEq8cXEDvh/items');
+            self::fail('A refusal should be SpotifyRefused.');
+        } catch (SpotifyRefused $refused) {
+            self::assertSame($status, $refused->status);
+            self::assertSame(\sprintf('Spotify refused GET /v1/playlists/7dLMMa2dQ3tMcEq8cXEDvh/items with %d.', $status), $refused->getMessage());
+        }
+    }
+
+    #[Test]
+    public function a_success_just_below_the_refusals_is_read(): void
+    {
+        self::assertSame([], SpotifyTesting::api([SpotifyTesting::json(['items' => []], 299)])->get('me/playlists')['items']);
+    }
+
+    #[Test]
+    public function an_answer_that_is_no_json_object_is_unexpected(): void
+    {
+        $this->expectException(UnexpectedSpotifyAnswer::class);
+
+        SpotifyTesting::api([new MockResponse('<html>')])->get('me');
+    }
+}

@@ -1,0 +1,66 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Spotify;
+
+use App\Account\Application\AccessTokens;
+use App\Library\Application\Port\SourceBusy;
+use Symfony\Contracts\HttpClient\HttpClientInterface;
+
+/**
+ * Spotify's Web API on behalf of the acting user: her access token as the bearer (AccessTokens refreshes it when it
+ * has expired), every page of a list over its `next` links, a log line per call (SpotifyCallLog). A 429 or 5xx is
+ * SourceBusy with Spotify's Retry-After; another refusal is SpotifyRefused with its status.
+ */
+final readonly class SpotifyApi
+{
+    public function __construct(private HttpClientInterface $spotifyApi, private AccessTokens $tokens, private SpotifyCallLog $log)
+    {
+    }
+
+    /**
+     * @param string               $path  relative to https://api.spotify.com/v1/ (no leading slash), or a `next` link
+     * @param array<string, mixed> $query
+     *
+     * @return array<string, mixed>
+     *
+     * @throws SourceBusy
+     * @throws SpotifyRefused
+     */
+    public function get(string $path, array $query = []): array
+    {
+        $startedAt = hrtime(true);
+        $response = $this->spotifyApi->request('GET', $path, ['query' => $query, 'auth_bearer' => $this->tokens->current()->value]);
+        $status = $this->log->answered('GET', $response, $startedAt);
+        SpotifyBusy::check($status, $response, 'GET '.SpotifyCallLog::path($response));
+        if ($status >= 300) {
+            throw new SpotifyRefused($status, 'GET', SpotifyCallLog::path($response));
+        }
+
+        return SpotifyJson::decode($response->getContent(false));
+    }
+
+    /**
+     * Every item of a paged list, page after page.
+     *
+     * @param array<string, mixed> $query
+     *
+     * @return \Generator<int, array<string, mixed>>
+     *
+     * @throws SourceBusy
+     * @throws SpotifyRefused
+     */
+    public function pages(string $path, array $query = []): \Generator
+    {
+        $next = $path;
+        while (null !== $next) {
+            $page = $this->get($next, $query);
+            foreach (SpotifyJson::objectsIn($page, 'items') as $item) {
+                yield $item;
+            }
+            $next = SpotifyJson::optionalString($page, 'next');
+            $query = [];
+        }
+    }
+}

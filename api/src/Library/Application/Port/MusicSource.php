@@ -18,7 +18,11 @@ interface MusicSource
     /** @return list<SourcePlaylist> every playlist of the current user in this source */
     public function playlists(): array;
 
-    /** @return list<SourceTrack> the playlist's items in order, with their added at; empty when the items are not known */
+    /**
+     * @return list<SourceTrack> the playlist's items in order, with their added at; empty when the items are not known
+     *
+     * @throws ItemsNotReadable for a playlist she follows whose items the source keeps closed
+     */
     public function items(PlaylistReference $playlist): array;
 
     /** @return list<SourceTrack> the current user's Liked songs, with their added at */

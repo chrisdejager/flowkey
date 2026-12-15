@@ -12,8 +12,8 @@ use App\Account\Domain\Tokens;
 use App\Account\Infrastructure\Fake\FakeIdentityProvider;
 use App\Shared\Application\ActingUser;
 use App\Shared\Application\NotLoggedIn;
-use App\Shared\Application\Transaction;
 use App\Shared\Domain\UserId;
+use App\Tests\Support\InlineTransaction;
 use App\Tests\Support\InMemorySourceAccounts;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -25,13 +25,14 @@ final class AccessTokensTest extends TestCase
 
     private InMemorySourceAccounts $accounts;
     private ActingUser $acting;
-    private int $transactions = 0;
+    private InlineTransaction $transaction;
 
     protected function setUp(): void
     {
         $this->accounts = new InMemorySourceAccounts();
         $this->acting = new ActingUser();
         $this->acting->actAs(UserId::fromString(self::HER));
+        $this->transaction = new InlineTransaction();
     }
 
     #[Test]
@@ -41,7 +42,7 @@ final class AccessTokensTest extends TestCase
 
         self::assertSame('stored', $this->tokens('2026-12-15T10:30:00+00:00')->current()->value);
         self::assertSame(0, $this->accounts->locks);
-        self::assertSame(0, $this->transactions);
+        self::assertSame(0, $this->transaction->runs);
     }
 
     #[Test]
@@ -53,7 +54,7 @@ final class AccessTokensTest extends TestCase
 
         self::assertSame('fake-access:her', $token->value);
         self::assertSame(1, $this->accounts->locks);
-        self::assertSame(1, $this->transactions);
+        self::assertSame(1, $this->transaction->runs);
         self::assertSame('fake-access:her', $this->accounts->saved['fake/her']->tokens()->access->value);
     }
 
@@ -87,7 +88,7 @@ final class AccessTokensTest extends TestCase
             }
         };
 
-        $token = new AccessTokens($this->acting, $accounts, new FakeIdentityProvider(), $this->transaction(), new MockClock('2026-12-15T10:30:00+00:00'))->current();
+        $token = new AccessTokens($this->acting, $accounts, new FakeIdentityProvider(), $this->transaction, new MockClock('2026-12-15T10:30:00+00:00'))->current();
 
         self::assertSame('by-the-worker', $token->value);
     }
@@ -148,7 +149,7 @@ final class AccessTokensTest extends TestCase
 
         $this->expectException(NotLoggedIn::class);
 
-        new AccessTokens($this->acting, $accounts, new FakeIdentityProvider(), $this->transaction(), new MockClock('2026-12-15T10:30:00+00:00'))->current();
+        new AccessTokens($this->acting, $accounts, new FakeIdentityProvider(), $this->transaction, new MockClock('2026-12-15T10:30:00+00:00'))->current();
     }
 
     private function hers(string $refresh, string $expiresAt): void
@@ -159,24 +160,6 @@ final class AccessTokensTest extends TestCase
 
     private function tokens(string $now): AccessTokens
     {
-        return new AccessTokens($this->acting, $this->accounts, new FakeIdentityProvider(), $this->transaction(), new MockClock($now));
-    }
-
-    private function transaction(): Transaction
-    {
-        $count = &$this->transactions;
-
-        return new class($count) implements Transaction {
-            public function __construct(private int &$count)
-            {
-            }
-
-            public function run(\Closure $work): mixed
-            {
-                ++$this->count;
-
-                return $work();
-            }
-        };
+        return new AccessTokens($this->acting, $this->accounts, new FakeIdentityProvider(), $this->transaction, new MockClock($now));
     }
 }

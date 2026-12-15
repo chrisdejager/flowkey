@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Library\Application\Sync;
 
+use App\Library\Application\Port\ItemsNotReadable;
 use App\Library\Application\Port\MusicSource;
 use App\Library\Application\Port\SourcePlaylist;
 use App\Library\Domain\Playlist\Playlist;
@@ -110,24 +111,29 @@ final readonly class PlaylistIndexSync
         return $this->transaction->run(function () use ($user, $found, $indexed): string {
             $earliest = new EarliestAddedAt();
             $items = $this->items($found, $earliest);
+            $itemsKnown = $found->itemsKnown && null !== $items;
             $this->foundOn->recordEarliest($user, $earliest->byRecording());
             if (null === $indexed) {
                 $this->playlists->save(Playlist::fromSource($this->playlists->nextId(), $user, $found->reference, $found->name,
-                    $found->snapshot, $found->editable, $found->itemsKnown, $found->trackCount, $items));
+                    $found->snapshot, $found->editable, $itemsKnown, $found->trackCount, $items ?? []));
 
                 return 'added';
             }
-            $indexed->replacedBySource($found->name, $found->snapshot, $found->editable, $found->itemsKnown, $found->trackCount, $items);
+            $indexed->replacedBySource($found->name, $found->snapshot, $found->editable, $itemsKnown, $found->trackCount, $items ?? []);
             $this->playlists->save($indexed);
 
             return 'changed';
         });
     }
 
-    /** @return list<PlaylistItem> */
-    private function items(SourcePlaylist $playlist, EarliestAddedAt $earliest): array
+    /** @return list<PlaylistItem>|null null when the source keeps the items closed */
+    private function items(SourcePlaylist $playlist, EarliestAddedAt $earliest): ?array
     {
-        $tracks = $this->source->items($playlist->reference); // empty for a playlist whose items are not known
+        try {
+            $tracks = $this->source->items($playlist->reference); // empty for a playlist whose items are not known
+        } catch (ItemsNotReadable) {
+            return null;
+        }
         $items = [];
         foreach ($this->recordings->resolveAll($tracks) as $position => $recording) {
             $track = $tracks[$position];

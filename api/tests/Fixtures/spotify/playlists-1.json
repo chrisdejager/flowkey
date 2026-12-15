@@ -1,0 +1,34 @@
+{
+  "href": "https://api.spotify.com/v1/me/playlists?offset=0&limit=50",
+  "limit": 50,
+  "next": "https://api.spotify.com/v1/me/playlists?offset=50&limit=50",
+  "offset": 0,
+  "previous": null,
+  "total": 3,
+  "items": [
+    {
+      "collaborative": false,
+      "description": "",
+      "id": "3cEYpjA9oz9GiPac4AsH4n",
+      "name": "Friday Flow 2026-12",
+      "owner": {"id": "her-spotify-id", "display_name": "Her", "type": "user"},
+      "public": false,
+      "snapshot_id": "AAAAA2p3c1Rk",
+      "items": {"href": "https://api.spotify.com/v1/playlists/3cEYpjA9oz9GiPac4AsH4n/items", "total": 3},
+      "type": "playlist",
+      "uri": "spotify:playlist:3cEYpjA9oz9GiPac4AsH4n"
+    },
+    {
+      "collaborative": true,
+      "description": "Shared warm-ups",
+      "id": "5nqHUOWdzTJhYIl0D6t8cE",
+      "name": "Warm-ups together",
+      "owner": {"id": "a-friend", "display_name": "A Friend", "type": "user"},
+      "public": false,
+      "snapshot_id": "AAAAB9xQ2Lmz",
+      "items": {"href": "https://api.spotify.com/v1/playlists/5nqHUOWdzTJhYIl0D6t8cE/items", "total": 12},
+      "type": "playlist",
+      "uri": "spotify:playlist:5nqHUOWdzTJhYIl0D6t8cE"
+    }
+  ]
+}

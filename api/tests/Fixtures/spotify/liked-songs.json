@@ -1,0 +1,36 @@
+{
+  "href": "https://api.spotify.com/v1/me/tracks?offset=0&limit=50",
+  "limit": 50,
+  "next": null,
+  "offset": 0,
+  "previous": null,
+  "total": 2,
+  "items": [
+    {
+      "added_at": "2026-12-01T21:00:00Z",
+      "track": {
+        "type": "track",
+        "id": "6habFhsOp2NvshLv26DqMb",
+        "uri": "spotify:track:6habFhsOp2NvshLv26DqMb",
+        "name": "Heartbeat Ascent",
+        "artists": [{"id": "0TnOYISbd1XYRBk9myaseg", "name": "The Breath Band", "type": "artist"}],
+        "duration_ms": 405500,
+        "external_ids": {"isrc": "GBXYZ2600042"},
+        "album": {"id": "4yP0hdKOZPNshxUOjY0cZj", "name": "Ascent", "release_date": "2021", "release_date_precision": "year"}
+      }
+    },
+    {
+      "added_at": "2025-06-14T10:12:00Z",
+      "track": {
+        "type": "track",
+        "id": "1sNoVZwrwkd4mEnr3t2SPa",
+        "uri": "spotify:track:1sNoVZwrwkd4mEnr3t2SPa",
+        "name": "Stillness at Dawn",
+        "artists": [{"id": "7wRPtjsKddRBXTq8KhfGOT", "name": "Lumen Quiet", "type": "artist"}],
+        "duration_ms": 280123,
+        "external_ids": {"isrc": "SEABC1900777"},
+        "album": {"id": "5Ef7kDVdN2pIdFSbqGzWmQ", "name": "Dawn", "release_date": "2019-06", "release_date_precision": "month"}
+      }
+    }
+  ]
+}

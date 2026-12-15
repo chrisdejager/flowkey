@@ -30,6 +30,8 @@ services:
                 fake.player: '@App\Playback\Infrastructure\Fake\FakePlayer'
                 fake.identity_provider: '@App\Account\Infrastructure\Fake\FakeIdentityProvider'
                 fake.audio_feature_provider: '@App\Library\Infrastructure\Fake\FakeAudioFeatureProvider'
+                spotify.music_source: '@App\Spotify\SpotifyMusicSource'
+                spotify.identity_provider: '@App\Spotify\SpotifyIdentityProvider'
     App\Library\Application\Port\MusicSource:
         factory: ['@App\Shared\Infrastructure\SourceAdapters', 'musicSource']
     App\Playback\Application\Port\Player:
@@ -43,6 +45,12 @@ services:
         arguments:
             $keys: '%env(json:TOKEN_ENCRYPTION_KEYS)%'
             $currentKeyId: '%env(TOKEN_ENCRYPTION_CURRENT_KEY_ID)%'
+
+    # The Spotify app this environment logs in with (main only, docs/deploy.md).
+    App\Spotify\SpotifyIdentityProvider:
+        arguments:
+            $clientId: '%env(SPOTIFY_CLIENT_ID)%'
+            $redirectUri: '%env(SPOTIFY_REDIRECT_URI)%'
 
     # Command handlers stay free of framework attributes; registering them for the command bus happens here.
     # Messenger reads the handled command from the type of __invoke().
@@ -85,6 +93,7 @@ services:
 
 when@test:
     services:
+        App\Tests\Support\NoSpotifyInTests: ~
         # Behat contexts are services (FriendsOfBehat SymfonyExtension), so they get the test container's services.
         App\Tests\Behat\:
             resource: '../tests/Behat/'

@@ -1,0 +1,130 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Spotify;
+
+/**
+ * Reads Spotify's JSON once, at the edge, into typed values: a field that is missing or of another type than the
+ * adapter expects throws UnexpectedSpotifyAnswer, naming the field, never its value (it may be a title or a token).
+ */
+final class SpotifyJson
+{
+    /** @return array<string, mixed> */
+    public static function decode(string $body): array
+    {
+        try {
+            $decoded = json_decode($body, true, 32, \JSON_THROW_ON_ERROR);
+        } catch (\JsonException $e) {
+            throw new UnexpectedSpotifyAnswer('Spotify answered with something that is not JSON.', 0, $e);
+        }
+
+        return self::isObject($decoded) ? self::object($decoded) : throw new UnexpectedSpotifyAnswer('Spotify answered with JSON that is not an object.');
+    }
+
+    /** @param array<string, mixed> $json */
+    public static function string(array $json, string $field): string
+    {
+        $value = $json[$field] ?? null;
+
+        return \is_string($value) && '' !== $value ? $value : throw self::unexpected($field, 'a text');
+    }
+
+    /** @param array<string, mixed> $json */
+    public static function optionalString(array $json, string $field): ?string
+    {
+        $value = $json[$field] ?? null;
+
+        return null === $value || '' === $value ? null : (\is_string($value) ? $value : throw self::unexpected($field, 'a text'));
+    }
+
+    /** @param array<string, mixed> $json */
+    public static function int(array $json, string $field): int
+    {
+        $value = $json[$field] ?? null;
+
+        return \is_int($value) ? $value : throw self::unexpected($field, 'a number');
+    }
+
+    /** @param array<string, mixed> $json */
+    public static function bool(array $json, string $field): bool
+    {
+        $value = $json[$field] ?? false;
+
+        return \is_bool($value) ? $value : throw self::unexpected($field, 'true or false');
+    }
+
+    /**
+     * @param array<string, mixed> $json
+     *
+     * @return array<string, mixed>
+     */
+    public static function objectIn(array $json, string $field): array
+    {
+        return self::optionalObjectIn($json, $field) ?? throw self::unexpected($field, 'an object');
+    }
+
+    /**
+     * @param array<string, mixed> $json
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function optionalObjectIn(array $json, string $field): ?array
+    {
+        $value = $json[$field] ?? null;
+        if (null === $value) {
+            return null;
+        }
+
+        return self::isObject($value) ? self::object($value) : throw self::unexpected($field, 'an object');
+    }
+
+    /**
+     * @param array<string, mixed> $json
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function objectsIn(array $json, string $field): array
+    {
+        $value = $json[$field] ?? null;
+        if (!\is_array($value) || !array_is_list($value)) {
+            throw self::unexpected($field, 'a list');
+        }
+        $objects = [];
+        foreach ($value as $entry) {
+            $objects[] = \is_array($entry) ? self::object($entry) : throw self::unexpected($field, 'a list of objects');
+        }
+
+        return $objects;
+    }
+
+    /**
+     * Decoded into arrays, an object is one with keys, or an empty one ({} and [] look the same then).
+     *
+     * @phpstan-assert-if-true array<mixed> $value
+     */
+    private static function isObject(mixed $value): bool
+    {
+        return \is_array($value) && ([] === $value || !array_is_list($value));
+    }
+
+    /**
+     * @param array<mixed> $value
+     *
+     * @return array<string, mixed>
+     */
+    private static function object(array $value): array
+    {
+        $object = [];
+        foreach ($value as $key => $entry) {
+            $object[(string) $key] = $entry;
+        }
+
+        return $object;
+    }
+
+    private static function unexpected(string $field, string $what): UnexpectedSpotifyAnswer
+    {
+        return new UnexpectedSpotifyAnswer(\sprintf('Spotify\'s field "%s" is not %s.', $field, $what));
+    }
+}

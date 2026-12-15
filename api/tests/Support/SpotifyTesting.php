@@ -1,0 +1,83 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Support;
+
+use App\Account\Application\AccessTokens;
+use App\Account\Domain\AccessToken;
+use App\Account\Domain\RefreshToken;
+use App\Account\Domain\SourceAccount;
+use App\Account\Domain\Tokens;
+use App\Account\Infrastructure\Fake\FakeIdentityProvider;
+use App\Shared\Application\ActingUser;
+use App\Shared\Domain\UserId;
+use App\Spotify\SpotifyApi;
+use App\Spotify\SpotifyCallLog;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
+use Symfony\Component\Clock\MockClock;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
+
+/**
+ * Spotify in tests is MockHttpClient answering with JSON shaped like the spike's answers (tests/Fixtures/spotify,
+ * invented titles): no test calls Spotify. The acting user holds a valid access token, HER_TOKEN.
+ */
+final class SpotifyTesting
+{
+    public const string HER_TOKEN = 'BQD-her-access-token';
+    public const string API = 'https://api.spotify.com/v1/';
+
+    /**
+     * @param array<string, mixed>|string  $body    a fixture's name, or the JSON itself
+     * @param array<string, string>        $headers
+     */
+    public static function json(array|string $body, int $status = 200, array $headers = []): MockResponse
+    {
+        $json = \is_string($body)
+            ? (string) file_get_contents(__DIR__.'/../Fixtures/spotify/'.$body.'.json')
+            : json_encode($body, \JSON_THROW_ON_ERROR);
+
+        return new MockResponse($json, ['http_code' => $status, 'response_headers' => $headers]);
+    }
+
+    /** @param list<MockResponse>|\Closure $responses */
+    public static function api(array|\Closure $responses, TestHandler $log = new TestHandler()): SpotifyApi
+    {
+        return new SpotifyApi(new MockHttpClient($responses, self::API), self::accessTokens(), new SpotifyCallLog(new Logger('test', [$log])));
+    }
+
+    /** @param array<array-key, mixed> $options a request's options as MockHttpClient hands them to a callback */
+    public static function authorization(array $options): ?string
+    {
+        $headers = $options['normalized_headers'] ?? null;
+        $authorization = \is_array($headers) && \is_array($headers['authorization'] ?? null) ? $headers['authorization'][0] ?? null : null;
+
+        return \is_string($authorization) ? $authorization : null;
+    }
+
+    /**
+     * @param array<array-key, mixed> $options
+     *
+     * @return array<array-key, mixed> the form a request sent
+     */
+    public static function form(array $options): array
+    {
+        $body = $options['body'] ?? null;
+        parse_str(\is_string($body) ? $body : '', $form);
+
+        return $form;
+    }
+
+    public static function accessTokens(): AccessTokens
+    {
+        $accounts = new InMemorySourceAccounts();
+        $accounts->save(SourceAccount::opened(TestUser::id(), FakeIdentityProvider::SOURCE, 'her', 'Her',
+            new Tokens(new AccessToken(self::HER_TOKEN), new RefreshToken('her-refresh'), new \DateTimeImmutable('2026-12-15T11:00:00+00:00'))));
+        $acting = new ActingUser();
+        $acting->actAs(TestUser::id());
+
+        return new AccessTokens($acting, $accounts, new FakeIdentityProvider(), new InlineTransaction(), new MockClock('2026-12-15T10:00:00+00:00'));
+    }
+}

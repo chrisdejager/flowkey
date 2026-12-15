@@ -5,13 +5,18 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Library\Sync;
 
 use App\Library\Application\Port\AudioFeatureProvider;
+use App\Library\Application\Port\ItemsNotReadable;
+use App\Library\Application\Port\MusicSource;
 use App\Library\Application\Port\RecordingLookup;
 use App\Library\Application\Sync\AudioFeatureFill;
 use App\Library\Application\Sync\PlaylistIndexSync;
 use App\Library\Application\Sync\RecordingResolver;
 use App\Library\Application\Sync\SyncReport;
 use App\Library\Domain\PlaylistReference;
+use App\Library\Domain\Position;
+use App\Library\Domain\SnapshotId;
 use App\Library\Domain\Source;
+use App\Library\Domain\TrackReference;
 use App\Shared\Domain\UserId;
 use App\Library\Infrastructure\Dbal\DbalAudioFeatureStore;
 use App\Library\Infrastructure\Dbal\DbalFoundOnStore;
@@ -398,6 +403,56 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
     }
 
     #[Test]
+    public function a_playlist_whose_items_the_source_keeps_closed_is_indexed_with_its_items_not_known(): void
+    {
+        $this->source->save(new FakeSourceState(
+            [new FakePlaylist('followed', 'Deep Listening', false, 's1', FakeSource::items(['a', 'b'])), new FakePlaylist('set', 'Set', true, 's2', FakeSource::items(['a']))],
+            [FakeSource::track('a'), FakeSource::track('b')],
+        ));
+        $fake = new FakeMusicSource($this->source, new Logger('test', [$this->sourceLog]));
+        $closed = new class($fake) implements MusicSource {
+            public function __construct(private readonly MusicSource $inner)
+            {
+            }
+
+            public function playlists(): array
+            {
+                return $this->inner->playlists();
+            }
+
+            public function items(Reference $playlist): array
+            {
+                return 'followed' === $playlist->externalId ? throw new ItemsNotReadable('closed') : $this->inner->items($playlist);
+            }
+
+            public function likedSongs(): array
+            {
+                return $this->inner->likedSongs();
+            }
+
+            public function snapshotOf(Reference $playlist): SnapshotId
+            {
+                return $this->inner->snapshotOf($playlist);
+            }
+
+            public function insert(Reference $playlist, Position $at, TrackReference $track): SnapshotId
+            {
+                throw new \LogicException('Not in this test.');
+            }
+
+            public function remove(Reference $playlist, Position $at, TrackReference $track, SnapshotId $expected): SnapshotId
+            {
+                throw new \LogicException('Not in this test.');
+            }
+        };
+
+        $this->sync(new FakeAudioFeatureProvider($this->source), source: $closed)->syncAll($this->user);
+
+        self::assertSame([['Deep Listening', false, 2, 0], ['Set', true, 1, 1]], $this->connection()->fetchAllNumeric(
+            'SELECT p.name, p.items_known, p.track_count, (SELECT count(*) FROM playlist_item i WHERE i.playlist_id = p.id) FROM playlist p ORDER BY p.name'));
+    }
+
+    #[Test]
     public function more_liked_songs_than_one_statement_holds_are_all_stored(): void
     {
         $ids = array_map(static fn (int $n): string => 't'.$n, range(1, 1200));
@@ -420,12 +475,12 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
         self::assertSame(100, $this->connection()->fetchOne("SELECT count(*) FROM audio_features WHERE status = 'found'"));
     }
 
-    private function sync(AudioFeatureProvider $provider, ?PlaylistRepository $playlists = null): PlaylistIndexSync
+    private function sync(AudioFeatureProvider $provider, ?PlaylistRepository $playlists = null, ?MusicSource $source = null): PlaylistIndexSync
     {
         $connection = $this->connection();
 
         return new PlaylistIndexSync(
-            new FakeMusicSource($this->source, new Logger('test', [$this->sourceLog])),
+            $source ?? new FakeMusicSource($this->source, new Logger('test', [$this->sourceLog])),
             $playlists ?? new DoctrinePlaylistRepository($this->entityManager()),
             new RecordingResolver(new DbalRecordingStore($connection)),
             new DbalLikedSongStore($connection),

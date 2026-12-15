@@ -58,6 +58,16 @@ final class DomainIsPlainPhpTest extends TestCase
     }
 
     #[Test]
+    public function only_the_spotify_adapter_knows_spotify(): void
+    {
+        $outside = [...self::files('Library'), ...self::files('Playback'), ...self::files('Account'), ...self::files('Shared')];
+        self::assertNotEmpty($outside);
+        foreach ($outside as $file) {
+            self::assertSame([], self::namesStartingWith($file, ['App\\Spotify\\']), $file);
+        }
+    }
+
+    #[Test]
     public function the_scan_sees_imports_and_fully_qualified_names(): void
     {
         $file = tempnam(sys_get_temp_dir(), 'arch');

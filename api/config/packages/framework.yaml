@@ -10,8 +10,21 @@ framework:
         cookie_secure: '%env(bool:FLOWKEY_COOKIE_SECURE)%'
         cookie_httponly: true
 
+    # Spotify, for its adapter only (App\Spotify): autowired by name as $spotifyApi and $spotifyAccounts. No HTTP cache:
+    # every answer is hers and current. Tests replace the clients by MockHttpClient and never call Spotify.
+    http_client:
+        scoped_clients:
+            spotify.api:
+                base_uri: 'https://api.spotify.com/v1/'
+                timeout: 10
+            spotify.accounts:
+                base_uri: 'https://accounts.spotify.com/'
+                timeout: 10
+
 when@test:
     framework:
         test: true
+        http_client:
+            mock_response_factory: App\Tests\Support\NoSpotifyInTests
         session:
             storage_factory_id: session.storage.factory.mock_file
