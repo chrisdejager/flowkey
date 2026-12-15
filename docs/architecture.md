@@ -10,8 +10,8 @@ frozen and this page is updated by every slice from phase 2 on. Phase 2 is desig
 
 Four containers in docker compose: web, api, the worker that reads her library, and the database. On the VPS, where
 she tries Flowkey as a branch preview, the host nginx of branch-previews sits in front (decision 11). The API talks to
-four ports; `FLOWKEY_SOURCE` picks the adapters (`fake` now; `spotify` comes in slice 2 of phase 2).
-The spike against the real Spotify API is throwaway code in `spike/`, outside the app.
+four ports; `FLOWKEY_SOURCE` picks the adapters: `spotify` on `main`, `fake` everywhere else (previews, local stacks,
+tests). The spike against the real Spotify API is throwaway code in `spike/`, outside the app.
 
 ```mermaid
 flowchart LR
@@ -29,9 +29,13 @@ flowchart LR
         feat[FakeAudioFeatureProvider<br/>key/BPM from fixtures]
         idp[FakeIdentityProvider<br/>logs in Test DJ]
     end
+    subgraph spotifyAdapters[Spotify adapters, FLOWKEY_SOURCE=spotify on main]
+        spotifySource[SpotifyMusicSource<br/>reads her library]
+        spotifyIdp[SpotifyIdentityProvider<br/>PKCE login, token refresh]
+    end
     fixtures[/fixtures/<br/>from her Exportify export/]
     spike[spike/<br/>throwaway scripts]
-    spotify[(Spotify Web API)]
+    spotify[(Spotify Web API<br/>and accounts service)]
 
     dj -- HTTPS --> edge
     edge -- unix socket per preview --> api
@@ -45,6 +49,10 @@ flowchart LR
     worker -- MusicSource --> src
     worker -- AudioFeatureProvider --> feat
     api -- AudioFeatureProvider --> feat
+    api -- MusicSource, IdentityProvider --> spotifyAdapters
+    worker -- MusicSource --> spotifySource
+    spotifyAdapters -- HTTPS, her token --> spotify
+    dj -. "login: to accounts.spotify.com and back" .-> spotify
     fixtures --> src
     fixtures --> feat
     spike -.-> spotify
@@ -64,8 +72,19 @@ flowchart LR
   and "Refresh" queue a `ReadLibrary` message on Messenger's Doctrine transport (table `messenger_messages`, queue
   `library_reads`), the worker consumes it. No scheduler container yet: the nightly read is phase 3.
 - Login: every `/api` route but `/api/auth/*` needs a session (Symfony Security, one firewall, remember-me for a
-  year; both cookies `Secure` when `FLOWKEY_COOKIE_SECURE` is true, on `main`). On fakes, "Log in with Spotify" logs in the fake identity "Test DJ" without leaving the app. Who a request
-  or a worker run is for is the *acting user* (`Shared\Application\ActingUser`), which `Library`'s `CurrentUser` reads.
+  year; both cookies `Secure` when `FLOWKEY_COOKIE_SECURE` is true, on `main`). On `main`, "Log in with Spotify" goes
+  to Spotify's authorize page (Authorization Code with PKCE, no client secret) and back to `/api/auth/callback`; on
+  fakes it logs in the fake identity "Test DJ" without leaving the app. Who a request or a worker run is for is the
+  *acting user* (`Shared\Application\ActingUser`), which `Library`'s `CurrentUser` and `Account`'s `AccessTokens` read.
+- Spotify on `main` (`App\Spotify`, the only code that knows a Spotify URL or JSON shape; an architecture test keeps it
+  out of the contexts): `SpotifyApi` calls the Web API with her access token from `AccessTokens` (refreshed under the
+  account's row lock when it has expired), follows the `next` links of a list, and turns a `429` or `5xx` into
+  `SourceBusy` with Spotify's `Retry-After`. `SpotifyMusicSource` reads her playlists (editable when hers or
+  collaborative), their items from `/playlists/{id}/items` only (a `403` is `ItemsNotReadable`: the playlist is indexed
+  with its items not known), Liked songs and snapshot ids; `SpotifyTrackMapper` turns an entry into a `SourceTrack`
+  (`item` in a playlist, `track` in Liked songs; local files and episodes left out). It changes no Spotify playlist yet
+  and has no player (slices 4 and 5 of phase 2), and `main` has no key/BPM provider, so the fill step is skipped (door
+  4 of phase 2).
 
 ## Domain map
 
@@ -73,8 +92,8 @@ flowchart LR
 | --- | --- | --- |
 | `Library` | core | Recordings, key/BPM, her playlists and Liked songs as indexed, labels, found on, matching, playlist changes, the index sync |
 | `Playback` | supporting | The one-way remote control: play at a position, pause, seek |
-| `Account` | supporting | Users and their source account (source, external id, display name), login (`LogIn`) and the security glue. No tokens yet (slice 2) |
-| Source adapters | generic | One per music source behind `MusicSource`, `Player` and `IdentityProvider`, chosen by `FLOWKEY_SOURCE` (`SourceAdapters`): `Fake` now, `Spotify` from slice 2 |
+| `Account` | supporting | Users and their source account (source, external id, display name, tokens sealed at rest by `TokenCipher`), login (`LogIn`), a valid access token for the acting user (`AccessTokens`) and the security glue |
+| Source adapters | generic | One per music source behind `MusicSource`, `Player` and `IdentityProvider`, chosen by `FLOWKEY_SOURCE` (`SourceAdapters`): `Fake`, and `Spotify` (`App\Spotify`: music source and identity provider; the player in slice 5) |
 | Key/BPM providers | generic | Behind `AudioFeatureProvider`: `Fake` now, the provider chain in phase 3. Without a provider the fill step is skipped |
 | `Shared` | technical | Request id, logging, `CommandBus`, error-code mapping, `UserId` and the acting user (who a request or a worker run is for). No domain |
 
@@ -92,7 +111,7 @@ flowchart TB
         account[Account]
     end
     subgraph generic[generic]
-        source[Source adapters<br/>Fake, later Spotify]
+        source[Source adapters<br/>Fake, Spotify]
         provider[Key/BPM providers<br/>Fake, later chain]
     end
     shared[Shared: UserId, acting user]
@@ -206,8 +225,11 @@ erDiagram
     }
     source_account {
         uuid user_id PK
-        text source PK "fake, later spotify"
+        text source PK "spotify, fake"
         text external_id "unique per source"
+        bytea access_token "sealed: key id, nonce, ciphertext"
+        bytea refresh_token "sealed the same way"
+        timestamptz access_token_expires_at
     }
     sync_run {
         uuid id PK
@@ -272,6 +294,12 @@ erDiagram
 
 Query outlines:
 
+- **Her source account** (`DbalSourceAccountRepository`, plain SQL so the sealing is explicit): by `(source,
+  external_id)` at the login; by `(user_id, source)` for a call to Spotify, first without a lock, and only when the
+  access token has expired (or expires within a minute) again `FOR UPDATE`, re-checked, refreshed and saved in that
+  transaction: a web request and the worker never refresh at the same time, as a second refresh with a rotated refresh
+  token would be refused. Tokens are sealed by `TokenCipher` (XChaCha20-Poly1305, a random nonce per value, the key id
+  in front and authenticated) with keys from `TOKEN_ENCRYPTION_KEYS`, never stored in the database.
 - **Suggestions**: `audio_features` with `status = found` and `camelot_key = ANY(:neighbours)` (the key part of index
   `audio_features_key_bpm`) → `recording`, left joined to her `bpm_correction`, filtered on the corrected BPM
   `af.bpm * coalesce(factor, 1) BETWEEN :low AND :high` (see *Corrected BPM*) → its `source_reference`s in the source
@@ -351,7 +379,8 @@ reads `GET /api/playlists/{id}` and changes nothing on screen when the snapshot 
 `204` once the read is queued; the header asks `GET /api/sync` every 2 s until it is done, then reads `GET /api/index`
 (`{tracks, withKeyAndBpm}`).
 
-**Login and the first read** (on fakes; with Spotify the authorize step leaves the app, slice 2):
+**Login and the first read** (on fakes; with Spotify `GET /api/auth/login` sends her to Spotify's authorize page,
+which sends her back to the callback with a code, and `LogIn` exchanges it and reads her profile there):
 
 ```mermaid
 sequenceDiagram
@@ -372,7 +401,7 @@ sequenceDiagram
     Auth->>DJ: 302 /api/auth/callback?code=fake:fake-dj&state (fake identity)
     DJ->>Auth: GET /api/auth/callback
     Auth->>Account: LogIn(code, verifier): exchange, profile
-    Account->>DB: app_user + source_account
+    Account->>DB: app_user + source_account, tokens sealed
     Auth->>Library: QueueLibraryRead(user, first_login)
     Library->>DB: sync_run queued + ReadLibrary in messenger_messages (one transaction)
     Auth->>DJ: 302 / with session and remember-me cookie
@@ -398,7 +427,8 @@ A failed read is marked `failed` with `error = source_error` and logged; the mes
   it went to the worker's transport). The worker logs `library_read.done` (read id, user, trigger, counts) or
   `library_read.failed`; `make worker-logs` follows it.
 - The fake adapters log every call at `info` (`fake_source.insert`, `fake_player.play`), so a session shows what
-  Spotify would have received.
+  Spotify would have received. The Spotify adapter logs every call as `spotify.call` (method, path with ids and query,
+  status, `duration_ms`); never a token, title or name.
 - Xdebug in trigger mode, on by default in dev. `docs/debugging.md` is written in slice 1.
 - A problem is reproduced locally from the fixtures: `make fixtures` resets the fake source to the fixture state. On
   the VPS, `preview logs flowkey <branch>` with the request id from the error message finds the request.
@@ -408,11 +438,16 @@ A failed read is marked `failed` with `error = source_error` and logged; the mes
 At runtime only the host nginx of branch-previews on the VPS; the basic auth lives in an htpasswd file on the server
 (a hash, never the password itself), outside the repo. CI needs the repository variables `PREVIEW_SSH_HOST` and
 `PREVIEW_SSH_KNOWN_HOSTS` and the secret `PREVIEW_SSH_KEY` (a key that can only run `preview`), `docs/deploy.md`. No third-party API
-at runtime. On the VPS only `main` has its own settings file (`flowkey--main.env`: `FLOWKEY_SOURCE`,
-`FLOWKEY_COOKIE_SECURE`, `APP_SECRET`, the key of the remember-me cookie); previews run on fakes, where the entrypoint
-makes an `APP_SECRET` when there is none. Off fakes every start purges the fake source's data
-(`flowkey:fake-data:purge`). The spike only, from `spike/` with a local `.env` that is never committed:
-`SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_REDIRECT_URI`. Her Exportify export stays outside the repo;
+at runtime but Spotify on `main`: the accounts service (`accounts.spotify.com`, the login with PKCE and the token
+refresh) and the Web API (`api.spotify.com/v1`), through the scoped HTTP clients `spotify.accounts` and `spotify.api`;
+the test container's HTTP transport refuses every request, so no test reaches them. On the VPS only `main` has its own
+settings file (`flowkey--main.env`: `FLOWKEY_SOURCE`, `FLOWKEY_COOKIE_SECURE`, `APP_SECRET`, the key of the
+remember-me cookie, `SPOTIFY_CLIENT_ID`, `SPOTIFY_REDIRECT_URI`, and `TOKEN_ENCRYPTION_KEYS` with
+`TOKEN_ENCRYPTION_CURRENT_KEY_ID`, the keys that seal her tokens; off fakes the entrypoint refuses to start without
+them); previews run on fakes, where the entrypoint makes an `APP_SECRET` when there is none and `api/.env`'s fixed
+token key seals the fake tokens. Off fakes every start purges the fake source's data
+(`flowkey:fake-data:purge`). The spike, from `spike/` with a local `.env` that is never committed,
+had its own `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_REDIRECT_URI`. Her Exportify export stays outside the repo;
 a converter turns a chosen subset into `fixtures/`.
 
 The Spotify adapter for `Playback` (phase 2) maps Spotify's `404 NO_ACTIVE_DEVICE` to the port's `NoActiveDevice`.

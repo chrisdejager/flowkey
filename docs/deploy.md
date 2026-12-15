@@ -44,8 +44,12 @@ flowchart LR
     `FLOWKEY_COOKIE_SECURE=true` (the session and remember-me cookies only travel over HTTPS; the host nginx does
     HTTPS and sets `X-Forwarded-Proto`, which Symfony is not told to trust, so this setting decides) and `APP_SECRET`
     (signs the remember-me cookie: `openssl rand -hex 16`; on fakes the entrypoint makes a random one when it is empty,
-    so every restart logs everyone out; any other source refuses to start without it). From slice 2 on also the
-    Spotify settings. Locally neither file exists: the defaults of `api/.env` in the image (fakes, plain HTTP).
+    so every restart logs everyone out; any other source refuses to start without it), and the Spotify settings:
+    `SPOTIFY_CLIENT_ID` and `SPOTIFY_REDIRECT_URI` (the app in Spotify's dashboard), `TOKEN_ENCRYPTION_KEYS` and
+    `TOKEN_ENCRYPTION_CURRENT_KEY_ID` (the keys that seal her Spotify tokens in the database); *Spotify, before `main`
+    leaves the fakes* below. Off fakes the entrypoint refuses to start without any of these. Locally neither file
+    exists: the defaults of `api/.env` in the image (fakes, plain HTTP, a fixed token key for the fake source's fake
+    tokens).
 - **Start of php** (`docker/php/prod-entrypoint.sh`): migrations; then, on fakes, the fake source seeded from
   `fixtures/library-sample` the first time only, and on any other source `flowkey:fake-data:purge`, every start: it
   removes whatever the fake source left (users who only logged in on fakes with all their rows, the fake references,
@@ -89,16 +93,44 @@ network anyway), with two catches: PostgreSQL reads it only when it creates an
 empty database, so a preview that already exists keeps its old password and must be removed (`compose-deploy remove`) to
 pick it up; and it goes unescaped into `DATABASE_URL`, so use letters and digits only.
 
-`main`'s own settings, once it should leave the fakes (from slice 2 of phase 2; a person writes the file, secrets
-included, so they never pass through git or CI):
+### Spotify, before `main` leaves the fakes
 
-```bash
-cat > /var/apps/deploy-config/flowkey/flowkey--main.env <<EOF
-FLOWKEY_SOURCE=spotify
-FLOWKEY_COOKIE_SECURE=true
-APP_SECRET=$(openssl rand -hex 16)
-EOF
-```
+`main` runs on Spotify from phase 2 on. Before the first deploy of `main` with `FLOWKEY_SOURCE=spotify`, Chris:
+
+1. **The Spotify app** (developer.spotify.com, *Dashboard*; the spike's app will do): its *Redirect URIs* hold exactly
+   `https://flowkey.chrisdejager.nl/api/auth/callback`, and it uses the *Web API*. Spotify sends a browser back only to
+   a registered URI, which is why the previews stay on fakes. Copy its *Client ID*; the login uses PKCE, so there is no
+   client secret anywhere.
+2. **Who may log in** (*User Management*; Development Mode allows at most 5, the owner on Premium): his own account and
+   hers, each with the name and e-mail of the Spotify account. Anyone else is refused at the login with a message that
+   names Chris.
+3. **`main`'s settings file** (a person writes it, secrets included, so they never pass through git or CI):
+
+   ```bash
+   cat > /var/apps/deploy-config/flowkey/flowkey--main.env <<EOF
+   FLOWKEY_SOURCE=spotify
+   FLOWKEY_COOKIE_SECURE=true
+   APP_SECRET=$(openssl rand -hex 16)
+   SPOTIFY_CLIENT_ID=<the Client ID>
+   SPOTIFY_REDIRECT_URI=https://flowkey.chrisdejager.nl/api/auth/callback
+   TOKEN_ENCRYPTION_KEYS='{"$(date +%Y-%m)":"$(openssl rand -base64 32)"}'
+   TOKEN_ENCRYPTION_CURRENT_KEY_ID=$(date +%Y-%m)
+   EOF
+   chmod 600 /var/apps/deploy-config/flowkey/flowkey--main.env
+   ```
+
+   `TOKEN_ENCRYPTION_KEYS` is JSON, key id → 32 random bytes in base64, in single quotes so compose takes it as it is.
+   The key is outside the database and the repo, so a database dump holds no usable token. Keep a copy elsewhere (a
+   password manager): without it the stored tokens cannot be opened and everyone logs in again; nothing else is lost.
+4. **Deploy `main`.** The first start purges the fake test data (above); the login leads to Spotify, and his first
+   login queues the read of his library for the worker (`compose-deploy logs flowkey main | grep library_read`).
+
+**Rotating the token key** (it leaked, or once a year): add a new id with a new key to `TOKEN_ENCRYPTION_KEYS`, keep the
+old one, make the new id `TOKEN_ENCRYPTION_CURRENT_KEY_ID`, redeploy. Every login and every token refresh (hourly,
+while someone uses Flowkey) seals with the new key; the old one still opens what it sealed. Drop the old id once no account
+needs it (each sealed value starts with its key id: `SELECT convert_from(substring(refresh_token FROM 2 FOR
+get_byte(refresh_token, 0)), 'UTF8') FROM source_account`); a token only a dropped key opened means that user logs in
+again.
 
 ## On the server
 

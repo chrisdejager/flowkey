@@ -11,7 +11,6 @@ use App\Account\Domain\RefreshToken;
 use App\Library\Application\Port\SourceBusy;
 use App\Spotify\SpotifyCallLog;
 use App\Spotify\SpotifyIdentityProvider;
-use App\Spotify\UnexpectedSpotifyAnswer;
 use App\Tests\Support\SpotifyTesting;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
@@ -19,7 +18,6 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
-use Symfony\Component\HttpClient\Exception\TransportException;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
 

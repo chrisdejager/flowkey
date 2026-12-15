@@ -11,7 +11,6 @@ use App\Account\Domain\SourceAccount;
 use App\Account\Domain\Tokens;
 use App\Account\Infrastructure\Fake\FakeIdentityProvider;
 use App\Shared\Application\ActingUser;
-use App\Shared\Domain\UserId;
 use App\Spotify\SpotifyApi;
 use App\Spotify\SpotifyCallLog;
 use Monolog\Handler\TestHandler;

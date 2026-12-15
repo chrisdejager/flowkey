@@ -43,6 +43,11 @@ sequenceDiagram
   `fake_player.play` with source, reference and position, `fake_player.pause`, `fake_player.seek`, `fake_player.refused`
   with the command when there is no active device), so a session's log shows what Spotify would have received.
   `docker compose logs php | grep fake_player` shows exactly the commands the player bar sent: none on blur or focus.
+- On Spotify (`main`) the adapter logs every call instead, as `spotify.call` with `method`, `path` (ids and query, e.g.
+  `/v1/playlists/<id>/items?limit=100`), `status` and `duration_ms`; never a token, title or name. A `429` or `5xx`
+  becomes `SourceBusy` (its message names the call and status), a `403` on a playlist's items is "items not known"
+  (the playlist is indexed without them), any other refusal `SpotifyRefused` with its status. `compose-deploy logs
+  flowkey main | grep spotify.call` shows what Flowkey asked Spotify and how long each answer took.
 - Library reads run in the `worker` container (`messenger:consume library_reads`), not in php: `make worker-logs`
   follows it. A read is queued by the first login or "Refresh" (`command queued` with `outcome: queued` in php's log),
   then the worker logs `command handled` for `ReadLibrary` and one line per read: `library_read.done` (`read`, `user`,
@@ -97,6 +102,13 @@ normal requests and test runs pay nothing.
   Why a track gets no suggestions: its key/BPM status is in `audio_features` (`not_found`, or a null `bpm`), found on in
   `found_on`, the recording behind a Spotify id in `source_reference`. A suggestion's SQL pre-filter is
   `DbalSuggestionCandidates`; the keys and BPM window it gets are in the response (`keys`, `bpm`).
+- Against real Spotify locally (a problem seen on `main` is reproduced on fakes first): register
+  `http://127.0.0.1:4300/api/auth/callback` in the Spotify app's dashboard (`docs/deploy.md`, *Spotify*), then put
+  `FLOWKEY_SOURCE=spotify`, `SPOTIFY_CLIENT_ID=<the Client ID>` and
+  `SPOTIFY_REDIRECT_URI=http://127.0.0.1:4300/api/auth/callback` in `api/.env.local` and open
+  `http://127.0.0.1:4300` (not `localhost`: the session cookie must come back to the host Spotify returns to). The
+  tokens are sealed with `api/.env`'s fixed key, fine on your own machine. Your library and the fake one are kept
+  apart by user; remove the lines to go back to fakes.
 - On the VPS (a branch preview, `docs/deploy.md`): take the request id from the error message, then
   `compose-deploy logs flowkey <branch> | grep <id>` on the server shows the request and the command lines with their
   payload; replay them locally on the fixtures, or on the same build with `make preview`.
