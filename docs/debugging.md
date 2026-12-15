@@ -154,3 +154,24 @@ optional build secret `ca-certificates`, which `composer install` (`docker/php/D
 The machine can also restart between two turns; then no hook runs. When `docker info` fails mid-session, run the hook
 by hand: `CLAUDE_PROJECT_DIR=$PWD bash .claude/hooks/cloud-up.sh`. The same goes after a checkout that leaves new
 root-owned files the containers must write.
+
+### A slice in a git worktree
+
+A slice-builder works in its own git worktree, so its work in progress stays out of the main checkout (the cloud's
+stop hook asks to commit whatever is uncommitted there). One worktree at a time: the e2e preview
+(`compose.deploy.yml`) has a fixed project name, port and image tag, so two `make e2e` runs at once would break each
+other. Compose names the dev stack after the directory, so the worktree gets its own containers and database; only
+the published ports must differ from the main stack's. Tried on 2026-12-15: `make setup` 41 s, PHPUnit and `make e2e`
+green next to the running main stack.
+
+```bash
+git worktree add -b slice/<nn>-<name> ../flowkey-slice HEAD
+cp local.mk compose.override.yaml ../flowkey-slice/
+cd ../flowkey-slice && chown -R 1000:1000 api web tools
+FLOWKEY_HTTP_PORT=8081 FLOWKEY_WEB_PORT=4301 make setup
+```
+
+Every `make` command there runs with the same two ports (export them in the shell). Infection finds the changed files
+with git on the host, which works in a worktree. When the slice is done, the main checkout fast-forwards its branch to
+the slice branch, then `docker compose -p flowkey-slice down -v`, `git worktree remove ../flowkey-slice` and
+`git branch -d slice/<nn>-<name>`.

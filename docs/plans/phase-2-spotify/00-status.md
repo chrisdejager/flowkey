@@ -11,8 +11,8 @@ needs Chris's go-ahead in a cloud session).
 ## Resume here
 Gates 1–4 approved. Slices 1 and 2 done (slice 2: reviewed, full run green on `d311f61`). Next: slice 3
 (`04-slices.md`), one slice-builder and then one reviewer (both Opus, effort high), base for the gates the last commit
-before the slice. Before slice 3: try building in a git worktree with its own docker stack (Chris, 2026-12-15), so a
-slice-builder's work in progress stays out of the main checkout and independent slices can run side by side. Before
+before the slice. The slice-builder works in one git worktree on a local branch, slices one after another
+(`docs/debugging.md`, *A slice in a git worktree*); the orchestrator fast-forwards the session branch to it. Before
 `main` leaves the fakes Chris sets up the Spotify dashboard and `flowkey--main.env` (`docs/deploy.md`); `main` is not
 handed to her before slices 4–5.
 
@@ -71,6 +71,9 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
   rotatable by key id.
 - 2026-12-15 (Chris, slice 2): `symfony/http-client` 8.1.x added for the calls to Spotify (named in Gate 2,
   *External*).
+- 2026-12-15 (Chris): a slice-builder works in its own git worktree, so its work in progress stays out of the main
+  checkout; one worktree, slices one after another (parallel slices would save about 1.5–2 hours over slices 3–7, not
+  worth a per-worktree e2e preview and a branch per slice).
 
 ## Assumptions and open questions
 - Slice 4, ask Chris at its start: the index leaves local files and episodes out, so positions after one differ from
