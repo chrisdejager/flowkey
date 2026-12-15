@@ -10,7 +10,7 @@ use App\Library\Domain\PlaylistReference;
 use App\Library\Domain\Position;
 use App\Library\Domain\SnapshotId;
 use App\Library\Domain\TrackReference;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 
 /**
  * One of the DJ's playlists in a source, as indexed, with its items. The source is leading: the index takes over its

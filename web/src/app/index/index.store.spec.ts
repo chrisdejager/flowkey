@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { IndexStore } from './index.store';
+import { IndexStore, READ_POLL_MS } from './index.store';
 
 describe('IndexStore', () => {
   let store: IndexStore;
@@ -37,14 +37,33 @@ describe('IndexStore', () => {
     expect(store.status()).toBeNull();
   });
 
-  it('refreshes the index, then reads the new status and counts the refresh', async () => {
-    const refreshing = store.refresh();
-    expect(store.refreshing()).toBe(true);
-    http.expectOne({ method: 'POST', url: '/api/commands/refresh-index' }).flush(null, { status: 204, statusText: 'No Content' });
-    await new Promise((resolve) => setTimeout(resolve));
-    http.expectOne({ method: 'GET', url: '/api/index' }).flush({ tracks: 5, withKeyAndBpm: 5 });
-    await refreshing;
+  const tick = (): Promise<unknown> => new Promise((resolve) => setTimeout(resolve));
+  const read = (state: string, error: string | null = null): object => ({ state, finishedAt: null, error });
 
+  it('queues a read of her library, follows it until done, then reads the new status and counts the refresh', async () => {
+    vi.useFakeTimers();
+    try {
+      const refreshing = store.refresh();
+      expect(store.refreshing()).toBe(true);
+      http.expectOne({ method: 'POST', url: '/api/commands/refresh-index' }).flush(null, { status: 204, statusText: 'No Content' });
+      await vi.advanceTimersByTimeAsync(0);
+      http.expectOne({ method: 'GET', url: '/api/sync' }).flush(read('queued'));
+      await vi.advanceTimersByTimeAsync(READ_POLL_MS - 1);
+      http.expectNone('/api/sync');
+      await vi.advanceTimersByTimeAsync(1);
+      http.expectOne('/api/sync').flush(read('running'));
+      await vi.advanceTimersByTimeAsync(READ_POLL_MS);
+      http.expectNone('/api/index');
+      http.expectOne('/api/sync').flush(read('done'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.refreshes()).toBe(0);
+      http.expectOne({ method: 'GET', url: '/api/index' }).flush({ tracks: 5, withKeyAndBpm: 5 });
+      await refreshing;
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(READ_POLL_MS).toBe(2000);
     expect(store.status()).toEqual({ tracks: 5, withKeyAndBpm: 5 });
     expect(store.refreshing()).toBe(false);
     expect(store.refreshes()).toBe(1);
@@ -55,9 +74,23 @@ describe('IndexStore', () => {
     const first = store.refresh();
     void store.refresh();
     http.expectOne('/api/commands/refresh-index').flush(null, { status: 204, statusText: 'No Content' });
-    await new Promise((resolve) => setTimeout(resolve));
+    await tick();
+    http.expectOne('/api/sync').flush(read('done'));
+    await tick();
     http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1 });
     await first;
+  });
+
+  it('shows a failed read without a request id and does not count it', async () => {
+    const refreshing = store.refresh();
+    http.expectOne('/api/commands/refresh-index').flush(null, { status: 204, statusText: 'No Content' });
+    await tick();
+    http.expectOne('/api/sync').flush(read('failed', 'source_error'));
+    await refreshing;
+
+    expect(store.error()).toEqual({ requestId: null });
+    expect(store.refreshing()).toBe(false);
+    expect(store.refreshes()).toBe(0);
   });
 
   it('shows a failed refresh with its request id and does not count it', async () => {

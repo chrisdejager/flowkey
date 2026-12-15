@@ -1,0 +1,23 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Library\Domain\LibraryRead;
+
+use App\Shared\Domain\UserId;
+
+interface LibraryReadRepository
+{
+    public function nextId(): LibraryReadId;
+
+    /** @throws UnknownLibraryRead */
+    public function get(LibraryReadId $id): LibraryRead;
+
+    /** Stores a new read, unless another read of the user is queued or running: false then, and nothing is stored. */
+    public function add(LibraryRead $read): bool;
+
+    /** Whether a read of the user is done: her library has been read at least once. */
+    public function hasFinishedOnce(UserId $user): bool;
+
+    public function save(LibraryRead $read): void;
+}

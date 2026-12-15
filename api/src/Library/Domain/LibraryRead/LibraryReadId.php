@@ -2,12 +2,13 @@
 
 declare(strict_types=1);
 
-namespace App\Library\Domain;
+namespace App\Library\Domain\LibraryRead;
 
+use App\Library\Domain\InvalidValue;
 use App\Shared\Domain\Uuid;
 
-/** The DJ whose library it is. Phase 1 has one, seeded (SeededCurrentUser). */
-final readonly class UserId
+/** Our id of a library read (a row of sync_run). Stringable for Doctrine's identity map. */
+final readonly class LibraryReadId implements \Stringable
 {
     private function __construct(private string $value)
     {
@@ -16,7 +17,7 @@ final readonly class UserId
     public static function fromString(string $value): self
     {
         if (!Uuid::isValid($value)) {
-            throw new InvalidValue(\sprintf('A user id is a lowercase UUID, got "%s".', $value));
+            throw new InvalidValue(\sprintf('A library read id is a lowercase UUID, got "%s".', $value));
         }
 
         return new self($value);
@@ -27,7 +28,6 @@ final readonly class UserId
         return $this->value;
     }
 
-    /** Doctrine needs it for an id in a composite key (BpmCorrection): its identity map joins the parts as strings. */
     public function __toString(): string
     {
         return $this->value;

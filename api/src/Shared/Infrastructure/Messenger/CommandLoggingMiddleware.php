@@ -9,10 +9,12 @@ use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\Middleware\MiddlewareInterface;
 use Symfony\Component\Messenger\Middleware\StackInterface;
+use Symfony\Component\Messenger\Stamp\SentStamp;
 
 /**
  * Logs every command: name, payload, duration and outcome. Together with the request id, one log line is enough
- * to replay the command (curl, or a test).
+ * to replay the command (curl, or a test). A command routed to a transport (ReadLibrary) is logged as queued where
+ * it is sent, and as handled by the worker.
  */
 final readonly class CommandLoggingMiddleware implements MiddlewareInterface
 {
@@ -40,7 +42,8 @@ final readonly class CommandLoggingMiddleware implements MiddlewareInterface
             throw $exception;
         }
 
-        $this->logger->info('command handled', $context + ['outcome' => 'handled', 'duration_ms' => self::msSince($start)]);
+        $outcome = null === $envelope->last(SentStamp::class) ? 'handled' : 'queued';
+        $this->logger->info('command '.$outcome, $context + ['outcome' => $outcome, 'duration_ms' => self::msSince($start)]);
 
         return $envelope;
     }

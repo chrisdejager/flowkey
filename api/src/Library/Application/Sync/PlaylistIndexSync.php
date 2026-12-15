@@ -11,7 +11,7 @@ use App\Library\Domain\Playlist\PlaylistItem;
 use App\Library\Domain\Playlist\PlaylistRepository;
 use App\Library\Domain\PlaylistReference;
 use App\Library\Domain\Position;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 use Psr\Log\LoggerInterface;
 use Psr\Log\LogLevel;
 

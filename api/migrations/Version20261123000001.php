@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace DoctrineMigrations;
 
-use App\Library\Infrastructure\SeededCurrentUser;
 use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
 
@@ -22,8 +21,8 @@ final class Version20261123000001 extends AbstractMigration
     public function up(Schema $schema): void
     {
         $this->addSql('CREATE TABLE app_user (id uuid PRIMARY KEY)');
-        // Phase 1 has no login: this one user is always the current one (SeededCurrentUser).
-        $this->addSql('INSERT INTO app_user (id) VALUES (:id)', ['id' => SeededCurrentUser::ID]);
+        // Phase 1 has no login: this one user is always the current one. Phase 2 deletes it (Version20261215000001).
+        $this->addSql('INSERT INTO app_user (id) VALUES (:id)', ['id' => '019ab0c0-0000-7000-8000-000000000001']);
 
         $this->addSql(<<<'SQL'
             CREATE TABLE playlist (

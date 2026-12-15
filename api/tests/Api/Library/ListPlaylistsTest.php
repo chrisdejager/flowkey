@@ -4,17 +4,15 @@ declare(strict_types=1);
 
 namespace App\Tests\Api\Library;
 
-use App\Library\Application\Command\RefreshIndex;
 use App\Library\Infrastructure\Fake\FakePlaylist;
 use App\Library\Infrastructure\Fake\FakeSourceState;
 use App\Library\Infrastructure\Fake\FakeSourceStore;
-use App\Shared\Application\CommandBus;
 use App\Tests\Api\ApiTestCase;
 use App\Tests\Support\FakeSource;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
- * GET /api/playlists: the playlists of the seeded user, as indexed from the source by refresh-index.
+ * GET /api/playlists: the playlists of the logged-in user, as indexed from the source by a library read.
  */
 final class ListPlaylistsTest extends ApiTestCase
 {
@@ -26,7 +24,7 @@ final class ListPlaylistsTest extends ApiTestCase
             new FakePlaylist('afterglow', 'afterglow favourites', false, 'snap-2', FakeSource::items(['t4'])),
             new FakePlaylist('flowing_2025', 'Flowing 2025', true, 'snap-3', []),
         ], array_map(FakeSource::track(...), ['t1', 't2', 't3', 't4'])));
-        $this->service(CommandBus::class)->dispatch(new RefreshIndex());
+        $this->readLibrary();
 
         $this->client->request('GET', '/api/playlists');
 

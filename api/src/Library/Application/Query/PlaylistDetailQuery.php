@@ -6,7 +6,7 @@ namespace App\Library\Application\Query;
 
 use App\Library\Domain\Playlist\UnknownPlaylist;
 use App\Library\Domain\PlaylistId;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 
 interface PlaylistDetailQuery
 {

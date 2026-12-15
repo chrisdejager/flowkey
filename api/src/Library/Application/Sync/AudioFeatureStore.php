@@ -6,7 +6,7 @@ namespace App\Library\Application\Sync;
 
 use App\Library\Application\Port\AudioFeatures;
 use App\Library\Application\Port\RecordingLookup;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 
 interface AudioFeatureStore
 {

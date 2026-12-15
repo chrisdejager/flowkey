@@ -9,7 +9,7 @@ use App\Library\Domain\Playlist\PlaylistRepository;
 use App\Library\Domain\Playlist\UnknownPlaylist;
 use App\Library\Domain\PlaylistId;
 use App\Library\Domain\PlaylistReference;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Uid\Uuid;
 

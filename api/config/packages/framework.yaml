@@ -1,9 +1,15 @@
 # see https://symfony.com/doc/current/reference/configuration/framework.html
 framework:
     secret: '%env(APP_SECRET)%'
-    # A JSON API without login in phase 1: no session.
-    session: false
+    # The login keeps its state and PKCE verifier here, and Symfony Security the logged-in user; the remember-me cookie
+    # outlives the session (config/packages/security.yaml).
+    session:
+        cookie_samesite: lax
+        cookie_secure: auto
+        cookie_httponly: true
 
 when@test:
     framework:
         test: true
+        session:
+            storage_factory_id: session.storage.factory.mock_file

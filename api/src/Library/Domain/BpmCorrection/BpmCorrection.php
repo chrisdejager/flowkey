@@ -6,7 +6,7 @@ namespace App\Library\Domain\BpmCorrection;
 
 use App\Library\Domain\BpmFactor;
 use App\Library\Domain\RecordingId;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 
 /**
  * Her correction of one recording's BPM (spec, US10): half or double what the provider says, per user. No correction

@@ -11,7 +11,6 @@ use Behat\Step\When;
 use Behat\Behat\Context\Context;
 use PHPUnit\Framework\Assert;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpKernel\HttpKernelInterface;
 
 /**
  * US7 against the fake player: the app only sends commands, so "plays in Spotify" is the command the fake player
@@ -22,7 +21,7 @@ final class PlayerContext implements Context
     private int $status = 0;
     private string $error = '';
 
-    public function __construct(private FakePlayer $player, private HttpKernelInterface $kernel)
+    public function __construct(private FakePlayer $player, private TestApi $api)
     {
     }
 
@@ -42,7 +41,7 @@ final class PlayerContext implements Context
     #[When('I click play on ":title"')]
     public function iClickPlay(string $title): void
     {
-        $response = $this->kernel->handle(Request::create('/api/commands/play', 'POST', content: json_encode(
+        $response = $this->api->handle(Request::create('/api/commands/play', 'POST', content: json_encode(
             ['source' => 'fake', 'reference' => $title, 'positionMs' => 0],
             \JSON_THROW_ON_ERROR,
         )));

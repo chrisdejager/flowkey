@@ -7,7 +7,7 @@ namespace App\Library\Infrastructure\Dbal\Query;
 use App\Library\Application\Query\LabelPlaylistView;
 use App\Library\Application\Query\LabelsQuery;
 use App\Library\Application\Query\LabelView;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 use Doctrine\DBAL\Connection;
 
 final readonly class DbalLabelsQuery implements LabelsQuery

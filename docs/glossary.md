@@ -29,9 +29,14 @@ Domain terms as used in code and conversation. Keep in sync with the code.
 | Index | The local copy of playlists, their items, and key/BPM per recording. |
 | Playlist reference | A playlist as its source knows it: the source plus the source's own id (`PlaylistReference`). Our own id is the `PlaylistId`. |
 | Fake source | The music source of phase 1 (`FakeMusicSource`): a real adapter of `MusicSource` whose state is one JSON file, seeded from the fixtures. Stands in for Spotify. |
-| Fixtures | An Exportify export (one CSV per playlist) plus our `playlists.csv` manifest. Two sets: `fixtures/exportify-sample` (fictional, for all tests and `make e2e`) and `fixtures/library-sample` (anonymised, real-shaped, for `make fixtures` and the previews). `make fixtures` resets the fake source to the second and refreshes the index. |
+| Fixtures | An Exportify export (one CSV per playlist) plus our `playlists.csv` manifest. Two sets: `fixtures/exportify-sample` (fictional, for all tests and `make e2e`) and `fixtures/library-sample` (anonymised, real-shaped, for `make fixtures` and the previews). `make fixtures` resets the fake source to the second; a login or Refresh reads it into the index. |
 | Refresh source playlist | Sync 2: `RefreshSourcePlaylist` → `PlaylistIndexSync::syncOne`; compares the snapshot id with the source and reloads only when it changed. Sent on focus and by the source playlist's Refresh button. |
-| Refresh index | Sync 1: brings the index in line with the source (`RefreshIndex`, `PlaylistIndexSync::syncAll`); a playlist with an unchanged snapshot id is skipped. |
+| Refresh index | Sync 1: brings the index in line with the source (`PlaylistIndexSync::syncAll`); a playlist with an unchanged snapshot id is skipped. The header's Refresh (`RefreshIndex`) queues a *library read* for it. |
+| Library read | One run of sync 1 for one user, by the `worker` container (`LibraryRead`, table `sync_run`): queued by her first login or Refresh (`QueueLibraryRead`), run by `ReadLibrary`; queued, running, done or failed. At most one is queued or running per user. |
+| Acting user | Who a request or a worker run is for (`Shared\Application\ActingUser`): set from the session on every request, and per run by the worker. `CurrentUser` reads it. |
+| Source account | A user's account in a music source: the source, its own id of her and her display name (`SourceAccount`). Logging in with it makes or finds the user. |
+| Identity provider | Where she logs in (`IdentityProvider`): the source's login, or on fakes `FakeIdentityProvider`, which logs in "Test DJ" without leaving the app. |
+| Test data | The app runs on the fake source (`FLOWKEY_SOURCE=fake`): the banner says so, `GET /api/me` answers `testData: true`. |
 | Playlist item | One entry of a playlist: a source reference at a position (`PlaylistItem`). Addressed by position, since a playlist can hold a track twice. |
 | Key/BPM status | Per recording: found (with the key and BPM the provider knew, each with its origin) or not found. A recording with a status is never looked up again (`audio_features`, `AudioFeatureFill`). |
 | Audio feature provider | Where key and BPM come from (`AudioFeatureProvider`); phase 1: the fake one, which knows the fixtures' Key, Mode and Tempo. |

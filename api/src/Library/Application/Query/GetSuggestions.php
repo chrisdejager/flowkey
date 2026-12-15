@@ -13,7 +13,7 @@ use App\Library\Domain\Playlist\NoItemAtPosition;
 use App\Library\Domain\Playlist\UnknownPlaylist;
 use App\Library\Domain\PlaylistId;
 use App\Library\Domain\Position;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 
 /** Mode Suggestions: the matches for the track at a position of the source playlist (program design, Call stack). */
 final readonly class GetSuggestions

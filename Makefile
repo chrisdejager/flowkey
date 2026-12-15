@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 .PHONY: help setup up down sh logs psql php-image fixtures test phpunit behat phpstan coverage crap infection infection-all \
-	quality audit db-migrate db-test-reset docs-check fe-sh fe-test fe-build fe-lint fe-mutation fe-mutation-all fe-quality \
+	quality audit db-migrate db-test-reset docs-check worker-logs fe-sh fe-test fe-build fe-lint fe-mutation fe-mutation-all fe-quality \
 	preview-images preview e2e
 
 # Containers run as the host user, so the files they create are yours.
@@ -62,11 +62,13 @@ logs: ## Follow the logs of all containers (JSON lines from Symfony, access line
 psql: ## psql on the dev database
 	docker compose exec db psql -U flowkey flowkey
 
-# Resets the fake source to the fixture state (var/fake-source/state.json) and indexes it through the real sync, as
-# phase 2 will do against Spotify (architecture, decision 3).
-fixtures: ## Reset the fake source to fixtures/library-sample and refresh the index from it
+# Resets the fake source to the fixture state (var/fake-source/state.json). Her library is read from it by the worker
+# after she logs in ("Log in" on the login screen, as Test DJ), and again by "Refresh" in the header.
+fixtures: ## Reset the fake source to fixtures/library-sample (log in, or Refresh, to read it)
 	docker compose exec php bin/console flowkey:fake-source:seed ../fixtures/library-sample
-	docker compose exec php bin/console flowkey:index:refresh
+
+worker-logs: ## Follow the worker's log: the library reads (docs/debugging.md)
+	docker compose logs -f worker
 
 test: phpunit behat fe-test ## Run all tests (backend PHPUnit and Behat, frontend Vitest)
 
@@ -192,9 +194,11 @@ preview: preview-images ## Build and start the preview build locally (keeps its 
 	$(PREVIEW) up -d --wait
 	@echo "Flowkey preview: http://localhost:$${FLOWKEY_PREVIEW_PORT:-8090}"
 
-# The fake source is reset to the fixtures first (as make fixtures does on the dev stack), so the insert flow finds
-# the fixture state at every run. E2E_ARGS goes to Playwright, e.g. make e2e E2E_ARGS='--grep insert'.
-e2e: preview ## End-to-end tests (Playwright, Chromium) against the local preview build, from the fixture state
+# Every run starts from an empty preview (its volumes removed: no user, no index) and the fake source reset to the
+# fixtures, so the flows log in for the first time, wait out the reading screen, and the insert flow finds the
+# fixture state. E2E_ARGS goes to Playwright, e.g. make e2e E2E_ARGS='--grep insert'.
+e2e: preview-images ## End-to-end tests (Playwright, Chromium) against the local preview build, from an empty preview and the fixture state
+	$(PREVIEW) down --volumes
+	$(PREVIEW) up -d --wait
 	$(PREVIEW) exec php bin/console flowkey:fake-source:seed ../fixtures/exportify-sample
-	$(PREVIEW) exec php bin/console flowkey:index:refresh
 	$(PREVIEW) run --rm e2e npx playwright test $(E2E_ARGS)

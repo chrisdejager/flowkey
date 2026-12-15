@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Behat;
 
-use App\Library\Application\Command\RefreshIndex;
 use App\Library\Infrastructure\Fake\FakeItem;
 use App\Library\Infrastructure\Fake\FakePlaylist;
 use App\Library\Infrastructure\Fake\FakeSourceState;
 use App\Library\Infrastructure\Fake\FakeSourceStore;
 use App\Library\Infrastructure\Fake\FakeTrack;
-use App\Shared\Application\CommandBus;
 use App\Tests\Support\Database;
 use Behat\Behat\Context\Context;
 use Behat\Step\Given;
@@ -20,7 +18,6 @@ use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Assert;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpKernel\HttpKernelInterface;
 
 /**
  * US9 on a small fake source, through the API as the set page uses it: the page shows the source playlist, the DJ
@@ -39,9 +36,8 @@ final class SyncContext implements Context
 
     public function __construct(
         private FakeSourceStore $source,
-        private CommandBus $bus,
         private Connection $connection,
-        private HttpKernelInterface $kernel,
+        private TestApi $api,
     ) {
     }
 
@@ -55,7 +51,7 @@ final class SyncContext implements Context
             [new FakePlaylist(self::SET, 'Perjantaitanssit 21.11', true, FakePlaylist::snapshotOf($items), $items)],
             array_map(static fn (string $track): FakeTrack => new FakeTrack($track, $track, ['Fixture DJ'], 200000, null, null, '8A', 110.0), $titles),
         ));
-        $this->bus->dispatch(new RefreshIndex());
+        $this->api->readLibrary();
         $id = $this->connection->fetchOne('SELECT id FROM playlist WHERE external_id = :id', ['id' => self::SET]);
         Assert::assertIsString($id);
         $this->playlistId = $id;
@@ -74,7 +70,7 @@ final class SyncContext implements Context
     #[When('I switch back to the app')]
     public function iSwitchBack(): void
     {
-        $this->answer = $this->kernel->handle(Request::create('/api/commands/refresh-source-playlist', 'POST', server: ['CONTENT_TYPE' => 'application/json'],
+        $this->answer = $this->api->handle(Request::create('/api/commands/refresh-source-playlist', 'POST', server: ['CONTENT_TYPE' => 'application/json'],
             content: json_encode(['playlistId' => $this->playlistId], \JSON_THROW_ON_ERROR)));
         Assert::assertSame(204, $this->answer->getStatusCode(), (string) $this->answer->getContent());
         $this->reload();
@@ -95,7 +91,7 @@ final class SyncContext implements Context
 
     private function reload(): void
     {
-        $response = $this->kernel->handle(Request::create(\sprintf('/api/playlists/%s', (string) $this->playlistId)));
+        $response = $this->api->handle(Request::create(\sprintf('/api/playlists/%s', (string) $this->playlistId)));
         Assert::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
         /** @var array{snapshotId: string, items: list<array{title: string}>} $playlist */
         $playlist = json_decode((string) $response->getContent(), true, flags: \JSON_THROW_ON_ERROR);

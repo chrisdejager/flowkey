@@ -10,7 +10,7 @@ use App\Library\Application\Query\PlaylistItemView;
 use App\Library\Domain\Label\LabelTag;
 use App\Library\Domain\Playlist\UnknownPlaylist;
 use App\Library\Domain\PlaylistId;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 use Doctrine\DBAL\Connection;
 
 final readonly class DbalPlaylistDetailQuery implements PlaylistDetailQuery

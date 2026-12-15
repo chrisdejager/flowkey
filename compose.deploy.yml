@@ -21,11 +21,14 @@ services:
 
   php:
     image: ghcr.io/chrisdejager/flowkey-prod-php:${DEPLOY_SHA:-local}
-    # Phase 1 needs no secrets. Later ones (Spotify, phase 2) go in /var/apps/deploy-config/flowkey/.env on the server
-    # and are passed here by name; that file is also what ${DB_PASSWORD} is read from.
-    environment:
+    # Variables and secrets of an environment go in /var/apps/deploy-config/flowkey/.env on the server and are passed
+    # here by name (docs/deploy.md); that file is also what ${DB_PASSWORD} is read from. Without it: the fake source.
+    environment: &php-environment
       DATABASE_URL: "postgresql://flowkey:${DB_PASSWORD:-flowkey}@db:5432/flowkey?charset=utf8"
-    # The entrypoint migrates, seeds and syncs before PHP-FPM listens; nginx waits for that.
+      FLOWKEY_SOURCE: ${FLOWKEY_SOURCE:-fake}
+      # Signs the remember-me cookie; required on Spotify, a new one per start on the fake source (prod-entrypoint.sh).
+      APP_SECRET: ${APP_SECRET:-}
+    # The entrypoint migrates and seeds before PHP-FPM listens; nginx and the worker wait for that.
     healthcheck:
       test: ["CMD-SHELL", "php -r 'exit(@fsockopen(\"127.0.0.1\", 9000) ? 0 : 1);'"]
       # Only for starting: every 2s (start_interval) until healthy, so nginx can start; start_period covers the
@@ -41,6 +44,23 @@ services:
       - fake-source:/app/var/fake-source
     depends_on:
       db:
+        condition: service_healthy
+
+  # Reads her library in the background (ReadLibrary from the table messenger_messages): the first read after her
+  # first login, and "Refresh". The same image; it starts once php is healthy, so the migrations have run. A deploy
+  # stops it with SIGTERM: messenger:consume finishes the read it is on first, within stop_grace_period; a read cut
+  # off anyway is handed to the next worker after 5 minutes (redeliver_timeout) and carries on where the index stopped.
+  worker:
+    image: ghcr.io/chrisdejager/flowkey-prod-php:${DEPLOY_SHA:-local}
+    entrypoint: ["docker-php-entrypoint"]
+    command: ["bin/console", "messenger:consume", "library_reads", "--time-limit=3600", "--memory-limit=128M", "-v"]
+    environment: *php-environment
+    restart: unless-stopped
+    stop_grace_period: 90s
+    volumes:
+      - fake-source:/app/var/fake-source
+    depends_on:
+      php:
         condition: service_healthy
 
   db:

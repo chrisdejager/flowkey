@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Api\Library;
 
-use App\Library\Application\Command\RefreshIndex;
 use App\Library\Infrastructure\Fake\FakePlaylist;
 use App\Library\Infrastructure\Fake\FakeSourceState;
 use App\Library\Infrastructure\Fake\FakeSourceStore;
-use App\Shared\Application\CommandBus;
 use App\Tests\Api\ApiTestCase;
 use App\Tests\Support\FakeSource;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -25,7 +23,7 @@ final class RefreshSourcePlaylistTest extends ApiTestCase
             [new FakePlaylist('set', 'The set', true, 'snap-1', FakeSource::items(['t1', 't2', 't3']))],
             array_map(FakeSource::track(...), ['t1', 't2', 't3']),
         ));
-        $this->service(CommandBus::class)->dispatch(new RefreshIndex());
+        $this->readLibrary();
     }
 
     #[Test]

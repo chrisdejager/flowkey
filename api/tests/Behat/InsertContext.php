@@ -4,14 +4,12 @@ declare(strict_types=1);
 
 namespace App\Tests\Behat;
 
-use App\Library\Application\Command\RefreshIndex;
 use App\Library\Infrastructure\Fake\FakeItem;
 use App\Library\Infrastructure\Fake\FakeMusicSource;
 use App\Library\Infrastructure\Fake\FakePlaylist;
 use App\Library\Infrastructure\Fake\FakeSourceState;
 use App\Library\Infrastructure\Fake\FakeSourceStore;
 use App\Library\Infrastructure\Fake\FakeTrack;
-use App\Shared\Application\CommandBus;
 use App\Tests\Support\Database;
 use Behat\Behat\Context\Context;
 use Behat\Hook\BeforeScenario;
@@ -22,7 +20,6 @@ use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Assert;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpKernel\HttpKernelInterface;
 
 /**
  * US8 insert and US6 taking over a sequence on a small fake source, through the API as the set page uses it. The context plays the page: it holds
@@ -52,9 +49,8 @@ final class InsertContext implements Context
     public function __construct(
         private FakeSourceStore $source,
         private FakeMusicSource $fakeSource,
-        private CommandBus $bus,
         private Connection $connection,
-        private HttpKernelInterface $kernel,
+        private TestApi $api,
     ) {
     }
 
@@ -84,7 +80,7 @@ final class InsertContext implements Context
             array_values($this->tracks),
             self::items($liked),
         ));
-        $this->bus->dispatch(new RefreshIndex());
+        $this->api->readLibrary();
         $id = $this->connection->fetchOne('SELECT id FROM playlist WHERE external_id = :id', ['id' => self::SET]);
         Assert::assertIsString($id);
         $this->playlistId = $id;
@@ -108,7 +104,7 @@ final class InsertContext implements Context
             array_values($this->tracks),
             [],
         ));
-        $this->bus->dispatch(new RefreshIndex());
+        $this->api->readLibrary();
         $id = $this->connection->fetchOne('SELECT id FROM playlist WHERE external_id = :id', ['id' => self::SET]);
         Assert::assertIsString($id);
         $this->playlistId = $id;
@@ -257,7 +253,7 @@ final class InsertContext implements Context
     private function insert(int $position): void
     {
         Assert::assertNotNull($this->candidate, 'the insert slots are only there with a candidate');
-        $this->answer = $this->kernel->handle(Request::create('/api/commands/insert-track', 'POST', server: ['CONTENT_TYPE' => 'application/json'],
+        $this->answer = $this->api->handle(Request::create('/api/commands/insert-track', 'POST', server: ['CONTENT_TYPE' => 'application/json'],
             content: json_encode(['playlistId' => $this->playlistId, 'snapshotId' => $this->snapshot, 'position' => $position,
                 'source' => $this->candidate['source'], 'reference' => $this->candidate['reference']], \JSON_THROW_ON_ERROR)));
 
@@ -271,7 +267,7 @@ final class InsertContext implements Context
     /** @return list<array{id: string, name: string, position: int, trackCount: int}> */
     private function playlistsOfSelected(): array
     {
-        $response = $this->kernel->handle(Request::create(\sprintf('/api/playlists/%s/items/%d/playlists', (string) $this->playlistId, $this->selected())));
+        $response = $this->api->handle(Request::create(\sprintf('/api/playlists/%s/items/%d/playlists', (string) $this->playlistId, $this->selected())));
         Assert::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
 
         /** @var list<array{id: string, name: string, position: int, trackCount: int}> */
@@ -280,7 +276,7 @@ final class InsertContext implements Context
 
     private function loadOpened(): void
     {
-        $response = $this->kernel->handle(Request::create(\sprintf('/api/playlists/%s', (string) $this->openedId)));
+        $response = $this->api->handle(Request::create(\sprintf('/api/playlists/%s', (string) $this->openedId)));
         Assert::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
         /** @var array{items: list<array{position: int, title: string, source: string, reference: string}>} $playlist */
         $playlist = self::decode($response);
@@ -290,7 +286,7 @@ final class InsertContext implements Context
 
     private function reload(): void
     {
-        $response = $this->kernel->handle(Request::create(\sprintf('/api/playlists/%s', (string) $this->playlistId)));
+        $response = $this->api->handle(Request::create(\sprintf('/api/playlists/%s', (string) $this->playlistId)));
         Assert::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
         /** @var array{snapshotId: string, items: list<array{position: int, title: string, reference: string}>} $playlist */
         $playlist = self::decode($response);
@@ -302,7 +298,7 @@ final class InsertContext implements Context
     /** @return array{keys: list<string>, suggestions: list<array{title: string, source: string, reference: string}>} */
     private function suggestions(): array
     {
-        $response = $this->kernel->handle(Request::create(\sprintf('/api/playlists/%s/items/%d/suggestions', (string) $this->playlistId, $this->selected())));
+        $response = $this->api->handle(Request::create(\sprintf('/api/playlists/%s/items/%d/suggestions', (string) $this->playlistId, $this->selected())));
         Assert::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
 
         /** @var array{keys: list<string>, suggestions: list<array{title: string, source: string, reference: string}>} */

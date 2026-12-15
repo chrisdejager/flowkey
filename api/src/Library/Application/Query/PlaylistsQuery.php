@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Library\Application\Query;
 
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 
 interface PlaylistsQuery
 {

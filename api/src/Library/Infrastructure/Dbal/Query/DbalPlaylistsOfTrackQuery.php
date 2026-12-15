@@ -10,7 +10,7 @@ use App\Library\Domain\Playlist\NoItemAtPosition;
 use App\Library\Domain\Playlist\UnknownPlaylist;
 use App\Library\Domain\PlaylistId;
 use App\Library\Domain\Position;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 use Doctrine\DBAL\Connection;
 
 /** The track is the recording, so the same recording under another source id or in another playlist counts. */

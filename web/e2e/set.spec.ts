@@ -1,14 +1,17 @@
 import { type Page, expect, test } from '@playwright/test';
+import { logIn } from './login';
 
 /*
  * The two critical flows of phase 1 in a real browser (03-program-design, test plan), on the preview build with the
- * fixture sample. Elements are found by role and accessible name only. The insert changes the fake source; make e2e
- * resets it to the fixtures before every run, and the play flow does not depend on the insert.
+ * fixture sample, each after logging in through the login screen (login.ts). Elements are found by role and accessible
+ * name only. The insert changes the fake source; make e2e resets it to the fixtures before every run, and the play
+ * flow does not depend on the insert.
  */
 
 const SET = 'Perjantaitanssit 21.11.2026';
 
 async function openSet(page: Page): Promise<void> {
+  await logIn(page);
   await page.goto('/');
   const search = page.getByRole('searchbox', { name: 'Search playlists' });
   await expect(search).toBeFocused();

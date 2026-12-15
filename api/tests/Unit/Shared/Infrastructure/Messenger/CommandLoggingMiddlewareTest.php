@@ -14,6 +14,10 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Exception\HandlerFailedException;
+use Symfony\Component\Messenger\Middleware\MiddlewareInterface;
+use Symfony\Component\Messenger\Middleware\StackInterface;
+use Symfony\Component\Messenger\Middleware\StackMiddleware;
+use Symfony\Component\Messenger\Stamp\SentStamp;
 
 final class CommandLoggingMiddlewareTest extends TestCase
 {
@@ -42,6 +46,23 @@ final class CommandLoggingMiddlewareTest extends TestCase
         self::assertSame(['playlistId' => 'p-1', 'position' => 3], $record->context['payload']);
         self::assertSame('handled', $record->context['outcome']);
         self::assertIsFloat($record->context['duration_ms']);
+    }
+
+    #[Test]
+    public function a_command_sent_to_a_transport_is_logged_as_queued(): void
+    {
+        $sent = new StackMiddleware(new class implements MiddlewareInterface {
+            public function handle(Envelope $envelope, StackInterface $stack): Envelope
+            {
+                return $envelope->with(new SentStamp('Doctrine', 'library_reads'));
+            }
+        });
+
+        $this->middleware->handle(new Envelope(new SampleCommand('p-1', 3)), $sent);
+
+        $record = $this->log->getRecords()[0];
+        self::assertSame('command queued', $record->message);
+        self::assertSame('queued', $record->context['outcome']);
     }
 
     #[Test]

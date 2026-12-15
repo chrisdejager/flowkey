@@ -6,8 +6,8 @@ namespace App\Tests\Unit\Library\Domain;
 
 use App\Library\Domain\InvalidValue;
 use App\Library\Domain\LabelId;
+use App\Library\Domain\LibraryRead\LibraryReadId;
 use App\Library\Domain\PlaylistId;
-use App\Library\Domain\UserId;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -16,21 +16,21 @@ final class IdsTest extends TestCase
     private const string UUID = '019ab0c0-1111-7000-8000-000000000001';
 
     #[Test]
-    public function a_user_id_holds_a_uuid_also_as_string(): void
+    public function a_library_read_id_holds_a_uuid_also_as_string(): void
     {
-        $id = UserId::fromString(self::UUID);
+        $id = LibraryReadId::fromString(self::UUID);
 
         self::assertSame(self::UUID, $id->toString());
         self::assertSame(self::UUID, (string) $id);
     }
 
     #[Test]
-    public function a_user_id_rejects_anything_else(): void
+    public function a_library_read_id_rejects_anything_else(): void
     {
         $this->expectException(InvalidValue::class);
-        $this->expectExceptionMessage('A user id is a lowercase UUID, got "seeded".');
+        $this->expectExceptionMessage('A library read id is a lowercase UUID, got "run-1".');
 
-        UserId::fromString('seeded');
+        LibraryReadId::fromString('run-1');
     }
 
     #[Test]

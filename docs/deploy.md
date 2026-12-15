@@ -32,10 +32,16 @@ flowchart LR
   `docker/nginx/Dockerfile` (the Angular build plus `docker/nginx/prod.conf`). Both get the repo as the extra build
   context `app`, so the php image has one Dockerfile for dev and prod. Tag: the commit sha; for a pull request its head
   commit.
-- **`compose.deploy.yml`**: nginx, php, db and two volumes (database, fake source state). It is the only file the
-  server gets.
-- **Start of php** (`docker/php/prod-entrypoint.sh`): migrations, the fake source seeded from `fixtures/library-sample` the first
-  time only, then the index sync. So her inserts and removes survive a redeploy; removing the preview resets them.
+- **`compose.deploy.yml`**: nginx, php, the `worker` (the same php image running `messenger:consume library_reads`:
+  it reads a library after a login or "Refresh"; it restarts every hour and waits up to 90 s for a read on its way at
+  a stop), db and two volumes (database, fake source state). It is the only file the server gets.
+- **Settings** in the server's `.env` of an environment (compose passes them to php and the worker):
+  `FLOWKEY_SOURCE` (`fake` when unset: the fake source and the fake login "Test DJ") and `APP_SECRET` (signs the
+  remember-me cookie; on fakes the entrypoint makes a random one when it is empty, so every restart logs everyone out;
+  any other source refuses to start without it).
+- **Start of php** (`docker/php/prod-entrypoint.sh`): migrations and, on fakes, the fake source seeded from
+  `fixtures/library-sample` the first time only. It reads no library: the first login queues that read for the worker.
+  So her inserts and removes survive a redeploy; removing the preview resets them.
 - **Before a deploy of `main`**, compose-deploy dumps the database with the `dump` service in `compose.deploy.yml`
   (`pg_dump -Fc`) to
   `/var/apps/deploy-backups/flowkey--main/`; a failed dump stops the deploy. Her labels are real work, so this is the
@@ -85,5 +91,6 @@ the environment and her data; the dumps stay.
 The same images, tagged `local`, as their own compose project next to the dev stack:
 
 - `make preview`: build and start on `http://localhost:8090` (`FLOWKEY_PREVIEW_PORT`); keeps its data.
-- `make e2e`: `make preview`, the fake source reset to the fixtures, then Playwright (`web/e2e/`).
+- `make e2e`: the preview build from empty (its volumes removed: no user, no index), the fake source reset to the
+  fixtures, then Playwright (`web/e2e/`), whose flows log in first.
 - Stop it: `docker compose -p flowkey-preview down` (add `--volumes` to drop its data).

@@ -1,0 +1,13 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Account\Domain;
+
+/** What a source exchanges for a new access token; plain here, encrypted at rest by the infrastructure. */
+final readonly class RefreshToken
+{
+    public function __construct(public string $value)
+    {
+    }
+}

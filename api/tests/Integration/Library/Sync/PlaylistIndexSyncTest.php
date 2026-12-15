@@ -12,7 +12,7 @@ use App\Library\Application\Sync\RecordingResolver;
 use App\Library\Application\Sync\SyncReport;
 use App\Library\Domain\PlaylistReference;
 use App\Library\Domain\Source;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 use App\Library\Infrastructure\Dbal\DbalAudioFeatureStore;
 use App\Library\Infrastructure\Dbal\DbalFoundOnStore;
 use App\Library\Infrastructure\Dbal\DbalLikedSongStore;
@@ -30,7 +30,7 @@ use App\Library\Infrastructure\Fake\FakePlaylist;
 use App\Library\Infrastructure\Fake\FakeTrack;
 use App\Library\Infrastructure\Fake\FakeSourceState;
 use App\Library\Infrastructure\Fake\InMemoryFakeSourceStore;
-use App\Library\Infrastructure\SeededCurrentUser;
+use App\Tests\Support\TestUser;
 use App\Tests\Integration\DatabaseTestCase;
 use App\Tests\Support\FakeSource;
 use Monolog\Handler\TestHandler;
@@ -53,7 +53,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
         $this->sourceLog = new TestHandler();
         $this->syncLog = new TestHandler();
         $this->sync = $this->sync(new FakeAudioFeatureProvider($this->source));
-        $this->user = UserId::fromString(SeededCurrentUser::ID);
+        $this->user = UserId::fromString(TestUser::ID);
     }
 
     #[Test]

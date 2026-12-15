@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Library\Application\Sync;
 
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 
 interface FoundOnStore
 {

@@ -1,0 +1,8 @@
+# Routes without a controller: the firewall answers them (config/packages/security.yaml).
+api_auth_callback:
+    path: /api/auth/callback
+    methods: [GET]
+
+api_auth_logout:
+    path: /api/auth/logout
+    methods: [POST]

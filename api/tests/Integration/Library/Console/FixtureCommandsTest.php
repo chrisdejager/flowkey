@@ -6,22 +6,24 @@ namespace App\Tests\Integration\Library\Console;
 
 use App\Library\Infrastructure\Fake\FakeSourceStore;
 use App\Tests\Integration\DatabaseTestCase;
+use App\Tests\Support\TestUser;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
- * `make fixtures`: seed the fake source from the sample export, then refresh the index through the command bus.
+ * `make fixtures` seeds the fake source from the sample export; `flowkey:library:read` reads it for a user in the
+ * foreground, as the worker does.
  */
 final class FixtureCommandsTest extends DatabaseTestCase
 {
     private const string SAMPLE = '../fixtures/exportify-sample';
 
     #[Test]
-    public function seed_then_refresh_indexes_the_twelve_sample_playlists_and_a_rerun_changes_nothing(): void
+    public function seed_then_read_indexes_the_twelve_sample_playlists_and_a_rerun_changes_nothing(): void
     {
         $seed = $this->command('flowkey:fake-source:seed');
-        $refresh = $this->command('flowkey:index:refresh');
+        $read = $this->command('flowkey:library:read');
 
         self::assertSame(0, $seed->execute(['directory' => self::SAMPLE]));
         self::assertStringContainsString('The fake source holds the 12 playlists of ../fixtures/exportify-sample.', self::oneLine($seed));
@@ -29,20 +31,31 @@ final class FixtureCommandsTest extends DatabaseTestCase
         self::assertInstanceOf(FakeSourceStore::class, $store);
         self::assertCount(12, $store->load()->playlists);
 
-        self::assertSame(0, $refresh->execute([]));
-        self::assertStringContainsString('The index holds 12 playlists.', self::oneLine($refresh));
+        self::assertSame(0, $read->execute(['user' => TestUser::ID]));
+        self::assertStringContainsString('Read 12 playlists (12 new, 0 changed) and 29 Liked songs.', self::oneLine($read));
         $versions = $this->connection()->fetchFirstColumn('SELECT version FROM playlist ORDER BY id');
 
-        self::assertSame(0, $refresh->execute([]));
+        self::assertSame(0, $read->execute(['user' => TestUser::ID]));
+        self::assertStringContainsString('Read 12 playlists (0 new, 0 changed) and 29 Liked songs.', self::oneLine($read));
         self::assertSame($versions, $this->connection()->fetchFirstColumn('SELECT version FROM playlist ORDER BY id'));
         self::assertSame(12, $this->connection()->fetchOne('SELECT count(*) FROM playlist'));
+    }
+
+    #[Test]
+    public function read_refuses_a_user_id_that_is_no_uuid(): void
+    {
+        $read = $this->command('flowkey:library:read');
+
+        self::assertSame(2, $read->execute(['user' => 'test-dj']));
+        self::assertStringContainsString('A user id is a lowercase UUID, got "test-dj".', self::oneLine($read));
+        self::assertSame(0, $this->connection()->fetchOne('SELECT count(*) FROM playlist'));
     }
 
     #[Test]
     public function remove_item_changes_the_fake_source_behind_the_apps_back_and_the_next_refresh_sees_it(): void
     {
         $this->command('flowkey:fake-source:seed')->execute(['directory' => self::SAMPLE]);
-        $this->command('flowkey:index:refresh')->execute([]);
+        $this->command('flowkey:library:read')->execute(['user' => TestUser::ID]);
         $store = self::getContainer()->get(FakeSourceStore::class);
         self::assertInstanceOf(FakeSourceStore::class, $store);
         $before = $store->load()->playlist('perjantaitanssit_21_11_2026');

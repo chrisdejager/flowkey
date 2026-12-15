@@ -1,28 +1,42 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { App } from './app';
 import { appConfig } from './app.config';
+import { Me } from './api/types';
 import { PlayerStore } from './player/player.store';
+
+const TEST_DJ: Me = { name: 'Test DJ', testData: true, library: 'ready' };
 
 describe('App', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({ providers: [...appConfig.providers, provideHttpClientTesting()] });
   });
 
-  it('before the first navigation pins no player bar and Labels leads to /labels', async () => {
+  /** Creates the app and navigates to a guarded screen, answering the guard's GET /api/me with her. */
+  async function openAs(url: string, me: Me = TEST_DJ): Promise<ComponentFixture<App>> {
+    const fixture = TestBed.createComponent(App);
+    const navigation = TestBed.inject(Router).navigateByUrl(url);
+    await new Promise((resolve) => setTimeout(resolve));
+    TestBed.inject(HttpTestingController).expectOne('/api/me').flush(me);
+    await navigation;
+    await fixture.whenStable();
+    return fixture;
+  }
+
+  it('before the first navigation shows neither banner, header nor player bar', async () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
     const root = fixture.nativeElement as HTMLElement;
 
-    expect(root.querySelector('app-player-bar footer')).toBeNull();
-    expect(root.querySelector('header .btn')?.getAttribute('href')).toBe('/labels');
+    expect(root.querySelector('.test-data')).toBeNull();
+    expect(root.querySelector('header')).toBeNull();
+    expect(root.querySelector('app-player-bar')).toBeNull();
+    expect(root.querySelector('main')).not.toBeNull();
   });
 
-  it('says above the header, on every screen, that the library is test data', async () => {
-    const fixture = TestBed.createComponent(App);
-    await fixture.whenStable();
-    const root = fixture.nativeElement as HTMLElement;
+  it('says above the header, on every screen, that the library is test data when it runs on fakes', async () => {
+    const root = (await openAs('/')).nativeElement as HTMLElement;
     const banner = root.firstElementChild;
 
     expect(banner?.getAttribute('role')).toBe('note');
@@ -31,10 +45,58 @@ describe('App', () => {
     expect(banner?.querySelector('strong')?.textContent).toBe('Test data');
   });
 
-  it('shows the playlist picker on / under the Flowkey header', async () => {
-    const fixture = TestBed.createComponent(App);
-    await TestBed.inject(Router).navigateByUrl('/');
+  it('shows no banner on her real library', async () => {
+    const root = (await openAs('/', { ...TEST_DJ, testData: false })).nativeElement as HTMLElement;
+
+    expect(root.querySelector('.test-data')).toBeNull();
+    expect(root.firstElementChild?.tagName).toBe('HEADER');
+  });
+
+  it('says who is signed in, and Log out ends the session and opens the login screen without the header', async () => {
+    const fixture = await openAs('/');
+    const root = fixture.nativeElement as HTMLElement;
+    const http = TestBed.inject(HttpTestingController);
+
+    expect(root.querySelector('header .account')?.textContent.trim()).toBe('Signed in as Test DJ');
+    const logOut = [...root.querySelectorAll<HTMLButtonElement>('header button')].find((button) => button.textContent.trim() === 'Log out');
+    logOut!.click();
+    http.expectOne({ method: 'POST', url: '/api/auth/logout' }).flush(null, { status: 204, statusText: 'No Content' });
+    await new Promise((resolve) => setTimeout(resolve));
     await fixture.whenStable();
+
+    expect(TestBed.inject(Router).url).toBe('/login');
+    expect(root.querySelector('header')).toBeNull();
+    expect(root.querySelector('.test-data')).toBeNull();
+    expect(root.querySelector('app-player-bar')).toBeNull();
+    expect(root.querySelector('main app-login-page a')?.textContent).toBe('Log in with Spotify');
+    expect(document.title).toBe('Flowkey – log in');
+  });
+
+  it('sends her to the login screen when nobody is logged in', async () => {
+    const fixture = TestBed.createComponent(App);
+    const navigation = TestBed.inject(Router).navigateByUrl('/labels');
+    await new Promise((resolve) => setTimeout(resolve));
+    TestBed.inject(HttpTestingController).expectOne('/api/me').flush({ error: 'not_logged_in', requestId: 'r-1' }, { status: 401, statusText: 'Unauthorized' });
+    await navigation;
+    await fixture.whenStable();
+
+    expect(TestBed.inject(Router).url).toBe('/login');
+    expect((fixture.nativeElement as HTMLElement).querySelector('header')).toBeNull();
+  });
+
+  it('sends her to the reading screen while her library is read the first time, without the header', async () => {
+    const fixture = await openAs('/', { ...TEST_DJ, library: 'reading' });
+    const root = fixture.nativeElement as HTMLElement;
+
+    expect(TestBed.inject(Router).url).toBe('/reading');
+    expect(root.querySelector('header')).toBeNull();
+    expect(root.querySelector('main app-reading-page h1')?.textContent).toBe('Reading your Spotify library');
+    expect(document.title).toBe('Flowkey – reading your library');
+    TestBed.inject(HttpTestingController).expectNone('/api/index');
+  });
+
+  it('shows the playlist picker on / under the Flowkey header', async () => {
+    const fixture = await openAs('/');
     TestBed.inject(HttpTestingController).expectOne('/api/playlists').flush([]);
     await fixture.whenStable();
 
@@ -47,9 +109,7 @@ describe('App', () => {
   });
 
   it('shows the index status and a Refresh button in the header, and Refresh reads the status again', async () => {
-    const fixture = TestBed.createComponent(App);
-    await TestBed.inject(Router).navigateByUrl('/');
-    await fixture.whenStable();
+    const fixture = await openAs('/');
     const http = TestBed.inject(HttpTestingController);
     http.expectOne('/api/playlists').flush([]);
     http.expectOne('/api/index').flush({ tracks: 10083, withKeyAndBpm: 7412 });
@@ -58,7 +118,7 @@ describe('App', () => {
     const root = fixture.nativeElement as HTMLElement;
     const refresh = (): HTMLButtonElement => root.querySelector<HTMLButtonElement>('header button')!;
 
-    expect(root.querySelector('header .sub')?.textContent).toBe('Index: 7,412 of 10,083 tracks with key/BPM');
+    expect(root.querySelector('header .index')?.textContent).toBe('Index: 7,412 of 10,083 tracks with key/BPM');
     expect(refresh().textContent.trim()).toBe('Refresh');
 
     refresh().click();
@@ -66,24 +126,24 @@ describe('App', () => {
     expect(refresh().disabled).toBe(true);
     http.expectOne({ method: 'POST', url: '/api/commands/refresh-index' }).flush(null, { status: 204, statusText: 'No Content' });
     await new Promise((resolve) => setTimeout(resolve));
+    http.expectOne('/api/sync').flush({ state: 'done', finishedAt: '2026-12-15T10:00:00Z', error: null });
+    await new Promise((resolve) => setTimeout(resolve));
     http.expectOne('/api/index').flush({ tracks: 10100, withKeyAndBpm: 7500 });
     await new Promise((resolve) => setTimeout(resolve));
     await fixture.whenStable();
 
-    expect(root.querySelector('header .sub')?.textContent).toBe('Index: 7,500 of 10,100 tracks with key/BPM');
+    expect(root.querySelector('header .index')?.textContent).toBe('Index: 7,500 of 10,100 tracks with key/BPM');
     expect(refresh().disabled).toBe(false);
   });
 
   it('shows a failed index refresh in the header with its request id', async () => {
-    const fixture = TestBed.createComponent(App);
-    await TestBed.inject(Router).navigateByUrl('/');
-    await fixture.whenStable();
+    const fixture = await openAs('/');
     const http = TestBed.inject(HttpTestingController);
     http.expectOne('/api/playlists').flush([]);
     http.expectOne('/api/index').flush({ error: 'boom', requestId: 'r-1' }, { status: 500, statusText: 'Server Error' });
     await fixture.whenStable();
     const root = fixture.nativeElement as HTMLElement;
-    expect(root.querySelector('header .sub')).toBeNull();
+    expect(root.querySelector('header .index')).toBeNull();
 
     root.querySelector<HTMLButtonElement>('header button')!.click();
     http.expectOne('/api/commands/refresh-index').flush({ error: 'boom', requestId: 'r-2' }, { status: 500, statusText: 'Server Error' });
@@ -94,9 +154,7 @@ describe('App', () => {
   });
 
   it('opens a playlist on /set/:playlistId', async () => {
-    const fixture = TestBed.createComponent(App);
-    await TestBed.inject(Router).navigateByUrl('/set/p-1');
-    await fixture.whenStable();
+    const fixture = await openAs('/set/p-1');
     TestBed.inject(HttpTestingController)
       .expectOne('/api/playlists/p-1')
       .flush({ id: 'p-1', name: 'Perjantaitanssit 21.11.2026', snapshotId: 's1', editable: true, items: [] });
@@ -108,10 +166,8 @@ describe('App', () => {
   });
 
   it('on a set screen pins the player bar before anything was played, and the Labels link knows the way back, also from the labels screen', async () => {
-    const fixture = TestBed.createComponent(App);
+    const fixture = await openAs('/set/p-1');
     const router = TestBed.inject(Router);
-    await router.navigateByUrl('/set/p-1');
-    await fixture.whenStable();
     const http = TestBed.inject(HttpTestingController);
     http.expectOne('/api/playlists/p-1').flush({ id: 'p-1', name: 'Perjantaitanssit 21.11.2026', snapshotId: 's1', editable: true, items: [] });
     http.expectOne('/api/labels').flush([]);
@@ -135,9 +191,7 @@ describe('App', () => {
   });
 
   it('opens the labels screen on /labels', async () => {
-    const fixture = TestBed.createComponent(App);
-    await TestBed.inject(Router).navigateByUrl('/labels');
-    await fixture.whenStable();
+    const fixture = await openAs('/labels');
     const http = TestBed.inject(HttpTestingController);
     http.expectOne('/api/labels').flush([]);
     http.expectOne('/api/playlists').flush([]);
@@ -150,9 +204,7 @@ describe('App', () => {
   });
 
   it('shows the player bar under the page once a track is played', async () => {
-    const fixture = TestBed.createComponent(App);
-    await TestBed.inject(Router).navigateByUrl('/');
-    await fixture.whenStable();
+    const fixture = await openAs('/');
     const http = TestBed.inject(HttpTestingController);
     http.expectOne('/api/playlists').flush([]);
     const root = fixture.nativeElement as HTMLElement;

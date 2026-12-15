@@ -1,14 +1,16 @@
 # Architecture
 
-The current state of Flowkey: phase 1 (interaction, offline) as built. Brought over from
+The current state of Flowkey: phase 1 (interaction, offline) as built, plus the slices of phase 2 (Spotify) built so
+far: slice 1 adds the login, the `Account` context and the library read by a worker, all on fakes. Brought over from
 `plans/phase-1-interaction/02-architecture.md`, which phase 1 kept current slice by slice; that plan file is now
-frozen and this page is updated by every slice from phase 2 on. Phase 2 (Spotify) is designed in
-`plans/phase-2-spotify/02-architecture.md`. *Decisions* below are phase 1's, with why.
+frozen and this page is updated by every slice from phase 2 on. Phase 2 is designed in
+`plans/phase-2-spotify/02-architecture.md`. *Decisions* below are phase 1's, with why, and what phase 2 changed.
 
 ## Fit
 
-Three containers in docker compose. On the VPS, where she tries phase 1 as a branch preview, the host nginx of
-branch-previews sits in front (decision 11). The API talks to three ports; in this phase every port has a fake adapter only.
+Four containers in docker compose: web, api, the worker that reads her library, and the database. On the VPS, where
+she tries Flowkey as a branch preview, the host nginx of branch-previews sits in front (decision 11). The API talks to
+four ports; `FLOWKEY_SOURCE` picks the adapters (`fake` now; `spotify` comes in slice 2 of phase 2).
 The spike against the real Spotify API is throwaway code in `spike/`, outside the app.
 
 ```mermaid
@@ -18,12 +20,14 @@ flowchart LR
     subgraph compose[docker compose, on the VPS and locally]
         web[web<br/>Angular 22]
         api[api<br/>nginx + PHP-FPM, Symfony 8.1]
+        worker[worker<br/>messenger:consume library_reads]
         db[(db<br/>PostgreSQL 18)]
     end
-    subgraph fakes[fake adapters, phase 1]
+    subgraph fakes[fake adapters, FLOWKEY_SOURCE=fake]
         src[FakeMusicSource<br/>state in var/fake-source/]
         player[FakePlayer<br/>logs commands]
         feat[FakeAudioFeatureProvider<br/>key/BPM from fixtures]
+        idp[FakeIdentityProvider<br/>logs in Test DJ]
     end
     fixtures[/fixtures/<br/>from her Exportify export/]
     spike[spike/<br/>throwaway scripts]
@@ -33,8 +37,12 @@ flowchart LR
     edge -- unix socket per preview --> api
     api -- serves the built app --> web
     api --> db
+    api -- queues ReadLibrary in messenger_messages --> db
+    worker -- consumes --> db
     api -- MusicSource --> src
     api -- Player --> player
+    api -- IdentityProvider --> idp
+    worker -- MusicSource, AudioFeatureProvider --> src
     api -- AudioFeatureProvider --> feat
     fixtures --> src
     fixtures --> feat
@@ -48,12 +56,15 @@ flowchart LR
   server serves `web/` and proxies `/api`; no basic auth.
 - Deploy: CI (`prod-images.yml`) builds the prod images on every push, tagged with the commit, and the branch-previews
   workflow tells the server to pull them and run `compose.preview.yml`; nothing is built on the server. At start the
-  php container migrates, seeds the fake source from the fixtures the first time only, and syncs the index. The fake
-  source's state lives in a named volume, so it survives a redeploy; removing the preview resets it.
-  `docs/deploy.md`.
-- No scheduler container yet: the nightly sync is phase 3. Phase 1 runs the index sync on "Refresh" and from
-  `make fixtures`.
-- No login: one user is seeded and `CurrentUser` returns them. Spotify login is phase 2.
+  php container migrates and, on fakes, seeds the fake source from the fixtures the first time only; it reads no
+  library itself, as there is no user before the first login. The worker runs the same image. The fake source's
+  state lives in a named volume, so it survives a redeploy; removing the preview resets it. `docs/deploy.md`.
+- The library read (all her playlists and Liked songs into the index) runs in the `worker` container: the first login
+  and "Refresh" queue a `ReadLibrary` message on Messenger's Doctrine transport (table `messenger_messages`, queue
+  `library_reads`), the worker consumes it. No scheduler container yet: the nightly read is phase 3.
+- Login: every `/api` route but `/api/auth/*` needs a session (Symfony Security, one firewall, remember-me for a
+  year). On fakes, "Log in with Spotify" logs in the fake identity "Test DJ" without leaving the app. Who a request
+  or a worker run is for is the *acting user* (`Shared\Application\ActingUser`), which `Library`'s `CurrentUser` reads.
 
 ## Domain map
 
@@ -61,9 +72,10 @@ flowchart LR
 | --- | --- | --- |
 | `Library` | core | Recordings, key/BPM, her playlists and Liked songs as indexed, labels, found on, matching, playlist changes, the index sync |
 | `Playback` | supporting | The one-way remote control: play at a position, pause, seek |
-| Source adapters | generic | One per music source behind `MusicSource` and `Player`: `Fake` now, `Spotify` in phase 2 |
-| Key/BPM providers | generic | Behind `AudioFeatureProvider`: `Fake` now, the provider chain in phase 3 |
-| `Shared` | technical | Request id, logging, `CommandBus`, error-code mapping. No domain |
+| `Account` | supporting | Users and their source account (source, external id, display name), login (`LogIn`) and the security glue. No tokens yet (slice 2) |
+| Source adapters | generic | One per music source behind `MusicSource`, `Player` and `IdentityProvider`, chosen by `FLOWKEY_SOURCE` (`SourceAdapters`): `Fake` now, `Spotify` from slice 2 |
+| Key/BPM providers | generic | Behind `AudioFeatureProvider`: `Fake` now, the provider chain in phase 3. Without a provider the fill step is skipped |
+| `Shared` | technical | Request id, logging, `CommandBus`, error-code mapping, `UserId` and the acting user (who a request or a worker run is for). No domain |
 
 `Library` stays one context: matching needs recordings, Liked songs, labels and found on together, and splitting them
 now would only add translation between contexts we do not need yet. `Playback` knows nothing of `Library`; the UI hands
@@ -76,30 +88,46 @@ flowchart TB
     end
     subgraph supporting[supporting]
         playback[Playback]
+        account[Account]
     end
     subgraph generic[generic]
         source[Source adapters<br/>Fake, later Spotify]
         provider[Key/BPM providers<br/>Fake, later chain]
     end
+    shared[Shared: UserId, acting user]
     ui[UI layer<br/>composes responses]
     ui --> library
     ui --> playback
+    ui --> account
     source -- implements MusicSource --> library
     source -- implements Player --> playback
+    source -- implements IdentityProvider --> account
     provider -- implements AudioFeatureProvider --> library
+    library --> shared
+    playback --> shared
+    account --> shared
 ```
 
-Dependencies point to the core: adapters implement ports that `Library` and `Playback` own. `Library` and `Playback`
-do not depend on each other.
+Dependencies point to the core: adapters implement ports that `Library`, `Playback` and `Account` own. The three do
+not depend on each other (the architecture test checks it). The security layer (`Account\UI\Security`) sets the acting
+user from the session on every request (`ActingUserSubscriber`); the worker sets it per run (`ReadLibraryHandler`).
+After a login, `CallbackAuthenticator` dispatches `Library`'s `QueueLibraryRead`: UI code may use any context's
+commands.
 
 ## Endpoints
 
 Queries are plain `GET` → query handler. Commands are `POST /api/commands/<name>` with primitives, answering `204`, or
 an error code (see *Decisions* 7). All ids are our own UUIDs; a source reference only appears where the UI must hand it
-to `Playback` or link to Spotify.
+to `Playback` or link to Spotify. Every `/api` route but those under `/api/auth/` answers `401 not_logged_in` without
+a session (`JsonEntryPoint`).
 
 | Verb + route | Purpose |
 | --- | --- |
+| `GET /api/auth/login` | Starts the login: a new `state` and PKCE verifier in the session, `302` to the source's authorize page (fake: straight to the callback with code `fake:fake-dj`) |
+| `GET /api/auth/callback?code&state` | `CallbackAuthenticator`: checks `state`, `LogIn` (exchange, profile, user and source account), logs in with remember-me, queues the first library read unless one is done, `302 /`. A refusal goes `302 /login?error=not_allowed` (not an allowed tester) or `?error=login_failed` |
+| `POST /api/auth/logout` | Ends the session and the remember-me cookie; `204` |
+| `GET /api/me` | `{name, testData, library: reading\|ready}`: who is logged in, whether this runs on fakes (the banner), whether her first read is done |
+| `GET /api/sync` | Her latest library read `{state: queued\|running\|done\|failed, finishedAt, error}`; `404` before the first. The reading screen and "Refresh" ask every 2 s while one is on its way |
 | `GET /api/playlists` | Her playlists to open as source playlist (name, track count, editable) |
 | `GET /api/playlists/{id}` | One playlist with every item: position, title, artists, key, BPM, duration, labels, found year, source reference, snapshot id. Serves the source playlist and an opened playlist in mode Playlists |
 | `GET /api/playlists/{id}/items/{position}/suggestions?labels=…&sort=found\|release\|bpm` | Matches for the track at that position (Matching rules), each with its duration; a bad `labels` or `sort` answers `400 invalid_query` |
@@ -109,7 +137,7 @@ to `Playback` or link to Spotify.
 | `POST /api/commands/insert-track` | `{playlistId, snapshotId, position, source, reference}`: insert one track at a position; `409 playlist_changed` / `playlist_not_editable` / `change_refused`, `400 invalid_command` for a malformed body |
 | `POST /api/commands/remove-track` | `{playlistId, snapshotId, position, source, reference}`: remove the one item at that position (the track must be the one there); `409 playlist_changed` / `playlist_not_editable` / `change_refused`, `404 no_item_at_position` |
 | `POST /api/commands/refresh-source-playlist` | `{playlistId}`: sync 2, reload only when the snapshot id changed |
-| `POST /api/commands/refresh-index` | Sync 1 for all her playlists and Liked songs, synchronous in phase 1 |
+| `POST /api/commands/refresh-index` | Queues a library read (sync 1 for all her playlists and Liked songs, by the worker) and answers `204` at once; none while one is queued or running |
 | `POST /api/commands/create-label` | `{labelId, name}`, the id made by the client so a retry is a no-op |
 | `POST /api/commands/link-label-playlist` / `unlink-label-playlist` | `{labelId, playlistId}` |
 | `POST /api/commands/correct-bpm` | `{recordingId, factor}`: her BPM correction (slice 14, spec US10), factor 0.5 or 2, 1 takes it away; idempotent. Items and suggestions carry `recordingId` and `bpmFactor`, their `bpm` corrected |
@@ -129,6 +157,8 @@ are computed in the domain and passed to SQL as parameters.
 erDiagram
     recording ||--o{ source_reference : "known in a source as"
     recording ||--o| audio_features : has
+    app_user ||--o{ source_account : "logs in as"
+    app_user ||--o{ sync_run : "library reads"
     app_user ||--o{ playlist : owns
     app_user ||--o{ liked_song : likes
     app_user ||--o{ label : defines
@@ -167,6 +197,23 @@ erDiagram
     }
     app_user {
         uuid id PK
+        text display_name "from the source's profile"
+        timestamptz created_at
+    }
+    source_account {
+        uuid user_id PK
+        text source PK "fake, later spotify"
+        text external_id "unique per source"
+    }
+    sync_run {
+        uuid id PK
+        uuid user_id FK "one queued or running per user"
+        text trigger "first_login or refresh"
+        text state "queued, running, done or failed"
+        timestamptz queued_at
+        timestamptz started_at "nullable"
+        timestamptz finished_at "set when done or failed"
+        text error "set when failed"
     }
     playlist {
         uuid id PK
@@ -242,7 +289,12 @@ Query outlines:
 - **Found on, on sync**: `INSERT … ON CONFLICT DO UPDATE SET found_on = least(found_on.found_on, excluded.found_on)`.
 
 Indexes beyond the keys: `source_reference(recording_id)`, `recording(isrc)`, `playlist(user_id, source,
-external_id)` unique, `playlist_item(source, external_id)`, `audio_features(camelot_key, bpm)`.
+external_id)` unique, `playlist_item(source, external_id)`, `audio_features(camelot_key, bpm)`, `source_account(source,
+external_id)` unique, `sync_run(user_id) WHERE state IN ('queued', 'running')` unique (`sync_run_active`: a second
+queue is a no-op, `INSERT … ON CONFLICT DO NOTHING`).
+
+`messenger_messages` is Messenger's own table for the Doctrine transport (migration `Version20261215000002`,
+`auto_setup` off); the worker reads queue `library_reads` from it. A `sync_run` row is the `LibraryRead` aggregate.
 
 ## Flow
 
@@ -292,12 +344,55 @@ The player bar is frontend-only state: after `play` the client counts the progre
 `visibilitychange`, and on focus resets the bar and sends `refresh-source-playlist`. It never asks the source what is
 playing. `refresh-source-playlist` answers `204` whether or not the snapshot changed (`404 unknown_playlist`); the web then
 reads `GET /api/playlists/{id}` and changes nothing on screen when the snapshot id is the one it shows. `refresh-index` answers
-`204` when the sync is done; the header then reads `GET /api/index` (`{tracks, withKeyAndBpm}`).
+`204` once the read is queued; the header asks `GET /api/sync` every 2 s until it is done, then reads `GET /api/index`
+(`{tracks, withKeyAndBpm}`).
+
+**Login and the first read** (on fakes; with Spotify the authorize step leaves the app, slice 2):
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor DJ
+    participant Web as web (Angular)
+    participant Auth as auth (LoginController, CallbackAuthenticator)
+    participant Account as Account (LogIn)
+    participant Library as Library (QueueLibraryRead)
+    participant DB as db
+    participant Worker as worker (ReadLibraryHandler)
+
+    DJ->>Web: opens Flowkey
+    Web->>Auth: GET /api/me (sessionGuard)
+    Auth-->>Web: 401 not_logged_in
+    Web->>DJ: /login
+    DJ->>Auth: GET /api/auth/login
+    Auth->>DJ: 302 /api/auth/callback?code=fake:fake-dj&state (fake identity)
+    DJ->>Auth: GET /api/auth/callback
+    Auth->>Account: LogIn(code, verifier): exchange, profile
+    Account->>DB: app_user + source_account
+    Auth->>Library: QueueLibraryRead(user, first_login)
+    Library->>DB: sync_run queued + ReadLibrary in messenger_messages (one transaction)
+    Auth->>DJ: 302 / with session and remember-me cookie
+    Web->>Auth: GET /api/me
+    Auth-->>Web: library reading
+    Web->>DJ: /reading, a spinner
+    Worker->>DB: ReadLibrary(runId), acting user = hers, run running
+    Worker->>Worker: PlaylistIndexSync.syncAll (playlists, Liked songs, fill)
+    Worker->>DB: run done
+    loop every 2 s while reading
+        Web->>Auth: GET /api/sync
+    end
+    Web->>DJ: the picker
+```
+
+A failed read is marked `failed` with `error = source_error` and logged; the message is not retried
+(`max_retries: 0`), "Try again" or "Refresh" queues a new one.
 
 ## Debugging & observability
 
 - Request id (`X-Request-Id`, taken from the request or generated) in every response, error body and log line.
-- Monolog JSON to stderr; a Messenger middleware logs each command: name, payload, duration, outcome.
+- Monolog JSON to stderr; a Messenger middleware logs each command: name, payload, duration, outcome (`queued` when
+  it went to the worker's transport). The worker logs `library_read.done` (run id, user, counts) or
+  `library_read.failed`; `make worker-logs` follows it.
 - The fake adapters log every call at `info` (`fake_source.insert`, `fake_player.play`), so a session shows what
   Spotify would have received.
 - Xdebug in trigger mode, on by default in dev. `docs/debugging.md` is written in slice 1.
@@ -309,7 +404,8 @@ reads `GET /api/playlists/{id}` and changes nothing on screen when the snapshot 
 At runtime only the host nginx of branch-previews on the VPS; the basic auth lives in an htpasswd file on the server
 (a hash, never the password itself), outside the repo. CI needs the repository variables `PREVIEW_SSH_HOST` and
 `PREVIEW_SSH_KNOWN_HOSTS` and the secret `PREVIEW_SSH_KEY` (a key that can only run `preview`), `docs/deploy.md`. No third-party API
-at runtime. The spike only, from `spike/` with a local `.env` that is never committed:
+at runtime. On the VPS the server's `.env` may set `FLOWKEY_SOURCE` and `APP_SECRET` (the key of the remember-me cookie;
+on fakes the entrypoint makes one when it is empty). The spike only, from `spike/` with a local `.env` that is never committed:
 `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_REDIRECT_URI`. Her Exportify export stays outside the repo;
 a converter turns a chosen subset into `fixtures/`.
 
@@ -323,7 +419,7 @@ The Spotify adapter for `Playback` (phase 2) maps Spotify's `404 NO_ACTIVE_DEVIC
    per recording, not per Spotify id. Cheapest form: one join table, no merging logic beyond ISRC.
 2. **Global versus per-user rows.** Recordings, source references and key/BPM are global; playlists, items, Liked
    songs, labels and found on carry `user_id`. Protects: more users later without a data migration. Cheapest form:
-   one seeded user, no accounts.
+   one seeded user, no accounts (phase 2 slice 1: real users from the login, `app_user` and `source_account`).
 3. **Found on is stored and only moves earlier.** When she removes a track from every playlist, Spotify forgets its
    `added_at`; recomputing found on from the current playlists would then make a classic look new. Protects: "a
    classic keeps the year it was found". Cheapest form: one table updated with `least()` on every sync.
@@ -338,7 +434,7 @@ The Spotify adapter for `Playback` (phase 2) maps Spotify's `404 NO_ACTIVE_DEVIC
    insert relative to the selected item.
 
 Two-way doors, deliberately light: the HTTP API (only our own web client uses it), the Angular state, the fake
-adapters, the synchronous index refresh, the fixture format, the host nginx config and the deploy.
+adapters, the fixture format, the host nginx config and the deploy.
 
 ## Decisions (phase 1)
 
@@ -359,12 +455,16 @@ adapters, the synchronous index refresh, the fixture format, the host nginx conf
    equals Spotify again (US8). Alternative: index first with a rollback, which can leave the two apart.
 6. Index refresh is a synchronous command in phase 1 (the fake answers in milliseconds). Phase 2 decides between the
    cron container and a background run once a real sync of ~1,000 playlists is measured.
+   Changed in phase 2 (Gate 2, Chris, 2026-12-15): a background run, the `ReadLibrary` message on Messenger's Doctrine
+   transport, consumed by the `worker` container; every other command stays synchronous.
 7. Errors: one exception → status + code map in `Library\UI` and `Playback\UI`: `playlist_changed` (409),
    `playlist_not_editable` (409), `change_refused` (409), `no_active_device` (409), `unknown_label` (404),
    `label_name_taken` (409), `invalid_label_name` (400); `invalid_command` (400) for a command body of the wrong shape and `invalid_query` (400) for a bad query string (`Shared\UI`);
    `unknown_playlist` (404) and `no_item_at_position` (404) for a playlist or position that is not there.
 8. No authentication in phase 1; a fixed seeded user behind `CurrentUser`. Phase 2 replaces it with the Spotify
-   login.
+   login. Changed in phase 2 slice 1: Symfony Security with a custom authenticator for the callback, remember-me for a
+   year, the acting user behind `CurrentUser`; the seeded user and the phase 1 test data are gone (migration
+   `Version20261215000001`).
 9. The spike lives in `spike/`, outside `make quality`, and is removed at the end of the phase; `spike.md` is the
    record.
 10. Opening a source playlist: a plain list of her editable playlists (`GET /api/playlists`), not mocked at Gate 1 —

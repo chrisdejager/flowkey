@@ -1,0 +1,31 @@
+# Logging in (Gate 2, decision 3): one firewall over /api. Her source logs her in (LoginController starts it,
+# CallbackAuthenticator finishes it); a session plus a remember-me cookie keep her logged in until she logs out, also
+# across a deploy. CSRF: the session cookie is SameSite=Lax and commands only take JSON, which a cross-site form
+# cannot send.
+security:
+    providers:
+        accounts:
+            id: App\Account\UI\Security\AccountUserProvider
+
+    firewalls:
+        api:
+            pattern: ^/api/
+            lazy: true
+            provider: accounts
+            custom_authenticators:
+                - App\Account\UI\Security\CallbackAuthenticator
+            # Without a session: 401 not_logged_in, never a redirect.
+            entry_point: App\Account\UI\Security\JsonEntryPoint
+            remember_me:
+                secret: '%kernel.secret%'
+                lifetime: 31536000 # a year: "logged in until she logs out"
+                samesite: lax
+                # Signed with the user id and the expiry: SecurityUser has no password to sign (the default).
+                signature_properties: [userIdentifier]
+            logout:
+                # A route name, so its POST-only method counts: a GET does not log her out.
+                path: api_auth_logout
+
+    access_control:
+        - { path: ^/api/auth/, roles: PUBLIC_ACCESS }
+        - { path: ^/api/, roles: ROLE_USER }

@@ -10,12 +10,12 @@ use App\Library\Domain\Playlist\NoItemAtPosition;
 use App\Library\Domain\Playlist\UnknownPlaylist;
 use App\Library\Domain\PlaylistId;
 use App\Library\Domain\Position;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 use App\Library\Infrastructure\Dbal\Query\DbalPlaylistsOfTrackQuery;
 use App\Library\Infrastructure\Fake\FakePlaylist;
 use App\Library\Infrastructure\Fake\FakeSourceState;
 use App\Library\Infrastructure\Fake\FakeSourceStore;
-use App\Library\Infrastructure\SeededCurrentUser;
+use App\Tests\Support\TestUser;
 use App\Tests\Integration\DatabaseTestCase;
 use App\Tests\Support\FakeSource;
 use PHPUnit\Framework\Attributes\Test;
@@ -27,7 +27,7 @@ final class DbalPlaylistsOfTrackQueryTest extends DatabaseTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->user = UserId::fromString(SeededCurrentUser::ID);
+        $this->user = UserId::fromString(TestUser::ID);
     }
 
     #[Test]
@@ -68,7 +68,7 @@ final class DbalPlaylistsOfTrackQueryTest extends DatabaseTestCase
     public function not_the_playlists_of_someone_else(): void
     {
         $this->given(['set' => ['a'], 'mine' => ['a']]);
-        $this->connection()->insert('app_user', ['id' => self::OTHER_USER]);
+        $this->connection()->insert('app_user', ['id' => self::OTHER_USER, 'display_name' => 'Other DJ']);
         $this->connection()->update('playlist', ['user_id' => self::OTHER_USER], ['external_id' => 'mine']);
 
         self::assertSame([], $this->at('set', 0));

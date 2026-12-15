@@ -170,3 +170,21 @@ export interface IndexStatus {
   readonly tracks: number;
   readonly withKeyAndBpm: number;
 }
+
+/** GET /api/me: who is logged in (else 401 not_logged_in), whether this runs on test data, and whether her library was read once. */
+export interface Me {
+  readonly name: string;
+  /** The app runs on the fake source: the test-data banner shows. */
+  readonly testData: boolean;
+  /** `reading` until her first library read is done: the reading screen shows until then. */
+  readonly library: 'reading' | 'ready';
+}
+
+/** GET /api/sync: her latest library read (404 before the first). */
+export interface LibraryReadStatus {
+  readonly state: 'queued' | 'running' | 'done' | 'failed';
+  /** ISO 8601 in UTC, set once the read is done or failed. */
+  readonly finishedAt: string | null;
+  /** Why it failed, e.g. `source_error`; null unless failed. */
+  readonly error: string | null;
+}

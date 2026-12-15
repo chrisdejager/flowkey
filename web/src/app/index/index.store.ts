@@ -3,9 +3,13 @@ import { FlowkeyApi } from '../api/flowkey-api';
 import { requestIdOf } from '../api/request-id';
 import { IndexStatus } from '../api/types';
 
+/** How often a library read on its way is asked after: the reading screen asks as often. */
+export const READ_POLL_MS = 2000;
+
 /**
- * The header's index: how many of her tracks have a key and BPM, and the Refresh button (sync 1, all her playlists
- * and Liked songs). `refreshes` counts the finished refreshes, so the set page can read again what it shows.
+ * The header's index: how many of her tracks have a key and BPM, and the Refresh button (a read of her whole library,
+ * all her playlists and Liked songs, by the worker). `refreshes` counts the finished refreshes, so the set page can
+ * read again what it shows.
  */
 @Injectable({ providedIn: 'root' })
 export class IndexStore {
@@ -37,12 +41,28 @@ export class IndexStore {
     this.errorState.set(null);
     try {
       await this.api.refreshIndex();
+      if (!(await this.readDone())) {
+        // The read failed in the worker: no request of hers failed, so there is no request id to show.
+        this.errorState.set({ requestId: null });
+        return;
+      }
       await this.load();
       this.refreshesState.update((count) => count + 1);
     } catch (failure: unknown) {
       this.errorState.set({ requestId: requestIdOf(failure) });
     } finally {
       this.refreshingState.set(false);
+    }
+  }
+
+  /** Follows the queued read until it ends: true when it is done, false when it failed. */
+  private async readDone(): Promise<boolean> {
+    for (;;) {
+      const read = await this.api.libraryRead();
+      if (read.state !== 'queued' && read.state !== 'running') {
+        return read.state === 'done';
+      }
+      await new Promise((resolve) => setTimeout(resolve, READ_POLL_MS));
     }
   }
 }

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Library\Domain\Label;
 
 use App\Library\Domain\LabelId;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 
 interface LabelRepository
 {

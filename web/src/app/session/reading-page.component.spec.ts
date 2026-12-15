@@ -1,0 +1,145 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { LibraryReadStatus } from '../api/types';
+import { ReadingPageComponent } from './reading-page.component';
+import { SessionStore } from './session.store';
+
+describe('ReadingPageComponent', () => {
+  let http: HttpTestingController;
+  let navigate: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+    http = TestBed.inject(HttpTestingController);
+    navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+  });
+
+  afterEach(() => {
+    http.verify();
+    vi.useRealTimers();
+  });
+
+  const read = (state: LibraryReadStatus['state'], error: string | null = null): LibraryReadStatus => ({ state, finishedAt: null, error });
+
+  async function render(): Promise<ComponentFixture<ReadingPageComponent>> {
+    const fixture = TestBed.createComponent(ReadingPageComponent);
+    await vi.advanceTimersByTimeAsync(0);
+    return fixture;
+  }
+
+  async function shown(fixture: ComponentFixture<ReadingPageComponent>): Promise<HTMLElement> {
+    await vi.advanceTimersByTimeAsync(0);
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('shows a spinner and asks every 2 s how the read is doing', async () => {
+    const fixture = await render();
+    http.expectOne({ method: 'GET', url: '/api/sync' }).flush(read('queued'));
+    const root = await shown(fixture);
+
+    expect(root.querySelector('h1')?.textContent).toBe('Reading your Spotify library');
+    expect(root.querySelector('[role=status]')?.getAttribute('aria-label')).toBe('Reading your library');
+    expect(root.querySelector('section')?.getAttribute('aria-busy')).toBe('true');
+
+    await vi.advanceTimersByTimeAsync(1999);
+    http.expectNone('/api/sync');
+    await vi.advanceTimersByTimeAsync(1);
+    http.expectOne('/api/sync').flush(read('running'));
+    await vi.advanceTimersByTimeAsync(2000);
+    http.expectOne('/api/sync');
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('once the read is done loads her session anew and opens the picker', async () => {
+    await render();
+    http.expectOne('/api/sync').flush(read('done'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(navigate).not.toHaveBeenCalled();
+    http.expectOne('/api/me').flush({ name: 'Test DJ', testData: true, library: 'ready' });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(TestBed.inject(SessionStore).me()?.library).toBe('ready');
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/');
+  });
+
+  it('opens the picker also when loading her session fails', async () => {
+    await render();
+    http.expectOne('/api/sync').flush(read('done'));
+    await vi.advanceTimersByTimeAsync(0);
+    http.expectOne('/api/me').flush({ error: 'boom', requestId: 'r-1' }, { status: 500, statusText: 'Server Error' });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/');
+  });
+
+  it('shows a failed read and "Try again" queues a read and asks again', async () => {
+    const fixture = await render();
+    http.expectOne('/api/sync').flush(read('failed', 'source_error'));
+    const root = await shown(fixture);
+
+    expect(root.querySelector('[role=alert]')?.textContent.trim()).toBe('Reading your library did not work.');
+    expect(root.querySelector('[role=status]')).toBeNull();
+    expect(root.querySelector('section')?.getAttribute('aria-busy')).toBe('false');
+    await vi.advanceTimersByTimeAsync(2000);
+    http.expectNone('/api/sync');
+
+    root.querySelector<HTMLButtonElement>('button')!.click();
+    await shown(fixture);
+    expect(root.querySelector('[role=alert]')).toBeNull();
+    http.expectOne({ method: 'POST', url: '/api/commands/refresh-index' }).flush(null, { status: 204, statusText: 'No Content' });
+    await vi.advanceTimersByTimeAsync(0);
+    http.expectOne('/api/sync').flush(read('queued'));
+  });
+
+  it('shows a failed question with its request id', async () => {
+    const fixture = await render();
+    http.expectOne('/api/sync').flush({ error: 'boom', requestId: 'r-7' }, { status: 500, statusText: 'Server Error' });
+    const root = await shown(fixture);
+
+    expect(root.querySelector('[role=alert]')?.textContent.replace(/\s+/g, ' ').trim()).toBe(
+      'Could not check how the reading is doing. Request id: r-7',
+    );
+    await vi.advanceTimersByTimeAsync(2000);
+    http.expectNone('/api/sync');
+  });
+
+  it('shows when "Try again" could not queue a read', async () => {
+    const fixture = await render();
+    http.expectOne('/api/sync').flush(read('failed', 'source_error'));
+    const root = await shown(fixture);
+
+    root.querySelector<HTMLButtonElement>('button')!.click();
+    http.expectOne('/api/commands/refresh-index').flush({ error: 'boom', requestId: 'r-8' }, { status: 500, statusText: 'Server Error' });
+    await shown(fixture);
+
+    expect(root.querySelector('[role=alert]')?.textContent.replace(/\s+/g, ' ').trim()).toBe(
+      'Could not start reading your library. Request id: r-8',
+    );
+    http.expectNone('/api/sync');
+  });
+
+  it('stops asking once she left the page', async () => {
+    const fixture = await render();
+    http.expectOne('/api/sync').flush(read('running'));
+    await vi.advanceTimersByTimeAsync(0);
+    fixture.destroy();
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    http.expectNone('/api/sync');
+  });
+
+  it('drops an answer that comes after she left', async () => {
+    const fixture = await render();
+    const pending = http.expectOne('/api/sync');
+    fixture.destroy();
+    pending.flush(read('done'));
+    await vi.advanceTimersByTimeAsync(0);
+
+    http.expectNone('/api/me');
+    expect(navigate).not.toHaveBeenCalled();
+  });
+});

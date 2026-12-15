@@ -16,7 +16,7 @@ use App\Library\Domain\ReleaseDate;
 use App\Library\Domain\ReleasePrecision;
 use App\Library\Domain\Source;
 use App\Library\Domain\TrackReference;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 

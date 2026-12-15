@@ -43,10 +43,17 @@ sequenceDiagram
   `fake_player.play` with source, reference and position, `fake_player.pause`, `fake_player.seek`, `fake_player.refused`
   with the command when there is no active device), so a session's log shows what Spotify would have received.
   `docker compose logs php | grep fake_player` shows exactly the commands the player bar sent: none on blur or focus.
+- Library reads run in the `worker` container (`messenger:consume library_reads`), not in php: `make worker-logs`
+  follows it. A read is queued by the first login or "Refresh" (`command queued` with `outcome: queued` in php's log),
+  then the worker logs `command handled` for `ReadLibrary` and one line per read: `library_read.done` (`run`, `user`,
+  `playlists`, `changed`, `liked_songs`) or `library_read.failed` (`run`, `user`, `exception`). The run itself is a
+  `sync_run` row (`make psql`, then `select * from sync_run order by queued_at desc limit 5`); a failed one says
+  `source_error` and is not retried, "Refresh" queues a new one. The dev worker handles one message and restarts
+  (`--limit=1`), so it always runs the code as it is now.
 - The index sync logs its progress at info, so a long refresh is visibly not hung: `index.playlist_synced` per playlist
   that was added or changed (context `n`, `total`, `playlist`, `outcome`, `ms`; an unchanged playlist logs it at debug),
   `index.liked_songs_synced` and `index.audio_features_filled` (`count`, `ms`).
-  `docker compose logs -f php | grep index\.` follows a refresh; the last `n` shows where a stopped run got to, and the
+  `docker compose logs -f worker | grep index\.` follows a refresh; the last `n` shows where a stopped run got to, and the
   next run continues there (a playlist is committed whole). Full library from empty: about 75 s.
 - `FAKE_PLAYER_ACTIVE_DEVICE=false` (in `api/.env.local`, then `make down && make up` or just reload: dev reads it per
   request) makes the fake player refuse every command like Spotify without a device: `409 no_active_device`.
@@ -65,16 +72,20 @@ normal requests and test runs pay nothing.
   `api/` → `/app`, listening on port 9003.
 - Browser requests: set the `XDEBUG_SESSION` cookie (a browser extension or `?XDEBUG_SESSION_START=1`).
 - CLI and tests: `docker compose exec -e XDEBUG_TRIGGER=1 php vendor/bin/phpunit --filter <test>`, or
-  `docker compose exec -e XDEBUG_TRIGGER=1 php bin/console flowkey:index:refresh`.
+  `docker compose exec -e XDEBUG_TRIGGER=1 php bin/console flowkey:library:read <user id>` (the read the worker runs,
+  in the foreground; the user id is in `app_user`).
 - `XDEBUG_MODE=off make up` switches it off completely; coverage (`make coverage`) sets `XDEBUG_MODE=coverage`
   itself. No rebuild is needed for any of this.
 
 ## Reproduce a problem locally
 
-- `make fixtures` resets the fake source to `fixtures/library-sample/` (the real-shaped sample; tests use `fixtures/exportify-sample/`) and refreshes the index from it through the
-  real sync, so every session starts from the same state.
+- `make fixtures` resets the fake source to `fixtures/library-sample/` (the real-shaped sample; tests use
+  `fixtures/exportify-sample/`); log in (the first login reads it) or click "Refresh" to read it into the index through
+  the real sync, so every session starts from the same state. Locally, "Log in with Spotify" logs in the fake
+  identity "Test DJ" (`FLOWKEY_SOURCE=fake` in `api/.env`).
 - The fake source's whole state is `api/var/fake-source/state.json`, readable JSON: look at it, or edit it and run
-  `docker compose exec php bin/console flowkey:index:refresh` to see what the sync does with a change in the source.
+  `docker compose exec php bin/console flowkey:library:read <user id>` to see what the sync does with a change in the
+  source.
   An insert or remove changes it under an exclusive `flock` on `state.json.lock` next to it.
 - Play the DJ who changes a playlist in Spotify: `docker compose exec php bin/console flowkey:fake-source:remove-item
   <playlist id in the fake source> <position from 1>` removes one item and tells the app nothing; return to the browser
@@ -94,11 +105,12 @@ normal requests and test runs pay nothing.
 
 - One test: `docker compose exec php vendor/bin/phpunit --filter <name>`; the frontend:
   `docker compose exec web npx ng test --watch=false`.
-- End to end: `make e2e` builds the preview images, starts the preview build (`compose.deploy.yml`, port 8090), resets
-  its fake source to the fixtures and runs Playwright (`web/e2e/`). One flow: `make e2e E2E_ARGS='--grep insert'`.
+- End to end: `make e2e` builds the preview images, starts the preview build from empty (`compose.deploy.yml`, port
+  8090, its volumes removed first), resets its fake source to the fixtures and runs Playwright (`web/e2e/`). One flow: `make e2e E2E_ARGS='--grep insert'`.
   A failed test leaves a trace in `web/test-results/` (in CI: the `playwright-traces` artifact); open it with
   `docker compose run --rm web npx playwright show-trace test-results/<test>/trace.zip` or at trace.playwright.dev.
-  The preview's own logs: `docker compose -p flowkey-preview logs php nginx`.
+  Every flow logs in through the login screen first (`web/e2e/login.ts`); the first login waits until the preview's
+  worker has read the fake library. The preview's own logs: `docker compose -p flowkey-preview logs php nginx worker`.
 - `make quality` runs every gate, cheapest first, and stops at the first red one: PHPStan (max), CRAP < 10 per
   method, Infection (every mutant killed in the PHP files changed since `INFECTION_BASE`, by default the uncommitted ones), the frontend gates
   (`make fe-quality`; Stryker kills every mutant in changed logic files and only reports the changed lines of screen

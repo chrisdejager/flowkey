@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Behat;
 
-use App\Library\Application\Command\RefreshIndex;
 use App\Library\Infrastructure\Fake\FakeItem;
 use App\Library\Infrastructure\Fake\FakePlaylist;
 use App\Library\Infrastructure\Fake\FakeSourceState;
 use App\Library\Infrastructure\Fake\FakeSourceStore;
 use App\Library\Infrastructure\Fake\FakeTrack;
-use App\Shared\Application\CommandBus;
 use App\Tests\Support\Database;
 use Behat\Behat\Context\Context;
 use Behat\Hook\BeforeScenario;
@@ -21,7 +19,6 @@ use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Assert;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpKernel\HttpKernelInterface;
 
 /**
  * US5, the label filter, on a small fake source: the source playlist "Perjantaitanssit 42" holds "Track A" (8A, 110
@@ -40,9 +37,8 @@ final class LabelFilterContext implements Context
 
     public function __construct(
         private FakeSourceStore $source,
-        private CommandBus $bus,
         private Connection $connection,
-        private HttpKernelInterface $kernel,
+        private TestApi $api,
     ) {
     }
 
@@ -111,7 +107,7 @@ final class LabelFilterContext implements Context
             $playlists[] = new FakePlaylist(strtolower($label).'_2026', $label.' 2026', true, 's1', $this->items($titles));
         }
         $this->source->save(new FakeSourceState($playlists, $tracks, $this->items(array_keys($this->labelOf))));
-        $this->bus->dispatch(new RefreshIndex());
+        $this->api->readLibrary();
 
         $ids = [];
         foreach ($labels as $index => $label) {
@@ -128,7 +124,7 @@ final class LabelFilterContext implements Context
     /** @param array<string, string> $body */
     private function post(string $command, array $body): void
     {
-        $response = $this->kernel->handle(Request::create('/api/commands/'.$command, 'POST', server: ['CONTENT_TYPE' => 'application/json'],
+        $response = $this->api->handle(Request::create('/api/commands/'.$command, 'POST', server: ['CONTENT_TYPE' => 'application/json'],
             content: json_encode($body, \JSON_THROW_ON_ERROR)));
         Assert::assertSame(Response::HTTP_NO_CONTENT, $response->getStatusCode(), (string) $response->getContent());
     }
@@ -142,7 +138,7 @@ final class LabelFilterContext implements Context
     {
         $set = $this->connection->fetchOne('SELECT id FROM playlist WHERE external_id = :id', ['id' => self::SET]);
         Assert::assertIsString($set);
-        $response = $this->kernel->handle(Request::create(\sprintf('/api/playlists/%s/items/0/suggestions?labels=%s', $set, implode(',', $labelIds))));
+        $response = $this->api->handle(Request::create(\sprintf('/api/playlists/%s/items/0/suggestions?labels=%s', $set, implode(',', $labelIds))));
         Assert::assertSame(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
         $body = json_decode((string) $response->getContent(), true, flags: \JSON_THROW_ON_ERROR);
         Assert::assertIsArray($body);

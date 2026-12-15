@@ -6,7 +6,7 @@ namespace App\Library\Infrastructure\Dbal\Query;
 
 use App\Library\Application\Query\PlaylistsQuery;
 use App\Library\Application\Query\PlaylistSummary;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 use Doctrine\DBAL\Connection;
 
 final readonly class DbalPlaylistsQuery implements PlaylistsQuery

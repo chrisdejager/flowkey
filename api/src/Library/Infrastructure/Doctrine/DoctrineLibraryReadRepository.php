@@ -1,0 +1,85 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Library\Infrastructure\Doctrine;
+
+use App\Library\Domain\LibraryRead\LibraryRead;
+use App\Library\Domain\LibraryRead\LibraryReadId;
+use App\Library\Domain\LibraryRead\LibraryReadRepository;
+use App\Library\Domain\LibraryRead\ReadState;
+use App\Library\Domain\LibraryRead\UnknownLibraryRead;
+use App\Shared\Domain\UserId;
+use Doctrine\DBAL\Types\Types;
+use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\Persistence\ManagerRegistry;
+use Symfony\Component\Uid\Uuid;
+
+/**
+ * Reads and updates go through the ORM. A new read is inserted with plain SQL, because the partial unique index
+ * sync_run_active decides whether it may exist: ON CONFLICT DO NOTHING makes a second one a no-op without an error
+ * that would close the entity manager.
+ */
+final readonly class DoctrineLibraryReadRepository implements LibraryReadRepository
+{
+    public function __construct(private ManagerRegistry $doctrine)
+    {
+    }
+
+    public function nextId(): LibraryReadId
+    {
+        return LibraryReadId::fromString(Uuid::v7()->toRfc4122());
+    }
+
+    public function get(LibraryReadId $id): LibraryRead
+    {
+        return $this->entityManager()->find(LibraryRead::class, $id) ?? throw new UnknownLibraryRead($id);
+    }
+
+    public function add(LibraryRead $read): bool
+    {
+        $inserted = $this->entityManager()->getConnection()->executeStatement(<<<'SQL'
+            INSERT INTO sync_run (id, user_id, trigger, state, queued_at) VALUES (:id, :user, :trigger, :state, :queued)
+            ON CONFLICT DO NOTHING
+            SQL, [
+            'id' => $read->id()->toString(),
+            'user' => $read->userId()->toString(),
+            'trigger' => $read->trigger()->value,
+            'state' => $read->state()->value,
+            'queued' => $read->queuedAt(),
+        ], ['queued' => Types::DATETIMETZ_IMMUTABLE]);
+
+        return 1 === $inserted;
+    }
+
+    public function hasFinishedOnce(UserId $user): bool
+    {
+        return true === $this->entityManager()->getConnection()->fetchOne(
+            'SELECT EXISTS (SELECT 1 FROM sync_run WHERE user_id = :user AND state = :done)',
+            ['user' => $user->toString(), 'done' => ReadState::Done->value],
+        );
+    }
+
+    public function save(LibraryRead $read): void
+    {
+        $entityManager = $this->entityManager();
+        $entityManager->persist($read);
+        $entityManager->flush();
+    }
+
+    /**
+     * A read that failed on a database error closed the entity manager; a fresh one still records that it failed, so
+     * the read does not stay running and block the next one.
+     */
+    private function entityManager(): EntityManagerInterface
+    {
+        $entityManager = $this->doctrine->getManager();
+        if ($entityManager instanceof EntityManagerInterface && $entityManager->isOpen()) {
+            return $entityManager;
+        }
+        $entityManager = $this->doctrine->resetManager();
+        \assert($entityManager instanceof EntityManagerInterface);
+
+        return $entityManager;
+    }
+}

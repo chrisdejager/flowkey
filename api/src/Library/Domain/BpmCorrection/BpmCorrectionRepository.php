@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Library\Domain\BpmCorrection;
 
 use App\Library\Domain\RecordingId;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 
 interface BpmCorrectionRepository
 {

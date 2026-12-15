@@ -8,6 +8,8 @@ import {
   InsertTrack,
   Label,
   LabelPlaylistLink,
+  LibraryReadStatus,
+  Me,
   PlayCommand,
   PlaylistDetail,
   PlaylistOfTrack,
@@ -70,7 +72,22 @@ export class FlowkeyApi {
     await firstValueFrom(this.http.post('/api/commands/refresh-source-playlist', command));
   }
 
-  /** Sync 1 for all her playlists; answers 204 when it is done. */
+  /** Who is logged in; 401 not_logged_in without a session. */
+  me(): Promise<Me> {
+    return firstValueFrom(this.http.get<Me>('/api/me'));
+  }
+
+  /** Ends the session and the remember-me cookie; answers 204. */
+  async logout(): Promise<void> {
+    await firstValueFrom(this.http.post('/api/auth/logout', {}));
+  }
+
+  /** Her latest library read; 404 before the first. */
+  libraryRead(): Promise<LibraryReadStatus> {
+    return firstValueFrom(this.http.get<LibraryReadStatus>('/api/sync'));
+  }
+
+  /** Queues a read of her whole library (none when one is on its way); answers 204 at once, libraryRead() follows it. */
   async refreshIndex(): Promise<void> {
     await firstValueFrom(this.http.post('/api/commands/refresh-index', {}));
   }

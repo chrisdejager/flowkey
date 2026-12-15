@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Mapping of the LibraryRead aggregate (table sync_run), kept outside the domain so LibraryRead stays plain PHP. -->
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping
+                                      https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd">
+    <entity name="App\Library\Domain\LibraryRead\LibraryRead" table="sync_run">
+        <id name="id" type="library_read_id"/>
+        <field name="userId" column="user_id" type="user_id"/>
+        <field name="trigger" type="string" enum-type="App\Library\Domain\LibraryRead\ReadTrigger"/>
+        <field name="state" type="string" enum-type="App\Library\Domain\LibraryRead\ReadState"/>
+        <field name="queuedAt" column="queued_at" type="datetimetz_immutable"/>
+        <field name="startedAt" column="started_at" type="datetimetz_immutable" nullable="true"/>
+        <field name="finishedAt" column="finished_at" type="datetimetz_immutable" nullable="true"/>
+        <field name="error" type="text" nullable="true"/>
+    </entity>
+</doctrine-mapping>

@@ -7,7 +7,7 @@ namespace App\Tests\Unit\Library\Domain\BpmCorrection;
 use App\Library\Domain\BpmCorrection\BpmCorrection;
 use App\Library\Domain\BpmFactor;
 use App\Library\Domain\RecordingId;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 

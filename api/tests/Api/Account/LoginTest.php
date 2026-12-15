@@ -1,0 +1,212 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Api\Account;
+
+use App\Account\Infrastructure\Fake\FakeIdentityProvider;
+use App\Tests\Api\ApiTestCase;
+use App\Tests\Support\Worker;
+use Doctrine\DBAL\Connection;
+use PHPUnit\Framework\Attributes\Test;
+
+/** GET /api/auth/login, GET /api/auth/callback and POST /api/auth/logout, on the fake identity provider. */
+final class LoginTest extends ApiTestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->logOut();
+        $this->client->disableReboot();
+    }
+
+    #[Test]
+    public function login_sends_her_to_the_source_with_a_state_and_a_pkce_challenge(): void
+    {
+        $this->client->request('GET', '/api/auth/login');
+
+        self::assertResponseRedirects();
+        $location = (string) $this->client->getResponse()->headers->get('Location');
+        self::assertStringStartsWith('/api/auth/callback?code=fake%3Afake-dj&state=', $location);
+        self::assertMatchesRegularExpression('/^[A-Za-z0-9_-]{43}$/', $this->stateOf($location), '32 random bytes, base64url');
+    }
+
+    #[Test]
+    public function every_login_gets_its_own_state(): void
+    {
+        $this->client->request('GET', '/api/auth/login');
+        $first = $this->stateOf((string) $this->client->getResponse()->headers->get('Location'));
+        $this->client->request('GET', '/api/auth/login');
+
+        self::assertNotSame($first, $this->stateOf((string) $this->client->getResponse()->headers->get('Location')));
+    }
+
+    #[Test]
+    public function the_first_login_makes_her_user_keeps_her_logged_in_and_queues_the_read_of_her_library(): void
+    {
+        $this->logInThroughTheSource();
+
+        self::assertResponseRedirects('/');
+        self::assertNotNull($this->client->getCookieJar()->get('REMEMBERME'), 'logged in until she logs out');
+        $connection = $this->service(Connection::class);
+        self::assertSame([['display_name' => 'Test DJ', 'source' => 'fake', 'external_id' => 'fake-dj']], $connection->fetchAllAssociative(
+            'SELECT u.display_name, a.source, a.external_id FROM app_user u JOIN source_account a ON a.user_id = u.id'));
+        self::assertSame([['trigger' => 'first_login', 'state' => 'queued']], $connection->fetchAllAssociative('SELECT trigger, state FROM sync_run'));
+        self::assertSame(1, Worker::queued(static::getContainer()));
+
+        $this->client->request('GET', '/api/me');
+        self::assertResponseIsSuccessful();
+        self::assertSame('Test DJ', $this->json()['name']);
+    }
+
+    #[Test]
+    public function a_second_login_is_the_same_user_and_reads_nothing_once_her_library_was_read(): void
+    {
+        $this->logInThroughTheSource();
+        Worker::run(static::getContainer());
+        $this->client->jsonRequest('POST', '/api/auth/logout');
+
+        $this->logInThroughTheSource();
+
+        self::assertResponseRedirects('/');
+        $connection = $this->service(Connection::class);
+        self::assertSame(1, $connection->fetchOne('SELECT count(*) FROM source_account'));
+        self::assertSame(['done'], $connection->fetchFirstColumn('SELECT state FROM sync_run'));
+        self::assertSame(0, Worker::queued(static::getContainer()));
+    }
+
+    #[Test]
+    public function a_login_while_the_first_read_is_on_its_way_queues_no_second_one(): void
+    {
+        $this->logInThroughTheSource();
+        $this->logInThroughTheSource();
+
+        self::assertSame(['queued'], $this->service(Connection::class)->fetchFirstColumn('SELECT state FROM sync_run'));
+    }
+
+    #[Test]
+    public function the_remember_me_cookie_logs_her_in_without_a_session(): void
+    {
+        $this->logInThroughTheSource();
+        self::assertNotNull($this->client->getCookieJar()->get('MOCKSESSID'));
+        $this->client->getCookieJar()->expire('MOCKSESSID');
+
+        $this->client->request('GET', '/api/me');
+
+        self::assertResponseIsSuccessful();
+        self::assertSame('Test DJ', $this->json()['name']);
+    }
+
+    #[Test]
+    public function a_callback_with_another_state_is_refused(): void
+    {
+        $this->client->request('GET', '/api/auth/login');
+        $this->client->request('GET', '/api/auth/callback?code=fake%3Afake-dj&state=forged');
+
+        self::assertResponseRedirects('/login?error=login_failed');
+        $this->assertNobodyLoggedIn();
+    }
+
+    #[Test]
+    public function a_callback_without_a_login_is_refused(): void
+    {
+        $this->client->request('GET', '/api/auth/callback?code=fake%3Afake-dj&state=anything');
+
+        self::assertResponseRedirects('/login?error=login_failed');
+        $this->assertNobodyLoggedIn();
+    }
+
+    #[Test]
+    public function a_state_is_used_once(): void
+    {
+        $this->client->request('GET', '/api/auth/login');
+        $callback = (string) $this->client->getResponse()->headers->get('Location');
+        $this->client->request('GET', $callback);
+        $this->client->jsonRequest('POST', '/api/auth/logout');
+
+        $this->client->request('GET', $callback);
+
+        self::assertResponseRedirects('/login?error=login_failed');
+    }
+
+    #[Test]
+    public function a_callback_without_a_code_is_refused(): void
+    {
+        $this->client->request('GET', '/api/auth/login');
+        $state = $this->stateOf((string) $this->client->getResponse()->headers->get('Location'));
+        $this->client->request('GET', '/api/auth/callback?error=access_denied&state='.$state);
+
+        self::assertResponseRedirects('/login?error=login_failed');
+        $this->assertNobodyLoggedIn();
+    }
+
+    #[Test]
+    public function a_code_the_source_refuses_is_a_failed_login(): void
+    {
+        $this->logInThroughTheSource('expired-code');
+
+        self::assertResponseRedirects('/login?error=login_failed');
+        $this->assertNobodyLoggedIn();
+    }
+
+    #[Test]
+    public function an_account_that_is_no_tester_is_refused_as_not_allowed(): void
+    {
+        $this->logInThroughTheSource('fake:'.FakeIdentityProvider::NOT_A_TESTER);
+
+        self::assertResponseRedirects('/login?error=not_allowed');
+        $this->assertNobodyLoggedIn();
+    }
+
+    #[Test]
+    public function logout_ends_the_session_and_the_remember_me_cookie(): void
+    {
+        $this->logInThroughTheSource();
+
+        $this->client->jsonRequest('POST', '/api/auth/logout');
+
+        self::assertResponseStatusCodeSame(204);
+        self::assertNull($this->client->getCookieJar()->get('REMEMBERME'));
+        $this->client->request('GET', '/api/me');
+        self::assertResponseStatusCodeSame(401);
+        self::assertSame(1, $this->service(Connection::class)->fetchOne('SELECT count(*) FROM source_account'), 'her account stays');
+    }
+
+    #[Test]
+    public function logout_is_a_post(): void
+    {
+        $this->logInThroughTheSource();
+
+        $this->client->request('GET', '/api/auth/logout');
+
+        self::assertResponseStatusCodeSame(405);
+        $this->client->request('GET', '/api/me');
+        self::assertResponseIsSuccessful();
+    }
+
+    /** The login, and the callback the source sends her back to: with the code the fake hands out, or another. */
+    private function logInThroughTheSource(?string $code = null): void
+    {
+        $this->client->request('GET', '/api/auth/login');
+        $callback = (string) $this->client->getResponse()->headers->get('Location');
+        if (null !== $code) {
+            $callback = '/api/auth/callback?'.http_build_query(['code' => $code, 'state' => $this->stateOf($callback)]);
+        }
+        $this->client->request('GET', $callback);
+    }
+
+    private function stateOf(string $location): string
+    {
+        parse_str((string) parse_url($location, \PHP_URL_QUERY), $query);
+        self::assertIsString($query['state'] ?? null);
+
+        return $query['state'];
+    }
+
+    private function assertNobodyLoggedIn(): void
+    {
+        $this->client->request('GET', '/api/me');
+        self::assertResponseStatusCodeSame(401);
+        self::assertSame(0, $this->service(Connection::class)->fetchOne('SELECT count(*) FROM source_account'));
+    }
+}

@@ -295,6 +295,8 @@ describe('SetStore, refresh', () => {
       const refreshing = index.refresh();
       http.expectOne('/api/commands/refresh-index').flush(null, NO_CONTENT);
       await settled();
+      http.expectOne('/api/sync').flush({ state: 'done', finishedAt: '2026-12-15T10:00:00Z', error: null });
+      await settled();
       http.expectOne('/api/index').flush({ tracks: 3, withKeyAndBpm: 3 });
       await settled();
       TestBed.tick();
@@ -317,6 +319,8 @@ describe('SetStore, refresh', () => {
 
       const refreshing = TestBed.inject(IndexStore).refresh();
       http.expectOne('/api/commands/refresh-index').flush(null, NO_CONTENT);
+      await settled();
+      http.expectOne('/api/sync').flush({ state: 'done', finishedAt: '2026-12-15T10:00:00Z', error: null });
       await settled();
       http.expectOne('/api/index').flush({ tracks: 3, withKeyAndBpm: 3 });
       await settled();
@@ -343,6 +347,8 @@ describe('SetStore, refresh', () => {
 
       const refreshing = index.refresh();
       http.expectOne('/api/commands/refresh-index').flush(null, NO_CONTENT);
+      await settled();
+      http.expectOne('/api/sync').flush({ state: 'done', finishedAt: '2026-12-15T10:00:00Z', error: null });
       await settled();
       http.expectOne('/api/index').flush({ tracks: 3, withKeyAndBpm: 3 });
       await settled();
