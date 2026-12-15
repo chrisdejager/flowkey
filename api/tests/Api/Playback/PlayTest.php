@@ -85,6 +85,6 @@ final class PlayTest extends ApiTestCase
     /** @param array<mixed> $body */
     private function post(string $command, array $body): void
     {
-        $this->client->request('POST', '/api/commands/'.$command, content: json_encode($body, \JSON_THROW_ON_ERROR));
+        $this->client->request('POST', '/api/commands/'.$command, server: ['CONTENT_TYPE' => 'application/json'], content: json_encode($body, \JSON_THROW_ON_ERROR));
     }
 }

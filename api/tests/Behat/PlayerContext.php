@@ -41,7 +41,7 @@ final class PlayerContext implements Context
     #[When('I click play on ":title"')]
     public function iClickPlay(string $title): void
     {
-        $response = $this->api->handle(Request::create('/api/commands/play', 'POST', content: json_encode(
+        $response = $this->api->handle(Request::create('/api/commands/play', 'POST', server: ['CONTENT_TYPE' => 'application/json'], content: json_encode(
             ['source' => 'fake', 'reference' => $title, 'positionMs' => 0],
             \JSON_THROW_ON_ERROR,
         )));

@@ -1,7 +1,8 @@
 # Logging in (Gate 2, decision 3): one firewall over /api. Her source logs her in (LoginController starts it,
 # CallbackAuthenticator finishes it); a session plus a remember-me cookie keep her logged in until she logs out, also
-# across a deploy. CSRF: the session cookie is SameSite=Lax and commands only take JSON, which a cross-site form
-# cannot send.
+# across a deploy. CSRF: the session cookie is SameSite=Lax, and every POST under /api/ (the commands and the logout)
+# must be declared application/json (Shared\UI\JsonOnlySubscriber, else 415), which a cross-site form or a fetch
+# without a CORS preflight cannot send.
 security:
     providers:
         accounts:

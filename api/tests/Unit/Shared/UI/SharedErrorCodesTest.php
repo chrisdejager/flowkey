@@ -8,6 +8,7 @@ use App\Shared\Application\NotLoggedIn;
 use App\Shared\UI\InvalidCommand;
 use App\Shared\UI\InvalidQuery;
 use App\Shared\UI\SharedErrorCodes;
+use App\Shared\UI\UnsupportedMediaType;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -20,6 +21,7 @@ final class SharedErrorCodesTest extends TestCase
             InvalidCommand::class => [400, 'invalid_command'],
             InvalidQuery::class => [400, 'invalid_query'],
             NotLoggedIn::class => [401, 'not_logged_in'],
+            UnsupportedMediaType::class => [415, 'unsupported_media_type'],
         ], new SharedErrorCodes()->map());
     }
 }

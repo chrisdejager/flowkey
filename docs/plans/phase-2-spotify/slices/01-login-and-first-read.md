@@ -104,3 +104,19 @@ With the Doctrine transport:
   around the outlet until the first navigation is decided.
 - The guard lets a failed `GET /api/me` (other than 401) through, so the screen's own requests show the failure with
   their request id.
+
+## Review
+
+- CSRF leg of Gate 2 decision 3 enforced: `Shared\UI\JsonOnlySubscriber` (kernel.request 16: after the router and
+  the request id, before the firewall, so it covers the logout too) refuses every `POST /api/*` whose Content-Type is
+  not JSON (`Request::getContentTypeFormat()`, so `; charset=utf-8` passes) with `UnsupportedMediaType` →
+  `415 unsupported_media_type` (`SharedErrorCodes`). Before, `CommandBody::of` decoded any body, and refresh-index and
+  logout read none. The web sends `application/json` on every POST (`HttpClient` with an object body); two tests
+  that posted without a Content-Type now send it (`PlayTest`, Behat `PlayerContext`). Tests: `JsonOnlyTest` (text,
+  form, multipart and no type → 415 and no label made; JSON with a charset → 204; a form logout → 415 and she stays
+  logged in; a GET needs no JSON), `JsonOnlySubscriberTest`, `SharedErrorCodesTest`. The comment in `security.yaml`
+  names the subscriber; `docs/architecture.md` (endpoints, decision 7) has the rule.
+- `README.md`: `make fixtures` only seeds the fake source; the first login (or Refresh) reads it.
+- `docs/architecture.md`, Fit: the worker's two ports are two edges, as for the api.
+- Proofs: API suite 147 OK, narrow unit tests OK, Behat 15, PHPStan clean, Infection on the changed files 100%
+  (26 killed), `make docs-check`, `make e2e` 2 of 2.

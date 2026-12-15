@@ -15,6 +15,7 @@ final class SharedErrorCodes implements ErrorCodeMap
             InvalidCommand::class => [400, 'invalid_command'],
             InvalidQuery::class => [400, 'invalid_query'],
             NotLoggedIn::class => [401, 'not_logged_in'],
+            UnsupportedMediaType::class => [415, 'unsupported_media_type'],
         ];
     }
 }

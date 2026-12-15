@@ -42,7 +42,8 @@ flowchart LR
     api -- MusicSource --> src
     api -- Player --> player
     api -- IdentityProvider --> idp
-    worker -- MusicSource, AudioFeatureProvider --> src
+    worker -- MusicSource --> src
+    worker -- AudioFeatureProvider --> feat
     api -- AudioFeatureProvider --> feat
     fixtures --> src
     fixtures --> feat
@@ -119,7 +120,9 @@ commands.
 Queries are plain `GET` → query handler. Commands are `POST /api/commands/<name>` with primitives, answering `204`, or
 an error code (see *Decisions* 7). All ids are our own UUIDs; a source reference only appears where the UI must hand it
 to `Playback` or link to Spotify. Every `/api` route but those under `/api/auth/` answers `401 not_logged_in` without
-a session (`JsonEntryPoint`).
+a session (`JsonEntryPoint`). Every `POST` under `/api/` (commands and logout) must be `application/json`, else `415
+unsupported_media_type` (`JsonOnlySubscriber`, before the firewall): with the `SameSite=Lax` session cookie, that is
+the protection against cross-site requests, as a cross-site form cannot send JSON.
 
 | Verb + route | Purpose |
 | --- | --- |
@@ -459,7 +462,7 @@ adapters, the fixture format, the host nginx config and the deploy.
    transport, consumed by the `worker` container; every other command stays synchronous.
 7. Errors: one exception → status + code map in `Library\UI` and `Playback\UI`: `playlist_changed` (409),
    `playlist_not_editable` (409), `change_refused` (409), `no_active_device` (409), `unknown_label` (404),
-   `label_name_taken` (409), `invalid_label_name` (400); `invalid_command` (400) for a command body of the wrong shape and `invalid_query` (400) for a bad query string (`Shared\UI`);
+   `label_name_taken` (409), `invalid_label_name` (400); `invalid_command` (400) for a command body of the wrong shape, `invalid_query` (400) for a bad query string, `not_logged_in` (401) and `unsupported_media_type` (415) for a POST that is not JSON (`Shared\UI`);
    `unknown_playlist` (404) and `no_item_at_position` (404) for a playlist or position that is not there.
 8. No authentication in phase 1; a fixed seeded user behind `CurrentUser`. Phase 2 replaces it with the Spotify
    login. Changed in phase 2 slice 1: Symfony Security with a custom authenticator for the callback, remember-me for a
