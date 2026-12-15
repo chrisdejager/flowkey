@@ -9,18 +9,18 @@ Mode: autopilot (since 2026-12-15). Slices on the session branch `claude/modest-
 needs Chris's go-ahead in a cloud session).
 
 ## Resume here
-Gates 1–4 approved. Slice 1 done (reviewed, full run green on `e485b48`). Next: slice 2 (`04-slices.md`), on the
-session branch `claude/modest-davinci-uerrrt`, one slice-builder and then one reviewer (both Opus, effort high), base
-for the gates the last commit before the slice. Built on fakes and mocked HTTP; the token key comes from
-`flowkey--main.env`, not a vault (*Decisions*, before slice 2). Before it goes live Chris sets up the Spotify dashboard
-(redirect URI, her account) and `flowkey--main.env` (`docs/deploy.md`). Open with Chris: a draft pull request for the
-session branch (asked 2026-12-15, no answer yet).
+Gates 1–4 approved. Slices 1 and 2 done (slice 2: reviewed, full run green on `d311f61`). Next: slice 3
+(`04-slices.md`), one slice-builder and then one reviewer (both Opus, effort high), base for the gates the last commit
+before the slice. Before slice 3: try building in a git worktree with its own docker stack (Chris, 2026-12-15), so a
+slice-builder's work in progress stays out of the main checkout and independent slices can run side by side. Before
+`main` leaves the fakes Chris sets up the Spotify dashboard and `flowkey--main.env` (`docs/deploy.md`); `main` is not
+handed to her before slices 4–5.
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 
 - [x] 1. Login and first read on fakes — [log](slices/01-login-and-first-read.md)
-- [ ] 2. Spotify login and reading her library
+- [x] 2. Spotify login and reading her library — [log](slices/02-spotify-login-and-reading.md)
 - [ ] 3. Reading in steps, with progress
 - [ ] 4. Insert and remove in her Spotify playlists
 - [ ] 5. Playing in her Spotify app
@@ -69,6 +69,9 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
   `main`; tests and fakes use a fixed key. Replaces the vault in the 2026-12-10 sketch and in Gate 2/3
   (`SYMFONY_DECRYPTION_SECRET`, `config/secrets/prod/`); the key is still outside the database and the repo, and
   rotatable by key id.
+- 2026-12-15 (Chris, slice 2): `symfony/http-client` 8.1.x added for the calls to Spotify (named in Gate 2,
+  *External*).
 
 ## Assumptions and open questions
-None open.
+- Slice 4, ask Chris at its start: the index leaves local files and episodes out, so positions after one differ from
+  Spotify's; a targeted insert or remove there must map positions or refuse such playlists (slice 2 log, *Known gaps*).
