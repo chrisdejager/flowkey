@@ -17,7 +17,7 @@ use App\Library\Infrastructure\Dbal\DbalAudioFeatureStore;
 use App\Library\Infrastructure\Dbal\DbalFoundOnStore;
 use App\Library\Infrastructure\Dbal\DbalLikedSongStore;
 use App\Library\Infrastructure\Dbal\DbalRecordingStore;
-use App\Library\Infrastructure\Dbal\DbalTransaction;
+use App\Shared\Infrastructure\DbalTransaction;
 use App\Library\Infrastructure\Doctrine\DoctrinePlaylistRepository;
 use App\Library\Infrastructure\Doctrine\DoctrineUnitOfWork;
 use App\Library\Domain\Playlist\Playlist;

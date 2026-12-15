@@ -37,6 +37,13 @@ services:
     App\Account\Application\Port\IdentityProvider:
         factory: ['@App\Shared\Infrastructure\SourceAdapters', 'identityProvider']
 
+    # Her tokens are sealed with these keys (TokenCipher): key id → 32 bytes in base64, as JSON, and the id that seals.
+    # api/.env holds a fixed key for the fake source; main has its own in its settings file (docs/deploy.md).
+    App\Account\Infrastructure\TokenCipher:
+        arguments:
+            $keys: '%env(json:TOKEN_ENCRYPTION_KEYS)%'
+            $currentKeyId: '%env(TOKEN_ENCRYPTION_CURRENT_KEY_ID)%'
+
     # Command handlers stay free of framework attributes; registering them for the command bus happens here.
     # Messenger reads the handled command from the type of __invoke().
     App\Library\Application\Command\:

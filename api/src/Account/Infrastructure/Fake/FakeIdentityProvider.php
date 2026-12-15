@@ -24,6 +24,7 @@ final readonly class FakeIdentityProvider implements IdentityProvider
     public const string NOT_A_TESTER = 'not-a-tester';
     private const string CODE = 'fake:';
     private const string TOKEN = 'fake-access:';
+    private const string REFRESH = 'fake-refresh:';
 
     public function source(): string
     {
@@ -40,9 +41,17 @@ final readonly class FakeIdentityProvider implements IdentityProvider
         if (!str_starts_with($code, self::CODE) || self::CODE === $code) {
             throw new LoginRefused(\sprintf('The fake identity provider knows no code "%s".', $code));
         }
-        $id = substr($code, \strlen(self::CODE));
 
-        return new Tokens(new AccessToken(self::TOKEN.$id), new RefreshToken('fake-refresh:'.$id), new \DateTimeImmutable('+1 hour'));
+        return self::tokens(substr($code, \strlen(self::CODE)));
+    }
+
+    public function refresh(RefreshToken $token): Tokens
+    {
+        if (!str_starts_with($token->value, self::REFRESH) || self::REFRESH === $token->value) {
+            throw new LoginRefused('The fake identity provider knows no such refresh token.');
+        }
+
+        return self::tokens(substr($token->value, \strlen(self::REFRESH)));
     }
 
     public function profile(AccessToken $token): Profile
@@ -53,5 +62,10 @@ final readonly class FakeIdentityProvider implements IdentityProvider
         }
 
         return new Profile($id, self::TEST_DJ === $id ? 'Test DJ' : $id);
+    }
+
+    private static function tokens(string $id): Tokens
+    {
+        return new Tokens(new AccessToken(self::TOKEN.$id), new RefreshToken(self::REFRESH.$id), new \DateTimeImmutable('+1 hour'));
     }
 }

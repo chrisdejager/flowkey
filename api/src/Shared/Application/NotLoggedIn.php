@@ -7,8 +7,8 @@ namespace App\Shared\Application;
 /** Nobody is logged in for this request or worker run: the API answers 401 not_logged_in (SharedErrorCodes). */
 final class NotLoggedIn extends \RuntimeException
 {
-    public function __construct()
+    public function __construct(string $message = 'Nobody is logged in.', ?\Throwable $previous = null)
     {
-        parent::__construct('Nobody is logged in.');
+        parent::__construct($message, 0, $previous);
     }
 }

@@ -7,6 +7,7 @@ namespace App\Tests\Unit\Account\Infrastructure;
 use App\Account\Application\Port\LoginRefused;
 use App\Account\Application\Port\NotAllowedTester;
 use App\Account\Domain\AccessToken;
+use App\Account\Domain\RefreshToken;
 use App\Account\Infrastructure\Fake\FakeIdentityProvider;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -68,6 +69,36 @@ final class FakeIdentityProviderTest extends TestCase
         $this->expectExceptionMessage(\sprintf('The fake identity provider knows no code "%s".', $code));
 
         new FakeIdentityProvider()->exchange($code, 'verifier');
+    }
+
+    #[Test]
+    public function a_refresh_gives_a_new_access_token_for_the_same_user_and_keeps_the_refresh_token(): void
+    {
+        $provider = new FakeIdentityProvider();
+
+        $tokens = $provider->refresh(new RefreshToken('fake-refresh:second-dj'));
+
+        self::assertSame('second-dj', $provider->profile($tokens->access)->externalId);
+        self::assertSame('fake-refresh:second-dj', $tokens->refresh->value);
+        self::assertGreaterThan(new \DateTimeImmutable(), $tokens->expiresAt);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function unknownRefreshTokens(): iterable
+    {
+        yield 'no fake refresh token' => ['abc'];
+        yield 'a fake refresh token without a user' => ['fake-refresh:'];
+        yield 'fake later in the token' => ['x-fake-refresh:dj'];
+    }
+
+    #[Test]
+    #[DataProvider('unknownRefreshTokens')]
+    public function an_unknown_refresh_token_is_refused(string $token): void
+    {
+        $this->expectException(LoginRefused::class);
+        $this->expectExceptionMessage('The fake identity provider knows no such refresh token.');
+
+        new FakeIdentityProvider()->refresh(new RefreshToken($token));
     }
 
     #[Test]

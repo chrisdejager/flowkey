@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace App\Library\Infrastructure\Dbal;
+namespace App\Shared\Infrastructure;
 
-use App\Library\Application\Sync\Transaction;
+use App\Shared\Application\Transaction;
 use Doctrine\DBAL\Connection;
 
 /** The connection is shared with the ORM, so a playlist's flush inside the closure joins this transaction. */

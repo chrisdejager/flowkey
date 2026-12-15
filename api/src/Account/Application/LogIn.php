@@ -27,12 +27,13 @@ final readonly class LogIn
      */
     public function __invoke(string $code, string $codeVerifier): UserId
     {
-        $profile = $this->identity->profile($this->identity->exchange($code, $codeVerifier)->access);
+        $tokens = $this->identity->exchange($code, $codeVerifier);
+        $profile = $this->identity->profile($tokens->access);
         $account = $this->accounts->byExternalId($this->identity->source(), $profile->externalId);
         if (null === $account) {
-            $account = SourceAccount::opened($this->accounts->nextUserId(), $this->identity->source(), $profile->externalId, $profile->displayName);
+            $account = SourceAccount::opened($this->accounts->nextUserId(), $this->identity->source(), $profile->externalId, $profile->displayName, $tokens);
         } else {
-            $account->loggedInAgain($profile->displayName);
+            $account->loggedInAgain($profile->displayName, $tokens);
         }
         $this->accounts->save($account);
 

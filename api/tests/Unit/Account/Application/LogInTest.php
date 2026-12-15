@@ -7,10 +7,13 @@ namespace App\Tests\Unit\Account\Application;
 use App\Account\Application\LogIn;
 use App\Account\Application\Port\LoginRefused;
 use App\Account\Application\Port\NotAllowedTester;
+use App\Account\Domain\AccessToken;
+use App\Account\Domain\RefreshToken;
 use App\Account\Domain\SourceAccount;
-use App\Account\Domain\SourceAccountRepository;
+use App\Account\Domain\Tokens;
 use App\Account\Infrastructure\Fake\FakeIdentityProvider;
 use App\Shared\Domain\UserId;
+use App\Tests\Support\InMemorySourceAccounts;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -18,36 +21,39 @@ final class LogInTest extends TestCase
 {
     private const string NEW_USER = '019ab0c0-1111-7000-8000-000000000001';
 
-    /** @var array<string, SourceAccount> saved accounts by source and id */
-    private array $saved = [];
+    private InMemorySourceAccounts $accounts;
     private LogIn $logIn;
 
     protected function setUp(): void
     {
-        $this->logIn = new LogIn(new FakeIdentityProvider(), $this->repository());
+        $this->accounts = new InMemorySourceAccounts(self::NEW_USER);
+        $this->logIn = new LogIn(new FakeIdentityProvider(), $this->accounts);
     }
 
     #[Test]
-    public function an_account_seen_for_the_first_time_gets_a_new_user(): void
+    public function an_account_seen_for_the_first_time_gets_a_new_user_with_the_tokens_of_the_login(): void
     {
         $user = ($this->logIn)('fake:fake-dj', 'verifier');
 
         self::assertSame(self::NEW_USER, $user->toString());
-        self::assertSame(['fake/fake-dj'], array_keys($this->saved));
-        self::assertSame('Test DJ', $this->saved['fake/fake-dj']->displayName());
+        self::assertSame(['fake/fake-dj'], array_keys($this->accounts->saved));
+        self::assertSame('Test DJ', $this->accounts->saved['fake/fake-dj']->displayName());
+        self::assertSame('fake-refresh:fake-dj', $this->accounts->saved['fake/fake-dj']->refreshToken()->value);
     }
 
     #[Test]
-    public function a_known_account_is_its_user_again_with_the_name_of_now(): void
+    public function a_known_account_is_its_user_again_with_the_name_and_tokens_of_now(): void
     {
-        $known = SourceAccount::opened(UserId::fromString('019ab0c0-1111-7000-8000-0000000000aa'), 'fake', 'fake-dj', 'Old name');
-        $this->saved['fake/fake-dj'] = $known;
+        $this->accounts->save(SourceAccount::opened(UserId::fromString('019ab0c0-1111-7000-8000-0000000000aa'), 'fake', 'fake-dj', 'Old name',
+            new Tokens(new AccessToken('old'), new RefreshToken('old-refresh'), new \DateTimeImmutable('2026-01-01'))));
 
         $user = ($this->logIn)('fake:fake-dj', 'verifier');
 
+        $saved = $this->accounts->saved['fake/fake-dj'];
         self::assertSame('019ab0c0-1111-7000-8000-0000000000aa', $user->toString());
-        self::assertSame('Test DJ', $known->displayName());
-        self::assertSame($known, $this->saved['fake/fake-dj']);
+        self::assertSame('Test DJ', $saved->displayName());
+        self::assertSame('fake-refresh:fake-dj', $saved->refreshToken()->value);
+        self::assertCount(1, $this->accounts->saved);
     }
 
     #[Test]
@@ -57,7 +63,7 @@ final class LogInTest extends TestCase
             ($this->logIn)('wrong', 'verifier');
             self::fail('The login should be refused.');
         } catch (LoginRefused) {
-            self::assertSame([], $this->saved);
+            self::assertSame([], $this->accounts->saved);
         }
     }
 
@@ -68,34 +74,7 @@ final class LogInTest extends TestCase
             ($this->logIn)('fake:'.FakeIdentityProvider::NOT_A_TESTER, 'verifier');
             self::fail('The login should be refused.');
         } catch (NotAllowedTester) {
-            self::assertSame([], $this->saved);
+            self::assertSame([], $this->accounts->saved);
         }
-    }
-
-    private function repository(): SourceAccountRepository
-    {
-        $saved = &$this->saved;
-
-        return new class($saved, self::NEW_USER) implements SourceAccountRepository {
-            /** @param array<string, SourceAccount> $saved */
-            public function __construct(private array &$saved, private string $newUser)
-            {
-            }
-
-            public function nextUserId(): UserId
-            {
-                return UserId::fromString($this->newUser);
-            }
-
-            public function byExternalId(string $source, string $externalId): ?SourceAccount
-            {
-                return $this->saved[$source.'/'.$externalId] ?? null;
-            }
-
-            public function save(SourceAccount $account): void
-            {
-                $this->saved[$account->source().'/'.$account->externalId()] = $account;
-            }
-        };
     }
 }

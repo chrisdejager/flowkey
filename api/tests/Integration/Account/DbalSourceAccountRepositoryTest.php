@@ -5,13 +5,19 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Account;
 
 use App\Account\Application\Query\UserView;
+use App\Account\Domain\AccessToken;
+use App\Account\Domain\RefreshToken;
 use App\Account\Domain\SourceAccount;
+use App\Account\Domain\Tokens;
+use App\Account\Infrastructure\TokenCipher;
 use App\Account\Infrastructure\Dbal\DbalSourceAccountRepository;
 use App\Account\Infrastructure\Dbal\DbalUserQuery;
 use App\Account\Infrastructure\Dbal\DbalUserSessions;
 use App\Shared\Domain\UserId;
 use App\Tests\Integration\DatabaseTestCase;
 use App\Tests\Support\TestUser;
+use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Exception\DriverException;
 use PHPUnit\Framework\Attributes\Test;
 
 final class DbalSourceAccountRepositoryTest extends DatabaseTestCase
@@ -21,14 +27,14 @@ final class DbalSourceAccountRepositoryTest extends DatabaseTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->repository = new DbalSourceAccountRepository($this->connection());
+        $this->repository = new DbalSourceAccountRepository($this->connection(), self::cipher());
     }
 
     #[Test]
     public function a_new_account_writes_its_user_and_is_found_by_the_sources_id(): void
     {
         $user = $this->repository->nextUserId();
-        $this->repository->save(SourceAccount::opened($user, 'fake', 'fake-dj', 'Test DJ'));
+        $this->repository->save(SourceAccount::opened($user, 'fake', 'fake-dj', 'Test DJ', self::tokens()));
 
         $found = $this->repository->byExternalId('fake', 'fake-dj');
 
@@ -43,7 +49,7 @@ final class DbalSourceAccountRepositoryTest extends DatabaseTestCase
     #[Test]
     public function the_id_is_per_source(): void
     {
-        $this->repository->save(SourceAccount::opened($this->repository->nextUserId(), 'fake', 'fake-dj', 'Test DJ'));
+        $this->repository->save(SourceAccount::opened($this->repository->nextUserId(), 'fake', 'fake-dj', 'Test DJ', self::tokens()));
 
         self::assertNull($this->repository->byExternalId('spotify', 'fake-dj'));
         self::assertNull($this->repository->byExternalId('fake', 'other-dj'));
@@ -52,13 +58,15 @@ final class DbalSourceAccountRepositoryTest extends DatabaseTestCase
     #[Test]
     public function saving_again_renames_her_and_keeps_one_account(): void
     {
-        $account = SourceAccount::opened($this->repository->nextUserId(), 'fake', 'fake-dj', 'Test DJ');
+        $account = SourceAccount::opened($this->repository->nextUserId(), 'fake', 'fake-dj', 'Test DJ', self::tokens());
         $this->repository->save($account);
-        $account->loggedInAgain('DJ Renamed');
+        $account->loggedInAgain('DJ Renamed', self::tokens('access-2'));
 
         $this->repository->save($account);
 
-        self::assertSame('DJ Renamed', $this->repository->byExternalId('fake', 'fake-dj')?->displayName());
+        $found = $this->repository->byExternalId('fake', 'fake-dj');
+        self::assertSame('DJ Renamed', $found?->displayName());
+        self::assertSame('access-2', $found->tokens()->access->value);
         self::assertSame(1, $this->connection()->fetchOne('SELECT count(*) FROM source_account'));
         self::assertSame(2, $this->connection()->fetchOne('SELECT count(*) FROM app_user'), 'hers and the test user');
     }
@@ -82,12 +90,78 @@ final class DbalSourceAccountRepositoryTest extends DatabaseTestCase
     public function a_logout_is_recorded_for_her_only(): void
     {
         $other = $this->repository->nextUserId();
-        $this->repository->save(SourceAccount::opened($other, 'fake', 'other-dj', 'Other DJ'));
+        $this->repository->save(SourceAccount::opened($other, 'fake', 'other-dj', 'Other DJ', self::tokens()));
 
         new DbalUserSessions($this->connection())->loggedOut(TestUser::id(), new \DateTimeImmutable('2026-12-15T10:00:00.123456+00:00'));
 
         $query = new DbalUserQuery($this->connection());
         self::assertSame('2026-12-15 10:00:00.123456+00', $query->user(TestUser::id())?->loggedOutAt);
         self::assertNull($query->user($other)?->loggedOutAt);
+    }
+
+    #[Test]
+    public function the_tokens_come_back_as_saved_but_are_stored_sealed(): void
+    {
+        $user = $this->repository->nextUserId();
+        $this->repository->save(SourceAccount::opened($user, 'spotify', 'her-id', 'Her', self::tokens()));
+
+        $found = $this->repository->forUser($user, 'spotify');
+
+        self::assertEquals(self::tokens(), $found?->tokens());
+        $stored = $this->connection()->fetchOne("SELECT encode(access_token, 'escape') || encode(refresh_token, 'escape') FROM source_account");
+        self::assertIsString($stored);
+        self::assertStringNotContainsString('her-access', $stored);
+        self::assertStringNotContainsString('her-refresh', $stored);
+        self::assertNull($this->repository->forUser($user, 'fake'));
+        self::assertNull($this->repository->forUser(TestUser::id(), 'spotify'));
+    }
+
+    #[Test]
+    public function a_refresh_is_saved_over_the_old_tokens(): void
+    {
+        $user = $this->repository->nextUserId();
+        $this->repository->save(SourceAccount::opened($user, 'spotify', 'her-id', 'Her', self::tokens()));
+        $account = $this->repository->lockedFor($user, 'spotify');
+        self::assertNotNull($account);
+
+        $account->refreshed(self::tokens('access-2'));
+        $this->repository->save($account);
+
+        self::assertSame('access-2', $this->repository->forUser($user, 'spotify')?->tokens()->access->value);
+        self::assertNull($this->repository->lockedFor(TestUser::id(), 'spotify'));
+    }
+
+    #[Test]
+    public function the_locked_account_waits_for_the_transaction_that_holds_it(): void
+    {
+        $user = $this->repository->nextUserId();
+        $this->repository->save(SourceAccount::opened($user, 'spotify', 'her-id', 'Her', self::tokens()));
+        $other = DriverManager::getConnection($this->connection()->getParams());
+
+        $this->connection()->beginTransaction();
+        try {
+            self::assertNotNull($this->repository->lockedFor($user, 'spotify'));
+            $other->beginTransaction();
+            $other->executeStatement("SET LOCAL lock_timeout = '50ms'");
+            $this->expectException(DriverException::class);
+            $this->expectExceptionMessage('Lock not available');
+            $other->executeQuery('SELECT 1 FROM source_account WHERE user_id = ? FOR UPDATE', [$user->toString()]);
+        } finally {
+            if ($other->isTransactionActive()) {
+                $other->rollBack();
+            }
+            $other->close();
+            $this->connection()->rollBack();
+        }
+    }
+
+    private static function cipher(): TokenCipher
+    {
+        return new TokenCipher(['test' => 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8='], 'test');
+    }
+
+    private static function tokens(string $access = 'her-access'): Tokens
+    {
+        return new Tokens(new AccessToken($access), new RefreshToken('her-refresh'), new \DateTimeImmutable('2026-12-15T11:00:00.000000+00:00'));
     }
 }

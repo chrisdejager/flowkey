@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Library\Application\Command;
 
-use App\Library\Application\Sync\Transaction;
+use App\Shared\Application\Transaction;
 use App\Library\Domain\LibraryRead\LibraryRead;
 use App\Library\Domain\LibraryRead\LibraryReadRepository;
 use App\Library\Domain\LibraryRead\ReadTrigger;

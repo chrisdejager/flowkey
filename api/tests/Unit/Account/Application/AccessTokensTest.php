@@ -1,0 +1,182 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\Account\Application;
+
+use App\Account\Application\AccessTokens;
+use App\Account\Domain\AccessToken;
+use App\Account\Domain\RefreshToken;
+use App\Account\Domain\SourceAccount;
+use App\Account\Domain\Tokens;
+use App\Account\Infrastructure\Fake\FakeIdentityProvider;
+use App\Shared\Application\ActingUser;
+use App\Shared\Application\NotLoggedIn;
+use App\Shared\Application\Transaction;
+use App\Shared\Domain\UserId;
+use App\Tests\Support\InMemorySourceAccounts;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\Clock\MockClock;
+
+final class AccessTokensTest extends TestCase
+{
+    private const string HER = '019ab0c0-1111-7000-8000-0000000000aa';
+
+    private InMemorySourceAccounts $accounts;
+    private ActingUser $acting;
+    private int $transactions = 0;
+
+    protected function setUp(): void
+    {
+        $this->accounts = new InMemorySourceAccounts();
+        $this->acting = new ActingUser();
+        $this->acting->actAs(UserId::fromString(self::HER));
+    }
+
+    #[Test]
+    public function a_valid_token_comes_from_her_account_without_a_refresh_or_a_lock(): void
+    {
+        $this->hers('fake-refresh:her', '2026-12-15T11:00:00+00:00');
+
+        self::assertSame('stored', $this->tokens('2026-12-15T10:30:00+00:00')->current()->value);
+        self::assertSame(0, $this->accounts->locks);
+        self::assertSame(0, $this->transactions);
+    }
+
+    #[Test]
+    public function an_expired_token_is_refreshed_under_the_lock_and_saved(): void
+    {
+        $this->hers('fake-refresh:her', '2026-12-15T10:00:00+00:00');
+
+        $token = $this->tokens('2026-12-15T10:30:00+00:00')->current();
+
+        self::assertSame('fake-access:her', $token->value);
+        self::assertSame(1, $this->accounts->locks);
+        self::assertSame(1, $this->transactions);
+        self::assertSame('fake-access:her', $this->accounts->saved['fake/her']->tokens()->access->value);
+    }
+
+    #[Test]
+    public function a_token_refreshed_meanwhile_by_another_process_is_used_without_a_second_refresh(): void
+    {
+        $this->hers('fake-refresh:her', '2026-12-15T10:00:00+00:00');
+        $accounts = new class($this->accounts) extends InMemorySourceAccounts {
+            public function __construct(private readonly InMemorySourceAccounts $inner)
+            {
+                parent::__construct();
+            }
+
+            public function forUser(UserId $user, string $source): ?SourceAccount
+            {
+                return $this->inner->forUser($user, $source);
+            }
+
+            public function lockedFor(UserId $user, string $source): ?SourceAccount
+            {
+                // The worker refreshed it while this request waited for the lock.
+                $account = $this->inner->forUser($user, $source);
+                $account?->refreshed(new Tokens(new AccessToken('by-the-worker'), new RefreshToken('fake-refresh:her'), new \DateTimeImmutable('2026-12-15T11:30:00+00:00')));
+
+                return $account;
+            }
+
+            public function save(SourceAccount $account): void
+            {
+                throw new \LogicException('Nothing to save: the token was fresh.');
+            }
+        };
+
+        $token = new AccessTokens($this->acting, $accounts, new FakeIdentityProvider(), $this->transaction(), new MockClock('2026-12-15T10:30:00+00:00'))->current();
+
+        self::assertSame('by-the-worker', $token->value);
+    }
+
+    #[Test]
+    public function a_refused_refresh_means_she_is_not_logged_in_and_nothing_changes(): void
+    {
+        $this->hers('revoked', '2026-12-15T10:00:00+00:00');
+
+        try {
+            $this->tokens('2026-12-15T10:30:00+00:00')->current();
+            self::fail('A refused refresh should end her login.');
+        } catch (NotLoggedIn $e) {
+            self::assertStringContainsString('refresh', $e->getMessage());
+            self::assertSame('stored', $this->accounts->saved['fake/her']->tokens()->access->value);
+        }
+    }
+
+    #[Test]
+    public function nobody_acting_is_not_logged_in(): void
+    {
+        $this->hers('fake-refresh:her', '2026-12-15T11:00:00+00:00');
+        $this->acting->forget();
+
+        $this->expectException(NotLoggedIn::class);
+
+        $this->tokens('2026-12-15T10:30:00+00:00')->current();
+    }
+
+    #[Test]
+    public function a_user_without_an_account_at_the_source_is_not_logged_in(): void
+    {
+        $this->expectException(NotLoggedIn::class);
+
+        $this->tokens('2026-12-15T10:30:00+00:00')->current();
+    }
+
+    #[Test]
+    public function an_account_gone_before_the_lock_is_not_logged_in(): void
+    {
+        $this->hers('fake-refresh:her', '2026-12-15T10:00:00+00:00');
+        $accounts = new class($this->accounts) extends InMemorySourceAccounts {
+            public function __construct(private readonly InMemorySourceAccounts $inner)
+            {
+                parent::__construct();
+            }
+
+            public function forUser(UserId $user, string $source): ?SourceAccount
+            {
+                return $this->inner->forUser($user, $source);
+            }
+
+            public function lockedFor(UserId $user, string $source): ?SourceAccount
+            {
+                return null;
+            }
+        };
+
+        $this->expectException(NotLoggedIn::class);
+
+        new AccessTokens($this->acting, $accounts, new FakeIdentityProvider(), $this->transaction(), new MockClock('2026-12-15T10:30:00+00:00'))->current();
+    }
+
+    private function hers(string $refresh, string $expiresAt): void
+    {
+        $this->accounts->save(SourceAccount::opened(UserId::fromString(self::HER), 'fake', 'her', 'Her',
+            new Tokens(new AccessToken('stored'), new RefreshToken($refresh), new \DateTimeImmutable($expiresAt))));
+    }
+
+    private function tokens(string $now): AccessTokens
+    {
+        return new AccessTokens($this->acting, $this->accounts, new FakeIdentityProvider(), $this->transaction(), new MockClock($now));
+    }
+
+    private function transaction(): Transaction
+    {
+        $count = &$this->transactions;
+
+        return new class($count) implements Transaction {
+            public function __construct(private int &$count)
+            {
+            }
+
+            public function run(\Closure $work): mixed
+            {
+                ++$this->count;
+
+                return $work();
+            }
+        };
+    }
+}
