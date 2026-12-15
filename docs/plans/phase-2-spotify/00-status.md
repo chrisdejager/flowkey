@@ -53,6 +53,13 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
   Doctrine type with a static cipher, no lifecycle listener); `LogIn` is a service the authenticator calls, not a bus
   command (it returns the user id); every step of a library read lists the playlists again (about 15% extra on the
   first read only, and it sees changes made meanwhile).
+- 2026-12-15 (Chris, review of slice 1): (1) every start with `FLOWKEY_SOURCE` other than `fake` purges the data of
+  source `fake` (idempotent), so the fixtures can never mix with her library, whenever slices reach `main`;
+  (2) `FLOWKEY_COOKIE_SECURE=true` on `main` makes the session and remember-me cookies `Secure`; (3) logging out
+  invalidates every remember-me cookie of that user (`app_user.logged_out_at` in the signature); (4) a read stuck in
+  `running` is taken over by a new request in slice 3, which adds `updated_at` with the progress; until then a known
+  gap. (5) compose-deploy has one `.env` per repo for all branches (its `docs/reference.md`); per-instance values go in
+  an optional `${DEPLOY_CONFIG}/${DEPLOY_NAME}.env` (`env_file` with `required: false`), only `flowkey--main` has one.
 
 ## Assumptions and open questions
 None open.
