@@ -5,7 +5,9 @@ framework:
     # outlives the session (config/packages/security.yaml).
     session:
         cookie_samesite: lax
-        cookie_secure: auto
+        # Secure on main, which is only reached over HTTPS (FLOWKEY_COOKIE_SECURE, docs/deploy.md); local stacks and
+        # make e2e run on plain HTTP.
+        cookie_secure: '%env(bool:FLOWKEY_COOKIE_SECURE)%'
         cookie_httponly: true
 
 when@test:

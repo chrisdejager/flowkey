@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Account;
 
+use App\Account\Application\Query\UserView;
 use App\Account\Domain\SourceAccount;
 use App\Account\Infrastructure\Dbal\DbalSourceAccountRepository;
 use App\Account\Infrastructure\Dbal\DbalUserQuery;
+use App\Account\Infrastructure\Dbal\DbalUserSessions;
 use App\Shared\Domain\UserId;
 use App\Tests\Integration\DatabaseTestCase;
 use App\Tests\Support\TestUser;
@@ -35,7 +37,7 @@ final class DbalSourceAccountRepositoryTest extends DatabaseTestCase
         self::assertSame('fake', $found->source());
         self::assertSame('fake-dj', $found->externalId());
         self::assertSame('Test DJ', $found->displayName());
-        self::assertSame('Test DJ', new DbalUserQuery($this->connection())->displayName($user));
+        self::assertSame('Test DJ', new DbalUserQuery($this->connection())->user($user)?->displayName);
     }
 
     #[Test]
@@ -68,11 +70,24 @@ final class DbalSourceAccountRepositoryTest extends DatabaseTestCase
     }
 
     #[Test]
-    public function an_unknown_user_has_no_name(): void
+    public function an_unknown_user_is_none(): void
     {
         $query = new DbalUserQuery($this->connection());
 
-        self::assertSame(TestUser::NAME, $query->displayName(TestUser::id()));
-        self::assertNull($query->displayName(UserId::fromString('019ab0c0-0000-7000-8000-0000000000ee')));
+        self::assertEquals(new UserView(TestUser::NAME, null), $query->user(TestUser::id()));
+        self::assertNull($query->user(UserId::fromString('019ab0c0-0000-7000-8000-0000000000ee')));
+    }
+
+    #[Test]
+    public function a_logout_is_recorded_for_her_only(): void
+    {
+        $other = $this->repository->nextUserId();
+        $this->repository->save(SourceAccount::opened($other, 'fake', 'other-dj', 'Other DJ'));
+
+        new DbalUserSessions($this->connection())->loggedOut(TestUser::id(), new \DateTimeImmutable('2026-12-15T10:00:00.123456+00:00'));
+
+        $query = new DbalUserQuery($this->connection());
+        self::assertSame('2026-12-15 10:00:00.123456+00', $query->user(TestUser::id())?->loggedOutAt);
+        self::assertNull($query->user($other)?->loggedOutAt);
     }
 }

@@ -173,6 +173,57 @@ final class LoginTest extends ApiTestCase
     }
 
     #[Test]
+    public function a_remember_me_cookie_copied_before_the_logout_no_longer_logs_her_in(): void
+    {
+        $this->logInThroughTheSource();
+        $copy = $this->client->getCookieJar()->get('REMEMBERME');
+        self::assertNotNull($copy);
+
+        $this->client->jsonRequest('POST', '/api/auth/logout');
+        $this->client->getCookieJar()->clear();
+        $this->client->getCookieJar()->set($copy);
+        $this->client->request('GET', '/api/me');
+
+        self::assertResponseStatusCodeSame(401);
+        self::assertNotNull($this->service(Connection::class)->fetchOne("SELECT logged_out_at FROM app_user WHERE display_name = 'Test DJ'"));
+    }
+
+    #[Test]
+    public function a_logout_ends_her_session_on_another_device_too(): void
+    {
+        $this->logInThroughTheSource();
+        $laptop = $this->client->getCookieJar()->get('MOCKSESSID');
+        self::assertNotNull($laptop);
+        $this->client->getCookieJar()->clear();
+        $this->logInThroughTheSource();
+
+        $this->client->jsonRequest('POST', '/api/auth/logout');
+        $this->client->getCookieJar()->clear();
+        $this->client->getCookieJar()->set($laptop);
+        $this->client->request('GET', '/api/me');
+
+        self::assertResponseStatusCodeSame(401);
+    }
+
+    #[Test]
+    public function a_logout_leaves_another_user_logged_in(): void
+    {
+        $this->logInThroughTheSource();
+        $other = $this->client->getCookieJar()->get('REMEMBERME');
+        self::assertNotNull($other);
+        $this->client->getCookieJar()->clear();
+        $this->logInThroughTheSource('fake:second-dj');
+
+        $this->client->jsonRequest('POST', '/api/auth/logout');
+        $this->client->getCookieJar()->clear();
+        $this->client->getCookieJar()->set($other);
+        $this->client->request('GET', '/api/me');
+
+        self::assertResponseIsSuccessful();
+        self::assertSame('Test DJ', $this->json()['name']);
+    }
+
+    #[Test]
     public function logout_is_a_post(): void
     {
         $this->logInThroughTheSource();

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Account\UI;
 
 use App\Account\Application\Query\UserQuery;
+use App\Account\Application\Query\UserView;
 use App\Account\UI\Security\AccountUserProvider;
 use App\Account\UI\Security\SecurityUser;
 use App\Shared\Domain\UserId;
@@ -23,6 +24,7 @@ final class AccountUserProviderTest extends TestCase
 
         self::assertSame(self::USER, $user->getUserIdentifier());
         self::assertSame('Test DJ', $user->displayName());
+        self::assertSame('2026-12-15 10:00:00+00', $user->getLoggedOutAt());
         self::assertSame($user->getUserIdentifier(), self::provider()->refreshUser($user)->getUserIdentifier());
         self::assertTrue(self::provider()->supportsClass(SecurityUser::class));
         self::assertFalse(self::provider()->supportsClass(\stdClass::class));
@@ -49,9 +51,9 @@ final class AccountUserProviderTest extends TestCase
     private static function provider(): AccountUserProvider
     {
         return new AccountUserProvider(new class implements UserQuery {
-            public function displayName(UserId $user): ?string
+            public function user(UserId $user): ?UserView
             {
-                return '019ab0c0-0000-7000-8000-000000000001' === $user->toString() ? 'Test DJ' : null;
+                return '019ab0c0-0000-7000-8000-000000000001' === $user->toString() ? new UserView('Test DJ', '2026-12-15 10:00:00+00') : null;
             }
         });
     }

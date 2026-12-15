@@ -120,3 +120,34 @@ With the Doctrine transport:
 - `docs/architecture.md`, Fit: the worker's two ports are two edges, as for the api.
 - Proofs: API suite 147 OK, narrow unit tests OK, Behat 15, PHPStan clean, Infection on the changed files 100%
   (26 killed), `make docs-check`, `make e2e` 2 of 2.
+
+Second round (Chris's decisions of 2026-12-15, `../00-status.md`):
+
+- Fake-data purge: `flowkey:fake-data:purge` (`Shared\Infrastructure\FakeData\FakeDataPurge`, plain SQL in one
+  transaction, idempotent) removes the users whose only source account is `fake` with all their rows (reads, labels,
+  corrections, found on, Liked songs, playlists), every row of source `fake` (also a real user's fake account,
+  playlists and Liked songs), the fake source references, and the recordings no reference is left for (with their
+  key/BPM, found on and corrections). `prod-entrypoint.sh` runs it on every start with `FLOWKEY_SOURCE` other than
+  `fake`. The one-off migration `Version20261215000001` stays as it is: it has run everywhere, and a migration must not
+  change once run. Test: `FakeDataPurgeTest` (fake and real data side by side, only the fake goes, a second run
+  removes nothing). Checked by hand: the prod image started with `FLOWKEY_SOURCE=spotify` purges the preview's fake
+  data, and refuses to start without `APP_SECRET`.
+- Secure cookies: `FLOWKEY_COOKIE_SECURE` (`api/.env`: false) sets `cookie_secure` of the session and `secure` of
+  remember-me. Test: `SecureCookiesTest` (both cookies `Secure` when true, neither by default).
+- Logout ends remember-me: migration `Version20261215000003` adds `app_user.logged_out_at`; `LogoutSubscriber`
+  records it (`UserSessions` port, `DbalUserSessions`); `UserQuery::user()` returns a `UserView` (name and last
+  logout) instead of `displayName()`; `SecurityUser::getLoggedOutAt()` is in `signature_properties`. Also
+  `SecurityUser` is an `EquatableInterface` on id and last logout, so a session of hers on another device ends at
+  the logout too (one line; without it only the cookies would). Tests in `LoginTest`: a remember-me cookie copied
+  before the logout gets 401 after it (red with the old signature), a session on another device ends, another user
+  stays logged in; `DbalSourceAccountRepositoryTest` (the logout is recorded for her only), `AccountUserProviderTest`.
+- Known gap: a read stuck in `running` (the worker died, or marking it failed failed) blocks the next one, as
+  `sync_run_active` allows one queued or running read per user. Slice 3 adds `updated_at` with the progress and lets a
+  new request take over a stale run; until then it needs `UPDATE sync_run SET state = 'failed', ...` by hand.
+- Per-instance settings: compose-deploy has one `.env` per repo, shared by every branch. `compose.deploy.yml` now
+  loads `${DEPLOY_CONFIG}/${DEPLOY_NAME}.env` into php and the worker (`env_file`, `required: false`; locally a
+  path that never exists), and no longer sets `FLOWKEY_SOURCE` or `APP_SECRET` in `environment:`, which would
+  override the file. Only `flowkey--main.env` exists, so previews stay on fakes. `docs/deploy.md` describes both files
+  and what `main`'s holds (`FLOWKEY_SOURCE`, `FLOWKEY_COOKIE_SECURE`, `APP_SECRET`); `docs/architecture.md` follows.
+- Proofs: PHPUnit 491 OK; CRAP all below 10; Infection on the 11 files changed since 60bc8ce MSI 100% (46 killed);
+  PHPStan clean; Behat 15; `make docs-check`; `make e2e` 2 of 2.

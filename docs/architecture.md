@@ -64,7 +64,7 @@ flowchart LR
   and "Refresh" queue a `ReadLibrary` message on Messenger's Doctrine transport (table `messenger_messages`, queue
   `library_reads`), the worker consumes it. No scheduler container yet: the nightly read is phase 3.
 - Login: every `/api` route but `/api/auth/*` needs a session (Symfony Security, one firewall, remember-me for a
-  year). On fakes, "Log in with Spotify" logs in the fake identity "Test DJ" without leaving the app. Who a request
+  year; both cookies `Secure` when `FLOWKEY_COOKIE_SECURE` is true, on `main`). On fakes, "Log in with Spotify" logs in the fake identity "Test DJ" without leaving the app. Who a request
   or a worker run is for is the *acting user* (`Shared\Application\ActingUser`), which `Library`'s `CurrentUser` reads.
 
 ## Domain map
@@ -128,7 +128,7 @@ the protection against cross-site requests, as a cross-site form cannot send JSO
 | --- | --- |
 | `GET /api/auth/login` | Starts the login: a new `state` and PKCE verifier in the session, `302` to the source's authorize page (fake: straight to the callback with code `fake:fake-dj`) |
 | `GET /api/auth/callback?code&state` | `CallbackAuthenticator`: checks `state`, `LogIn` (exchange, profile, user and source account), logs in with remember-me, queues the first library read unless one is done, `302 /`. A refusal goes `302 /login?error=not_allowed` (not an allowed tester) or `?error=login_failed` |
-| `POST /api/auth/logout` | Ends the session and the remember-me cookie; `204` |
+| `POST /api/auth/logout` | Ends the session and the remember-me cookie; `204`. Records `app_user.logged_out_at`, which is in the remember-me signature and in `SecurityUser::isEqualTo`, so every other cookie and session of hers from before ends too |
 | `GET /api/me` | `{name, testData, library: reading\|ready}`: who is logged in, whether this runs on fakes (the banner), whether her first read is done |
 | `GET /api/sync` | Her latest library read `{state: queued\|running\|done\|failed, finishedAt, error}`; `404` before the first. The reading screen and "Refresh" ask every 2 s while one is on its way |
 | `GET /api/playlists` | Her playlists to open as source playlist (name, track count, editable) |
@@ -202,6 +202,7 @@ erDiagram
         uuid id PK
         text display_name "from the source's profile"
         timestamptz created_at
+        timestamptz logged_out_at "in the remember-me signature"
     }
     source_account {
         uuid user_id PK
@@ -407,8 +408,10 @@ A failed read is marked `failed` with `error = source_error` and logged; the mes
 At runtime only the host nginx of branch-previews on the VPS; the basic auth lives in an htpasswd file on the server
 (a hash, never the password itself), outside the repo. CI needs the repository variables `PREVIEW_SSH_HOST` and
 `PREVIEW_SSH_KNOWN_HOSTS` and the secret `PREVIEW_SSH_KEY` (a key that can only run `preview`), `docs/deploy.md`. No third-party API
-at runtime. On the VPS the server's `.env` may set `FLOWKEY_SOURCE` and `APP_SECRET` (the key of the remember-me cookie;
-on fakes the entrypoint makes one when it is empty). The spike only, from `spike/` with a local `.env` that is never committed:
+at runtime. On the VPS only `main` has its own settings file (`flowkey--main.env`: `FLOWKEY_SOURCE`,
+`FLOWKEY_COOKIE_SECURE`, `APP_SECRET`, the key of the remember-me cookie); previews run on fakes, where the entrypoint
+makes an `APP_SECRET` when there is none. Off fakes every start purges the fake source's data
+(`flowkey:fake-data:purge`). The spike only, from `spike/` with a local `.env` that is never committed:
 `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_REDIRECT_URI`. Her Exportify export stays outside the repo;
 a converter turns a chosen subset into `fixtures/`.
 

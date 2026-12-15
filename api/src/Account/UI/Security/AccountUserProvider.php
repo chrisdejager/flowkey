@@ -31,7 +31,9 @@ final readonly class AccountUserProvider implements UserProviderInterface
             throw new UserNotFoundException(\sprintf('No user %s.', $identifier));
         }
 
-        return new SecurityUser($id, $this->users->displayName($id) ?? throw new UserNotFoundException(\sprintf('No user %s.', $identifier)));
+        $user = $this->users->user($id) ?? throw new UserNotFoundException(\sprintf('No user %s.', $identifier));
+
+        return new SecurityUser($id, $user->displayName, $user->loggedOutAt);
     }
 
     public function refreshUser(UserInterface $user): SecurityUser

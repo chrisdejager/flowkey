@@ -21,8 +21,10 @@ security:
                 secret: '%kernel.secret%'
                 lifetime: 31536000 # a year: "logged in until she logs out"
                 samesite: lax
-                # Signed with the user id and the expiry: SecurityUser has no password to sign (the default).
-                signature_properties: [userIdentifier]
+                secure: '%env(bool:FLOWKEY_COOKIE_SECURE)%' # as the session cookie (framework.yaml)
+                # Signed with the user id, her last logout and the expiry: SecurityUser has no password to sign (the
+                # default). A logout changes loggedOutAt, so every cookie made before it no longer verifies.
+                signature_properties: [userIdentifier, loggedOutAt]
             logout:
                 # A route name, so its POST-only method counts: a GET does not log her out.
                 path: api_auth_logout

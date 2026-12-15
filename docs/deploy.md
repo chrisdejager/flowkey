@@ -35,13 +35,23 @@ flowchart LR
 - **`compose.deploy.yml`**: nginx, php, the `worker` (the same php image running `messenger:consume library_reads`:
   it reads a library after a login or "Refresh"; it restarts every hour and waits up to 90 s for a read on its way at
   a stop), db and two volumes (database, fake source state). It is the only file the server gets.
-- **Settings** in the server's `.env` of an environment (compose passes them to php and the worker):
-  `FLOWKEY_SOURCE` (`fake` when unset: the fake source and the fake login "Test DJ") and `APP_SECRET` (signs the
-  remember-me cookie; on fakes the entrypoint makes a random one when it is empty, so every restart logs everyone out;
-  any other source refuses to start without it).
-- **Start of php** (`docker/php/prod-entrypoint.sh`): migrations and, on fakes, the fake source seeded from
-  `fixtures/library-sample` the first time only. It reads no library: the first login queues that read for the worker.
-  So her inserts and removes survive a redeploy; removing the preview resets them.
+- **Settings**, two kinds (compose-deploy's `docs/reference.md`, *Configuration per app*):
+  - `/var/apps/deploy-config/flowkey/.env`: the repo's one `.env`, shared by `main` and every preview, passed with
+    `--env-file`, so `compose.deploy.yml` can use its values (`${DB_PASSWORD}`). Only what is the same everywhere.
+  - `/var/apps/deploy-config/flowkey/<instance>.env` (`${DEPLOY_CONFIG}/${DEPLOY_NAME}.env`, e.g. `flowkey--main.env`):
+    optional, loaded into php and the worker (`env_file`, `required: false`). Only `main` has one, so every preview
+    runs on fakes. It holds `FLOWKEY_SOURCE` (`fake` when unset: the fake source and the fake login "Test DJ"),
+    `FLOWKEY_COOKIE_SECURE=true` (the session and remember-me cookies only travel over HTTPS; the host nginx does
+    HTTPS and sets `X-Forwarded-Proto`, which Symfony is not told to trust, so this setting decides) and `APP_SECRET`
+    (signs the remember-me cookie: `openssl rand -hex 16`; on fakes the entrypoint makes a random one when it is empty,
+    so every restart logs everyone out; any other source refuses to start without it). From slice 2 on also the
+    Spotify settings. Locally neither file exists: the defaults of `api/.env` in the image (fakes, plain HTTP).
+- **Start of php** (`docker/php/prod-entrypoint.sh`): migrations; then, on fakes, the fake source seeded from
+  `fixtures/library-sample` the first time only, and on any other source `flowkey:fake-data:purge`, every start: it
+  removes whatever the fake source left (users who only logged in on fakes with all their rows, the fake references,
+  recordings no source knows any more), so the fixtures never mix with her library; a no-op once it is gone. It reads
+  no library: the first login queues that read for the worker. So her inserts and removes survive a redeploy;
+  removing the preview resets them.
 - **Before a deploy of `main`**, compose-deploy dumps the database with the `dump` service in `compose.deploy.yml`
   (`pg_dump -Fc`) to
   `/var/apps/deploy-backups/flowkey--main/`; a failed dump stops the deploy. Her labels are real work, so this is the
@@ -74,10 +84,21 @@ printf 'main flowkey\n' > /var/apps/deploy-config/flowkey/environments
 printf 'dj:%s\n' "$(openssl passwd -apr1)" > /var/apps/deploy-config/flowkey/htpasswd
 ```
 
-Phase 1 needs no `.env` there. `DB_PASSWORD` may be set in `/var/apps/deploy-config/flowkey/.env` (the database is
-only reachable inside the preview's network anyway), with two catches: PostgreSQL reads it only when it creates an
+The shared `.env` may stay empty. `DB_PASSWORD` may be set there (the database is only reachable inside the preview's
+network anyway), with two catches: PostgreSQL reads it only when it creates an
 empty database, so a preview that already exists keeps its old password and must be removed (`compose-deploy remove`) to
 pick it up; and it goes unescaped into `DATABASE_URL`, so use letters and digits only.
+
+`main`'s own settings, once it should leave the fakes (from slice 2 of phase 2; a person writes the file, secrets
+included, so they never pass through git or CI):
+
+```bash
+cat > /var/apps/deploy-config/flowkey/flowkey--main.env <<EOF
+FLOWKEY_SOURCE=spotify
+FLOWKEY_COOKIE_SECURE=true
+APP_SECRET=$(openssl rand -hex 16)
+EOF
+```
 
 ## On the server
 
