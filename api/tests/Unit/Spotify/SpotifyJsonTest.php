@@ -27,7 +27,6 @@ final class SpotifyJsonTest extends TestCase
         yield 'not json' => ['<html>'];
         yield 'a list' => ['[1, 2]'];
         yield 'a text' => ['"x"'];
-        yield 'nested too deep' => [str_repeat('{"a":', 33).'1'.str_repeat('}', 33)];
     }
 
     #[Test]

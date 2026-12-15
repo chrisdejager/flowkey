@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Spotify;
 
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
@@ -13,19 +14,25 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  */
 final readonly class SpotifyCallLog
 {
-    public function __construct(private LoggerInterface $logger)
+    public function __construct(private LoggerInterface $logger, private ClockInterface $clock)
     {
     }
 
+    /** When a call starts, for its duration in answered(). */
+    public function start(): int
+    {
+        return $this->microseconds();
+    }
+
     /** @return int the status */
-    public function answered(string $method, ResponseInterface $response, float $startedAt): int
+    public function answered(string $method, ResponseInterface $response, int $startedAt): int
     {
         $status = $response->getStatusCode();
         $this->logger->info('spotify.call', [
             'method' => $method,
             'path' => self::path($response),
             'status' => $status,
-            'duration_ms' => (int) round((hrtime(true) - $startedAt) / 1e6),
+            'duration_ms' => intdiv($this->microseconds() - $startedAt, 1000),
         ]);
 
         return $status;
@@ -38,5 +45,10 @@ final readonly class SpotifyCallLog
         $query = $parts['query'] ?? null;
 
         return ($parts['path'] ?? '').(null === $query ? '' : '?'.$query);
+    }
+
+    private function microseconds(): int
+    {
+        return (int) $this->clock->now()->format('Uu');
     }
 }

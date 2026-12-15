@@ -68,7 +68,7 @@ final readonly class SpotifyIdentityProvider implements IdentityProvider
                 'code_verifier' => $codeVerifier,
             ], null);
         } catch (SourceBusy|UnexpectedSpotifyAnswer|TransportExceptionInterface $e) {
-            throw new LoginRefused('Spotify could not finish the login now.', 0, $e);
+            throw new LoginRefused('Spotify could not finish the login now.', previous: $e);
         }
     }
 
@@ -81,7 +81,7 @@ final readonly class SpotifyIdentityProvider implements IdentityProvider
     public function profile(AccessToken $token): Profile
     {
         try {
-            $startedAt = hrtime(true);
+            $startedAt = $this->log->start();
             $response = $this->spotifyApi->request('GET', 'me', ['auth_bearer' => $token->value]);
             $status = $this->log->answered('GET', $response, $startedAt);
             if (403 === $status) {
@@ -90,12 +90,12 @@ final readonly class SpotifyIdentityProvider implements IdentityProvider
             if (200 !== $status) {
                 throw new LoginRefused(\sprintf('Spotify answered the profile with %d.', $status));
             }
-            $me = SpotifyJson::decode($response->getContent(false));
+            $me = SpotifyJson::decode($response->getContent());
             $id = SpotifyJson::string($me, 'id');
 
             return new Profile($id, SpotifyJson::optionalString($me, 'display_name') ?? $id);
         } catch (UnexpectedSpotifyAnswer|TransportExceptionInterface $e) {
-            throw new LoginRefused('Spotify could not hand out her profile now.', 0, $e);
+            throw new LoginRefused('Spotify could not hand out her profile now.', previous: $e);
         }
     }
 
@@ -110,14 +110,14 @@ final readonly class SpotifyIdentityProvider implements IdentityProvider
      */
     private function tokens(array $form, ?RefreshToken $current): Tokens
     {
-        $startedAt = hrtime(true);
+        $startedAt = $this->log->start();
         $response = $this->spotifyAccounts->request('POST', 'api/token', ['body' => $form]);
         $status = $this->log->answered('POST', $response, $startedAt);
         SpotifyBusy::check($status, $response, 'the '.$form['grant_type']);
         $json = SpotifyJson::decode($response->getContent(false));
         if (200 !== $status) {
             // invalid_grant: the code was used or expired, or the refresh token was revoked.
-            throw new LoginRefused(\sprintf('Spotify refused the %s: %s.', $form['grant_type'], SpotifyJson::optionalString($json, 'error') ?? (string) $status));
+            throw new LoginRefused(\sprintf('Spotify refused the %s: %s.', $form['grant_type'], SpotifyJson::optionalString($json, 'error') ?? $status));
         }
         $refresh = SpotifyJson::optionalString($json, 'refresh_token');
 

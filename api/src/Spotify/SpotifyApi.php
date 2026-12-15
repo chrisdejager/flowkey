@@ -30,7 +30,7 @@ final readonly class SpotifyApi
      */
     public function get(string $path, array $query = []): array
     {
-        $startedAt = hrtime(true);
+        $startedAt = $this->log->start();
         $response = $this->spotifyApi->request('GET', $path, ['query' => $query, 'auth_bearer' => $this->tokens->current()->value]);
         $status = $this->log->answered('GET', $response, $startedAt);
         SpotifyBusy::check($status, $response, 'GET '.SpotifyCallLog::path($response));
@@ -38,7 +38,7 @@ final readonly class SpotifyApi
             throw new SpotifyRefused($status, 'GET', SpotifyCallLog::path($response));
         }
 
-        return SpotifyJson::decode($response->getContent(false));
+        return SpotifyJson::decode($response->getContent());
     }
 
     /**

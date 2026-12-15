@@ -14,7 +14,7 @@ final class SpotifyBusy
     public static function check(int $status, ResponseInterface $response, string $what): void
     {
         if (429 === $status || $status >= 500) {
-            $retryAfter = (int) ($response->getHeaders(false)['retry-after'][0] ?? 1);
+            $retryAfter = (int) ($response->getHeaders(false)['retry-after'][0] ?? null);
 
             throw new SourceBusy(max(1, $retryAfter), \sprintf('Spotify answered %s with %d.', $what, $status));
         }

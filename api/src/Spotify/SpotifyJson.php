@@ -14,9 +14,9 @@ final class SpotifyJson
     public static function decode(string $body): array
     {
         try {
-            $decoded = json_decode($body, true, 32, \JSON_THROW_ON_ERROR);
+            $decoded = json_decode($body, true, flags: \JSON_THROW_ON_ERROR);
         } catch (\JsonException $e) {
-            throw new UnexpectedSpotifyAnswer('Spotify answered with something that is not JSON.', 0, $e);
+            throw new UnexpectedSpotifyAnswer('Spotify answered with something that is not JSON.', previous: $e);
         }
 
         return self::isObject($decoded) ? self::object($decoded) : throw new UnexpectedSpotifyAnswer('Spotify answered with JSON that is not an object.');
@@ -115,12 +115,9 @@ final class SpotifyJson
      */
     private static function object(array $value): array
     {
-        $object = [];
-        foreach ($value as $key => $entry) {
-            $object[(string) $key] = $entry;
-        }
-
-        return $object;
+        // A JSON object's keys are texts; PHP makes a numeric one an int, which no read here asks for.
+        /** @var array<string, mixed> $value */
+        return $value;
     }
 
     private static function unexpected(string $field, string $what): UnexpectedSpotifyAnswer

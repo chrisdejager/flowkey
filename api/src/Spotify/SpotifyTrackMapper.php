@@ -56,7 +56,7 @@ final class SpotifyTrackMapper
     private static function released(array $album): ?ReleaseDate
     {
         $date = SpotifyJson::optionalString($album, 'release_date');
-        $length = self::PRECISION_LENGTH[SpotifyJson::optionalString($album, 'release_date_precision') ?? 'day'] ?? 10;
+        $length = self::PRECISION_LENGTH[SpotifyJson::optionalString($album, 'release_date_precision') ?? 'day'] ?? null;
         try {
             return null === $date ? null : ReleaseDate::fromSourceString(substr($date, 0, $length));
         } catch (InvalidValue) {

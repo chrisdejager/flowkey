@@ -43,9 +43,9 @@ final class SpotifyTesting
     }
 
     /** @param list<MockResponse>|\Closure $responses */
-    public static function api(array|\Closure $responses, TestHandler $log = new TestHandler()): SpotifyApi
+    public static function api(array|\Closure $responses, TestHandler $log = new TestHandler(), MockClock $clock = new MockClock('2026-12-15T10:00:00+00:00')): SpotifyApi
     {
-        return new SpotifyApi(new MockHttpClient($responses, self::API), self::accessTokens(), new SpotifyCallLog(new Logger('test', [$log])));
+        return new SpotifyApi(new MockHttpClient($responses, self::API), self::accessTokens(), new SpotifyCallLog(new Logger('test', [$log]), $clock));
     }
 
     /** @param array<array-key, mixed> $options a request's options as MockHttpClient hands them to a callback */

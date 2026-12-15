@@ -12,6 +12,7 @@ use Monolog\Handler\TestHandler;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
 final class SpotifyApiTest extends TestCase
@@ -52,16 +53,19 @@ final class SpotifyApiTest extends TestCase
     public function every_call_is_logged_without_the_token_or_the_answer(): void
     {
         $log = new TestHandler();
-        $api = SpotifyTesting::api([SpotifyTesting::json('me')], $log);
+        $clock = new MockClock('2026-12-15T10:00:00.250000+00:00');
+        $api = SpotifyTesting::api(static function () use ($clock): MockResponse {
+            $clock->sleep(2.5);
+
+            return SpotifyTesting::json('me');
+        }, $log, $clock);
 
         $api->get('me', ['limit' => 1]);
 
         self::assertCount(1, $log->getRecords());
         $record = $log->getRecords()[0];
         self::assertSame('spotify.call', $record->message);
-        self::assertSame(['method' => 'GET', 'path' => '/v1/me?limit=1', 'status' => 200], array_diff_key($record->context, ['duration_ms' => true]));
-        self::assertIsInt($record->context['duration_ms']);
-        self::assertGreaterThanOrEqual(0, $record->context['duration_ms']);
+        self::assertSame(['method' => 'GET', 'path' => '/v1/me?limit=1', 'status' => 200, 'duration_ms' => 2500], $record->context);
         self::assertStringNotContainsString(SpotifyTesting::HER_TOKEN, json_encode($record->toArray(), \JSON_THROW_ON_ERROR));
         self::assertStringNotContainsString('Her', json_encode($record->context, \JSON_THROW_ON_ERROR));
     }
@@ -101,6 +105,7 @@ final class SpotifyApiTest extends TestCase
         yield 'not found' => [404];
         yield 'bad request' => [400];
         yield 'a redirect it should not send' => [302];
+        yield 'the first status that is no success' => [300];
     }
 
     #[Test]

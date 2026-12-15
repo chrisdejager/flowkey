@@ -185,6 +185,7 @@ final class SpotifyIdentityProviderTest extends TestCase
     private function provider(array $answers): SpotifyIdentityProvider
     {
         $requests = &$this->requests;
+        $clock = new MockClock('2026-12-15T10:00:00+00:00');
         $record = static function (string $method, string $url, array $options) use (&$requests, &$answers): MockResponse {
             $requests[] = [$method, $url, $options];
 
@@ -192,6 +193,6 @@ final class SpotifyIdentityProviderTest extends TestCase
         };
 
         return new SpotifyIdentityProvider(new MockHttpClient($record, 'https://accounts.spotify.com/'), new MockHttpClient($record, SpotifyTesting::API),
-            new SpotifyCallLog(new Logger('test', [$this->log])), new MockClock('2026-12-15T10:00:00+00:00'), 'the-client-id', self::REDIRECT);
+            new SpotifyCallLog(new Logger('test', [$this->log]), $clock), $clock, 'the-client-id', self::REDIRECT);
     }
 }

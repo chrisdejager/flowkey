@@ -55,7 +55,7 @@ final readonly class SpotifyMusicSource implements MusicSource
         try {
             return $this->tracks('playlists/'.rawurlencode($playlist->externalId).'/items', self::ITEMS_PER_PAGE, SpotifyTrackMapper::PLAYLIST_ENTRY);
         } catch (SpotifyRefused $refused) {
-            throw 403 === $refused->status ? new ItemsNotReadable($refused->getMessage(), 0, $refused) : $refused;
+            throw 403 === $refused->status ? new ItemsNotReadable($refused->getMessage(), previous: $refused) : $refused;
         }
     }
 
