@@ -2,14 +2,14 @@
 
 - Gate 1 — Product: APPROVED 2026-12-14
 - Gate 2 — Architecture: APPROVED 2026-12-15
-- Gate 3 — Program Design: in progress
-- Gate 4 — Slice plan: pending
+- Gate 3 — Program Design: APPROVED 2026-12-15
+- Gate 4 — Slice plan: in progress
 
 Mode: not chosen yet.
 
 ## Resume here
-Gate 1 approved (`01-product.md`, `mockups/`). Gate 2 approved (`02-architecture.md`). Gate 3: `03-program-design.md` drafted
-(2026-12-15), waiting for Chris.
+Gate 1 approved (`01-product.md`, `mockups/`). Gate 2 approved (`02-architecture.md`). Gate 3 approved (`03-program-design.md`).
+Gate 4: `04-slices.md` drafted (2026-12-15), waiting for Chris: approval and the mode.
 
 ## Gate 1 inputs (Chris, 2026-12-10)
 1. Two users log in, each with their own Spotify account: Chris and her, on the `main` environment
@@ -37,6 +37,10 @@ Gate 1 approved (`01-product.md`, `mockups/`). Gate 2 approved (`02-architecture
   on a Doctrine transport with a `worker` container, not cron and not an own worker; every other command stays
   synchronous. AGENTS.md updated. Reason: the DJ starts these reads and they should start within seconds; a job
   queue with a long-running worker is the standard, and `messenger:consume` brings the loop and restarts.
+- 2026-12-15 (Chris, Gate 3): `source_account` is written through a DBAL repository that encrypts explicitly (no
+  Doctrine type with a static cipher, no lifecycle listener); `LogIn` is a service the authenticator calls, not a bus
+  command (it returns the user id); every step of a library read lists the playlists again (about 15% extra on the
+  first read only, and it sees changes made meanwhile).
 
 ## Assumptions and open questions
 None open.

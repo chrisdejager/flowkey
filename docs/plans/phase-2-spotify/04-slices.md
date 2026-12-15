@@ -1,0 +1,57 @@
+# Slices: phase 2 — Spotify
+
+Build order. Every slice ends with `make quality` green (and `make e2e` when it touches a flow) and a feedback moment.
+Slice 1 sets the structure on fakes; from slice 2 on, `main` runs on Spotify.
+
+### 1. Login and first read on fakes (walking skeleton)
+After it, on a preview or locally: the login screen, "Log in" (fake identity, "Test DJ"), the waiting screen until
+the worker has read the fake library, then the app as in phase 1; "Signed in as Test DJ" and "Log out"; the banner
+only on fakes. The whole new structure, thin: `UserId` in `Shared`, `ActingUser`, `Account` (fake
+`IdentityProvider`, no tokens yet), Symfony Security with remember-me and the `401` entry point, `/api/me`, the
+`sync_run` table and `LibraryRead`, `QueueLibraryRead` and `ReadLibrary` on the async Doctrine transport (one step,
+no progress), the `worker` container in both compose files, the migration (test data gone, seeded user gone),
+`SourceAdapters` with the fake branch only, web: session store, guard, interceptor, login and reading pages (a
+spinner, no numbers), every API test logged in, `UserSeparationTest`, the e2e flow logging in, Behat US1.
+- Depends on: none
+
+### 2. Spotify login and reading her library (real happy path)
+After it, on `main`: Chris logs in with his Spotify account and his real playlists and Liked songs are read; he
+opens a playlist and sees it in mode Playlists; the header refresh reads again. `SpotifyIdentityProvider` (PKCE),
+`TokenCipher` and the vault keys, `DbalSourceAccountRepository`, `AccessTokens` with refresh under a row lock,
+`SpotifyApi` (paging, `429` → `SourceBusy`, call logs), `SpotifyMusicSource` reading (playlists, `/items`, Liked
+songs, `ItemsNotReadable`), `SpotifyTrackMapper`, the Spotify branch of `SourceAdapters` without a key/BPM provider
+(door 4), `docs/deploy.md`. Needs Chris before it goes live: the redirect URI and her account in the Spotify
+dashboard, the vault decryption key and the variables of `main` on the server (*Stop and ask*).
+- Depends on: 1
+
+### 3. Reading in steps, with progress
+After it: the waiting screen shows "612 of 1,503 playlists" and a progress bar; "Refresh" in the header shows its
+progress and she keeps working; a deploy during a read only pauses it. `readStep` with a deadline and the next
+`ReadLibrary`, `ReadProgress` counts, `GET /api/sync`, `Sleeper` waiting out `Retry-After` (three times per call),
+`failed` runs with a "Try again", `IndexStore` following the read.
+- Depends on: 1 (and 2 for the proof on her real library)
+
+### 4. Insert and remove in her Spotify playlists
+After it: she inserts a track above or below and removes one, and finds the change in Spotify at once, transitions
+of untouched pairs intact; a playlist changed in Spotify meanwhile is reloaded and refused with "try again";
+coming back to the app picks up her Spotify changes even within the snapshot's cache minute. `insert`, `remove` by
+top-level `positions`, `ensureCurrent`, `syncOne` comparing order, `503 source_unavailable`.
+- Depends on: 2, 3 (both change `PlaylistIndexSync`)
+
+### 5. Playing in her Spotify app
+After it: play, pause, ±10 s and seek control her Spotify app; a track of the set or an opened playlist plays in
+that playlist, so her custom transitions play; an open but idle Spotify app is woken by the device retry; no
+device at all shows the phase 1 message. `SpotifyPlayer`, `PlaylistContext` through `Play`, `PlayController` and the
+web player store, rows passing their playlist id.
+- Depends on: 2 (independent of 3 and 4: can be built at the same time)
+
+### 6. Suggestions notice
+After it: mode Suggestions shows "Suggestions by key and BPM are coming" while the index has no key/BPM at all;
+key and BPM show "–". `SuggestionsComponent`, `docs/design.md`.
+- Depends on: 1 (independent of 2–5)
+
+### 7. Expired and revoked access
+After it: when Spotify no longer accepts her login (she removed access, or the refresh token is dead), any screen
+goes to the login screen and the labels stay; a read for her ends `failed` with `login_required` and the next
+login starts a new one. `LoginRefused` on refresh → `NotLoggedIn` → `401` in the web, `login_required` in the worker.
+- Depends on: 3 (changes `ReadLibraryHandler`)
