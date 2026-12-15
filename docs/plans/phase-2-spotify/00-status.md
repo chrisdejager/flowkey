@@ -3,13 +3,25 @@
 - Gate 1 — Product: APPROVED 2026-12-14
 - Gate 2 — Architecture: APPROVED 2026-12-15
 - Gate 3 — Program Design: APPROVED 2026-12-15
-- Gate 4 — Slice plan: in progress
+- Gate 4 — Slice plan: APPROVED 2026-12-15
 
-Mode: not chosen yet.
+Mode: autopilot (since 2026-12-15). Slices on the session branch `claude/modest-davinci-uerrrt` (a branch per slice
+needs Chris's go-ahead in a cloud session).
 
 ## Resume here
 Gate 1 approved (`01-product.md`, `mockups/`). Gate 2 approved (`02-architecture.md`). Gate 3 approved (`03-program-design.md`).
-Gate 4: `04-slices.md` drafted (2026-12-15), waiting for Chris: approval and the mode.
+Gate 4 approved (`04-slices.md`). Next: slice 1.
+
+## Slices
+Plan per slice in `04-slices.md`; the log per slice in `slices/`.
+
+- [ ] 1. Login and first read on fakes
+- [ ] 2. Spotify login and reading her library
+- [ ] 3. Reading in steps, with progress
+- [ ] 4. Insert and remove in her Spotify playlists
+- [ ] 5. Playing in her Spotify app
+- [ ] 6. Suggestions notice
+- [ ] 7. Expired and revoked access
 
 ## Gate 1 inputs (Chris, 2026-12-10)
 1. Two users log in, each with their own Spotify account: Chris and her, on the `main` environment

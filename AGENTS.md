@@ -28,7 +28,7 @@ harmonic key and BPM, sees which earlier sets a track was in, and inserts tracks
   `phase-1-interaction-13-x`).
 - Spec: `docs/spec.md`. Roadmap and phases: `docs/roadmap.md`. Plans and progress: `docs/plans/<phase>/`. At the
   start of a session, read `00-status.md` of the current phase and continue from there. Current phase:
-  `docs/plans/phase-1-interaction/`.
+  `docs/plans/phase-2-spotify/`.
 - Current architecture (after a phase is done): `docs/architecture.md`. Debugging: `docs/debugging.md`. Deploy
   (branch previews): `docs/deploy.md`. Visual design (tokens, components): `docs/design.md`. Domain terms:
   `docs/glossary.md`. Updating packages and `make audit`: `docs/dependencies.md`. The php dev image from CI:
