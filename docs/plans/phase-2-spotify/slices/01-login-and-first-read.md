@@ -151,3 +151,17 @@ Second round (Chris's decisions of 2026-12-15, `../00-status.md`):
   and what `main`'s holds (`FLOWKEY_SOURCE`, `FLOWKEY_COOKIE_SECURE`, `APP_SECRET`); `docs/architecture.md` follows.
 - Proofs: PHPUnit 491 OK; CRAP all below 10; Infection on the 11 files changed since 60bc8ce MSI 100% (46 killed);
   PHPStan clean; Behat 15; `make docs-check`; `make e2e` 2 of 2.
+
+## Proof
+
+The one full run, on commit `e485b4851d4745d9dc4c1a3d7452ca90a7352525` against the slice's base `a11194a` (test
+cache cleared first), with no change needed:
+
+- `make test`: PHPUnit 491 tests (5779 assertions) OK; Behat 15 scenarios, 65 steps; Vitest 31 files, 370 tests.
+- `make quality INFECTION_BASE=a11194a811ed6836d87908e2ce79badfb7079e96`: PHPStan max no errors; CRAP all 491
+  methods below 10; Infection on the 94 PHP files changed in the slice MSI 100% (674 killed); Behat green; strict
+  build, typed lint ("All files pass linting"), Vitest 370; Stryker on the changed logic files 100% (560 killed, 1
+  timeout); `make docs-check` 21 diagrams parse.
+- `make e2e`: 2 of 2 flows, each logging in through the login screen.
+- Reported, not failing (Stryker, changed lines of screen components): `reading-page.component.ts` 1 survivor;
+  `track-options.component.ts` 2 (a file this slice did not change, in the incremental report).

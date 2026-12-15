@@ -10,12 +10,14 @@ needs Chris's go-ahead in a cloud session).
 
 ## Resume here
 Gate 1 approved (`01-product.md`, `mockups/`). Gate 2 approved (`02-architecture.md`). Gate 3 approved (`03-program-design.md`).
-Gate 4 approved (`04-slices.md`). Next: slice 1.
+Gate 4 approved (`04-slices.md`). Slice 1 done (reviewed, full run green on `e485b48`). Next: slice 2, built on fakes
+and mocked HTTP; before it goes live Chris sets up the Spotify dashboard, the prod vault and `flowkey--main.env`
+(`docs/deploy.md`).
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 
-- [ ] 1. Login and first read on fakes
+- [x] 1. Login and first read on fakes — [log](slices/01-login-and-first-read.md)
 - [ ] 2. Spotify login and reading her library
 - [ ] 3. Reading in steps, with progress
 - [ ] 4. Insert and remove in her Spotify playlists
