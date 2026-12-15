@@ -391,7 +391,7 @@ A failed read is marked `failed` with `error = source_error` and logged; the mes
 
 - Request id (`X-Request-Id`, taken from the request or generated) in every response, error body and log line.
 - Monolog JSON to stderr; a Messenger middleware logs each command: name, payload, duration, outcome (`queued` when
-  it went to the worker's transport). The worker logs `library_read.done` (run id, user, counts) or
+  it went to the worker's transport). The worker logs `library_read.done` (read id, user, trigger, counts) or
   `library_read.failed`; `make worker-logs` follows it.
 - The fake adapters log every call at `info` (`fake_source.insert`, `fake_player.play`), so a session shows what
   Spotify would have received.

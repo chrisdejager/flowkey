@@ -45,8 +45,8 @@ sequenceDiagram
   `docker compose logs php | grep fake_player` shows exactly the commands the player bar sent: none on blur or focus.
 - Library reads run in the `worker` container (`messenger:consume library_reads`), not in php: `make worker-logs`
   follows it. A read is queued by the first login or "Refresh" (`command queued` with `outcome: queued` in php's log),
-  then the worker logs `command handled` for `ReadLibrary` and one line per read: `library_read.done` (`run`, `user`,
-  `playlists`, `changed`, `liked_songs`) or `library_read.failed` (`run`, `user`, `exception`). The run itself is a
+  then the worker logs `command handled` for `ReadLibrary` and one line per read: `library_read.done` (`read`, `user`,
+  `trigger`, `playlists`, `changed`, `liked_songs`) or `library_read.failed` (`read`, `user`, `trigger`, `exception`). The run itself is a
   `sync_run` row (`make psql`, then `select * from sync_run order by queued_at desc limit 5`); a failed one says
   `source_error` and is not retried, "Refresh" queues a new one. The dev worker handles one message and restarts
   (`--limit=1`), so it always runs the code as it is now.

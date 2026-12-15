@@ -61,20 +61,27 @@ Spec: US1 (first login). Everything runs on fakes: no tokens, nothing of Spotify
   `docs/design.md`, `docs/glossary.md`, `docs/debugging.md` (worker logs, `flowkey:library:read`), `docs/deploy.md`
   (worker, `FLOWKEY_SOURCE`, `APP_SECRET`, `make e2e`).
 
+## Dependencies
+
+- `symfony/security-bundle` 8.1.14 (approved in the brief): the firewall, the custom authenticator, remember-me.
+- `symfony/doctrine-messenger` 8.1.12 (approved by Chris, 2026-12-15): Messenger's Doctrine transport for
+  `doctrine://default`, which Gate 2 decision 4 and `AGENTS.md` name for the library reads. Its table
+  `messenger_messages` comes from our migration `Version20261215000002` (`auto_setup: false`). Tests keep the
+  `in-memory://` transport (`api/.env.test`) and run the worker in process (`tests/Support/Worker.php`), as Gate 3
+  plans; the dev stack, the previews and `make e2e` use the Doctrine transport.
+
 ## Proofs (fast checks, before the full run)
 
 PHPUnit 473 tests OK; CRAP all 478 methods below 10; Infection on the 86 changed PHP files MSI 100% (628 killed);
 PHPStan max clean; Behat 15 scenarios; Vitest 370 tests; Stryker on the changed logic files 100%; strict build and
-typed lint clean; `make docs-check` (21 diagrams). `make e2e` not run: blocked, below.
+typed lint clean; `make docs-check` (21 diagrams).
 
-## Blocked
-
-`symfony/doctrine-messenger` (the Doctrine transport for `doctrine://default`) is not installed: the brief allows no
-dependency beyond `symfony/security-bundle`, and installing it was refused. Gate 2 decision 4 and `AGENTS.md` require
-the Doctrine transport. Tests run on `in-memory://` (`api/.env.test`) and pass; the dev stack, the previews and
-`make e2e` need the package: without it the first login fails when it queues the read, and the worker does not start.
-To unblock: `docker compose exec php composer require symfony/doctrine-messenger:<exact 8.1 version>`, then
-`make e2e`.
+With the Doctrine transport:
+- Dev stack: `/api/me` 401 → `/api/auth/login` → callback `302 /` → `/api/me` `library: reading` → `/api/sync`
+  queued, running, done (158 playlists, 300 Liked songs from `fixtures/library-sample`) → `library: ready`. php logs
+  `command queued` for `ReadLibrary`, the worker (`make worker-logs`) `command handled` and `library_read.done`.
+- `make e2e`: 2 of 2 flows pass, each logging in through the login screen; the first waits out the reading screen
+  while the preview's worker reads the fixtures (`library_read.done`, no errors in its log).
 
 ## Deviations from Gate 3
 
