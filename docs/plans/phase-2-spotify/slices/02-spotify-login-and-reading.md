@@ -153,3 +153,16 @@ the first real login is Chris's, on `main`, after the steps in `docs/deploy.md`.
 
 After the review fixes: PHPUnit 627 tests OK; Behat 15 scenarios; PHPStan max clean; CRAP all 551 methods below 10;
 Infection on the PHP files changed since `a7391f2` MSI 100% (478 killed); `make docs-check` (21 diagrams).
+
+## Proof
+
+The one full run, on commit `d311f6131995193934ab1fe43f3a552864f6a507` against the slice's base `a7391f2` (test
+cache cleared first), with no change needed:
+
+- `make test`: PHPUnit 627 tests (6365 assertions) OK; Behat 15 scenarios, 65 steps; Vitest 31 files, 370 tests.
+- `make quality INFECTION_BASE=a7391f244071b044d7ac6f9bfeb8668654b2257b`: PHPStan max no errors; CRAP all 551
+  methods below 10; Infection on the 31 files changed in `api/src` MSI 100% (478 killed); Behat green; strict build,
+  typed lint ("All files pass linting"), Vitest 370; Stryker: no TypeScript changed, nothing to mutate;
+  `make docs-check` 21 diagrams parse.
+- `make e2e`: 2 of 2 flows (on fakes).
+- Reported, not failing: none.
