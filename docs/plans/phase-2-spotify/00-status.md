@@ -1,15 +1,14 @@
 # Status: phase 2 — Spotify
 
 - Gate 1 — Product: APPROVED 2026-12-14
-- Gate 2 — Architecture: in progress
-- Gate 3 — Program Design: pending
+- Gate 2 — Architecture: APPROVED 2026-12-15
+- Gate 3 — Program Design: in progress
 - Gate 4 — Slice plan: pending
 
 Mode: not chosen yet.
 
 ## Resume here
-Gate 1 approved (`01-product.md`, `mockups/`). Gate 2: `02-architecture.md` drafted (2026-12-14), waiting for Chris. It starts from `docs/architecture.md`, the code, and the *Summary* of
-`../phase-1-interaction/spike.md`.
+Gate 1 approved (`01-product.md`, `mockups/`). Gate 2 approved (`02-architecture.md`). Next: Gate 3, `03-program-design.md`.
 
 ## Gate 1 inputs (Chris, 2026-12-10)
 1. Two users log in, each with their own Spotify account: Chris and her, on the `main` environment
