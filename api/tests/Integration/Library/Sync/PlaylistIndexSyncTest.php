@@ -7,6 +7,7 @@ namespace App\Tests\Integration\Library\Sync;
 use App\Library\Application\Port\AudioFeatureProvider;
 use App\Library\Application\Port\ItemsNotReadable;
 use App\Library\Application\Port\MusicSource;
+use App\Library\Application\Port\SourceTrack;
 use App\Library\Application\Port\RecordingLookup;
 use App\Library\Application\Sync\AudioFeatureFill;
 use App\Library\Application\Sync\PlaylistIndexSync;
@@ -307,9 +308,11 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
 
         $synced = array_values(array_filter($this->syncLog->getRecords(), static fn ($record): bool => 'index.playlist_synced' === $record->message));
         self::assertSame(
-            [['First', 1, 2, 'added'], ['Second', 2, 2, 'added'], ['First', 1, 2, 'unchanged'], ['Second', 2, 2, 'unchanged']],
+            [['a', 1, 2, 'added'], ['b', 2, 2, 'added'], ['a', 1, 2, 'unchanged'], ['b', 2, 2, 'unchanged']],
             array_map(static fn ($record): array => [$record->context['playlist'], $record->context['n'], $record->context['total'], $record->context['outcome']], $synced),
         );
+        self::assertStringNotContainsString('First', json_encode(array_map(static fn ($record): array => $record->context, $synced), \JSON_THROW_ON_ERROR),
+            'her playlist titles stay out of the logs');
         self::assertIsInt($synced[0]->context['ms']);
     }
 
@@ -409,47 +412,31 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
             [new FakePlaylist('followed', 'Deep Listening', false, 's1', FakeSource::items(['a', 'b'])), new FakePlaylist('set', 'Set', true, 's2', FakeSource::items(['a']))],
             [FakeSource::track('a'), FakeSource::track('b')],
         ));
-        $fake = new FakeMusicSource($this->source, new Logger('test', [$this->sourceLog]));
-        $closed = new class($fake) implements MusicSource {
-            public function __construct(private readonly MusicSource $inner)
-            {
-            }
-
-            public function playlists(): array
-            {
-                return $this->inner->playlists();
-            }
-
-            public function items(Reference $playlist): array
-            {
-                return 'followed' === $playlist->externalId ? throw new ItemsNotReadable('closed') : $this->inner->items($playlist);
-            }
-
-            public function likedSongs(): array
-            {
-                return $this->inner->likedSongs();
-            }
-
-            public function snapshotOf(Reference $playlist): SnapshotId
-            {
-                return $this->inner->snapshotOf($playlist);
-            }
-
-            public function insert(Reference $playlist, Position $at, TrackReference $track): SnapshotId
-            {
-                throw new \LogicException('Not in this test.');
-            }
-
-            public function remove(Reference $playlist, Position $at, TrackReference $track, SnapshotId $expected): SnapshotId
-            {
-                throw new \LogicException('Not in this test.');
-            }
-        };
+        $closed = $this->sourceWithItems(fn (Reference $playlist, MusicSource $fake): array => 'followed' === $playlist->externalId
+            ? throw new ItemsNotReadable('closed') : $fake->items($playlist));
 
         $this->sync(new FakeAudioFeatureProvider($this->source), source: $closed)->syncAll($this->user);
 
         self::assertSame([['Deep Listening', false, 2, 0], ['Set', true, 1, 1]], $this->connection()->fetchAllNumeric(
             'SELECT p.name, p.items_known, p.track_count, (SELECT count(*) FROM playlist_item i WHERE i.playlist_id = p.id) FROM playlist p ORDER BY p.name'));
+    }
+
+    #[Test]
+    public function the_source_is_read_before_the_playlists_transaction_opens(): void
+    {
+        // A call to Spotify may refresh her token, which must commit on its own (AccessTokens), never with a playlist.
+        $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1', FakeSource::items(['a']))], [FakeSource::track('a')]));
+        $inTransaction = [];
+        $source = $this->sourceWithItems(function (Reference $playlist, MusicSource $fake) use (&$inTransaction): array {
+            $inTransaction[] = $this->connection()->isTransactionActive();
+
+            return $fake->items($playlist);
+        });
+
+        $this->sync(new FakeAudioFeatureProvider($this->source), source: $source)->syncAll($this->user);
+
+        self::assertSame([false], $inTransaction);
+        self::assertSame(1, $this->connection()->fetchOne('SELECT count(*) FROM playlist_item'));
     }
 
     #[Test]
@@ -473,6 +460,47 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
 
         self::assertSame(100, $this->sync->syncAll($this->user)->lookedUp);
         self::assertSame(100, $this->connection()->fetchOne("SELECT count(*) FROM audio_features WHERE status = 'found'"));
+    }
+
+    /** @param \Closure(Reference, MusicSource): list<SourceTrack> $items the items as this test wants them, given the fake */
+    private function sourceWithItems(\Closure $items): MusicSource
+    {
+        return new readonly class(new FakeMusicSource($this->source, new Logger('test', [$this->sourceLog])), $items) implements MusicSource {
+            /** @param \Closure(Reference, MusicSource): list<SourceTrack> $items */
+            public function __construct(private MusicSource $inner, private \Closure $items)
+            {
+            }
+
+            public function playlists(): array
+            {
+                return $this->inner->playlists();
+            }
+
+            public function items(Reference $playlist): array
+            {
+                return ($this->items)($playlist, $this->inner);
+            }
+
+            public function likedSongs(): array
+            {
+                return $this->inner->likedSongs();
+            }
+
+            public function snapshotOf(Reference $playlist): SnapshotId
+            {
+                return $this->inner->snapshotOf($playlist);
+            }
+
+            public function insert(Reference $playlist, Position $at, TrackReference $track): SnapshotId
+            {
+                throw new \LogicException('Not in this test.');
+            }
+
+            public function remove(Reference $playlist, Position $at, TrackReference $track, SnapshotId $expected): SnapshotId
+            {
+                throw new \LogicException('Not in this test.');
+            }
+        };
     }
 
     private function sync(AudioFeatureProvider $provider, ?PlaylistRepository $playlists = null, ?MusicSource $source = null): PlaylistIndexSync

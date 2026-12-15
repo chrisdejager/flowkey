@@ -9,7 +9,9 @@ use App\Account\Domain\RefreshToken;
 use App\Account\Domain\SourceAccount;
 use App\Account\Domain\SourceAccountRepository;
 use App\Account\Domain\Tokens;
+use App\Account\Domain\TokensNotReadable;
 use App\Account\Infrastructure\TokenCipher;
+use App\Account\Infrastructure\TokenNotDecryptable;
 use App\Shared\Domain\UserId;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
@@ -36,9 +38,12 @@ final readonly class DbalSourceAccountRepository implements SourceAccountReposit
         return UserId::fromString(Uuid::v7()->toRfc4122());
     }
 
-    public function byExternalId(string $source, string $externalId): ?SourceAccount
+    public function userOf(string $source, string $externalId): ?UserId
     {
-        return $this->one(self::SELECT.' WHERE a.source = :source AND a.external_id = :external', ['source' => $source, 'external' => $externalId]);
+        $user = $this->connection->fetchOne('SELECT user_id FROM source_account WHERE source = :source AND external_id = :external',
+            ['source' => $source, 'external' => $externalId]);
+
+        return \is_string($user) ? UserId::fromString($user) : null;
     }
 
     public function forUser(UserId $user, string $source): ?SourceAccount
@@ -83,11 +88,15 @@ final readonly class DbalSourceAccountRepository implements SourceAccountReposit
         if (false === $row) {
             return null;
         }
-        $tokens = new Tokens(
-            new AccessToken($this->cipher->decrypt(self::bytes($row['access_token']))),
-            new RefreshToken($this->cipher->decrypt(self::bytes($row['refresh_token']))),
-            new \DateTimeImmutable($row['access_token_expires_at']),
-        );
+        try {
+            $tokens = new Tokens(
+                new AccessToken($this->cipher->decrypt(self::bytes($row['access_token']))),
+                new RefreshToken($this->cipher->decrypt(self::bytes($row['refresh_token']))),
+                new \DateTimeImmutable($row['access_token_expires_at']),
+            );
+        } catch (TokenNotDecryptable $e) {
+            throw new TokensNotReadable($e->getMessage(), previous: $e);
+        }
 
         return SourceAccount::opened(UserId::fromString($row['user_id']), $row['source'], $row['external_id'], $row['display_name'], $tokens);
     }

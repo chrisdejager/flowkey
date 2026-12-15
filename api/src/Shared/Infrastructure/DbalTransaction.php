@@ -18,4 +18,9 @@ final readonly class DbalTransaction implements Transaction
     {
         return $this->connection->transactional($work);
     }
+
+    public function isOpen(): bool
+    {
+        return $this->connection->isTransactionActive();
+    }
 }

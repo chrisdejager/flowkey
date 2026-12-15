@@ -20,4 +20,7 @@ interface Transaction
      * @return T
      */
     public function run(\Closure $work): mixed;
+
+    /** Whether work runs inside a transaction now: then nothing written commits before that transaction does. */
+    public function isOpen(): bool;
 }

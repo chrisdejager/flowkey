@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Spotify;
 
 use App\Account\Application\AccessTokens;
-use App\Library\Application\Port\SourceBusy;
+use App\Shared\Application\SourceBusy;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
@@ -15,6 +15,9 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  */
 final readonly class SpotifyApi
 {
+    /** Where every call goes, `next` links included: her token is sent nowhere else. */
+    public const string BASE = 'https://api.spotify.com/v1/';
+
     public function __construct(private HttpClientInterface $spotifyApi, private AccessTokens $tokens, private SpotifyCallLog $log)
     {
     }
@@ -60,6 +63,9 @@ final readonly class SpotifyApi
                 yield $item;
             }
             $next = SpotifyJson::optionalString($page, 'next');
+            if (null !== $next && !str_starts_with($next, self::BASE)) {
+                throw new UnexpectedSpotifyAnswer(\sprintf('Spotify\'s next link leaves %s.', self::BASE));
+            }
             $query = [];
         }
     }

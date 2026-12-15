@@ -29,18 +29,6 @@ final class SourceAccountTest extends TestCase
     }
 
     #[Test]
-    public function a_new_login_renames_it_and_replaces_its_tokens(): void
-    {
-        $account = self::account();
-        $tokens = self::tokens('a2', 'r2', '2026-12-15T12:00:00+00:00');
-
-        $account->loggedInAgain('Her, renamed', $tokens);
-
-        self::assertSame('Her, renamed', $account->displayName());
-        self::assertSame($tokens, $account->tokens());
-    }
-
-    #[Test]
     public function a_refresh_replaces_the_tokens_only(): void
     {
         $account = self::account();

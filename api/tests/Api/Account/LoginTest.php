@@ -76,6 +76,24 @@ final class LoginTest extends ApiTestCase
     }
 
     #[Test]
+    public function tokens_sealed_with_a_key_that_is_gone_do_not_stop_her_logging_in_again(): void
+    {
+        $this->logInThroughTheSource();
+        $connection = $this->service(Connection::class);
+        $user = $connection->fetchOne('SELECT user_id FROM source_account');
+        // Sealed with the key id "gone", which the configured keys do not hold (a key rotated out, or lost).
+        $connection->executeStatement("UPDATE source_account SET access_token = '\\x04676f6e65', refresh_token = '\\x04676f6e65'");
+        $this->client->jsonRequest('POST', '/api/auth/logout');
+
+        $this->logInThroughTheSource();
+
+        self::assertResponseRedirects('/');
+        self::assertSame([$user], $connection->fetchFirstColumn('SELECT user_id FROM source_account'), 'the same user, with her labels');
+        $this->client->request('GET', '/api/me');
+        self::assertResponseIsSuccessful();
+    }
+
+    #[Test]
     public function a_login_while_the_first_read_is_on_its_way_queues_no_second_one(): void
     {
         $this->logInThroughTheSource();

@@ -51,6 +51,7 @@ final class LogInTest extends TestCase
 
         $saved = $this->accounts->saved['fake/fake-dj'];
         self::assertSame('019ab0c0-1111-7000-8000-0000000000aa', $user->toString());
+        self::assertSame('019ab0c0-1111-7000-8000-0000000000aa', $saved->user()->toString());
         self::assertSame('Test DJ', $saved->displayName());
         self::assertSame('fake-refresh:fake-dj', $saved->refreshToken()->value);
         self::assertCount(1, $this->accounts->saved);

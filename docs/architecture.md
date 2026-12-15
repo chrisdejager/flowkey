@@ -78,8 +78,9 @@ flowchart LR
   *acting user* (`Shared\Application\ActingUser`), which `Library`'s `CurrentUser` and `Account`'s `AccessTokens` read.
 - Spotify on `main` (`App\Spotify`, the only code that knows a Spotify URL or JSON shape; an architecture test keeps it
   out of the contexts): `SpotifyApi` calls the Web API with her access token from `AccessTokens` (refreshed under the
-  account's row lock when it has expired), follows the `next` links of a list, and turns a `429` or `5xx` into
-  `SourceBusy` with Spotify's `Retry-After`. `SpotifyMusicSource` reads her playlists (editable when hers or
+  account's row lock when it has expired), follows the `next` links of a list (only ones under
+  `https://api.spotify.com/v1/`, so her token goes nowhere else), and turns a `429`, a `5xx` or a call that does not
+  get through into `SourceBusy` (`Shared\Application`, `503 source_unavailable`) with Spotify's `Retry-After`. `SpotifyMusicSource` reads her playlists (editable when hers or
   collaborative), their items from `/playlists/{id}/items` only (a `403` is `ItemsNotReadable`: the playlist is indexed
   with its items not known), Liked songs and snapshot ids; `SpotifyTrackMapper` turns an entry into a `SourceTrack`
   (`item` in a playlist, `track` in Liked songs; local files and episodes left out). It changes no Spotify playlist yet
@@ -294,12 +295,17 @@ erDiagram
 
 Query outlines:
 
-- **Her source account** (`DbalSourceAccountRepository`, plain SQL so the sealing is explicit): by `(source,
-  external_id)` at the login; by `(user_id, source)` for a call to Spotify, first without a lock, and only when the
-  access token has expired (or expires within a minute) again `FOR UPDATE`, re-checked, refreshed and saved in that
-  transaction: a web request and the worker never refresh at the same time, as a second refresh with a rotated refresh
-  token would be refused. Tokens are sealed by `TokenCipher` (XChaCha20-Poly1305, a random nonce per value, the key id
-  in front and authenticated) with keys from `TOKEN_ENCRYPTION_KEYS`, never stored in the database.
+- **Her source account** (`DbalSourceAccountRepository`, plain SQL so the sealing is explicit): only her `user_id` by
+  `(source, external_id)` at the login, which seals new tokens and never opens the old ones; by `(user_id, source)` for
+  a call to Spotify, first without a lock, and only when the access token has expired (or expires within a minute)
+  again `FOR UPDATE` in a transaction of its own, re-checked, refreshed and saved: a web request and the worker never
+  refresh at the same time, as a second refresh with a rotated refresh token would be refused. The refresh commits on
+  its own, before the work that asked for the token: `AccessTokens` refuses to run inside an open transaction, so a
+  rollback of that work cannot take a rotated refresh token with it (the index sync reads a playlist's items from the
+  source before its transaction opens). Tokens are sealed by `TokenCipher` (XChaCha20-Poly1305, a random nonce per
+  value, the key id in front and authenticated) with keys from `TOKEN_ENCRYPTION_KEYS`, never stored in the database;
+  tokens no configured key opens are `TokensNotReadable`, which `AccessTokens` turns into `NotLoggedIn` (`401`): she
+  logs in again.
 - **Suggestions**: `audio_features` with `status = found` and `camelot_key = ANY(:neighbours)` (the key part of index
   `audio_features_key_bpm`) → `recording`, left joined to her `bpm_correction`, filtered on the corrected BPM
   `af.bpm * coalesce(factor, 1) BETWEEN :low AND :high` (see *Corrected BPM*) → its `source_reference`s in the source
@@ -500,7 +506,7 @@ adapters, the fixture format, the host nginx config and the deploy.
    transport, consumed by the `worker` container; every other command stays synchronous.
 7. Errors: one exception → status + code map in `Library\UI` and `Playback\UI`: `playlist_changed` (409),
    `playlist_not_editable` (409), `change_refused` (409), `no_active_device` (409), `unknown_label` (404),
-   `label_name_taken` (409), `invalid_label_name` (400); `invalid_command` (400) for a command body of the wrong shape, `invalid_query` (400) for a bad query string, `not_logged_in` (401) and `unsupported_media_type` (415) for a POST that is not JSON (`Shared\UI`);
+   `label_name_taken` (409), `invalid_label_name` (400); `invalid_command` (400) for a command body of the wrong shape, `invalid_query` (400) for a bad query string, `not_logged_in` (401), `source_unavailable` (503) when the music source is busy or cannot be reached, and `unsupported_media_type` (415) for a POST that is not JSON (`Shared\UI`);
    `unknown_playlist` (404) and `no_item_at_position` (404) for a playlist or position that is not there.
 8. No authentication in phase 1; a fixed seeded user behind `CurrentUser`. Phase 2 replaces it with the Spotify
    login. Changed in phase 2 slice 1: Symfony Security with a custom authenticator for the callback, remember-me for a

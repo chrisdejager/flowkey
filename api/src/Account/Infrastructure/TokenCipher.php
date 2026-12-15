@@ -22,7 +22,7 @@ final readonly class TokenCipher
     private string $header;
 
     /** @param array<array-key, string> $keys key id → 32-byte key, base64 */
-    public function __construct(array $keys, private string $currentKeyId)
+    public function __construct(#[\SensitiveParameter] array $keys, private string $currentKeyId)
     {
         $decoded = [];
         foreach ($keys as $id => $key) {
@@ -35,7 +35,7 @@ final readonly class TokenCipher
         $this->header = pack('C', \strlen($currentKeyId)).$currentKeyId;
     }
 
-    public function encrypt(string $plain): string
+    public function encrypt(#[\SensitiveParameter] string $plain): string
     {
         $nonce = random_bytes(self::NONCE_BYTES);
 
@@ -56,7 +56,7 @@ final readonly class TokenCipher
         return false === $plain ? throw new TokenNotDecryptable('A stored token does not open with its key: changed or cut off.') : $plain;
     }
 
-    private static function decodedKey(string $id, string $key): string
+    private static function decodedKey(string $id, #[\SensitiveParameter] string $key): string
     {
         if ('' === $id || \strlen($id) > 255) {
             throw new \InvalidArgumentException('A key id in TOKEN_ENCRYPTION_KEYS is 1 to 255 characters.');

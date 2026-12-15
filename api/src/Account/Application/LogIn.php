@@ -25,18 +25,15 @@ final readonly class LogIn
      * @throws LoginRefused
      * @throws NotAllowedTester
      */
-    public function __invoke(string $code, string $codeVerifier): UserId
+    public function __invoke(#[\SensitiveParameter] string $code, #[\SensitiveParameter] string $codeVerifier): UserId
     {
         $tokens = $this->identity->exchange($code, $codeVerifier);
         $profile = $this->identity->profile($tokens->access);
-        $account = $this->accounts->byExternalId($this->identity->source(), $profile->externalId);
-        if (null === $account) {
-            $account = SourceAccount::opened($this->accounts->nextUserId(), $this->identity->source(), $profile->externalId, $profile->displayName, $tokens);
-        } else {
-            $account->loggedInAgain($profile->displayName, $tokens);
-        }
-        $this->accounts->save($account);
+        $source = $this->identity->source();
+        // A known account keeps its user; name and tokens are those of now, so the old tokens are never read.
+        $user = $this->accounts->userOf($source, $profile->externalId) ?? $this->accounts->nextUserId();
+        $this->accounts->save(SourceAccount::opened($user, $source, $profile->externalId, $profile->displayName, $tokens));
 
-        return $account->user();
+        return $user;
     }
 }

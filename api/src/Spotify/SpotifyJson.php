@@ -30,6 +30,18 @@ final class SpotifyJson
         return \is_string($value) && '' !== $value ? $value : throw self::unexpected($field, 'a text');
     }
 
+    /**
+     * A name or title: present, but it may be empty (Spotify allows a playlist, track or artist without one).
+     *
+     * @param array<string, mixed> $json
+     */
+    public static function text(array $json, string $field): string
+    {
+        $value = $json[$field] ?? null;
+
+        return \is_string($value) ? $value : throw self::unexpected($field, 'a text');
+    }
+
     /** @param array<string, mixed> $json */
     public static function optionalString(array $json, string $field): ?string
     {
@@ -80,6 +92,8 @@ final class SpotifyJson
     }
 
     /**
+     * The objects of a list; an empty (null) entry is left out, so one odd entry does not fail a whole page.
+     *
      * @param array<string, mixed> $json
      *
      * @return list<array<string, mixed>>
@@ -92,6 +106,9 @@ final class SpotifyJson
         }
         $objects = [];
         foreach ($value as $entry) {
+            if (null === $entry) {
+                continue;
+            }
             $objects[] = \is_array($entry) ? self::object($entry) : throw self::unexpected($field, 'a list of objects');
         }
 

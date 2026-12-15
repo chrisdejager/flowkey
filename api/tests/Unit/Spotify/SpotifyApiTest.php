@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Spotify;
 
-use App\Library\Application\Port\SourceBusy;
+use App\Shared\Application\SourceBusy;
 use App\Spotify\SpotifyRefused;
 use App\Spotify\UnexpectedSpotifyAnswer;
 use App\Tests\Support\SpotifyTesting;
@@ -47,6 +47,35 @@ final class SpotifyApiTest extends TestCase
 
         self::assertSame(['Friday Flow 2026-12', 'Warm-ups together', 'Deep Listening (by another DJ)'], $names);
         self::assertSame(['https://api.spotify.com/v1/me/playlists?limit=50', 'https://api.spotify.com/v1/me/playlists?offset=50&limit=50'], $urls);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function foreignNextLinks(): iterable
+    {
+        yield 'another host' => ['https://evil.example/v1/me/playlists?offset=50'];
+        yield 'a host that only starts like Spotify\'s' => ['https://api.spotify.com.evil.example/v1/me/playlists'];
+        yield 'plain http' => ['http://api.spotify.com/v1/me/playlists?offset=50'];
+        yield 'outside the Web API' => ['https://api.spotify.com/v2/me/playlists'];
+    }
+
+    #[Test]
+    #[DataProvider('foreignNextLinks')]
+    public function a_next_link_off_the_web_api_is_refused_before_her_token_goes_there(string $next): void
+    {
+        $urls = [];
+        $api = SpotifyTesting::api(static function (string $method, string $url) use (&$urls, $next): MockResponse {
+            $urls[] = $url;
+
+            return SpotifyTesting::json(['items' => [['id' => 'p1']], 'next' => $next]);
+        });
+
+        try {
+            iterator_to_array($api->pages('me/playlists'));
+            self::fail('A foreign next link should be refused.');
+        } catch (UnexpectedSpotifyAnswer $e) {
+            self::assertSame('Spotify\'s next link leaves https://api.spotify.com/v1/.', $e->getMessage());
+            self::assertSame(['https://api.spotify.com/v1/me/playlists'], $urls);
+        }
     }
 
     #[Test]

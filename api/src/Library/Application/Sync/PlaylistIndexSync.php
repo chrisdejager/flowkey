@@ -7,6 +7,7 @@ namespace App\Library\Application\Sync;
 use App\Library\Application\Port\ItemsNotReadable;
 use App\Library\Application\Port\MusicSource;
 use App\Library\Application\Port\SourcePlaylist;
+use App\Library\Application\Port\SourceTrack;
 use App\Library\Domain\Playlist\Playlist;
 use App\Library\Domain\Playlist\PlaylistItem;
 use App\Library\Domain\Playlist\PlaylistRepository;
@@ -54,7 +55,7 @@ final readonly class PlaylistIndexSync
             $this->logger->log('unchanged' === $outcome ? LogLevel::DEBUG : LogLevel::INFO, 'index.playlist_synced', [
                 'n' => $n + 1,
                 'total' => $total,
-                'playlist' => $playlist->name,
+                'playlist' => $playlist->reference->externalId, // never her title in the logs (2026-12-10)
                 'outcome' => $outcome,
                 'ms' => (int) ((hrtime(true) - $started) / 1_000_000),
             ]);
@@ -108,32 +109,44 @@ final readonly class PlaylistIndexSync
             return 'unchanged';
         }
 
-        return $this->transaction->run(function () use ($user, $found, $indexed): string {
+        // Read before the transaction: a call to the source may refresh her login, which commits on its own.
+        $tracks = $this->sourceItems($found);
+
+        return $this->transaction->run(function () use ($user, $found, $indexed, $tracks): string {
             $earliest = new EarliestAddedAt();
-            $items = $this->items($found, $earliest);
-            $itemsKnown = $found->itemsKnown && null !== $items;
+            $items = null === $tracks ? [] : $this->items($tracks, $earliest);
+            $itemsKnown = $found->itemsKnown && null !== $tracks;
             $this->foundOn->recordEarliest($user, $earliest->byRecording());
             if (null === $indexed) {
                 $this->playlists->save(Playlist::fromSource($this->playlists->nextId(), $user, $found->reference, $found->name,
-                    $found->snapshot, $found->editable, $itemsKnown, $found->trackCount, $items ?? []));
+                    $found->snapshot, $found->editable, $itemsKnown, $found->trackCount, $items));
 
                 return 'added';
             }
-            $indexed->replacedBySource($found->name, $found->snapshot, $found->editable, $itemsKnown, $found->trackCount, $items ?? []);
+            $indexed->replacedBySource($found->name, $found->snapshot, $found->editable, $itemsKnown, $found->trackCount, $items);
             $this->playlists->save($indexed);
 
             return 'changed';
         });
     }
 
-    /** @return list<PlaylistItem>|null null when the source keeps the items closed */
-    private function items(SourcePlaylist $playlist, EarliestAddedAt $earliest): ?array
+    /** @return list<SourceTrack>|null null when the source keeps the items closed; empty when they are not known */
+    private function sourceItems(SourcePlaylist $playlist): ?array
     {
         try {
-            $tracks = $this->source->items($playlist->reference); // empty for a playlist whose items are not known
+            return $this->source->items($playlist->reference);
         } catch (ItemsNotReadable) {
             return null;
         }
+    }
+
+    /**
+     * @param list<SourceTrack> $tracks
+     *
+     * @return list<PlaylistItem>
+     */
+    private function items(array $tracks, EarliestAddedAt $earliest): array
+    {
         $items = [];
         foreach ($this->recordings->resolveAll($tracks) as $position => $recording) {
             $track = $tracks[$position];

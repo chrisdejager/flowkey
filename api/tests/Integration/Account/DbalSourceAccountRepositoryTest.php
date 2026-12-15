@@ -9,7 +9,9 @@ use App\Account\Domain\AccessToken;
 use App\Account\Domain\RefreshToken;
 use App\Account\Domain\SourceAccount;
 use App\Account\Domain\Tokens;
+use App\Account\Domain\TokensNotReadable;
 use App\Account\Infrastructure\TokenCipher;
+use App\Account\Infrastructure\TokenNotDecryptable;
 use App\Account\Infrastructure\Dbal\DbalSourceAccountRepository;
 use App\Account\Infrastructure\Dbal\DbalUserQuery;
 use App\Account\Infrastructure\Dbal\DbalUserSessions;
@@ -36,8 +38,9 @@ final class DbalSourceAccountRepositoryTest extends DatabaseTestCase
         $user = $this->repository->nextUserId();
         $this->repository->save(SourceAccount::opened($user, 'fake', 'fake-dj', 'Test DJ', self::tokens()));
 
-        $found = $this->repository->byExternalId('fake', 'fake-dj');
+        $found = $this->repository->forUser($user, 'fake');
 
+        self::assertSame($user->toString(), $this->repository->userOf('fake', 'fake-dj')?->toString());
         self::assertNotNull($found);
         self::assertSame($user->toString(), $found->user()->toString());
         self::assertSame('fake', $found->source());
@@ -51,20 +54,19 @@ final class DbalSourceAccountRepositoryTest extends DatabaseTestCase
     {
         $this->repository->save(SourceAccount::opened($this->repository->nextUserId(), 'fake', 'fake-dj', 'Test DJ', self::tokens()));
 
-        self::assertNull($this->repository->byExternalId('spotify', 'fake-dj'));
-        self::assertNull($this->repository->byExternalId('fake', 'other-dj'));
+        self::assertNull($this->repository->userOf('spotify', 'fake-dj'));
+        self::assertNull($this->repository->userOf('fake', 'other-dj'));
     }
 
     #[Test]
     public function saving_again_renames_her_and_keeps_one_account(): void
     {
-        $account = SourceAccount::opened($this->repository->nextUserId(), 'fake', 'fake-dj', 'Test DJ', self::tokens());
-        $this->repository->save($account);
-        $account->loggedInAgain('DJ Renamed', self::tokens('access-2'));
+        $user = $this->repository->nextUserId();
+        $this->repository->save(SourceAccount::opened($user, 'fake', 'fake-dj', 'Test DJ', self::tokens()));
 
-        $this->repository->save($account);
+        $this->repository->save(SourceAccount::opened($user, 'fake', 'fake-dj', 'DJ Renamed', self::tokens('access-2')));
 
-        $found = $this->repository->byExternalId('fake', 'fake-dj');
+        $found = $this->repository->forUser($user, 'fake');
         self::assertSame('DJ Renamed', $found?->displayName());
         self::assertSame('access-2', $found->tokens()->access->value);
         self::assertSame(1, $this->connection()->fetchOne('SELECT count(*) FROM source_account'));
@@ -152,6 +154,24 @@ final class DbalSourceAccountRepositoryTest extends DatabaseTestCase
             }
             $other->close();
             $this->connection()->rollBack();
+        }
+    }
+
+    #[Test]
+    public function tokens_sealed_with_a_key_that_is_gone_are_not_readable_but_the_account_is_still_hers(): void
+    {
+        $user = $this->repository->nextUserId();
+        new DbalSourceAccountRepository($this->connection(), new TokenCipher(['old' => 'ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8='], 'old'))
+            ->save(SourceAccount::opened($user, 'spotify', 'her-id', 'Her', self::tokens()));
+
+        self::assertSame($user->toString(), $this->repository->userOf('spotify', 'her-id')?->toString());
+        foreach ([fn () => $this->repository->forUser($user, 'spotify'), fn () => $this->repository->lockedFor($user, 'spotify')] as $read) {
+            try {
+                $read();
+                self::fail('Tokens sealed with a key that is gone should not be readable.');
+            } catch (TokensNotReadable $e) {
+                self::assertInstanceOf(TokenNotDecryptable::class, $e->getPrevious());
+            }
         }
     }
 

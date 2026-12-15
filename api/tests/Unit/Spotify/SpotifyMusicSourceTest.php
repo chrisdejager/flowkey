@@ -6,7 +6,7 @@ namespace App\Tests\Unit\Spotify;
 
 use App\Library\Application\Port\ChangeRefused;
 use App\Library\Application\Port\ItemsNotReadable;
-use App\Library\Application\Port\SourceBusy;
+use App\Shared\Application\SourceBusy;
 use App\Library\Domain\PlaylistReference;
 use App\Library\Domain\Position;
 use App\Library\Domain\SnapshotId;
@@ -42,6 +42,18 @@ final class SpotifyMusicSourceTest extends TestCase
         self::assertSame([true, true, false], array_map(static fn ($p): bool => $p->editable, $playlists));
         self::assertSame([true, true, true], array_map(static fn ($p): bool => $p->itemsKnown, $playlists));
         self::assertSame([3, 12, 40], array_map(static fn ($p): int => $p->trackCount, $playlists));
+    }
+
+    #[Test]
+    public function an_empty_entry_is_skipped_and_an_empty_name_kept(): void
+    {
+        $playlist = ['collaborative' => false, 'id' => 'p1', 'name' => '', 'owner' => ['id' => 'her-spotify-id'], 'snapshot_id' => 's1', 'items' => ['total' => 0]];
+        $source = $this->source(['me', SpotifyTesting::json(['items' => [null, $playlist], 'next' => null])]);
+
+        $playlists = $source->playlists();
+
+        self::assertCount(1, $playlists);
+        self::assertSame('', $playlists[0]->name);
     }
 
     #[Test]

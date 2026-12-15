@@ -125,12 +125,16 @@ pick it up; and it goes unescaped into `DATABASE_URL`, so use letters and digits
 4. **Deploy `main`.** The first start purges the fake test data (above); the login leads to Spotify, and his first
    login queues the read of his library for the worker (`compose-deploy logs flowkey main | grep library_read`).
 
+   Until slices 4 and 5 of phase 2, `main` on Spotify reads only: insert and remove answer `409 change_refused` and
+   there is no playback, so it is not handed to her before then.
+
 **Rotating the token key** (it leaked, or once a year): add a new id with a new key to `TOKEN_ENCRYPTION_KEYS`, keep the
 old one, make the new id `TOKEN_ENCRYPTION_CURRENT_KEY_ID`, redeploy. Every login and every token refresh (hourly,
 while someone uses Flowkey) seals with the new key; the old one still opens what it sealed. Drop the old id once no account
 needs it (each sealed value starts with its key id: `SELECT convert_from(substring(refresh_token FROM 2 FOR
-get_byte(refresh_token, 0)), 'UTF8') FROM source_account`); a token only a dropped key opened means that user logs in
-again.
+get_byte(refresh_token, 0)), 'UTF8') FROM source_account`). Tokens only a dropped key opened are not an error page:
+that user's next call answers `401 not_logged_in`, she logs in again and keeps her account and labels (the login only
+looks up who she is and seals new tokens; it never opens the old ones).
 
 ## On the server
 

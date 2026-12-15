@@ -10,11 +10,17 @@ use App\Shared\Application\Transaction;
 final class InlineTransaction implements Transaction
 {
     public int $runs = 0;
+    public bool $open = false;
 
     public function run(\Closure $work): mixed
     {
         ++$this->runs;
 
         return $work();
+    }
+
+    public function isOpen(): bool
+    {
+        return $this->open;
     }
 }

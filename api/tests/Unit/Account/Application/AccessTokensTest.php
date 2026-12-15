@@ -9,6 +9,7 @@ use App\Account\Domain\AccessToken;
 use App\Account\Domain\RefreshToken;
 use App\Account\Domain\SourceAccount;
 use App\Account\Domain\Tokens;
+use App\Account\Domain\TokensNotReadable;
 use App\Account\Infrastructure\Fake\FakeIdentityProvider;
 use App\Shared\Application\ActingUser;
 use App\Shared\Application\NotLoggedIn;
@@ -104,6 +105,41 @@ final class AccessTokensTest extends TestCase
         } catch (NotLoggedIn $e) {
             self::assertStringContainsString('refresh', $e->getMessage());
             self::assertSame('stored', $this->accounts->saved['fake/her']->tokens()->access->value);
+        }
+    }
+
+    #[Test]
+    public function inside_an_open_transaction_it_refuses_before_it_reads_or_refreshes(): void
+    {
+        $this->hers('fake-refresh:her', '2026-12-15T10:00:00+00:00');
+        $this->transaction->open = true;
+
+        try {
+            $this->tokens('2026-12-15T10:30:00+00:00')->current();
+            self::fail('A token inside an open transaction should be refused.');
+        } catch (\LogicException $e) {
+            self::assertStringContainsString('outside a transaction', $e->getMessage());
+            self::assertSame(0, $this->accounts->locks);
+            self::assertSame('stored', $this->accounts->saved['fake/her']->tokens()->access->value);
+        }
+    }
+
+    #[Test]
+    public function tokens_that_cannot_be_opened_mean_she_is_not_logged_in(): void
+    {
+        $this->hers('fake-refresh:her', '2026-12-15T11:00:00+00:00');
+        $accounts = new class extends InMemorySourceAccounts {
+            public function forUser(UserId $user, string $source): ?SourceAccount
+            {
+                throw new TokensNotReadable('sealed with a key that is gone');
+            }
+        };
+
+        try {
+            new AccessTokens($this->acting, $accounts, new FakeIdentityProvider(), $this->transaction, new MockClock('2026-12-15T10:30:00+00:00'))->current();
+            self::fail('Tokens that cannot be opened should end her login.');
+        } catch (NotLoggedIn $e) {
+            self::assertInstanceOf(TokensNotReadable::class, $e->getPrevious());
         }
     }
 

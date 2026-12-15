@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Spotify;
 
-use App\Library\Application\Port\SourceBusy;
+use App\Shared\Application\SourceBusy;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
 /** Spotify's "not now": a 429 (rate limit over a 30 s window) or a 5xx, with the wait it names in Retry-After. */

@@ -11,8 +11,9 @@ Spec: US1 (first login) on Spotify. Every test runs on fakes or `MockHttpClient`
   not open is `TokenNotDecryptable`. `api/.env` holds a fixed key (id `fake`) for the fake source's fake tokens;
   `prod-entrypoint.sh` refuses to start off fakes without the two key settings and `SPOTIFY_CLIENT_ID` /
   `SPOTIFY_REDIRECT_URI`. `AccessToken` and `RefreshToken` refuse an empty value and are `#[\SensitiveParameter]`.
-  `SourceAccount` carries `Tokens` (`opened` and `loggedInAgain` take them, `refreshed`, `accessToken(now)` is null
-  from a minute before expiry, `refreshToken`, `tokens`). `DbalSourceAccountRepository` seals and opens them, with
+  `SourceAccount` carries `Tokens` (`opened` takes them, `refreshed`, `accessToken(now)` is null from a minute before
+  expiry, `refreshToken`, `tokens`; `loggedInAgain` is gone after the review: a login opens the account afresh for the
+  user `userOf` found). `DbalSourceAccountRepository` seals and opens them, with
   `forUser` (no lock) and `lockedFor` (`FOR UPDATE OF a`). `AccessTokens` (`Account\Application`): the acting user's
   token without a lock while valid; expired, in a `Transaction`, locked, re-checked (another process may have
   refreshed it), refreshed through `IdentityProvider::refresh` and saved; a refused refresh (`LoginRefused`), no
@@ -40,7 +41,7 @@ Spec: US1 (first login) on Spotify. Every test runs on fakes or `MockHttpClient`
   the refresh (keeps the refresh token when Spotify sends none), the profile from `/me` (`403` → `NotAllowedTester`,
   no display name → the id); a refused code or refresh token is `LoginRefused`; a busy accounts service is
   `LoginRefused` at the login but `SourceBusy` at a refresh, so a busy Spotify never logs her out. Library ports:
-  `SourceBusy`, `ItemsNotReadable` (documented on `MusicSource::items`); `PlaylistIndexSync` indexes a playlist whose
+  `SourceBusy` (in `Shared\Application` after the review), `ItemsNotReadable` (documented on `MusicSource::items`); `PlaylistIndexSync` indexes a playlist whose
   items are closed with `itemsKnown = false` and no items. Wiring: scoped clients `spotify.api` and `spotify.accounts`
   (`framework.yaml`, timeout 10 s, no cache), the `spotify.music_source` and `spotify.identity_provider` entries of
   `SourceAdapters` (no key/BPM provider: the fill step is skipped, door 4), `SPOTIFY_CLIENT_ID` and
@@ -79,10 +80,16 @@ Spec: US1 (first login) on Spotify. Every test runs on fakes or `MockHttpClient`
 - `SpotifyApi` takes a `SpotifyCallLog` (logger and clock) instead of a `LoggerInterface`, and has no `send()` yet
   (writes are slice 4). `SpotifyIdentityProvider` also takes the call log and a clock. Added helpers: `SpotifyJson`,
   `SpotifyBusy`, `SpotifyRefused`, `UnexpectedSpotifyAnswer`, `TokenNotDecryptable`.
-- A refresh against a busy accounts service is `SourceBusy`, not `LoginRefused`.
-- `SourceBusy` is not mapped to `503 source_unavailable` yet: that comes with insert and remove (slice 4); until then a
-  rate limit in an interactive request answers `500` with the request id. A read in the worker ends `failed`
-  `source_error`.
+- A refresh against a busy or unreachable accounts service is `SourceBusy`, not `LoginRefused`, and
+  `IdentityProvider::refresh` declares it.
+- `SourceBusy` lives in `Shared\Application` (Gate 3: `Library\Application\Port`), because `Account`'s port throws it
+  too, and `Shared\UI` maps it to `503 source_unavailable` now (Gate 3: slice 4). A read in the worker still ends
+  `failed` `source_error`.
+- `SourceAccountRepository::byExternalId` is `userOf(source, externalId): ?UserId`, and `SourceAccount::loggedInAgain`
+  is gone: the login never opens the old tokens, so a key that was dropped cannot stop her logging in (review). The
+  repository's `forUser` and `lockedFor` throw `TokensNotReadable` (`Account\Domain`) for tokens no key opens.
+- `Transaction` has `isOpen()`: `AccessTokens` refuses to run inside an open transaction, so its refresh commits on its
+  own (review).
 - The migration deletes the fake source accounts made before it (no tokens can be sealed in SQL).
 
 ## Assumptions
@@ -91,17 +98,49 @@ Spec: US1 (first login) on Spotify. Every test runs on fakes or `MockHttpClient`
   Spotify settings are set off fakes, not their values.
 - Editable on Spotify = her own playlist or a collaborative one (Gate 3's test plan).
 - A Retry-After of 0 or none counts as 1 s; both scoped clients time out after 10 s.
+- A `null` entry in a list page (`items`, `artists`, a playlist list) is skipped, as Spotify leaves a removed entry
+  `null`; an empty playlist, track or artist name is kept as `''` (Spotify allows both). Only a missing or non-string
+  name is an `UnexpectedSpotifyAnswer`.
 
-## Open questions
+## Known gaps
 
-- **Local files and positions** (for slice 4): the index leaves local files (and episodes) out of a playlist, as a
-  playlist only holds tracks with a reference in its source, so in a playlist with a local file the index positions
-  after it are one lower than Spotify's. A targeted insert or remove by position must map them (or refuse such a
-  playlist) in slice 4.
-- On `main` before slices 4 and 5: an insert or remove is refused (`409 change_refused`), and play answers `500` (no
-  Spotify player yet).
-- The sync's `index.playlist_synced` line (phase 1) logs the playlist's name; on `main` that is her playlist title in
-  the logs, which the Spotify adapter's own lines avoid.
+- **Local files, episodes and positions: blocks slice 4** (a decision for Chris at its start). The index leaves local
+  files and episodes out of a playlist, as a playlist only holds tracks with a reference in its source, so in a
+  playlist with one of them the index positions after it are lower than Spotify's. An insert or remove by the index's
+  position would hit a different track in Spotify: slice 4 must map the positions, or refuse such a playlist.
+- **A Web API `401`** (she removed Flowkey's access in her Spotify account) is `SpotifyRefused`, answered `500`, until
+  the stored access token expires and the refresh is refused (`NotLoggedIn`). Slice 7 maps the `401` to `NotLoggedIn`.
+- **`main` before slices 4 and 5** reads only: insert and remove answer `409 change_refused` and play answers `500`
+  (no Spotify player yet), so it is not handed to her before then (`docs/deploy.md`).
+
+## Review
+
+Findings of the slice review and what was done (commit "Phase 2 slice 2, review fixes").
+
+1. *(major)* The token refresh ran inside the playlist's transaction, so a rollback of the index could take a rotated
+   refresh token with it. `PlaylistIndexSync` now reads a playlist's items from the source before its transaction
+   opens; `AccessTokens` refuses inside an open transaction (`Transaction::isOpen`), so the refresh always commits in a
+   transaction of its own. Tests: `PlaylistIndexSyncTest::the_source_is_read_before_the_playlists_transaction_opens`,
+   `AccessTokensTest` (unit: refuses before it reads or refreshes) and a new integration `AccessTokensTest` (a refresh
+   is committed, seen from a second connection; inside other work it refuses). `docs/architecture.md` corrected.
+2. *(major)* Every read opened the tokens, the login's lookup too, so a dropped key made her unable to log in again.
+   The login asks only `userOf` and seals new tokens; `forUser`/`lockedFor` turn tokens no key opens into
+   `TokensNotReadable`, which `AccessTokens` turns into `NotLoggedIn` (`401`). Tests: an account sealed with an unknown
+   key id logs in again as the same user (`LoginTest`), its reads are `TokensNotReadable`
+   (`DbalSourceAccountRepositoryTest`), and `AccessTokens` answers `NotLoggedIn`. `docs/deploy.md` *Rotating the token
+   key* now says what happens.
+3. `index.playlist_synced` logged the playlist's name; it logs `n`/`total` and the playlist's id in the source.
+4. `#[\SensitiveParameter]` on `TokenCipher`'s keys and plain values, the code, verifier and form of
+   `SpotifyIdentityProvider`, and `LogIn`'s code and verifier.
+5. `SpotifyApi` refuses a `next` link outside `https://api.spotify.com/v1/` (`UnexpectedSpotifyAnswer`), so her token
+   is never sent elsewhere.
+6. `SpotifyIdentityProvider`: a refresh that does not get through is `SourceBusy`; the status is checked before the body
+   is decoded (any non-`200` is `LoginRefused`, with Spotify's `error` when the body has one); `IdentityProvider::refresh`
+   declares `@throws SourceBusy`.
+7. `null` entries in a list page are skipped and empty names kept (*Assumptions*).
+8. `SourceBusy` → `503 source_unavailable` (`SharedErrorCodes`, test).
+9. The gaps above are written down (*Known gaps*), and `docs/deploy.md` says `main` is not handed to her before slices
+   4 and 5.
 
 ## Proofs (fast checks, before the full run)
 
@@ -111,3 +150,6 @@ Vitest or Stryker run. `make e2e` 2 of 2 on the preview build (fakes: migration 
 entrypoint on the fake source). By hand: the prod image with `FLOWKEY_SOURCE=spotify` refuses to start without
 `TOKEN_ENCRYPTION_KEYS`, and without `SPOTIFY_REDIRECT_URI` when the rest is set. Nothing ran against real Spotify:
 the first real login is Chris's, on `main`, after the steps in `docs/deploy.md`.
+
+After the review fixes: PHPUnit 627 tests OK; Behat 15 scenarios; PHPStan max clean; CRAP all 551 methods below 10;
+Infection on the PHP files changed since `a7391f2` MSI 100% (478 killed); `make docs-check` (21 diagrams).

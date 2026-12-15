@@ -24,9 +24,9 @@ class InMemorySourceAccounts implements SourceAccountRepository
         return UserId::fromString($this->newUser);
     }
 
-    public function byExternalId(string $source, string $externalId): ?SourceAccount
+    public function userOf(string $source, string $externalId): ?UserId
     {
-        return $this->saved[$source.'/'.$externalId] ?? null;
+        return ($this->saved[$source.'/'.$externalId] ?? null)?->user();
     }
 
     public function forUser(UserId $user, string $source): ?SourceAccount

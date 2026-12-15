@@ -11,10 +11,11 @@ use App\Account\Application\Port\Profile;
 use App\Account\Domain\AccessToken;
 use App\Account\Domain\RefreshToken;
 use App\Account\Domain\Tokens;
-use App\Library\Application\Port\SourceBusy;
+use App\Shared\Application\SourceBusy;
 use Psr\Clock\ClockInterface;
 use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
+use Symfony\Contracts\HttpClient\ResponseInterface;
 
 /**
  * Her login at Spotify: Authorization Code with PKCE, so Flowkey holds no client secret (spike). The redirect URI
@@ -57,7 +58,7 @@ final readonly class SpotifyIdentityProvider implements IdentityProvider
         ], '', '&', \PHP_QUERY_RFC3986);
     }
 
-    public function exchange(string $code, string $codeVerifier): Tokens
+    public function exchange(#[\SensitiveParameter] string $code, #[\SensitiveParameter] string $codeVerifier): Tokens
     {
         try {
             return $this->tokens([
@@ -72,10 +73,14 @@ final readonly class SpotifyIdentityProvider implements IdentityProvider
         }
     }
 
-    /** A busy Spotify is SourceBusy here, not a refusal: she stays logged in, and the call is tried again later. */
+    /** A busy or unreachable Spotify is SourceBusy here, not a refusal: she stays logged in, and the call is tried again. */
     public function refresh(RefreshToken $token): Tokens
     {
-        return $this->tokens(['grant_type' => 'refresh_token', 'refresh_token' => $token->value, 'client_id' => $this->clientId], $token);
+        try {
+            return $this->tokens(['grant_type' => 'refresh_token', 'refresh_token' => $token->value, 'client_id' => $this->clientId], $token);
+        } catch (TransportExceptionInterface $e) {
+            throw new SourceBusy(1, 'Spotify\'s accounts service could not be reached for the refresh.', $e);
+        }
     }
 
     public function profile(AccessToken $token): Profile
@@ -108,17 +113,17 @@ final readonly class SpotifyIdentityProvider implements IdentityProvider
      * @throws UnexpectedSpotifyAnswer     when the answer has no tokens
      * @throws TransportExceptionInterface when Spotify cannot be reached
      */
-    private function tokens(array $form, ?RefreshToken $current): Tokens
+    private function tokens(#[\SensitiveParameter] array $form, ?RefreshToken $current): Tokens
     {
         $startedAt = $this->log->start();
         $response = $this->spotifyAccounts->request('POST', 'api/token', ['body' => $form]);
         $status = $this->log->answered('POST', $response, $startedAt);
         SpotifyBusy::check($status, $response, 'the '.$form['grant_type']);
-        $json = SpotifyJson::decode($response->getContent(false));
         if (200 !== $status) {
             // invalid_grant: the code was used or expired, or the refresh token was revoked.
-            throw new LoginRefused(\sprintf('Spotify refused the %s: %s.', $form['grant_type'], SpotifyJson::optionalString($json, 'error') ?? $status));
+            throw new LoginRefused(\sprintf('Spotify refused the %s: %s.', $form['grant_type'], self::error($response) ?? $status));
         }
+        $json = SpotifyJson::decode($response->getContent());
         $refresh = SpotifyJson::optionalString($json, 'refresh_token');
 
         return new Tokens(
@@ -126,5 +131,15 @@ final readonly class SpotifyIdentityProvider implements IdentityProvider
             null === $refresh ? ($current ?? throw new UnexpectedSpotifyAnswer('Spotify sent no refresh token with the login.')) : new RefreshToken($refresh),
             $this->clock->now()->modify(\sprintf('+%d seconds', SpotifyJson::int($json, 'expires_in'))),
         );
+    }
+
+    /** The OAuth error code of a refusal (invalid_grant, …), when its body says one. */
+    private static function error(ResponseInterface $response): ?string
+    {
+        try {
+            return SpotifyJson::optionalString(SpotifyJson::decode($response->getContent(false)), 'error');
+        } catch (UnexpectedSpotifyAnswer) {
+            return null;
+        }
     }
 }

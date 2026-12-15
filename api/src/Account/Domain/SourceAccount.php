@@ -8,8 +8,9 @@ use App\Shared\Domain\UserId;
 
 /**
  * The account a user logs in with at a music source (one-way door 1): the source's id of her account lives only here,
- * the rest of Flowkey knows her by our own UserId. The name comes from the source's profile at every login, the
- * tokens from every login and every refresh; they are plain here and sealed at rest by the repository.
+ * the rest of Flowkey knows her by our own UserId. Every login opens it anew with the name and tokens of then (a
+ * known account keeps its user), every refresh replaces the tokens; they are plain here and sealed at rest by the
+ * repository.
  */
 final class SourceAccount
 {
@@ -20,7 +21,7 @@ final class SourceAccount
         private readonly UserId $user,
         private readonly string $source,
         private readonly string $externalId,
-        private string $displayName,
+        private readonly string $displayName,
         private Tokens $tokens,
     ) {
     }
@@ -28,12 +29,6 @@ final class SourceAccount
     public static function opened(UserId $user, string $source, string $externalId, string $displayName, Tokens $tokens): self
     {
         return new self($user, $source, $externalId, $displayName, $tokens);
-    }
-
-    public function loggedInAgain(string $displayName, Tokens $tokens): void
-    {
-        $this->displayName = $displayName;
-        $this->tokens = $tokens;
     }
 
     public function refreshed(Tokens $tokens): void

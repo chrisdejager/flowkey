@@ -45,7 +45,8 @@ sequenceDiagram
   `docker compose logs php | grep fake_player` shows exactly the commands the player bar sent: none on blur or focus.
 - On Spotify (`main`) the adapter logs every call instead, as `spotify.call` with `method`, `path` (ids and query, e.g.
   `/v1/playlists/<id>/items?limit=100`), `status` and `duration_ms`; never a token, title or name. A `429` or `5xx`
-  becomes `SourceBusy` (its message names the call and status), a `403` on a playlist's items is "items not known"
+  becomes `SourceBusy` (its message names the call and status; `503 source_unavailable` in a web request), a `403` on a
+  playlist's items is "items not known"
   (the playlist is indexed without them), any other refusal `SpotifyRefused` with its status. `compose-deploy logs
   flowkey main | grep spotify.call` shows what Flowkey asked Spotify and how long each answer took.
 - Library reads run in the `worker` container (`messenger:consume library_reads`), not in php: `make worker-logs`
@@ -56,7 +57,8 @@ sequenceDiagram
   `source_error` and is not retried, "Refresh" queues a new one. The dev worker handles one message and restarts
   (`--limit=1`), so it always runs the code as it is now.
 - The index sync logs its progress at info, so a long refresh is visibly not hung: `index.playlist_synced` per playlist
-  that was added or changed (context `n`, `total`, `playlist`, `outcome`, `ms`; an unchanged playlist logs it at debug),
+  that was added or changed (context `n`, `total`, `playlist` (its id in the source, never its name), `outcome`, `ms`;
+  an unchanged playlist logs it at debug),
   `index.liked_songs_synced` and `index.audio_features_filled` (`count`, `ms`).
   `docker compose logs -f worker | grep index\.` follows a refresh; the last `n` shows where a stopped run got to, and the
   next run continues there (a playlist is committed whole). Full library from empty: about 75 s.

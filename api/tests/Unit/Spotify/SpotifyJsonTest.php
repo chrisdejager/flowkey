@@ -60,6 +60,9 @@ final class SpotifyJsonTest extends TestCase
         self::assertNull(SpotifyJson::optionalObjectIn(self::JSON, 'none'));
         self::assertSame([['k' => 1], ['k' => 2]], SpotifyJson::objectsIn(self::JSON, 'list'));
         self::assertSame([], SpotifyJson::objectsIn(['items' => []], 'items'));
+        self::assertSame([['k' => 1]], SpotifyJson::objectsIn(['items' => [null, ['k' => 1], null]], 'items'), 'an empty entry is skipped');
+        self::assertSame('a', SpotifyJson::text(self::JSON, 'text'));
+        self::assertSame('', SpotifyJson::text(self::JSON, 'empty'));
     }
 
     /** @return iterable<string, array{\Closure(): mixed, string}> */
@@ -68,6 +71,8 @@ final class SpotifyJsonTest extends TestCase
         yield 'an empty text' => [static fn () => SpotifyJson::string(self::JSON, 'empty'), 'Spotify\'s field "empty" is not a text.'];
         yield 'a missing text' => [static fn () => SpotifyJson::string(self::JSON, 'missing'), 'Spotify\'s field "missing" is not a text.'];
         yield 'a number as a text' => [static fn () => SpotifyJson::optionalString(self::JSON, 'number'), 'Spotify\'s field "number" is not a text.'];
+        yield 'a missing name' => [static fn () => SpotifyJson::text(self::JSON, 'missing'), 'Spotify\'s field "missing" is not a text.'];
+        yield 'a number as a name' => [static fn () => SpotifyJson::text(self::JSON, 'number'), 'Spotify\'s field "number" is not a text.'];
         yield 'a text as a number' => [static fn () => SpotifyJson::int(self::JSON, 'text'), 'Spotify\'s field "text" is not a number.'];
         yield 'a text as true or false' => [static fn () => SpotifyJson::bool(self::JSON, 'text'), 'Spotify\'s field "text" is not true or false.'];
         yield 'a missing object' => [static fn () => SpotifyJson::objectIn(self::JSON, 'missing'), 'Spotify\'s field "missing" is not an object.'];

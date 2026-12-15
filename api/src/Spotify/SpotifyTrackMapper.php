@@ -38,8 +38,8 @@ final class SpotifyTrackMapper
 
         return new SourceTrack(
             new TrackReference(Source::Spotify, $id),
-            SpotifyJson::string($track, 'name'),
-            array_map(static fn (array $artist): string => SpotifyJson::string($artist, 'name'), SpotifyJson::objectsIn($track, 'artists')),
+            SpotifyJson::text($track, 'name'),
+            array_map(static fn (array $artist): string => SpotifyJson::text($artist, 'name'), SpotifyJson::objectsIn($track, 'artists')),
             SpotifyJson::int($track, 'duration_ms'),
             SpotifyJson::optionalString(SpotifyJson::optionalObjectIn($track, 'external_ids') ?? [], 'isrc'),
             self::released(SpotifyJson::optionalObjectIn($track, 'album') ?? []),

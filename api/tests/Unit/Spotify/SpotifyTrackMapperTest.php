@@ -94,6 +94,16 @@ final class SpotifyTrackMapperTest extends TestCase
     }
 
     #[Test]
+    public function an_empty_title_or_artist_name_is_kept_and_an_empty_artist_entry_skipped(): void
+    {
+        $track = SpotifyTrackMapper::sourceTrack(['item' => ['name' => '', 'artists' => [['name' => ''], null, ['name' => 'Ana Sol']]] + self::track()], SpotifyTrackMapper::PLAYLIST_ENTRY);
+
+        self::assertNotNull($track);
+        self::assertSame('', $track->title);
+        self::assertSame(['', 'Ana Sol'], $track->artists);
+    }
+
+    #[Test]
     public function a_track_without_a_name_is_an_unexpected_answer(): void
     {
         $this->expectException(UnexpectedSpotifyAnswer::class);

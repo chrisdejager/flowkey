@@ -8,7 +8,7 @@ use App\Account\Application\Port\LoginRefused;
 use App\Account\Application\Port\NotAllowedTester;
 use App\Account\Domain\AccessToken;
 use App\Account\Domain\RefreshToken;
-use App\Library\Application\Port\SourceBusy;
+use App\Shared\Application\SourceBusy;
 use App\Spotify\SpotifyCallLog;
 use App\Spotify\SpotifyIdentityProvider;
 use App\Tests\Support\SpotifyTesting;
@@ -20,6 +20,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Contracts\HttpClient\Exception\TransportExceptionInterface;
 
 final class SpotifyIdentityProviderTest extends TestCase
 {
@@ -134,6 +135,28 @@ final class SpotifyIdentityProviderTest extends TestCase
             self::assertSame(3, $busy->retryAfterSeconds);
             self::assertSame('Spotify answered the refresh_token with 429.', $busy->getMessage());
         }
+    }
+
+    #[Test]
+    public function a_refresh_spotify_cannot_be_reached_for_is_busy_not_a_logout(): void
+    {
+        try {
+            $this->provider([new MockResponse('', ['error' => 'Idle timeout reached'])])->refresh(new RefreshToken('AQD-old'));
+            self::fail('An unreachable accounts service should be SourceBusy.');
+        } catch (SourceBusy $busy) {
+            self::assertSame(1, $busy->retryAfterSeconds);
+            self::assertSame('Spotify\'s accounts service could not be reached for the refresh.', $busy->getMessage());
+            self::assertInstanceOf(TransportExceptionInterface::class, $busy->getPrevious());
+        }
+    }
+
+    #[Test]
+    public function a_refused_refresh_is_refused_whatever_its_body(): void
+    {
+        $this->expectException(LoginRefused::class);
+        $this->expectExceptionMessage('Spotify refused the refresh_token: 400.');
+
+        $this->provider([new MockResponse('<html>Bad Request</html>', ['http_code' => 400])])->refresh(new RefreshToken('AQD-old'));
     }
 
     #[Test]

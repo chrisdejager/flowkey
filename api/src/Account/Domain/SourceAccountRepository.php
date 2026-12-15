@@ -11,12 +11,21 @@ interface SourceAccountRepository
     /** A new user, for an account seen for the first time. */
     public function nextUserId(): UserId;
 
-    public function byExternalId(string $source, string $externalId): ?SourceAccount;
+    /** Whose account this is, without its tokens: a login replaces them, so it never needs the old ones. */
+    public function userOf(string $source, string $externalId): ?UserId;
 
-    /** Her account at the source, as it is now, without a lock. */
+    /**
+     * Her account at the source, as it is now, without a lock.
+     *
+     * @throws TokensNotReadable
+     */
     public function forUser(UserId $user, string $source): ?SourceAccount;
 
-    /** Her account at the source, its row locked until the surrounding transaction ends: one refresh at a time. */
+    /**
+     * Her account at the source, its row locked until the surrounding transaction ends: one refresh at a time.
+     *
+     * @throws TokensNotReadable
+     */
     public function lockedFor(UserId $user, string $source): ?SourceAccount;
 
     /** A new account also writes its user; the user's name follows the account's. */

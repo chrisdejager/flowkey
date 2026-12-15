@@ -9,6 +9,7 @@ use App\Account\Application\Port\LoginRefused;
 use App\Account\Domain\AccessToken;
 use App\Account\Domain\SourceAccount;
 use App\Account\Domain\SourceAccountRepository;
+use App\Account\Domain\TokensNotReadable;
 use App\Shared\Application\ActingUser;
 use App\Shared\Application\NotLoggedIn;
 use App\Shared\Application\Transaction;
@@ -30,14 +31,26 @@ final readonly class AccessTokens
     ) {
     }
 
-    /** @throws NotLoggedIn when nobody is acting, she has no account at the source, or the source refuses the refresh */
+    /**
+     * Outside a transaction only: a refresh commits on its own, so a rollback of other work never takes a new refresh
+     * token with it (the source may have retired the old one), and the row lock is held for the refresh alone.
+     *
+     * @throws NotLoggedIn when nobody is acting, she has no account at the source or her stored tokens cannot be opened,
+     *                     or the source refuses the refresh
+     */
     public function current(): AccessToken
     {
+        if ($this->transaction->isOpen()) {
+            throw new \LogicException('Ask for her access token outside a transaction: read the source before writing.');
+        }
         $user = $this->acting->id();
         $source = $this->identity->source();
-
-        return $this->valid($this->accounts->forUser($user, $source))
-            ?? $this->transaction->run(fn (): AccessToken => $this->refreshed($this->accounts->lockedFor($user, $source)));
+        try {
+            return $this->valid($this->accounts->forUser($user, $source))
+                ?? $this->transaction->run(fn (): AccessToken => $this->refreshed($this->accounts->lockedFor($user, $source)));
+        } catch (TokensNotReadable $lost) {
+            throw new NotLoggedIn('Her stored tokens cannot be opened: she has to log in again.', $lost);
+        }
     }
 
     private function refreshed(?SourceAccount $account): AccessToken

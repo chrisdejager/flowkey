@@ -38,7 +38,7 @@ final readonly class SpotifyMusicSource implements MusicSource
             $owner = SpotifyJson::string(SpotifyJson::objectIn($playlist, 'owner'), 'id');
             $playlists[] = new SourcePlaylist(
                 new PlaylistReference(Source::Spotify, SpotifyJson::string($playlist, 'id')),
-                SpotifyJson::string($playlist, 'name'),
+                SpotifyJson::text($playlist, 'name'),
                 new SnapshotId(SpotifyJson::string($playlist, 'snapshot_id')),
                 $me === $owner || SpotifyJson::bool($playlist, 'collaborative'),
                 true,
