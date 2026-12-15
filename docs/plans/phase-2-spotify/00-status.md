@@ -8,7 +8,8 @@
 Mode: not chosen yet.
 
 ## Resume here
-Gate 1 approved (`01-product.md`, `mockups/`). Gate 2 approved (`02-architecture.md`). Next: Gate 3, `03-program-design.md`.
+Gate 1 approved (`01-product.md`, `mockups/`). Gate 2 approved (`02-architecture.md`). Gate 3: `03-program-design.md` drafted
+(2026-12-15), waiting for Chris.
 
 ## Gate 1 inputs (Chris, 2026-12-10)
 1. Two users log in, each with their own Spotify account: Chris and her, on the `main` environment
