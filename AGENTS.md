@@ -58,8 +58,9 @@ harmonic key and BPM, sees which earlier sets a track was in, and inserts tracks
   after the handler.
 - **Queries.** A plain `GET` endpoint → query handler, no bus.
 - **Errors.** One exception → status + code map per context (tagged services) in the UI layer.
-- **Background playlist sync**: a console command started by cron (a scheduler container), not Messenger async —
-  until resume/retry needs prove otherwise.
+- **Background playlist sync** (library reads): one message, `ReadLibrary`, on Messenger's async Doctrine transport,
+  run by a `worker` container (`messenger:consume`); every other command stays on the sync transport (Chris,
+  2026-12-15, phase 2 Gate 2: reads start when the DJ asks, within seconds).
 - **Tests.** PHPUnit for nearly everything, including API tests through the real container. Behat (English,
   FriendsOfBehat SymfonyExtension in-process, one `api` suite) for the few scenarios the DJ reads. Playwright for a
   handful of critical flows. DB isolation: a small `TRUNCATE` hook. Frontend: Vitest unit tests for the store and

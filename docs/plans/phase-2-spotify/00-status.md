@@ -33,6 +33,10 @@ Gate 1 approved (`01-product.md`, `mockups/`). Gate 2: `02-architecture.md` draf
   <name>" and a plain "Log out" button, no account menu; "Refresh" in the header reads the library again in the
   background, unchanged playlists skipped, while she keeps working; the header index status stays as it is until
   phase 3 fills it; a login refused because the account is not an allowed tester says so and names Chris.
+- 2026-12-15 (Chris, Gate 2): library reads (first read, "Refresh", later the nightly one) go through Messenger async
+  on a Doctrine transport with a `worker` container, not cron and not an own worker; every other command stays
+  synchronous. AGENTS.md updated. Reason: the DJ starts these reads and they should start within seconds; a job
+  queue with a long-running worker is the standard, and `messenger:consume` brings the loop and restarts.
 
 ## Assumptions and open questions
 None open.

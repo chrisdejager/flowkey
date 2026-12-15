@@ -14,7 +14,7 @@ flowchart LR
     subgraph compose[docker compose, on the VPS and locally]
         web[web<br/>Angular 22]
         api[api<br/>nginx + PHP-FPM, Symfony 8.1]
-        worker[worker<br/>same php image,<br/>bin/console flowkey:sync-worker]
+        worker[worker<br/>same php image,<br/>bin/console messenger:consume sync]
         db[(db<br/>PostgreSQL 18)]
     end
     subgraph adapters[adapters, chosen per environment]
@@ -39,8 +39,9 @@ flowchart LR
   whose host names change per branch, cannot log in with Spotify; they keep the fakes and the test-data banner
   (decision 2).
 - **A worker container** runs the library reads (sync 1): the first one after the first login, and "Refresh" in the
-  header. It is the same php image with another command, a long-running console command that picks up queued runs from
-  the database (decision 4). The nightly sync of phase 3 queues a run on the same worker from cron.
+  header. It is the same php image running `messenger:consume`: one message, `ReadLibrary`, is routed to an async
+  Doctrine transport (a table in the same database); every other command stays on the sync transport (decision 4).
+  The nightly sync of phase 3 dispatches the same message, from Symfony Scheduler or cron.
 - **The web app** gets two screens before the set screen: login and "Reading your Spotify library". It asks
   `GET /api/me` at start: no session → login, library not read yet → the waiting screen, else the app.
 - **Basic auth** stays off (Chris, 2026-12-10); the Spotify login is the way in, and Spotify's tester list (at most 5)
@@ -154,10 +155,15 @@ Query outlines:
   the worker never refresh at the same time (Spotify may rotate the refresh token; the second refresh would use a dead
   one).
 - **Queue a read**: insert a `sync_run` in `queued`; a unique partial index on `user_id WHERE state IN ('queued',
-  'running')` makes a second one a no-op (`ON CONFLICT DO NOTHING`).
-- **Worker picks a run**: the oldest `queued`, `FOR UPDATE SKIP LOCKED`, set to `running`. At start the worker puts
-  runs left `running` by a crash back to `queued`; the sync skips playlists whose snapshot it already has, so a run
-  resumes where it stopped.
+  'running')` makes a second one a no-op (`ON CONFLICT DO NOTHING`). Only a new row dispatches `ReadLibrary(runId)`,
+  in the same transaction (the Doctrine transport writes to the same database).
+- **Worker handles a run in steps**: `ReadLibrary` sets the run `running` and reads for at most about a minute (whole
+  playlists), then dispatches `ReadLibrary(runId)` again to go on, until Liked songs are done and the run is `done`.
+  The sync skips playlists whose snapshot it already has, so the next step, a redelivered step or a new run resumes
+  where the last one stopped. Short steps keep the transport's `redeliver_timeout` short (5 min) and a deploy waits
+  for at most one step.
+- **Messenger's table**: `messenger_messages`, made by the Doctrine transport (a migration of ours, not
+  `auto_setup`).
 - **Progress**: the sync updates `playlists_done` after each playlist's own transaction (it already commits per
   playlist), so `GET /api/sync` reads committed numbers.
 - **Library state** for `GET /api/me`: `ready` once the user has a `sync_run` in `done`, else `reading`.
@@ -183,7 +189,7 @@ sequenceDiagram
     participant Spotify as Spotify accounts + Web API
     participant Account as Account (LogIn)
     participant DB as db
-    participant Worker as worker (sync-worker)
+    participant Worker as worker (messenger:consume)
     participant Sync as PlaylistIndexSync
 
     DJ->>Web: opens flowkey.chrisdejager.nl
@@ -206,8 +212,8 @@ sequenceDiagram
     Web->>Auth: GET /api/me
     Auth-->>Web: library reading
     Web->>DJ: "Reading your Spotify library"
-    Worker->>DB: pick queued run (SKIP LOCKED), acting user = hers
-    Worker->>Sync: syncAll(user, progress)
+    Worker->>DB: ReadLibrary(runId) from the Doctrine transport, acting user = hers
+    Worker->>Sync: syncAll(user, progress), in steps of about a minute
     loop every playlist (about 1,500)
         Sync->>Spotify: items when the snapshot changed (429: wait Retry-After)
         Sync->>DB: playlist, items and found on in one transaction, then playlists_done plus one
@@ -277,7 +283,7 @@ screen. A worker run for that user ends `failed` with `error = login_required`; 
 5. **Library reads as runs in the database**, not as a process the web waits on. Protects: the nightly sync of phase 3
    (the same queue, `trigger = nightly`) and resuming after a crash or a deploy mid-read.
 
-Two-way doors: the auth routes, the remember-me lifetime, the 2 s progress poll, the worker's poll interval, the
+Two-way doors: the auth routes, the remember-me lifetime, the 2 s progress poll, the step length, the
 `source_unavailable` code, the device retry (decision 8).
 
 ## Decisions
@@ -292,11 +298,15 @@ Two-way doors: the auth routes, the remember-me lifetime, the 2 s progress poll,
    until she logs out" (a signed cookie, one year, so a deploy does not log her out), logout on `POST`. CSRF: the
    session cookie is `SameSite=Lax` and commands only accept `application/json`, which a cross-site form cannot send.
    Alternative: our own session cookie and middleware, which is the same code without the framework's tests.
-4. **A worker container polling a run table** (every 2 s, `FOR UPDATE SKIP LOCKED`) runs library reads. AGENTS.md:
-   background sync is a console command, not Messenger async; a long-running command instead of a cron tick so the
-   first read starts within seconds, not at the next minute. Phase 3's cron only queues. Alternative: run the read
-   inside the web request (times out after minutes), or Messenger's Doctrine transport (reopens a decided stack
-   choice).
+4. **Library reads go through Messenger async** (Chris, 2026-12-15; AGENTS.md updated): `ReadLibrary` is routed to a
+   Doctrine transport, a `worker` container runs `messenger:consume sync --time-limit=3600 --memory-limit=128M` with
+   `restart: unless-stopped`, and a `stop_grace_period` longer than one step. All other commands stay synchronous. The
+   industry standard for jobs a user starts, and `messenger:consume` brings the loop, the signal handling and the
+   restarts we would otherwise write. `sync_run` stays: it holds the progress and the one-run-per-user rule; the
+   message only names the run. No Messenger retries (`max_retries: 0`): a failing step marks the run `failed` with an
+   error code, and the next "Refresh" resumes; 429s are waited out inside the step. Alternatives: an own worker
+   polling `sync_run` (rebuilds `messenger:consume`), cron every minute (up to a minute before a read starts), or
+   starting a process from PHP-FPM (cut off by deploys and timeouts).
 5. **The fill step needs a configured provider** (door 4): `AudioFeatureFill` runs only when an `AudioFeatureProvider`
    is wired; `main` wires none in phase 2. The header keeps saying "0 of n tracks with key/BPM" (Gate 1).
 6. **Flowkey checks the playlist before every change** by re-reading its items (spike 2: Spotify ignores the snapshot
@@ -319,8 +329,8 @@ Two-way doors: the auth routes, the remember-me lifetime, the 2 s progress poll,
 ### Least confident
 1. Decision 2: previews without Spotify. If Chris wants to try a branch on real Spotify before it merges, that needs
    the relay or a local stack with an own `.env.local`.
-2. Decision 4: a long-running worker in place of cron; it needs a restart policy and a healthcheck in
-   `compose.deploy.yml`, and compose-deploy must start it (to check against compose-deploy's README).
+2. Decision 4: the worker container must be started and stopped by compose-deploy like the others (to check
+   against compose-deploy's README in slice 1), and its steps must stay short enough for a deploy to wait for.
 3. Per-environment variables on the server: `main` needs `FLOWKEY_SOURCE=spotify` and the vault key, previews must not
    get them. Whether compose-deploy's config takes per-environment `.env` files is to check in slice 1.
 4. Decision 8: the device retry is a guess at the common case; without it she presses play in Spotify first.
