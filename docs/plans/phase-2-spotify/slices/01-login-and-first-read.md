@@ -22,10 +22,10 @@ Spec: US1 (first login). Everything runs on fakes: no tokens, nothing of Spotify
   compared with `hash_equals`; `LogIn`; success queues the first read and redirects to `/`, failure to
   `/login?error=not_allowed|login_failed`), remember-me for a year (signature on the user identifier, `samesite lax`),
   `POST /api/auth/logout` → `204` (`LogoutSubscriber`), `JsonEntryPoint` → `401 not_logged_in` with the request id,
-  `AccountUserProvider`, `ActingUserSubscriber` (sets the acting user from the security token on every main request).
+  `AccountUserProvider`, `ActingUserSubscriber` (sets the acting user from the security token on every request).
   `GET /api/auth/login` (`LoginController`), `GET /api/me` (`MeController`: `{name, testData, library}`).
   Tests: `LoginTest` (14), `MeTest`, `LoginRequiredTest` (every route but `/api/auth/*` answers 401 without a
-  session), `UserSeparationTest`.
+  session), `UserSeparationTest`, `AccountUserProviderTest`, `SubscribersTest`.
 - [x] 1d. Library reads. `LibraryRead` aggregate over `sync_run` (queued → running → done | failed; a finished read
   refuses to start again), `LibraryReadRepository` (Doctrine; `add` is `INSERT … ON CONFLICT DO NOTHING` on the
   partial unique index, so a second queue is a no-op), `QueueLibraryRead` (sync bus; a first-login read only when none
@@ -60,6 +60,12 @@ Spec: US1 (first login). Everything runs on fakes: no tokens, nothing of Spotify
 - [x] 1i. Docs: `docs/architecture.md` (fit, domain map, endpoints, data, the login flow, decisions 6 and 8),
   `docs/design.md`, `docs/glossary.md`, `docs/debugging.md` (worker logs, `flowkey:library:read`), `docs/deploy.md`
   (worker, `FLOWKEY_SOURCE`, `APP_SECRET`, `make e2e`).
+
+## Proofs (fast checks, before the full run)
+
+PHPUnit 473 tests OK; CRAP all 478 methods below 10; Infection on the 86 changed PHP files MSI 100% (628 killed);
+PHPStan max clean; Behat 15 scenarios; Vitest 370 tests; Stryker on the changed logic files 100%; strict build and
+typed lint clean; `make docs-check` (21 diagrams). `make e2e` not run: blocked, below.
 
 ## Blocked
 
