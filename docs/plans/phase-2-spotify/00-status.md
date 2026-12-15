@@ -9,10 +9,12 @@ Mode: autopilot (since 2026-12-15). Slices on the session branch `claude/modest-
 needs Chris's go-ahead in a cloud session).
 
 ## Resume here
-Gate 1 approved (`01-product.md`, `mockups/`). Gate 2 approved (`02-architecture.md`). Gate 3 approved (`03-program-design.md`).
-Gate 4 approved (`04-slices.md`). Slice 1 done (reviewed, full run green on `e485b48`). Next: slice 2, built on fakes
-and mocked HTTP; before it goes live Chris sets up the Spotify dashboard, the prod vault and `flowkey--main.env`
-(`docs/deploy.md`).
+Gates 1–4 approved. Slice 1 done (reviewed, full run green on `e485b48`). Next: slice 2 (`04-slices.md`), on the
+session branch `claude/modest-davinci-uerrrt`, one slice-builder and then one reviewer (both Opus, effort high), base
+for the gates the last commit before the slice. Built on fakes and mocked HTTP; the token key comes from
+`flowkey--main.env`, not a vault (*Decisions*, before slice 2). Before it goes live Chris sets up the Spotify dashboard
+(redirect URI, her account) and `flowkey--main.env` (`docs/deploy.md`). Open with Chris: a draft pull request for the
+session branch (asked 2026-12-15, no answer yet).
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
@@ -62,6 +64,11 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
   `running` is taken over by a new request in slice 3, which adds `updated_at` with the progress; until then a known
   gap. (5) compose-deploy has one `.env` per repo for all branches (its `docs/reference.md`); per-instance values go in
   an optional `${DEPLOY_CONFIG}/${DEPLOY_NAME}.env` (`env_file` with `required: false`), only `flowkey--main` has one.
+- 2026-12-15 (Chris, before slice 2): no Symfony secrets vault. `TOKEN_ENCRYPTION_KEYS` (key id → 32-byte key, base64)
+  and `TOKEN_ENCRYPTION_CURRENT_KEY_ID` go straight into `flowkey--main.env` on the server, like the other values of
+  `main`; tests and fakes use a fixed key. Replaces the vault in the 2026-12-10 sketch and in Gate 2/3
+  (`SYMFONY_DECRYPTION_SECRET`, `config/secrets/prod/`); the key is still outside the database and the repo, and
+  rotatable by key id.
 
 ## Assumptions and open questions
 None open.
