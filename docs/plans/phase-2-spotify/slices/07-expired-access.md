@@ -44,6 +44,26 @@ into `NotLoggedIn`, `SharedErrorCodes` maps it to `401 not_logged_in`, and `notL
   now returns the ended read) send her to `/login`, without an error, as `notLoggedInInterceptor` does for a `401`.
   Tests: `reading-page.component.spec.ts` (to `/login`, no alert, no further question), `index.store.spec.ts` (to
   `/login`, no error, no refresh counted).
+- [x] 7f. Review fixes.
+  - A Spotify `401` refreshes her token once and retries the call (7a sent her to `/login` at once): Spotify can
+    reject a token early while her refresh token still works, and a needless login lost the screen she was on.
+    `AccessTokens::refreshedAfter(refused)` refreshes under the same lock and re-check as `current()`, and does not
+    refresh again when another process replaced the refused token meanwhile. `SpotifyApi` sends the same call once
+    more with the new token (a `401` applied nothing, so a change is safe to repeat). A refused refresh or a second
+    `401` is `LoginNoLongerAccepted`, a new subclass of `NotLoggedIn` (no longer `final`) for a login the source
+    refused. Tests: `AccessTokensTest` (6 new), `SpotifyApiTest` (for a read, a change and a player command: retried
+    with the new token, one refresh; a refused refresh, one request; a second `401`).
+  - Only a refused login is `login_required`: `ReadLibraryHandler` matches `LoginNoLongerAccepted`. Any other
+    `NotLoggedIn` (nobody acting: a programming error) fails as `source_error` and goes to Messenger, which records
+    it. `FakeMusicSource::refuseLoginNext` throws `LoginNoLongerAccepted`. Test: `ReadLibraryHandlerTest`.
+  - Opening the app while her latest read waits for her login sends her to `/login` (`IndexStore.load`), as a
+    followed read does; before, a Refresh stopped while the tab was closed went unnoticed. No loop: `App` calls
+    `load()` only once she is known with a ready library, and the login screen asks nothing. Tests:
+    `index.store.spec.ts`, `app.spec.ts` (from `/` to the login screen, nothing asked there). `docs/spec.md`'s US1 rule
+    says so.
+  - `QueueLibraryReadHandler`'s docblock reflowed to the line width, the login rule apart from the stalled take-over.
+    The take-over holds for a login's read too: a login before her first read was done, while that read has stalled,
+    takes it over, as "Refresh" does.
 - [x] 7e. Docs: `docs/spec.md` (US1: what she sees when Spotify no longer accepts her login), `docs/architecture.md`
   (the `401`, the refused refresh, `login_required` in `GET /api/sync`, the callback's read at login, the web side),
   `docs/debugging.md` (the `401`, `library_read.login_required`, what a `login_required` read means),
@@ -51,9 +71,10 @@ into `NotLoggedIn`, `SharedErrorCodes` maps it to `401 not_logged_in`, and `notL
 
 ## Decisions
 
-- **A `401` is `NotLoggedIn` at once, without a forced refresh and retry.** `AccessTokens` refreshes a minute before
-  expiry, so a `401` means Spotify no longer accepts her token (she removed the access); a refresh would be refused
-  too. As the plan says (`04-slices.md`, slice 2's log).
+- **A `401` refreshes once and retries** (review fix, 7f), instead of `NotLoggedIn` at once as the plan said: Spotify
+  can reject a token early, so only a refused refresh or a second `401` means it no longer accepts her login.
+- **`LoginNoLongerAccepted` tells a refused login from nobody acting**: both stay `NotLoggedIn` (`401` in the web),
+  but only the first is `login_required` in a read. Unreadable tokens and a missing account stay plain `NotLoggedIn`.
 - **The read after the next login carries the stopped read's trigger.** A stopped first read is a `first_login` read
   again (she waits on the reading screen, as before); a stopped "Refresh" a `refresh` read, which the header follows
   while she works. No new trigger value, so no migration and no change to Gate 3's `ReadTrigger`.
@@ -69,6 +90,8 @@ into `NotLoggedIn`, `SharedErrorCodes` maps it to `401 not_logged_in`, and `notL
   neither. Gate 2 says "the next login queues a new run", which needs to know how her latest read ended.
 - `FakeMusicSource::refuseLoginNext` is new: the fakes never ask `AccessTokens`, so without it no API test could show
   the chain on fakes.
+- `AccessTokens::refreshedAfter(AccessToken)` and `Shared\Application\LoginNoLongerAccepted` are new (review fix
+  7f), and `NotLoggedIn` is no longer `final`; Gate 3's *Types* has `AccessTokens::current` only.
 - `session/login-required.ts` is a new web file (Gate 3's *Files* names none for this slice); `IndexStore` now
   injects the `Router`.
 
@@ -78,6 +101,13 @@ into `NotLoggedIn`, `SharedErrorCodes` maps it to `401 not_logged_in`, and `notL
   not on the reading screen: her library was read once, so `/api/me` says `ready`.
 - The spec's wording for US1 is a rule under the scenario, not a new Gherkin scenario: Gate 3's test plan adds no
   Behat scenario for this slice, and the API test covers the chain.
+
+## Known gaps
+
+- **A login during a read about to fail.** If her login callback runs while a read is still running (so it queues
+  none) and that read then fails with `login_required` (its step held a token from before the login), her latest read
+  waits for her login although she just logged in: the next app load sends her to `/login` once more, and that login
+  reads again. Unlikely (a running step asks `AccessTokens` per call and so picks up the new tokens); no code for it.
 
 ## Proof
 

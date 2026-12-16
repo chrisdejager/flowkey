@@ -67,7 +67,7 @@ sequenceDiagram
   sync_run order by queued_at desc limit 5`); `GET /api/sync` shows the same. A failed one says `source_busy` (Spotify
   still rate-limited after three waits) or `source_error` and is not retried; "Refresh" queues a new one, which skips
   what was read. One that says `login_required` stopped because Spotify refused her login (the refresh of her token,
-  or a `401`): the web sends her to the login screen, and her next login queues a new read. A read whose `updated_at` is more than 10 minutes old has stalled (its worker died and the message is
+  or a `401` again after it): the web sends her to the login screen, and her next login queues a new read. A read whose `updated_at` is more than 10 minutes old has stalled (its worker died and the message is
   gone): `GET /api/sync` shows it `failed` / `stalled`, and the next "Refresh" or "Try again" marks it so
   (`library_read.taken_over`, a warning in php's log) and queues a new one. A step that was running when its read was
   taken over ends quietly (`library_read.taken_over` in the worker's log). The dev worker handles one message and
