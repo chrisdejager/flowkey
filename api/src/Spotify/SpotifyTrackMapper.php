@@ -30,7 +30,7 @@ final class SpotifyTrackMapper
     public static function sourceTrack(array $entry, string $key): ?SourceTrack
     {
         $track = SpotifyJson::optionalObjectIn($entry, $key);
-        if (null === $track || SpotifyJson::bool($entry, 'is_local') || self::isEpisode($track)) {
+        if (null === $track || SpotifyJson::bool($entry, 'is_local') || 'track' !== ($track['type'] ?? 'track') || self::isEpisode($track)) {
             return null;
         }
         $id = SpotifyJson::optionalString($track, 'id');
@@ -53,7 +53,8 @@ final class SpotifyTrackMapper
     /**
      * A playlist entry that is no Spotify track (sourceTrack gave none), at its position in the playlist: a local file
      * with its name and artists, an episode with its name and show, or else unavailable (a track Spotify took away, an
-     * empty entry, a track without an id).
+     * empty entry, a track without an id, a chapter). Unlike a track's, these fields are read leniently: only the text
+     * of a greyed row is at stake, so a missing, empty or odd one is none rather than a failed read of the playlist.
      *
      * @param array<string, mixed>|null $entry
      */
@@ -63,17 +64,26 @@ final class SpotifyTrackMapper
         if (null === $item) {
             return new OtherEntry($at, OtherEntryKind::Unavailable, null, null);
         }
-        if (SpotifyJson::bool($entry, 'is_local')) {
-            $artists = array_map(static fn (array $artist): string => SpotifyJson::text($artist, 'name'), SpotifyJson::objectsIn($item, 'artists'));
+        if (true === ($entry['is_local'] ?? null)) {
+            $artists = array_filter(array_map(static fn (mixed $artist): ?string => \is_array($artist) ? self::displayText($artist['name'] ?? null) : null,
+                \is_array($item['artists'] ?? null) ? $item['artists'] : []), static fn (?string $artist): bool => null !== $artist);
 
-            return new OtherEntry($at, OtherEntryKind::LocalFile, SpotifyJson::optionalString($item, 'name'), [] === $artists ? null : implode(', ', $artists));
+            return new OtherEntry($at, OtherEntryKind::LocalFile, self::displayText($item['name'] ?? null), [] === $artists ? null : implode(', ', $artists));
         }
         if (self::isEpisode($item)) {
-            return new OtherEntry($at, OtherEntryKind::Episode, SpotifyJson::optionalString($item, 'name'),
-                SpotifyJson::optionalString(SpotifyJson::optionalObjectIn($item, 'show') ?? [], 'name'));
+            $show = $item['show'] ?? null;
+
+            return new OtherEntry($at, OtherEntryKind::Episode, self::displayText($item['name'] ?? null),
+                \is_array($show) ? self::displayText($show['name'] ?? null) : null);
         }
 
         return new OtherEntry($at, OtherEntryKind::Unavailable, null, null);
+    }
+
+    /** Text a greyed row can show: a non-empty string, else none. */
+    private static function displayText(mixed $value): ?string
+    {
+        return \is_string($value) && '' !== $value ? $value : null;
     }
 
     /**
@@ -83,7 +93,7 @@ final class SpotifyTrackMapper
      */
     private static function isEpisode(array $item): bool
     {
-        return 'episode' === ($item['type'] ?? 'track') || SpotifyJson::bool($item, 'episode');
+        return 'episode' === ($item['type'] ?? 'track') || true === ($item['episode'] ?? null);
     }
 
     /**
