@@ -59,12 +59,13 @@ final readonly class QueueLibraryReadHandler
         if (null === $active || !$active->hasStalled($this->clock->now())) {
             return false;
         }
+        $lastMoved = $active->updatedAt();
         $active->failed('stalled', $this->clock->now());
         $this->reads->save($active);
         $this->logger->warning('library_read.taken_over', [
             'read' => $active->id()->toString(),
             'user' => $user->toString(),
-            'updated_at' => $active->updatedAt()->format(\DATE_ATOM),
+            'updated_at' => $lastMoved->format(\DATE_ATOM), // when it last moved, before the take-over
         ]);
 
         return true;

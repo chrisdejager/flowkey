@@ -5,6 +5,12 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Library\LibraryRead;
 
 use App\Library\Application\Command\QueueLibraryRead;
+use App\Library\Application\Command\QueueLibraryReadHandler;
+use App\Library\Domain\LibraryRead\LibraryReadRepository;
+use App\Shared\Application\Transaction;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
+use Psr\Clock\ClockInterface;
 use App\Library\Application\Command\ReadLibrary;
 use App\Library\Application\Command\ReadLibraryHandler;
 use App\Library\Infrastructure\Fake\FakeItem;
@@ -59,6 +65,25 @@ final class LibraryReadsTest extends DatabaseTestCase
         self::assertSame([['trigger' => 'first_login', 'state' => 'failed'], ['trigger' => 'refresh', 'state' => 'queued']], $this->reads());
         self::assertSame(['stalled'], $this->connection()->fetchFirstColumn("SELECT error FROM sync_run WHERE state = 'failed'"));
         self::assertSame(2, Worker::queued(self::getContainer()));
+    }
+
+    #[Test]
+    public function the_take_over_logs_when_the_stalled_read_last_moved(): void
+    {
+        $this->queue('first_login');
+        $stalled = $this->connection()->fetchOne('SELECT id FROM sync_run');
+        $this->connection()->executeStatement("UPDATE sync_run SET updated_at = '2026-01-01T10:00:00Z'");
+        $this->entityManager()->clear();
+        $log = new TestHandler();
+        $handler = new QueueLibraryReadHandler($this->service(LibraryReadRepository::class), $this->service(CommandBus::class),
+            $this->service(Transaction::class), $this->service(ClockInterface::class), new Logger('test', [$log]));
+
+        $handler(new QueueLibraryRead(TestUser::ID, 'refresh'));
+
+        $records = array_values(array_filter($log->getRecords(), static fn ($record): bool => 'library_read.taken_over' === $record->message));
+        self::assertCount(1, $records);
+        self::assertSame('WARNING', $records[0]->level->getName());
+        self::assertSame(['read' => $stalled, 'user' => TestUser::ID, 'updated_at' => '2026-01-01T10:00:00+00:00'], $records[0]->context);
     }
 
     #[Test]
