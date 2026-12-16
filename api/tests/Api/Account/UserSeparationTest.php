@@ -80,6 +80,9 @@ final class UserSeparationTest extends ApiTestCase
         self::assertSame('unknown_playlist', $this->json()['error']);
         $this->client->request('GET', '/api/playlists/'.$hers);
         self::assertResponseStatusCodeSame(404);
+        $this->client->jsonRequest('POST', '/api/commands/play', ['source' => 'fake', 'reference' => 'shared', 'positionMs' => 0, 'playlistId' => $hers]);
+        self::assertResponseStatusCodeSame(404);
+        self::assertSame('unknown_playlist', $this->json()['error']);
     }
 
     private function readAs(string $user, string $id, string $name): void

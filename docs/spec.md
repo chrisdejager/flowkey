@@ -273,7 +273,17 @@ Scenario: Play a track from the source playlist
   Given Spotify is active on my laptop
   When I click play on "Track A" in the source playlist
   Then "Track A" plays in Spotify on my laptop
+  And it plays as part of the source playlist, so my transitions follow
   And the player bar shows title, artist, elapsed time and duration
+
+Scenario: Play a track of an opened playlist
+  Given "Perjantaitanssit 12.9.2025" is open around "Track A"
+  When I click play on "Track E" there
+  Then "Track E" plays as part of "Perjantaitanssit 12.9.2025", so its transitions follow
+
+Scenario: Play a suggestion
+  When I click play on "Track D" in the suggestions
+  Then "Track D" plays in Spotify on its own
 
 Scenario: Progress is counted locally
   Given I started "Track D" in the app 30 seconds ago

@@ -45,6 +45,12 @@ final readonly class CommandBody
         return Uuid::isValid($value) ? $value : throw new InvalidCommand(\sprintf('%s is not a UUID.', $name));
     }
 
+    /** A lowercase UUID, or null when the field is left out or null. */
+    public function optionalUuid(string $name): ?string
+    {
+        return null === ($this->fields[$name] ?? null) ? null : $this->uuid($name);
+    }
+
     /** An integer of 0 or more. */
     public function count(string $name): int
     {

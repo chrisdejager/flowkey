@@ -6,6 +6,7 @@ namespace App\Playback\Infrastructure\Fake;
 
 use App\Playback\Application\Port\NoActiveDevice;
 use App\Playback\Application\Port\Player;
+use App\Playback\Domain\PlaylistContext;
 use App\Playback\Domain\PositionMs;
 use App\Playback\Domain\TrackReference;
 use Psr\Log\LoggerInterface;
@@ -19,6 +20,8 @@ final class FakePlayer implements Player
 {
     /** @var list<string> the commands that were played, for tests */
     private array $commands = [];
+
+    private ?PlaylistContext $playedIn = null;
 
     public function __construct(private readonly LoggerInterface $logger, private bool $activeDevice)
     {
@@ -36,9 +39,16 @@ final class FakePlayer implements Player
         return $this->commands;
     }
 
-    public function play(TrackReference $track, PositionMs $at): void
+    /** The playlist the last track played in; null when it played on its own (or nothing played). */
+    public function playedIn(): ?PlaylistContext
     {
-        $this->accept('play', ['source' => $track->source, 'reference' => $track->externalId, 'position_ms' => $at->value]);
+        return $this->playedIn;
+    }
+
+    public function play(TrackReference $track, PositionMs $at, ?PlaylistContext $in = null): void
+    {
+        $this->accept('play', ['source' => $track->source, 'reference' => $track->externalId, 'position_ms' => $at->value, 'playlist' => $in?->externalId]);
+        $this->playedIn = $in;
     }
 
     public function pause(): void

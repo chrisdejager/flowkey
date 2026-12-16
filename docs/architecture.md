@@ -122,7 +122,8 @@ flowchart LR
 
 `Library` stays one context: matching needs recordings, Liked songs, labels and found on together, and splitting them
 now would only add translation between contexts we do not need yet. `Playback` knows nothing of `Library`; the UI hands
-it a source reference.
+it a source reference, and for a track played in a playlist that playlist's source reference too (`PlayController` looks
+it up with `PlaylistsQuery::reference`, her playlists only).
 
 ```mermaid
 flowchart TB
@@ -152,10 +153,10 @@ flowchart TB
 ```
 
 Dependencies point to the core: adapters implement ports that `Library`, `Playback` and `Account` own. The three do
-not depend on each other (the architecture test checks it). The security layer (`Account\UI\Security`) sets the acting
+not depend on each other, only their UI layers compose (the architecture test checks it). The security layer (`Account\UI\Security`) sets the acting
 user from the session on every request (`ActingUserSubscriber`); the worker sets it per run (`ReadLibraryHandler`).
 After a login, `CallbackAuthenticator` dispatches `Library`'s `QueueLibraryRead`: UI code may use any context's
-commands.
+commands and queries (`PlayController` reads a playlist's source reference from `Library`).
 
 ## Endpoints
 
@@ -186,7 +187,7 @@ the protection against cross-site requests, as a cross-site form cannot send JSO
 | `POST /api/commands/create-label` | `{labelId, name}`, the id made by the client so a retry is a no-op |
 | `POST /api/commands/link-label-playlist` / `unlink-label-playlist` | `{labelId, playlistId}` |
 | `POST /api/commands/correct-bpm` | `{recordingId, factor}`: her BPM correction (slice 14, spec US10), factor 0.5 or 2, 1 takes it away; idempotent. Items and suggestions carry `recordingId` and `bpmFactor`, their `bpm` corrected |
-| `POST /api/commands/play` | `{source, reference, positionMs}`; `409 no_active_device` when there is none |
+| `POST /api/commands/play` | `{source, reference, positionMs, playlistId?}`: with `playlistId` (one of her playlists that holds the track, else `404 unknown_playlist`) the track plays as part of that playlist, so the playlist and her transitions go on after it; without, on its own (a suggestion). `409 no_active_device` when there is none |
 | `POST /api/commands/pause` / `seek` | `{}` / `{positionMs}` |
 
 Items are addressed by position, not by recording, because a playlist can hold the same track twice. The client

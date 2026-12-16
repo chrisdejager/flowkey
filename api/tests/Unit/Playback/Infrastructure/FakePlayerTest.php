@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Playback\Infrastructure;
 
 use App\Playback\Application\Port\NoActiveDevice;
+use App\Playback\Domain\PlaylistContext;
 use App\Playback\Domain\PositionMs;
 use App\Playback\Domain\TrackReference;
 use App\Playback\Infrastructure\Fake\FakePlayer;
@@ -31,13 +32,16 @@ final class FakePlayerTest extends TestCase
         $player->play(new TrackReference('fake', 't1'), new PositionMs(0));
         $player->seek(new PositionMs(80000));
         $player->pause();
+        $player->play(new TrackReference('fake', 't2'), new PositionMs(0), new PlaylistContext('fake', 'flowing_2025'));
 
         self::assertSame([
-            ['fake_player.play', ['source' => 'fake', 'reference' => 't1', 'position_ms' => 0]],
+            ['fake_player.play', ['source' => 'fake', 'reference' => 't1', 'position_ms' => 0, 'playlist' => null]],
             ['fake_player.seek', ['position_ms' => 80000]],
             ['fake_player.pause', []],
+            ['fake_player.play', ['source' => 'fake', 'reference' => 't2', 'position_ms' => 0, 'playlist' => 'flowing_2025']],
         ], $this->logged());
-        self::assertSame(['play', 'seek', 'pause'], $player->commands());
+        self::assertSame(['play', 'seek', 'pause', 'play'], $player->commands());
+        self::assertEquals(new PlaylistContext('fake', 'flowing_2025'), $player->playedIn());
     }
 
     #[Test]

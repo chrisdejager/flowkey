@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Api\Playback;
 
+use App\Playback\Domain\PlaylistContext;
 use App\Playback\Infrastructure\Fake\FakePlayer;
 use App\Tests\Api\ApiTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -27,6 +28,28 @@ final class PlayTest extends ApiTestCase
         self::assertResponseStatusCodeSame(204);
         self::assertSame('', $this->client->getResponse()->getContent());
         self::assertSame(['play'], $this->service(FakePlayer::class)->commands());
+        self::assertNull($this->service(FakePlayer::class)->playedIn());
+    }
+
+    #[Test]
+    public function with_a_playlist_id_the_track_plays_in_that_playlist(): void
+    {
+        $this->givenTheSample();
+
+        $this->post('play', ['source' => 'fake', 'reference' => 'KcoOA5EFSjtqYbKw7wKboX', 'positionMs' => 0, 'playlistId' => $this->playlistId('Flowing 2025')]);
+
+        self::assertResponseStatusCodeSame(204);
+        self::assertEquals(new PlaylistContext('fake', 'flowing_2025'), $this->service(FakePlayer::class)->playedIn());
+    }
+
+    #[Test]
+    public function a_playlist_id_not_in_her_index_answers_404_and_plays_nothing(): void
+    {
+        $this->post('play', ['source' => 'fake', 'reference' => 'x', 'positionMs' => 0, 'playlistId' => '019ab0c0-1111-7000-8000-00000000dead']);
+
+        self::assertResponseStatusCodeSame(404);
+        self::assertSame('unknown_playlist', $this->json()['error']);
+        self::assertSame([], $this->service(FakePlayer::class)->commands());
     }
 
     #[Test]
@@ -79,6 +102,7 @@ final class PlayTest extends ApiTestCase
     {
         yield 'play without reference' => ['play', ['source' => 'fake', 'positionMs' => 0]];
         yield 'play with a negative position' => ['play', ['source' => 'fake', 'reference' => 'x', 'positionMs' => -1]];
+        yield 'play in a playlist id that is no UUID' => ['play', ['source' => 'fake', 'reference' => 'x', 'positionMs' => 0, 'playlistId' => 'flowing_2025']];
         yield 'seek without position' => ['seek', []];
     }
 
