@@ -14,9 +14,12 @@ use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 
 /**
- * Queues a read of her library and its first step for the worker, unless one is queued or running (or it is a login
- * that has nothing to read: readAtLogin): then it is a no-op, except when that read has stalled (LibraryRead::hasStalled: its worker died and its message is gone). Such a
- * read is marked failed (stalled) and a new one queued in its place; the new read carries on where the index stopped.
+ * Queues a read of her library and its first step for the worker. A login (trigger first_login) reads only what
+ * readAtLogin says; with nothing to read it is a no-op.
+ *
+ * While a read is queued or running it is a no-op too, except when that read has stalled (LibraryRead::hasStalled: its
+ * worker died and its message is gone). Such a read is marked failed (stalled) and a new one queued in its place; the
+ * new read carries on where the index stopped. That holds for every read it queues, "Refresh" or a login's.
  */
 final readonly class QueueLibraryReadHandler
 {
@@ -57,7 +60,8 @@ final readonly class QueueLibraryReadHandler
 
     /**
      * What a login reads: her library until it has been read once; after that only a read the source stopped because
-     * it no longer accepted her login, again with what started it (her "Refresh"), so it goes on where the index stopped.
+     * it no longer accepted her login, again with what started it (her "Refresh"), so it goes on where the index
+     * stopped.
      */
     private function readAtLogin(UserId $user): ?ReadTrigger
     {
