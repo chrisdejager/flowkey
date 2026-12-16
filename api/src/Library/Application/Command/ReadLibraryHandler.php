@@ -8,6 +8,7 @@ use App\Library\Application\Sync\PlaylistIndexSync;
 use App\Library\Domain\LibraryRead\LibraryRead;
 use App\Library\Domain\LibraryRead\LibraryReadId;
 use App\Library\Domain\LibraryRead\LibraryReadRepository;
+use App\Library\Domain\LibraryRead\UnknownLibraryRead;
 use App\Shared\Application\ActingUser;
 use App\Shared\Application\CommandBus;
 use App\Shared\Application\LoginNoLongerAccepted;
@@ -27,7 +28,8 @@ use Psr\Log\LoggerInterface;
  * and ends the step quietly: nothing in the worker went wrong, and her next login queues a new read
  * (QueueLibraryReadHandler). Any other NotLoggedIn (nobody acting) is a programming error and fails as above. A step
  * for a finished read (a redelivery) does nothing; a read that is finished while its step runs (a request took it over
- * as stalled) lets the step end quietly. CommandLoggingMiddleware logs every step's duration.
+ * as stalled) lets the step end quietly. A step for a read that is gone (the purge of a fake user's data deleted it
+ * while the step was queued) ends quietly with an info line. CommandLoggingMiddleware logs every step's duration.
  */
 final readonly class ReadLibraryHandler
 {
@@ -45,7 +47,13 @@ final readonly class ReadLibraryHandler
     public function __invoke(ReadLibrary $message): void
     {
         $id = LibraryReadId::fromString($message->readId);
-        $read = $this->reads->get($id);
+        try {
+            $read = $this->reads->get($id);
+        } catch (UnknownLibraryRead) {
+            $this->logger->info('library_read.gone', ['read' => $id->toString()]);
+
+            return;
+        }
         if ($read->isFinished()) {
             return;
         }

@@ -70,7 +70,8 @@ sequenceDiagram
   or a `401` again after it): the web sends her to the login screen, and her next login queues a new read. A read whose `updated_at` is more than 10 minutes old has stalled (its worker died and the message is
   gone): `GET /api/sync` shows it `failed` / `stalled`, and the next "Refresh" or "Try again" marks it so
   (`library_read.taken_over`, a warning in php's log) and queues a new one. A step that was running when its read was
-  taken over ends quietly (`library_read.taken_over` in the worker's log). The dev worker handles one message and
+  taken over ends quietly (`library_read.taken_over` in the worker's log). A step whose read is gone (the purge of a
+  fake user's data deleted it while the step was queued) ends quietly too (`library_read.gone`, `read`, an info line). The dev worker handles one message and
   restarts (`--limit=1`), so it runs the code as it is now, one step at a time; but a worker that was already waiting
   when a constructor changed fails its next message (`ArgumentCountError`, the read stays `queued` until it stalls):
   `docker compose restart worker` after such a change. A stop (`docker compose stop worker`, a deploy) ends the

@@ -122,6 +122,21 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
     }
 
     #[Test]
+    public function a_step_of_a_read_that_is_gone_ends_quietly(): void
+    {
+        // The purge of a fake user's data deleted her read while its step was still queued: nothing went wrong.
+        $this->connection()->executeStatement('DELETE FROM sync_run');
+
+        self::assertSame(1, $this->step($this->handler()));
+
+        self::assertSame(0, $this->queued());
+        self::assertSame([['read' => $this->readId]], $this->logged('library_read.gone'));
+        self::assertSame('INFO', $this->log->getRecords()[0]->level->getName());
+        self::assertCount(1, $this->log->getRecords());
+        $this->assertNobodyActs();
+    }
+
+    #[Test]
     public function a_step_taken_up_again_after_its_worker_died_goes_on_where_the_index_stopped(): void
     {
         // A deploy cut the worker off mid-read: the transport hands the step to the next worker, besides the step it
