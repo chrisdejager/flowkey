@@ -9,12 +9,12 @@ Mode: autopilot (since 2026-12-15). Slices on the session branch `claude/modest-
 needs Chris's go-ahead in a cloud session).
 
 ## Resume here
-Gates 1–4 approved. Slices 1–7 done (slice 7: reviewed twice, review fixes in, full run green on `f31ad4b`). Next: slice 8
-(`04-slices.md`), one slice-builder and then one reviewer (both Opus, effort high), base for the gates the last commit
-before the slice. The slice-builder works in one git worktree on a local branch, slices one after another
-(`docs/debugging.md`, *A slice in a git worktree*); the orchestrator fast-forwards the session branch to it. Before
-`main` leaves the fakes Chris sets up the Spotify dashboard and `flowkey--main.env` (`docs/deploy.md`); `main` is not
-handed to her before slices 4–5.
+Gates 1–4 approved. Slices 1–8 done, each reviewed with its review fixes in (slice 8: full run green on `a1149d1`).
+Next: closing the phase. A review of the whole phase diff against Gates 1–3 and AGENTS.md, the manual `quality`
+workflow with `full=true`, Chris's open questions below, then `docs/architecture.md` as the phase's current
+architecture. Before `main` leaves the fakes Chris sets up the Spotify dashboard and `flowkey--main.env`
+(`docs/deploy.md`). Slices were built by one slice-builder and reviewed by one reviewer each (both Opus, effort high),
+in one git worktree (`docs/debugging.md`, *A slice in a git worktree*).
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
@@ -26,7 +26,7 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - [x] 5. Playing in her Spotify app — [log](slices/05-playing.md)
 - [x] 6. Suggestions notice — [log](slices/06-suggestions-notice.md)
 - [x] 7. Expired and revoked access — [log](slices/07-expired-access.md)
-- [ ] 8. Other entries as greyed rows (added 2026-12-16)
+- [x] 8. Other entries as greyed rows (added 2026-12-16) — [log](slices/08-other-entries.md)
 
 ## Gate 1 inputs (Chris, 2026-12-10)
 1. Two users log in, each with their own Spotify account: Chris and her, on the `main` environment
