@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { FlowkeyApi } from '../api/flowkey-api';
 import { requestIdOf } from '../api/request-id';
 import { IndexStatus, LibraryReadStatus } from '../api/types';
@@ -23,6 +23,12 @@ export class IndexStore {
 
   /** Null until the first answer; the header shows nothing for it then. */
   readonly status = this.statusState.asReadonly();
+  /**
+   * True once the status says none of her tracks has a key and BPM (her real library until phase 3 adds a provider):
+   * nothing can match, so mode Suggestions shows a notice instead (`SuggestionsComponent`, `SetStore`). A single
+   * track without them, or a status not loaded yet, keeps the suggestions as they are.
+   */
+  readonly noKeyOrBpm = computed(() => this.statusState()?.withKeyAndBpm === 0);
   readonly refreshing = this.refreshingState.asReadonly();
   readonly error = this.errorState.asReadonly();
   readonly refreshes = this.refreshesState.asReadonly();

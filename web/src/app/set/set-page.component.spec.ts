@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Suggestions } from '../api/types';
+import { IndexStore } from '../index/index.store';
 import { SetPageComponent } from './set-page.component';
 import { item, playlist, suggestion, suggestions } from './set.testing';
 
@@ -148,6 +149,26 @@ describe('SetPageComponent', () => {
 
     expect(text('app-selected-track')).toBe('Selected · #2 Lantern Steps Nordvik Collective Key – BPM –');
     expect(text('app-suggestions .summary')).toBe('No key or BPM known for this track, so no suggestions.');
+  });
+
+  it('while none of her tracks has a key and BPM, says suggestions are coming instead, and asks for none', async () => {
+    const loading = TestBed.inject(IndexStore).load();
+    http.expectOne('/api/index').flush({ tracks: 3, withKeyAndBpm: 0 });
+    await settle();
+    http.expectOne('/api/sync').flush({ state: 'done', finishedAt: '2026-12-15T10:00:00Z', error: null });
+    await loading;
+    await open();
+    const notice =
+      'Suggestions by key and BPM are coming. Your tracks have no key and BPM yet; the next update adds them. Until then, Playlists shows every earlier set this track was in.';
+
+    expect(text('app-suggestions [role=note]')).toBe(notice);
+    rows()[1]?.click();
+    await settle();
+
+    expect(text('app-selected-track')).toBe('Selected · #2 Lantern Steps Nordvik Collective Key – BPM –');
+    expect(text('app-suggestions')).toBe(notice);
+    expect(root().querySelector('app-suggestions .controls')).toBeNull();
+    http.expectNone('/api/playlists/p-1/items/1/suggestions');
   });
 
   it('shows the request id when the suggestions fail', async () => {

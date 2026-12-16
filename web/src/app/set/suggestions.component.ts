@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { LabelPalette } from '../labels/label-palette';
 import { SuggestionSort } from '../api/types';
+import { IndexStore } from '../index/index.store';
 import { bpmDifference, keyRelation } from './matching';
 import { PlayButtonComponent } from '../player/play-button.component';
 import { BpmComponent } from '../bpm/bpm.component';
@@ -11,13 +12,20 @@ import { TrackOptionsComponent } from './track-options.component';
 /**
  * Mode Suggestions: the matches of the selected track, with the multi-select label filter and the sort choice on top.
  * A click on a match makes it the candidate without playing it; its play button plays it and makes it the candidate too.
+ * While none of her tracks has a key and BPM (`IndexStore.noKeyOrBpm`) nothing can match: a notice says so instead,
+ * with or without a selected track, and `SetStore` asks for no suggestions.
  */
 @Component({
   selector: 'app-suggestions',
   imports: [BpmComponent, LabelChipsComponent, PlayButtonComponent, TrackOptionsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (store.selectedItem(); as selected) {
+    @if (index.noKeyOrBpm()) {
+      <p class="card notice" role="note">
+        <strong>Suggestions by key and BPM are coming.</strong>
+        <span class="muted">Your tracks have no key and BPM yet; the next update adds them. Until then, Playlists shows every earlier set this track was in.</span>
+      </p>
+    } @else if (store.selectedItem(); as selected) {
       <div class="controls">
         <div class="filters" role="group" aria-label="Filter by label">
           @for (label of palette.labels(); track label.id) {
@@ -93,6 +101,7 @@ import { TrackOptionsComponent } from './track-options.component';
     .filter[aria-pressed='true'] { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
     .sort { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-md); }
     .sort select { min-height: 36px; font-size: var(--text-md); }
+    .notice { margin: 0; padding: 18px; line-height: 1.5; }
     .pad { padding: var(--space-4) 18px; }
     .summary { font-size: var(--text-md); }
     .relation { font-size: var(--text-sm); margin-left: 4px; }
@@ -115,6 +124,7 @@ import { TrackOptionsComponent } from './track-options.component';
 })
 export class SuggestionsComponent {
   protected readonly store = inject(SetStore);
+  protected readonly index = inject(IndexStore);
   protected readonly palette = inject(LabelPalette);
   protected readonly sorts: readonly { readonly value: SuggestionSort; readonly label: string }[] = [
     { value: 'found', label: 'Newest found' },

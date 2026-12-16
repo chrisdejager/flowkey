@@ -416,6 +416,33 @@ describe('SetStore, refresh', () => {
       expect(store.opened()?.snapshotId).toBe('o2');
     });
 
+    it('loads the suggestions once the read brings key and BPM to her tracks', async () => {
+      const index = TestBed.inject(IndexStore);
+      const loading = index.load();
+      http.expectOne('/api/index').flush({ tracks: 3, withKeyAndBpm: 0 });
+      await settled();
+      http.expectOne('/api/sync').flush({ state: 'done', finishedAt: '2026-12-15T10:00:00Z', error: null });
+      await loading;
+      await store.select(1);
+      expect(store.suggestions()).toBeNull();
+
+      const refreshing = index.refresh();
+      http.expectOne('/api/commands/refresh-index').flush(null, NO_CONTENT);
+      await settled();
+      http.expectOne('/api/sync').flush({ state: 'done', finishedAt: '2026-12-15T11:00:00Z', error: null });
+      await settled();
+      http.expectOne('/api/index').flush({ tracks: 3, withKeyAndBpm: 3 });
+      await settled();
+      TestBed.tick();
+      http.expectOne('/api/playlists/p-1').flush(set(['Warm Field', 'Copper Wire', 'Kinetic Bloom'], 's1'));
+      await settled();
+      http.expectOne('/api/playlists/p-1/items/1/suggestions').flush(suggestions([suggestion('Iron Lattice', '9A', 117, 2025)]));
+      await refreshing;
+      await settled();
+
+      expect(store.suggestions()?.suggestions.map((s) => s.title)).toEqual(['Iron Lattice']);
+    });
+
     it('does nothing at the start', () => {
       TestBed.tick();
       http.expectNone('/api/playlists/p-1');

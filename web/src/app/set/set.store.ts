@@ -493,6 +493,11 @@ export class SetStore {
     const target = { playlistId, position };
     this.target = target;
     this.suggestionsFailure.set(null);
+    if (this.index.noKeyOrBpm()) {
+      // Nothing can match yet, so mode Suggestions shows its notice. The target stays: once a read brings key and BPM,
+      // the index refresh selects the track again and this loads them.
+      return;
+    }
     try {
       const suggestions = await this.api.suggestions(playlistId, position, { labels: this.labelFilterState(), sort: this.sortState() });
       if (this.target === target) {

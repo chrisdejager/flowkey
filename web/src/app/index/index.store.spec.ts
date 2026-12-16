@@ -30,6 +30,7 @@ describe('IndexStore', () => {
     expect(store.read()).toBeNull();
     expect(store.refreshing()).toBe(false);
     expect(store.refreshes()).toBe(0);
+    expect(store.noKeyOrBpm()).toBe(false);
   });
 
   it('loads the status, and finds no read on its way', async () => {
@@ -40,8 +41,19 @@ describe('IndexStore', () => {
     await loading;
 
     expect(store.status()).toEqual({ tracks: 10083, withKeyAndBpm: 7412 });
+    expect(store.noKeyOrBpm()).toBe(false);
     expect(store.refreshing()).toBe(false);
     expect(store.read()).toBeNull();
+  });
+
+  it('knows when none of her tracks has a key and BPM yet', async () => {
+    const loading = store.load();
+    http.expectOne('/api/index').flush({ tracks: 10083, withKeyAndBpm: 0 });
+    await tick();
+    http.expectOne('/api/sync').flush(read('done'));
+    await loading;
+
+    expect(store.noKeyOrBpm()).toBe(true);
   });
 
   it('keeps the status null when it cannot be loaded, and asks for a read before her first one in vain', async () => {
@@ -52,6 +64,7 @@ describe('IndexStore', () => {
     await loading;
 
     expect(store.status()).toBeNull();
+    expect(store.noKeyOrBpm()).toBe(false);
     expect(store.refreshing()).toBe(false);
     expect(store.error()).toBeNull();
   });
