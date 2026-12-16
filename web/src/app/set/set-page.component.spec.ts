@@ -102,6 +102,36 @@ describe('SetPageComponent', () => {
     expect(text('h1')).toBe('Perjantaitanssit 21.11.2026 read-only: it holds a local file, an episode or a track Spotify removed');
   });
 
+  it('shows a local file, an episode and a removed track as greyed rows at their own places, numbered as in Spotify, without buttons', async () => {
+    http.expectOne({ method: 'GET', url: '/api/playlists/p-1' }).flush(
+      playlist([{ ...item(0, 'Ochre Morning', '4A', 91.88), sourcePosition: 1 }, { ...item(1, 'Copper Wire', '8A', 112.11), sourcePosition: 3 }], false, true, [
+        { sourcePosition: 0, kind: 'local_file', name: 'Drum Circle', by: 'Someone' },
+        { sourcePosition: 2, kind: 'episode', name: 'Breathwork 12', by: 'The Slow Show' },
+        { sourcePosition: 4, kind: 'unavailable', name: null, by: null },
+      ]),
+    );
+    await settle();
+
+    expect(text('app-source-playlist h2')).toBe('Source playlist 5 tracks');
+    expect(all('app-source-playlist ol > li')).toEqual([
+      '1 Drum Circle Someone · Local file A local file: Flowkey cannot play or change it.',
+      '2 Ochre Morning Nordvik Collective 4A 92',
+      '3 Breathwork 12 The Slow Show · Episode An episode: Flowkey cannot play or change it.',
+      '4 Copper Wire Nordvik Collective 8A 112',
+      '5 Unavailable track Spotify no longer has this track: Flowkey cannot play or change it.',
+    ]);
+    const greyed = Array.from(root().querySelectorAll('app-source-playlist li.other'));
+    expect(greyed.map((row) => row.querySelectorAll('button, app-play-button, app-track-options').length)).toEqual([0, 0, 0]);
+    expect(greyed[2]?.getAttribute('title')).toBe('Spotify no longer has this track: Flowkey cannot play or change it.');
+    expect(root().querySelectorAll('app-source-playlist li.item:not(.other) app-play-button')).toHaveLength(2);
+
+    rows()[1]?.click();
+    await fixture.whenStable();
+    http.expectOne('/api/playlists/p-1/items/1/suggestions').flush(suggestions([]));
+    await settle();
+    expect(text('app-selected-track .where')).toBe('Selected · #4');
+  });
+
   it('selecting a track shows its card and its suggestions in the order of the API', async () => {
     await open();
 

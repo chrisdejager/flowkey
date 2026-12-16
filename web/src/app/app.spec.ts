@@ -260,7 +260,7 @@ describe('App', () => {
     const fixture = await openAs('/set/p-1');
     TestBed.inject(HttpTestingController)
       .expectOne('/api/playlists/p-1')
-      .flush({ id: 'p-1', name: 'Perjantaitanssit 21.11.2026', snapshotId: 's1', editable: true, items: [] });
+      .flush({ id: 'p-1', name: 'Perjantaitanssit 21.11.2026', snapshotId: 's1', editable: true, holdsOtherEntries: false, items: [], otherEntries: [] });
     await new Promise((resolve) => setTimeout(resolve));
     await fixture.whenStable();
 
@@ -272,7 +272,7 @@ describe('App', () => {
     const fixture = await openAs('/set/p-1');
     const router = TestBed.inject(Router);
     const http = TestBed.inject(HttpTestingController);
-    http.expectOne('/api/playlists/p-1').flush({ id: 'p-1', name: 'Perjantaitanssit 21.11.2026', snapshotId: 's1', editable: true, items: [] });
+    http.expectOne('/api/playlists/p-1').flush({ id: 'p-1', name: 'Perjantaitanssit 21.11.2026', snapshotId: 's1', editable: true, holdsOtherEntries: false, items: [], otherEntries: [] });
     http.expectOne('/api/labels').flush([]);
     await new Promise((resolve) => setTimeout(resolve));
     await fixture.whenStable();

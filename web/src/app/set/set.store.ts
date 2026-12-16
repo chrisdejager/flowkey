@@ -322,7 +322,7 @@ export class SetStore {
 
   /**
    * Asks the API to bring the source playlist in line with Spotify, then reads it. The API reloads from Spotify only
-   * when the snapshot id or the tracks changed; here nothing on screen changes either when the playlist we read is the
+   * when the snapshot id or the entries changed; here nothing on screen changes either when the playlist we read is the
    * version we show (sameVersion). Otherwise the selected track stays selected at its new position, or the selection goes with the track.
    */
   async refresh(): Promise<void> {
@@ -354,7 +354,7 @@ export class SetStore {
 
   /**
    * Reads the playlist again. Unless `force` (labels can change under the same version), the same version changes
-   * nothing: the same snapshot id, tracks and editable flags (`sameVersion`).
+   * nothing: the same snapshot id, tracks, other entries and editable flags (`sameVersion`).
    */
   private async reload(before: PlaylistDetail, force: boolean): Promise<void> {
     const fresh = await this.api.playlist(before.id);
@@ -528,5 +528,11 @@ export class SetStore {
  */
 function sameVersion(a: PlaylistDetail, b: PlaylistDetail): boolean {
   const tracks = (playlist: PlaylistDetail): string => JSON.stringify(playlist.items.map((item) => [item.source, item.reference]));
-  return a.snapshotId === b.snapshotId && a.editable === b.editable && a.holdsOtherEntries === b.holdsOtherEntries && tracks(a) === tracks(b);
+  return (
+    a.snapshotId === b.snapshotId &&
+    a.editable === b.editable &&
+    a.holdsOtherEntries === b.holdsOtherEntries &&
+    tracks(a) === tracks(b) &&
+    JSON.stringify(a.otherEntries) === JSON.stringify(b.otherEntries)
+  );
 }

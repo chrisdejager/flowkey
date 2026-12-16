@@ -2,12 +2,13 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { PlayButtonComponent } from '../player/play-button.component';
 import { BpmComponent } from '../bpm/bpm.component';
 import { LabelChipsComponent } from './label-chips.component';
+import { otherEntryText, playlistRows } from './playlist-rows';
 import { SetStore } from './set.store';
 import { TrackOptionsComponent } from './track-options.component';
 
 /**
- * The left column: the source playlist under column headers (#, Track, Key, BPM), one row per item; a click selects the track, and an editable playlist has a remove
- * button per row. At the end of a row its more-options menu (⋯), shown while the row is hovered. Hovering a row highlights all of it, play and remove buttons included. While there is a candidate and the playlist is editable, two dashed insert
+ * The left column: the source playlist under column headers (#, Track, Key, BPM), one row per item, numbered as in Spotify; a click selects the track, and an editable playlist has a remove
+ * button per row. Its other entries (a local file, an episode, a track Spotify removed) sit between them at their own positions as greyed rows without buttons. At the end of a row its more-options menu (⋯), shown while the row is hovered. Hovering a row highlights all of it, play and remove buttons included. While there is a candidate and the playlist is editable, two dashed insert
  * slots sit directly above and below the selected track.
  */
 @Component({
@@ -17,7 +18,8 @@ import { TrackOptionsComponent } from './track-options.component';
   template: `
     @if (store.playlist(); as playlist) {
       <section class="card">
-      <div class="card-head"><h2>Source playlist <span class="muted sub">{{ playlist.items.length }} {{ playlist.items.length === 1 ? 'track' : 'tracks' }}</span></h2>
+      @let all = rowsOf(playlist);
+      <div class="card-head"><h2>Source playlist <span class="muted sub">{{ all.length }} {{ all.length === 1 ? 'track' : 'tracks' }}</span></h2>
         <button type="button" class="btn icon" aria-label="Refresh source playlist" [disabled]="store.refreshing()" (click)="store.refresh()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button></div>
       @if (store.refreshError(); as failure) {
         <p class="alert" role="alert">
@@ -45,7 +47,20 @@ import { TrackOptionsComponent } from './track-options.component';
         <span class="tail"></span>
       </div>
       <ol>
-        @for (item of playlist.items; track item.position) {
+        @for (row of all; track row.sourcePosition) {
+          @if (row.kind === 'other') {
+            @let other = text(row.entry);
+            <li class="item other" [attr.title]="other.reason">
+              <span class="lead"></span>
+              <div class="row">
+                <span class="number muted">{{ row.sourcePosition + 1 }}</span>
+                <span class="track"><span class="name"><span class="title">{{ other.title }}</span> <span class="artists muted">{{ other.detail }}</span></span></span>
+                <span class="visually-hidden">{{ other.reason }}</span>
+              </div>
+              <span class="tail"></span>
+            </li>
+          } @else {
+          @let item = row.item;
           @let slots = playlist.editable && item.position === store.selected() ? store.candidate() : null;
           @if (slots) {
             <li class="slot-row">
@@ -57,7 +72,7 @@ import { TrackOptionsComponent } from './track-options.component';
             <app-play-button [track]="item" [playlistId]="playlist.id" />
             <button type="button" class="row" [class.selected]="item.position === store.selected()" [attr.aria-pressed]="item.position === store.selected()"
               (click)="store.select(item.position)">
-              <span class="number muted">{{ item.position + 1 }}</span>
+              <span class="number muted">{{ item.sourcePosition + 1 }}</span>
               <span class="track"><span class="name"><span class="title">{{ item.title }}</span> <span class="artists muted">{{ item.artists.join(', ') }}</span></span> <app-label-chips [labels]="item.labels" /></span>
               <span class="key">{{ item.key ?? '–' }}</span>
               <span class="bpm"><app-bpm [bpm]="item.bpm" [factor]="item.bpmFactor" /></span>
@@ -73,6 +88,7 @@ import { TrackOptionsComponent } from './track-options.component';
               <button type="button" class="slot" [disabled]="store.changing()" [attr.aria-label]="'Insert ' + slots.title + ' below ' + item.title"
                 (click)="store.insert('below')">+ Insert here: <strong>{{ slots.title }}</strong></button>
             </li>
+          }
           }
         }
       </ol></div>
@@ -104,6 +120,9 @@ import { TrackOptionsComponent } from './track-options.component';
     }
     .item:hover { background: var(--surface-hover); }
     .item.selected { background: var(--accent-bg); box-shadow: inset 3px 0 0 var(--accent); }
+    .item.other { filter: grayscale(1); opacity: 0.55; cursor: default; }
+    .item.other:hover { background: none; }
+    .item.other .row { cursor: default; }
     .track { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
     .name { min-width: 0; }
     .title { font-size: var(--text-base); font-weight: 500; display: block; }
@@ -113,6 +132,9 @@ import { TrackOptionsComponent } from './track-options.component';
 })
 export class SourcePlaylistComponent {
   protected readonly store = inject(SetStore);
+  /** Its items and other entries in Spotify's order: what the list shows, numbered as in Spotify. */
+  protected readonly rowsOf = playlistRows;
+  protected readonly text = otherEntryText;
 
   protected message(code: string | null): string {
     switch (code) {

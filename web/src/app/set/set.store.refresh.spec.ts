@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { OtherEntry } from '../api/types';
 import { IndexStore } from '../index/index.store';
 import { FocusService } from '../player/focus.service';
 import { SetStore } from './set.store';
@@ -125,6 +126,19 @@ describe('SetStore, refresh', () => {
       .flush({ ...set(['Warm Field', 'Copper Wire', 'Kinetic Bloom'], 's1'), editable: false, holdsOtherEntries: true });
     await again;
     expect(store.playlist()?.holdsOtherEntries).toBe(true);
+  });
+
+  it('shows the other entries as they are now, under the same snapshot and tracks', async () => {
+    const intro: OtherEntry = { sourcePosition: 0, kind: 'local_file', name: 'Intro', by: null };
+    const tracks = set(['Warm Field', 'Copper Wire', 'Kinetic Bloom'], 's1');
+    for (const otherEntries of [[intro], [{ ...intro, sourcePosition: 3 }], [{ ...intro, name: 'Opening' }]]) {
+      const refreshing = store.refresh();
+      http.expectOne({ method: 'POST', url: '/api/commands/refresh-source-playlist' }).flush(null, NO_CONTENT);
+      await settled();
+      http.expectOne({ method: 'GET', url: '/api/playlists/p-1' }).flush({ ...tracks, editable: false, holdsOtherEntries: true, otherEntries });
+      await refreshing;
+      expect(store.playlist()?.otherEntries).toEqual(otherEntries);
+    }
   });
 
   it('changes nothing on screen when the snapshot is the same: the selection and its suggestions stay', async () => {

@@ -71,6 +71,12 @@ freezes; when focus returns it is reset and stopped (an ended bar stays ended). 
 knows what Spotify plays (a track played in a playlist goes on with the next one), so the bar turns grey, still shows
 the track, and its play button plays it again from the start (Chris, 2026-12-16).
 
+A playlist can hold entries that are no Spotify track: a local file, an episode, or a track Spotify removed. Such a
+playlist is read-only in the app (she can copy it in Spotify to work on it), and every list of it shows those entries
+at their own positions as greyed rows: a local file or an episode with its name, an empty entry as "Unavailable track".
+They have no play, insert or remove button and no labels. Every row number and position she sees is Spotify's, these
+entries counted (Chris, 2026-12-16).
+
 **Mode Suggestions** shows matches from the pool (see Matching rules). On top: a multi-select label filter and the
 sort order: newest found (default), newest release or closest BPM. Each match shows title, artist, key, BPM, labels,
 the year it was found and the release year. While none of the tracks in her library has a key and BPM (her real
@@ -400,6 +406,13 @@ Scenario: Spotify refuses a change
   When I click an insert slot
   Then I see an error message
   And the source playlist in the app equals the Spotify playlist
+
+Scenario: A playlist with a local file is read-only and shows it greyed
+  Given "Perjantaitanssit 12.9.2025" holds a local file "Drum Circle" at position 3 in Spotify
+  When I open "Perjantaitanssit 12.9.2025" as source playlist
+  Then it says it is read-only because it holds a local file, an episode or a track Spotify removed
+  And "Drum Circle" shows greyed as row 3, without play or remove buttons
+  And the track after it is row 4, as in Spotify
 ```
 
 ### US9 — Sync
@@ -554,7 +567,7 @@ usable in the meantime with the tracks that already have key and BPM, and shows 
 | Spotify development mode | The app is registered with a Premium account; at most 5 test users. |
 | Playback | One-way remote control through the Web API player endpoints; the sound comes from her Spotify app. Needs Premium and an open Spotify app on one of her devices: when none is active (an app that is open but has played nothing since it started), the app asks Spotify once for her devices and plays on the first that takes commands. A track played from a playlist (the source playlist or an opened one) plays as part of that playlist, so the next track and her transition follow; a suggestion plays on its own. The app never polls player state. If she pauses Spotify on another device while the app has focus, the player bar is wrong until her next action in the app; accepted. |
 | Changes made in Spotify | Spotify has no webhooks; the app compares the playlist's snapshot id and its tracks in order when focus returns, on the refresh button, and right before every insert or remove: Spotify caches the snapshot id for up to a minute after a change and ignores it on a write. A playlist changed in Spotify meanwhile is reloaded and the change refused ("try again"). |
-| Insert and remove | Only in playlists she owns or collaborates on; every change goes to Spotify immediately. A playlist that holds a local file, an episode or a track Spotify removed is read and shown but not changed from the app, for now (Chris, 2026-12-16). Targeted changes only (insert one track at a position, remove one track), checked against Spotify's current tracks first; never replace the whole list, so the mix transitions of the other tracks stay. Removing by URI removes every occurrence: a duplicate track needs handling. |
+| Insert and remove | Only in playlists she owns or collaborates on; every change goes to Spotify immediately. A playlist that holds a local file, an episode or a track Spotify removed is read and shown, those entries as greyed rows at their positions, but not changed from the app, for now (Chris, 2026-12-16). Targeted changes only (insert one track at a position, remove one track), checked against Spotify's current tracks first; never replace the whole list, so the mix transitions of the other tracks stay. Removing by URI removes every occurrence: a duplicate track needs handling. |
 | Multiple users | v1 has one user; the data model separates global recording data from user data. |
 | Sources | Import, playback and changes behind one adapter per source, so other sources (streaming services, local files) can follow. |
 | Device | Designed for laptop/desktop. |

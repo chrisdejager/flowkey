@@ -11,8 +11,8 @@ describe('SetPageComponent, mode Playlists', () => {
   let fixture: ComponentFixture<SetPageComponent>;
   let http: HttpTestingController;
 
-  const afterglow: PlaylistOfTrack = { id: 'p-2', name: 'Afterglow favourites', position: 1, trackCount: 4 };
-  const earlier: PlaylistOfTrack = { id: 'p-3', name: 'Perjantaitanssit 12.9.2025', position: 8, trackCount: 12 };
+  const afterglow: PlaylistOfTrack = { id: 'p-2', name: 'Afterglow favourites', position: 1, sourcePosition: 1, trackCount: 4 };
+  const earlier: PlaylistOfTrack = { id: 'p-3', name: 'Perjantaitanssit 12.9.2025', position: 8, sourcePosition: 8, trackCount: 12 };
 
   beforeEach(async () => {
     TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
@@ -80,6 +80,7 @@ describe('SetPageComponent, mode Playlists', () => {
     snapshotId: 'e1',
     editable: true,
     holdsOtherEntries: false,
+    otherEntries: [],
     items: [
       ...Array.from({ length: 7 }, (_, at) => item(at, `Opener ${at}`)),
       { ...item(7, 'Ochre Morning', '4A', 91.88), foundYear: null },
@@ -191,6 +192,43 @@ describe('SetPageComponent, mode Playlists', () => {
       '9 Copper Wire Nordvik Collective · selected 8A 112 2023',
       '10 Lantern Steps Nordvik Collective · already in source playlist 8A 112 2023',
     ]);
+  });
+
+  it('numbers an opened playlist as Spotify does, with its other entries greyed between the tracks and no buttons on them', async () => {
+    await inPlaylistsMode([{ ...earlier, sourcePosition: 9, trackCount: 15 }]);
+    expect(text('app-playlists-mode .plrow')).toBe('▸ Perjantaitanssit 12.9.2025 #10 of 15');
+    await click(playlistRows()[0]);
+    const set = earlierSet();
+    // Spotify: a local file first, then the tracks, a removed track after Copper Wire (position 8) and one at the end.
+    http.expectOne('/api/playlists/p-3').flush({
+      ...set,
+      holdsOtherEntries: true,
+      editable: false,
+      items: set.items.map((track) => ({ ...track, sourcePosition: track.position + (track.position > 8 ? 2 : 1) })),
+      otherEntries: [
+        { sourcePosition: 0, kind: 'local_file', name: null, by: null },
+        { sourcePosition: 10, kind: 'unavailable', name: null, by: null },
+        { sourcePosition: 14, kind: 'episode', name: 'Breathwork 12', by: null },
+      ],
+    });
+    await settle();
+
+    expect(all('app-playlists-mode tbody tr')).toEqual([
+      '8 Opener 6 Nordvik Collective 8A 112 2023',
+      '9 Ochre Morning Nordvik Collective · already in source playlist 4A 92 –',
+      '10 Copper Wire Nordvik Collective · selected 8A 112 2023',
+      '11 Unavailable track Spotify no longer has this track: Flowkey cannot play or change it.',
+      '12 Basalt Choir Nordvik Collective 8A 111 2023 Flowing',
+      '13 Iron Lattice Nordvik Collective 9A 117 2023',
+    ]);
+    const greyed = root().querySelector('app-playlists-mode tr.other');
+    expect(greyed?.querySelectorAll('button, app-play-button, app-track-options')).toHaveLength(0);
+    expect(greyed?.getAttribute('title')).toBe('Spotify no longer has this track: Flowkey cannot play or change it.');
+    expect(text('app-playlists-mode .link')).toBe('Show all (15)');
+
+    await click(root().querySelector('app-playlists-mode .link'));
+    expect(text('app-playlists-mode tbody tr:first-child')).toBe('1 Local file Local file A local file: Flowkey cannot play or change it.');
+    expect(text('app-playlists-mode tbody tr:last-child')).toBe('15 Breathwork 12 Episode An episode: Flowkey cannot play or change it.');
   });
 
   it('shows the whole playlist with "Show all", and no button then', async () => {

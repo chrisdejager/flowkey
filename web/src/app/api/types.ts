@@ -22,6 +22,22 @@ export interface PlaylistDetail {
    */
   readonly holdsOtherEntries: boolean;
   readonly items: readonly PlaylistItem[];
+  /** Its entries that are no track (a local file, an episode, a track Spotify removed), shown greyed between the items. */
+  readonly otherEntries: readonly OtherEntry[];
+}
+
+/**
+ * An entry of a playlist that is no track: a local file, an episode, or a track Spotify removed (unavailable). Flowkey
+ * cannot play, insert, remove or label it, so it shows as a greyed, inert row at its own position.
+ */
+export interface OtherEntry {
+  /** Where it is in Spotify, 0-based (the row number she sees there, minus one). */
+  readonly sourcePosition: number;
+  readonly kind: 'local_file' | 'episode' | 'unavailable';
+  /** The name Spotify gives; null when it has none, and always for an unavailable one. */
+  readonly name: string | null;
+  /** A local file's artists or an episode's show; null when none. */
+  readonly by: string | null;
 }
 
 /** Her correction of a BPM that is half or double the real one: 1 when she made none. */
@@ -29,7 +45,10 @@ export type BpmFactor = 0.5 | 1 | 2;
 
 /** One item of a playlist, addressed by its position (a playlist can hold a track twice). */
 export interface PlaylistItem {
+  /** Its address (0, 1, 2, … over the tracks): what the item routes and commands take. */
   readonly position: number;
+  /** Where it is in Spotify, other entries counted: the row number she sees, minus one. */
+  readonly sourcePosition: number;
   /** Our id of the recording, for her BPM correction. */
   readonly recordingId: string;
   readonly title: string;
@@ -91,8 +110,10 @@ export interface Suggestion {
 export interface PlaylistOfTrack {
   readonly id: string;
   readonly name: string;
-  /** Where the track first is in that playlist, 0-based like every position of the API. */
+  /** Where the track first is in that playlist, 0-based like every position of the API: the item's address there. */
   readonly position: number;
+  /** The same place in Spotify, other entries counted: the "#n" she sees, minus one. */
+  readonly sourcePosition: number;
   readonly trackCount: number;
 }
 

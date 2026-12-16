@@ -12,7 +12,7 @@ import { SetStore } from './set.store';
     @if (store.selectedItem(); as item) {
       <section class="card" aria-label="Selected track">
         <div class="info">
-        <p class="where muted sub">Selected · #{{ item.position + 1 }}</p>
+        <p class="where muted sub">Selected · #{{ item.sourcePosition + 1 }}</p>
         <h2>{{ item.title }}</h2>
         <p class="artists muted">{{ item.artists.join(', ') }}</p>
         <app-label-chips [labels]="item.labels" />
