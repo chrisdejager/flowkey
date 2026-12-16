@@ -146,3 +146,12 @@ After the review fixes 1–6: the full run on 600a083 found one escaped mutant (
 killed by a test in 03d5d22); the full run on 03d5d22 was green (PHPUnit 738 tests, 7234 assertions; CRAP all 609
 methods below 10; Infection 272 killed, MSI 100%; Behat 15 scenarios, 67 steps; Vitest 389 tests; Stryker 100%;
 `make e2e` 2 of 2). Chris's decision on the end of a track came after that run.
+
+Final full run on commit 4e1bf08 (after the review fixes and the end of a track), `make quality
+INFECTION_BASE=31bd7a1`, caches cleared first: PHPStan max, no errors; PHPUnit 738 tests, 7234 assertions; CRAP all
+609 methods below 10; Infection 272 mutants killed, MSI 100%, covered MSI 100%; Behat 15 scenarios, 67 steps passed;
+lint clean; Vitest 403 tests in 32 files; Stryker logic `player-labels.ts` 20 of 20 and `player.store.ts` 144 of 144
+killed, screens `play-button.component.ts` 2 of 2 and `player-bar.component.ts` 2 of 2 killed; Mermaid 21 diagrams in
+41 files parse. `make e2e` on 4e1bf08: 2 of 2 passed.
+
+Reported, not failing: none.
