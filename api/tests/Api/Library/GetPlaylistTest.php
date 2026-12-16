@@ -4,7 +4,12 @@ declare(strict_types=1);
 
 namespace App\Tests\Api\Library;
 
+use App\Library\Infrastructure\Fake\FakeItem;
+use App\Library\Infrastructure\Fake\FakePlaylist;
+use App\Library\Infrastructure\Fake\FakeSourceState;
+use App\Library\Infrastructure\Fake\FakeSourceStore;
 use App\Tests\Api\ApiTestCase;
+use App\Tests\Support\FakeSource;
 use PHPUnit\Framework\Attributes\Test;
 
 /** GET /api/playlists/{id}: the source playlist with every item. */
@@ -20,8 +25,8 @@ final class GetPlaylistTest extends ApiTestCase
 
         self::assertResponseIsSuccessful();
         $playlist = $this->json();
-        self::assertSame(['id' => $id, 'name' => 'Perjantaitanssit 21.11.2026', 'editable' => true],
-            array_intersect_key($playlist, ['id' => 0, 'name' => 0, 'editable' => 0]));
+        self::assertSame(['id' => $id, 'name' => 'Perjantaitanssit 21.11.2026', 'editable' => true, 'holdsOtherEntries' => false],
+            array_intersect_key($playlist, ['id' => 0, 'name' => 0, 'editable' => 0, 'holdsOtherEntries' => 0]));
         self::assertIsString($playlist['snapshotId']);
         self::assertMatchesRegularExpression('/^[0-9a-f]{16}$/', $playlist['snapshotId']);
         self::assertIsArray($playlist['items']);
@@ -32,6 +37,24 @@ final class GetPlaylistTest extends ApiTestCase
             $playlist['items'][5],
         );
         self::assertSame(range(0, 6), array_column($playlist['items'], 'position'));
+    }
+
+    #[Test]
+    public function a_playlist_with_a_local_file_shows_its_tracks_and_is_not_editable(): void
+    {
+        $this->service(FakeSourceStore::class)->save(new FakeSourceState(
+            [new FakePlaylist('with_intro', 'With intro', true, 's1', [new FakeItem('Intro.mp3', localFile: true), new FakeItem('t1')])],
+            [FakeSource::track('t1', title: 'Warm Field')],
+        ));
+        $this->readLibrary();
+
+        $this->client->request('GET', '/api/playlists/'.$this->playlistId('With intro'));
+
+        self::assertResponseIsSuccessful();
+        $playlist = $this->json();
+        self::assertSame(['editable' => false, 'holdsOtherEntries' => true], array_intersect_key($playlist, ['editable' => 0, 'holdsOtherEntries' => 0]));
+        self::assertSame([[0, 'Warm Field']], array_map(static fn (mixed $item): array => \is_array($item) ? [$item['position'], $item['title']] : [],
+            (array) $playlist['items']));
     }
 
     #[Test]

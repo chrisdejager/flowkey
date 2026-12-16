@@ -19,7 +19,7 @@ final readonly class DbalPlaylistsQuery implements PlaylistsQuery
     {
         /** @var list<array{id: string, name: string, track_count: int, editable: bool}> $rows */
         $rows = $this->connection->fetchAllAssociative(
-            'SELECT id, name, track_count, editable FROM playlist WHERE user_id = :user ORDER BY lower(name), name, id',
+            'SELECT id, name, track_count, '.PlaylistEditable::COLUMN.' AS editable FROM playlist WHERE user_id = :user ORDER BY lower(name), name, id',
             ['user' => $user->toString()],
         );
 

@@ -220,12 +220,12 @@ final class InsertContext implements Context
         $this->isTheCandidate('Track D');
 
         // Why Spotify refuses does not matter; that the app shows the playlist as Spotify has it does. So the playlist
-        // also changed in Spotify behind the app's back: she removed the first track there.
+        // also changed in Spotify behind the app's back, in a way the check before the change does not see (that
+        // compares the tracks): she changed its description there, which gave it a new snapshot id.
         $this->source->change(static function (FakeSourceState $state): FakeSourceState {
             $set = $state->playlist(self::SET);
-            $items = \array_slice($set->items, 1);
 
-            return $state->withPlaylist(new FakePlaylist($set->id, $set->name, $set->editable, FakePlaylist::snapshotOf($items), $items));
+            return $state->withPlaylist(new FakePlaylist($set->id, $set->name, $set->editable, $set->snapshot.'-described', $set->items));
         });
         $this->fakeSource->refuseNextChange();
     }

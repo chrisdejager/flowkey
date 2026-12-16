@@ -39,7 +39,8 @@ sequenceDiagram
   `payload`, `outcome`, `duration_ms` (and `exception` when it failed) — `CommandLoggingMiddleware`. With the payload
   a command can be replayed.
 - The fake adapters log every call at info (`fake_source.playlists`, `fake_source.items`, `fake_source.liked_songs`,
-  `fake_source.insert` and `fake_source.remove` with position, track and new snapshot, `fake_source.refused` with the reason;
+  `fake_source.insert` and `fake_source.remove` with position, track and new snapshot, `fake_source.refused` with the reason,
+  `fake_source.busy` when a test made it answer as a rate-limited Spotify;
   `fake_player.play` with source, reference and position, `fake_player.pause`, `fake_player.seek`, `fake_player.refused`
   with the command when there is no active device), so a session's log shows what Spotify would have received.
   `docker compose logs php | grep fake_player` shows exactly the commands the player bar sent: none on blur or focus.
@@ -109,8 +110,11 @@ normal requests and test runs pay nothing.
 - Play the DJ who changes a playlist in Spotify: `docker compose exec php bin/console flowkey:fake-source:remove-item
   <playlist id in the fake source> <position from 1>` removes one item and tells the app nothing; return to the browser
   tab (or click the list's Refresh) and the playlist follows. `docker compose logs php | grep -E
-  "refresh-source|RefreshSourcePlaylist|fake_source"`: a refresh with an unchanged snapshot id logs only the command
-  (`command handled`), no `fake_source.items`; a changed one logs `fake_source.items` for that playlist too.
+  "refresh-source|RefreshSourcePlaylist|fake_source|playlist_reloaded"`: every refresh logs `fake_source.items` (the
+  items are compared too, as Spotify's snapshot id can be a minute old); one that reloads logs
+  `index.playlist_reloaded` with `snapshot_changed` and `items_changed`. An insert or remove into a playlist changed
+  meanwhile logs the same reload and `command failed` with `PlaylistChanged`. A local file in the fake source is an
+  item with `"localFile": true` in `state.json`: the playlist is then read-only in the app.
 - The index is plain PostgreSQL: `make psql` (dev database `flowkey`; the tests use `flowkey_test`, rebuilt by
   `make db-test-reset`).
   Why a track gets no suggestions: its key/BPM status is in `audio_features` (`not_found`, or a null `bpm`), found on in

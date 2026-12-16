@@ -19,6 +19,7 @@ use App\Library\Infrastructure\Fake\FakePlaylist;
 use App\Library\Infrastructure\Fake\FakeSourceState;
 use App\Library\Infrastructure\Fake\FakeTrack;
 use App\Library\Infrastructure\Fake\InMemoryFakeSourceStore;
+use App\Shared\Application\SourceBusy;
 use App\Tests\Support\FakeSource;
 use Monolog\Handler\TestHandler;
 use Monolog\Level;
@@ -71,8 +72,36 @@ final class FakeMusicSourceTest extends TestCase
             new SourceTrack(new TrackReference(Source::Fake, 't2'), 't2', ['Ilse Dun'], 200000, null, null, null),
             new SourceTrack(new TrackReference(Source::Fake, 't1'), 'Warm Field', ['Ilse Dun'], 301000, 'ZZFK2510002',
                 ReleaseDate::fromSourceString('2025-02'), null),
-        ], $items);
-        $this->assertLogged('fake_source.items', ['playlist' => 'flowing_2025', 'count' => 3]);
+        ], $items->tracks);
+        self::assertSame(0, $items->otherEntries);
+        $this->assertLogged('fake_source.items', ['playlist' => 'flowing_2025', 'count' => 3, 'other_entries' => 0]);
+    }
+
+    #[Test]
+    public function a_local_file_holds_a_position_but_is_no_track_of_the_source(): void
+    {
+        $this->store->save(new FakeSourceState(
+            [new FakePlaylist('set', 'Set', true, 's1', [new FakeItem('t1'), new FakeItem('Intro.mp3', localFile: true), new FakeItem('t2')])],
+            $this->store->load()->tracks,
+            [new FakeItem('Liked.mp3', localFile: true), new FakeItem('t2')],
+        ));
+        $set = new PlaylistReference(Source::Fake, 'set');
+
+        $items = $this->source->items($set);
+
+        self::assertSame(['t1', 't2'], array_map(static fn (SourceTrack $track): string => $track->reference->externalId, $items->tracks));
+        self::assertSame(1, $items->otherEntries);
+        $this->assertLogged('fake_source.items', ['playlist' => 'set', 'count' => 2, 'other_entries' => 1]);
+        self::assertSame(['t2'], array_map(static fn (SourceTrack $track): string => $track->reference->externalId, $this->source->likedSongs()));
+        try {
+            $this->source->remove($set, new Position(1), new TrackReference(Source::Fake, 'Intro.mp3'), new SnapshotId('s1'));
+            self::fail('A local file is no track to remove by its name.');
+        } catch (ChangeRefused $refused) {
+            self::assertSame('Playlist set holds Intro.mp3 at position 1, not Intro.mp3.', $refused->getMessage());
+        }
+        $this->source->remove($set, new Position(2), new TrackReference(Source::Fake, 't2'), new SnapshotId('s1'));
+        self::assertSame(['t1', 'Intro.mp3'], array_map(static fn (FakeItem $item): string => $item->track, $this->store->load()->playlist('set')->items),
+            'positions count the local file, as Spotify\'s do');
     }
 
     #[Test]
@@ -230,6 +259,37 @@ final class FakeMusicSourceTest extends TestCase
 
         $this->expectException(ChangeRefused::class);
         $this->source->remove(self::flowing(), new Position(0), new TrackReference(Source::Fake, 't1'), new SnapshotId('s1'));
+    }
+
+    /** @return iterable<string, array{\Closure(FakeMusicSource): mixed}> */
+    public static function calls(): iterable
+    {
+        yield 'playlists' => [static fn (FakeMusicSource $source): mixed => $source->playlists()];
+        yield 'items' => [static fn (FakeMusicSource $source): mixed => $source->items(self::flowing())];
+        yield 'liked songs' => [static fn (FakeMusicSource $source): mixed => $source->likedSongs()];
+        yield 'snapshot' => [static fn (FakeMusicSource $source): mixed => $source->snapshotOf(self::flowing())];
+        yield 'insert' => [static fn (FakeMusicSource $source): mixed => $source->insert(self::flowing(), new Position(0), new TrackReference(Source::Fake, 't2'))];
+        yield 'remove' => [static fn (FakeMusicSource $source): mixed => $source->remove(self::flowing(), new Position(1), new TrackReference(Source::Fake, 't2'), new SnapshotId('s1'))];
+    }
+
+    /** @param \Closure(FakeMusicSource): mixed $call */
+    #[Test]
+    #[\PHPUnit\Framework\Attributes\DataProvider('calls')]
+    public function is_busy_for_one_call_when_asked(\Closure $call): void
+    {
+        $state = $this->store->load();
+        $this->source->busyNext();
+
+        try {
+            $call($this->source);
+            self::fail('The call should be busy.');
+        } catch (SourceBusy $busy) {
+            self::assertSame(1, $busy->retryAfterSeconds);
+        }
+        self::assertSame($state, $this->store->load());
+        $this->assertLogged('fake_source.busy', []);
+
+        $call($this->source);
     }
 
     #[Test]

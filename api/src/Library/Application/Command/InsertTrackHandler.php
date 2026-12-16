@@ -18,9 +18,10 @@ use App\Library\Domain\Source;
 use App\Library\Domain\TrackReference;
 
 /**
- * The source first, then the index (architecture, decision 5): check in the index, insert in the source, record it
- * in the index with the source's new snapshot. A refused change reloads the playlist from the source, so the index
- * equals it again, and answers 409 change_refused.
+ * The source first, then the index (architecture, decision 5): check in the index, check that the source still holds
+ * what the index holds (ensureCurrent: else reloaded and 409 playlist_changed), insert in the source, record it in the
+ * index with the source's new snapshot. A refused change reloads the playlist from the source, so the index equals it
+ * again, and answers 409 change_refused.
  */
 final readonly class InsertTrackHandler
 {
@@ -46,10 +47,12 @@ final readonly class InsertTrackHandler
         $recording = $this->recordings->byReference($track)
             ?? throw new \LogicException(\sprintf('Track %s of %s is not in the index.', $track->externalId, $track->source->value));
 
+        $this->sync->ensureCurrent($playlist);
+
         try {
             $snapshot = $this->source->insert($playlist->reference(), $at, $track);
         } catch (ChangeRefused $refused) {
-            $this->sync->syncOne($user, $playlist->reference());
+            $this->sync->syncOne($playlist);
 
             throw $refused;
         }

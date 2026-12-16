@@ -4,28 +4,19 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Migrations;
 
-use App\Tests\Integration\DatabaseTestCase;
 use PHPUnit\Framework\Attributes\Test;
-use Symfony\Bundle\FrameworkBundle\Console\Application;
-use Symfony\Component\Console\Tester\CommandTester;
 
 /**
  * Version20261215000001 on a database as phase 1 left it: the seeded user, her fake library and labels go, and so do
  * the recordings left without a reference; what another source holds stays.
  */
-final class TestDataRemovalTest extends DatabaseTestCase
+final class TestDataRemovalTest extends MigrationTestCase
 {
     private const string SEEDED = '019ab0c0-0000-7000-8000-000000000001';
     private const string FAKE_ONLY = '019ab0c0-3333-7000-8000-000000000001';
     private const string ALSO_ELSEWHERE = '019ab0c0-3333-7000-8000-000000000002';
     private const string PLAYLIST = '019ab0c0-5555-7000-8000-000000000001';
     private const string LABEL = '019ab0c0-2222-7000-8000-000000000001';
-
-    protected function tearDown(): void
-    {
-        $this->migrate('latest');
-        parent::tearDown();
-    }
 
     #[Test]
     public function the_test_data_of_phase_1_is_gone_and_other_sources_stay(): void
@@ -63,15 +54,5 @@ final class TestDataRemovalTest extends DatabaseTestCase
         $connection->executeStatement("INSERT INTO liked_song (user_id, source, external_id) VALUES (:user, 'fake', 'f-1')", ['user' => self::SEEDED]);
         $connection->executeStatement("INSERT INTO label (id, user_id, name, sort_order) VALUES (:id, :user, 'Flowing', 0)", ['id' => self::LABEL, 'user' => self::SEEDED]);
         $connection->executeStatement('INSERT INTO label_playlist (label_id, playlist_id) VALUES (:label, :playlist)', ['label' => self::LABEL, 'playlist' => self::PLAYLIST]);
-    }
-
-    /** In a fresh kernel each time: Doctrine Migrations freezes a migration once it ran in a process. */
-    private function migrate(string $version): void
-    {
-        self::ensureKernelShutdown();
-        self::bootKernel();
-        self::assertNotNull(self::$kernel);
-        $migrate = new CommandTester(new Application(self::$kernel)->find('doctrine:migrations:migrate'));
-        self::assertSame(0, $migrate->execute(['version' => $version, '--allow-no-migration' => true], ['interactive' => false]), $migrate->getDisplay());
     }
 }

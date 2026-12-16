@@ -9,6 +9,7 @@ use App\Library\Application\Command\ReadLibrary;
 use App\Library\Application\Command\ReadLibraryHandler;
 use App\Library\Application\Port\AudioFeatureProvider;
 use App\Library\Application\Port\MusicSource;
+use App\Library\Application\Port\SourceItems;
 use App\Library\Application\Sync\AudioFeatureFill;
 use App\Library\Application\Sync\PlaylistIndexSync;
 use App\Library\Application\Sync\RecordingResolver;
@@ -158,7 +159,7 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
     public function a_read_taken_over_while_its_step_ran_lets_the_step_end_quietly(): void
     {
         // The step ran longer than a read may stand still; a request marked it stalled and queued a new read.
-        $takenOver = $this->sourceThat(items: function (PlaylistReference $playlist, MusicSource $fake): array {
+        $takenOver = $this->sourceThat(items: function (PlaylistReference $playlist, MusicSource $fake): SourceItems {
             $this->connection()->executeStatement("UPDATE sync_run SET state = 'failed', error = 'stalled', finished_at = updated_at");
 
             return $fake->items($playlist);
@@ -237,12 +238,13 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
     /**
      * The fake source, with items or Liked songs as this test wants them.
      *
-     * @param (\Closure(PlaylistReference, MusicSource): array<mixed>)|null $items
+     * @param (\Closure(PlaylistReference, MusicSource): SourceItems)|null $items
      * @param (\Closure(MusicSource): array<mixed>)|null                    $likedSongs
      */
     private function sourceThat(?\Closure $items = null, ?\Closure $likedSongs = null): MusicSource
     {
         return new readonly class(new FakeMusicSource($this->source, new NullLogger()), $items, $likedSongs) implements MusicSource {
+            /** @param (\Closure(PlaylistReference, MusicSource): SourceItems)|null $items */
             public function __construct(private MusicSource $inner, private ?\Closure $items, private ?\Closure $likedSongs)
             {
             }
@@ -252,9 +254,8 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
                 return $this->inner->playlists();
             }
 
-            public function items(PlaylistReference $playlist): array
+            public function items(PlaylistReference $playlist): SourceItems
             {
-                /** @var list<\App\Library\Application\Port\SourceTrack> */
                 return null === $this->items ? $this->inner->items($playlist) : ($this->items)($playlist, $this->inner);
             }
 

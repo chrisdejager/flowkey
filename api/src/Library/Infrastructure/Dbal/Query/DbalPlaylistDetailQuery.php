@@ -21,9 +21,10 @@ final readonly class DbalPlaylistDetailQuery implements PlaylistDetailQuery
 
     public function get(UserId $user, PlaylistId $id): PlaylistDetail
     {
-        /** @var array{id: string, name: string, snapshot_id: string, editable: bool}|false $playlist */
+        $editableSql = PlaylistEditable::COLUMN;
+        /** @var array{id: string, name: string, snapshot_id: string, editable: bool, holds_other_entries: bool}|false $playlist */
         $playlist = $this->connection->fetchAssociative(
-            'SELECT id, name, snapshot_id, editable FROM playlist WHERE id = :id AND user_id = :user',
+            "SELECT id, name, snapshot_id, {$editableSql} AS editable, holds_other_entries FROM playlist WHERE id = :id AND user_id = :user",
             ['id' => $id->toString(), 'user' => $user->toString()],
         );
         if (false === $playlist) {
@@ -50,7 +51,7 @@ final readonly class DbalPlaylistDetailQuery implements PlaylistDetailQuery
             ORDER BY i.position
             SQL, ['id' => $id->toString(), 'user' => $user->toString()]);
 
-        return new PlaylistDetail($playlist['id'], $playlist['name'], $playlist['snapshot_id'], $playlist['editable'], array_map(
+        return new PlaylistDetail($playlist['id'], $playlist['name'], $playlist['snapshot_id'], $playlist['editable'], $playlist['holds_other_entries'], array_map(
             static function (array $row): PlaylistItemView {
                 /** @var list<string> $artists */
                 $artists = json_decode($row['artists'], true, flags: \JSON_THROW_ON_ERROR);

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Library\Sync;
 
 use App\Library\Application\Port\MusicSource;
+use App\Library\Application\Port\SourceItems;
 use App\Library\Application\Sync\AudioFeatureFill;
 use App\Library\Application\Sync\PlaylistIndexSync;
 use App\Library\Application\Sync\RecordingResolver;
@@ -177,11 +178,14 @@ final class PlaylistIndexSyncStepsTest extends DatabaseTestCase
     {
         // syncOne runs in her request: a busy source answers 503 at once, the worker's read is the one that waits.
         $this->givenThreePlaylists();
-        $source = $this->busySource(['playlists' => [1]]);
+        $this->sync()->syncAll($this->user);
+        $one = new DoctrinePlaylistRepository($this->entityManager())->byReference($this->user, new Reference(Source::Fake, 'one'));
+        self::assertNotNull($one);
+        $source = $this->busySource(['items' => [1]]);
 
         $this->expectException(SourceBusy::class);
         try {
-            $this->sync($source)->syncOne($this->user, new Reference(Source::Fake, 'one'));
+            $this->sync($source)->syncOne($one);
         } finally {
             self::assertSame([], $this->sleeper->slept);
         }
@@ -227,7 +231,7 @@ final class PlaylistIndexSyncStepsTest extends DatabaseTestCase
                 return $this->inner->playlists();
             }
 
-            public function items(Reference $playlist): array
+            public function items(Reference $playlist): SourceItems
             {
                 $this->busy('items');
 

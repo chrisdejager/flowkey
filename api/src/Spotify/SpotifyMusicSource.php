@@ -7,8 +7,8 @@ namespace App\Spotify;
 use App\Library\Application\Port\ChangeRefused;
 use App\Library\Application\Port\ItemsNotReadable;
 use App\Library\Application\Port\MusicSource;
+use App\Library\Application\Port\SourceItems;
 use App\Library\Application\Port\SourcePlaylist;
-use App\Library\Application\Port\SourceTrack;
 use App\Library\Domain\PlaylistReference;
 use App\Library\Domain\Position;
 use App\Library\Domain\SnapshotId;
@@ -17,8 +17,8 @@ use App\Library\Domain\TrackReference;
 
 /**
  * Her Spotify library as a MusicSource. Items are read from /playlists/{id}/items only: the old /tracks is closed
- * (spike 1). She can change her own playlists and the collaborative ones; a followed playlist is read only, and
- * Spotify may keep its items closed (403): ItemsNotReadable.
+ * (spike 1). She can change her own playlists and the collaborative ones, one track at a position (insert, remove);
+ * a followed playlist is read only, and Spotify may keep its items closed (403): ItemsNotReadable.
  */
 final readonly class SpotifyMusicSource implements MusicSource
 {
@@ -50,10 +50,10 @@ final readonly class SpotifyMusicSource implements MusicSource
         return $playlists;
     }
 
-    public function items(PlaylistReference $playlist): array
+    public function items(PlaylistReference $playlist): SourceItems
     {
         try {
-            return $this->tracks('playlists/'.rawurlencode($playlist->externalId).'/items', self::ITEMS_PER_PAGE, SpotifyTrackMapper::PLAYLIST_ENTRY);
+            return $this->entries(self::itemsPath($playlist), self::ITEMS_PER_PAGE, SpotifyTrackMapper::PLAYLIST_ENTRY);
         } catch (SpotifyRefused $refused) {
             throw 403 === $refused->status ? new ItemsNotReadable($refused->getMessage(), previous: $refused) : $refused;
         }
@@ -61,7 +61,7 @@ final readonly class SpotifyMusicSource implements MusicSource
 
     public function likedSongs(): array
     {
-        return $this->tracks('me/tracks', self::SAVED_TRACKS_PER_PAGE, SpotifyTrackMapper::SAVED_TRACK);
+        return $this->entries('me/tracks', self::SAVED_TRACKS_PER_PAGE, SpotifyTrackMapper::SAVED_TRACK)->tracks;
     }
 
     public function snapshotOf(PlaylistReference $playlist): SnapshotId
@@ -71,25 +71,52 @@ final readonly class SpotifyMusicSource implements MusicSource
 
     public function insert(PlaylistReference $playlist, Position $at, TrackReference $track): SnapshotId
     {
-        throw new ChangeRefused('Flowkey does not change Spotify playlists yet.');
+        return $this->change('POST', $playlist, ['uris' => ['spotify:track:'.$track->externalId], 'position' => $at->value]);
     }
 
+    /**
+     * By a top-level `positions` only: by uri Spotify removes every copy of the track, and `positions` inside an item
+     * it ignores (spike 2). It ignores the snapshot id too, so none is sent; ensureCurrent checked the playlist.
+     */
     public function remove(PlaylistReference $playlist, Position $at, TrackReference $track, SnapshotId $expected): SnapshotId
     {
-        throw new ChangeRefused('Flowkey does not change Spotify playlists yet.');
+        return $this->change('DELETE', $playlist, ['positions' => [$at->value]]);
     }
 
-    /** @return list<SourceTrack> the Spotify tracks among the entries, in order; local files and episodes left out */
-    private function tracks(string $path, int $perPage, string $key): array
+    /**
+     * @param 'POST'|'DELETE'      $method
+     * @param array<string, mixed> $body
+     *
+     * @throws ChangeRefused when Spotify refuses it as wrong or not allowed (400, 403, 404)
+     */
+    private function change(string $method, PlaylistReference $playlist, array $body): SnapshotId
+    {
+        try {
+            return new SnapshotId(SpotifyJson::string($this->api->send($method, self::itemsPath($playlist), $body), 'snapshot_id'));
+        } catch (SpotifyRefused $refused) {
+            throw \in_array($refused->status, [400, 403, 404], true) ? new ChangeRefused($refused->getMessage(), previous: $refused) : $refused;
+        }
+    }
+
+    private static function itemsPath(PlaylistReference $playlist): string
+    {
+        return 'playlists/'.rawurlencode($playlist->externalId).'/items';
+    }
+
+    /** The Spotify tracks among the entries, in order; local files, episodes and tracks Spotify took away counted apart. */
+    private function entries(string $path, int $perPage, string $key): SourceItems
     {
         $tracks = [];
+        $otherEntries = 0;
         foreach ($this->api->pages($path, ['limit' => $perPage]) as $entry) {
             $track = SpotifyTrackMapper::sourceTrack($entry, $key);
-            if (null !== $track) {
+            if (null === $track) {
+                ++$otherEntries;
+            } else {
                 $tracks[] = $track;
             }
         }
 
-        return $tracks;
+        return new SourceItems($tracks, $otherEntries);
     }
 }

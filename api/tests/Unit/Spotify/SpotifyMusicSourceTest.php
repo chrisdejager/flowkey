@@ -15,6 +15,7 @@ use App\Library\Domain\TrackReference;
 use App\Spotify\SpotifyMusicSource;
 use App\Spotify\SpotifyRefused;
 use App\Tests\Support\SpotifyTesting;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -25,6 +26,12 @@ final class SpotifyMusicSourceTest extends TestCase
 
     /** @var list<string> */
     private array $urls = [];
+
+    /** @var list<string> method and url of every call */
+    private array $calls = [];
+
+    /** @var list<string> the body of every call that sent one */
+    private array $bodies = [];
 
     #[Test]
     public function her_playlists_come_over_every_page_editable_when_hers_or_collaborative(): void
@@ -57,17 +64,31 @@ final class SpotifyMusicSourceTest extends TestCase
     }
 
     #[Test]
-    public function the_items_come_from_items_over_every_page_without_local_files(): void
+    public function the_items_come_from_items_over_every_page_with_local_files_counted_apart(): void
     {
         $source = $this->source(['items-1', 'items-2']);
 
-        $tracks = $source->items(new PlaylistReference(Source::Spotify, self::PLAYLIST));
+        $items = $source->items(new PlaylistReference(Source::Spotify, self::PLAYLIST));
+        $tracks = $items->tracks;
 
         self::assertSame(['https://api.spotify.com/v1/playlists/3cEYpjA9oz9GiPac4AsH4n/items?limit=100',
             'https://api.spotify.com/v1/playlists/3cEYpjA9oz9GiPac4AsH4n/items?offset=100&limit=100'], $this->urls);
         self::assertSame(['4uLU6hMCjMI75M1A2tKUQC', '6habFhsOp2NvshLv26DqMb'], array_map(static fn ($t): string => $t->reference->externalId, $tracks));
         self::assertEquals(new \DateTimeImmutable('2026-11-21T08:30:00Z'), $tracks[1]->addedAt);
         self::assertSame(['The Breath Band', 'Mira Vale'], $tracks[1]->artists);
+        self::assertSame(1, $items->otherEntries);
+    }
+
+    #[Test]
+    public function an_episode_and_a_track_spotify_took_away_are_other_entries_too(): void
+    {
+        $episode = ['added_at' => null, 'is_local' => false, 'item' => ['type' => 'episode', 'id' => 'ep1', 'name' => 'E', 'duration_ms' => 1]];
+        $source = $this->source([SpotifyTesting::json(['items' => [$episode, ['added_at' => null, 'is_local' => false, 'item' => null]], 'next' => null])]);
+
+        $items = $source->items(new PlaylistReference(Source::Spotify, self::PLAYLIST));
+
+        self::assertSame([], $items->tracks);
+        self::assertSame(2, $items->otherEntries);
     }
 
     #[Test]
@@ -129,33 +150,96 @@ final class SpotifyMusicSourceTest extends TestCase
     }
 
     #[Test]
-    public function changes_are_refused_without_a_call(): void
+    public function insert_posts_the_track_uri_at_the_position_and_returns_the_new_snapshot(): void
     {
-        $source = $this->source([]);
+        $source = $this->source([SpotifyTesting::json(['snapshot_id' => 'AAAAE1ins'], 201)]);
+
+        $snapshot = $source->insert(new PlaylistReference(Source::Spotify, self::PLAYLIST), new Position(3), new TrackReference(Source::Spotify, '4uLU6hMCjMI75M1A2tKUQC'));
+
+        self::assertSame('AAAAE1ins', $snapshot->value);
+        self::assertSame(['POST https://api.spotify.com/v1/playlists/3cEYpjA9oz9GiPac4AsH4n/items'], $this->calls);
+        self::assertSame(['{"uris":["spotify:track:4uLU6hMCjMI75M1A2tKUQC"],"position":3}'], $this->bodies);
+    }
+
+    #[Test]
+    public function remove_deletes_by_a_top_level_position_only_and_returns_the_new_snapshot(): void
+    {
+        $source = $this->source([SpotifyTesting::json(['snapshot_id' => 'AAAAF2rem'])]);
+
+        $snapshot = $source->remove(new PlaylistReference(Source::Spotify, self::PLAYLIST), new Position(2), new TrackReference(Source::Spotify, '4uLU6hMCjMI75M1A2tKUQC'),
+            new SnapshotId('AAAAE1ins'));
+
+        self::assertSame('AAAAF2rem', $snapshot->value);
+        self::assertSame(['DELETE https://api.spotify.com/v1/playlists/3cEYpjA9oz9GiPac4AsH4n/items'], $this->calls);
+        self::assertSame(['{"positions":[2]}'], $this->bodies, 'never by uri: that removes every copy');
+    }
+
+    /** @return iterable<string, array{int}> */
+    public static function refusedChanges(): iterable
+    {
+        yield 'a position past the end' => [400];
+        yield 'not hers' => [403];
+        yield 'gone' => [404];
+    }
+
+    #[Test]
+    #[DataProvider('refusedChanges')]
+    public function a_change_spotify_refuses_as_wrong_or_not_allowed_is_change_refused(int $status): void
+    {
+        $source = $this->source([SpotifyTesting::json(['error' => ['status' => $status]], $status), SpotifyTesting::json(['error' => ['status' => $status]], $status)]);
         $playlist = new PlaylistReference(Source::Spotify, self::PLAYLIST);
         $track = new TrackReference(Source::Spotify, '4uLU6hMCjMI75M1A2tKUQC');
 
         foreach ([
-            static fn () => $source->insert($playlist, new Position(0), $track),
-            static fn () => $source->remove($playlist, new Position(0), $track, new SnapshotId('s')),
-        ] as $change) {
+            'POST' => static fn () => $source->insert($playlist, new Position(99), $track),
+            'DELETE' => static fn () => $source->remove($playlist, new Position(99), $track, new SnapshotId('s')),
+        ] as $method => $change) {
             try {
                 $change();
                 self::fail('A change should be refused.');
             } catch (ChangeRefused $refused) {
-                self::assertSame('Flowkey does not change Spotify playlists yet.', $refused->getMessage());
+                self::assertSame(\sprintf('Spotify refused %s /v1/playlists/3cEYpjA9oz9GiPac4AsH4n/items with %d.', $method, $status), $refused->getMessage());
+                self::assertInstanceOf(SpotifyRefused::class, $refused->getPrevious());
             }
         }
-        self::assertSame([], $this->urls);
+    }
+
+    #[Test]
+    public function another_refusal_of_a_change_stays_a_refusal(): void
+    {
+        $source = $this->source([SpotifyTesting::json(['error' => ['status' => 401]], 401)]);
+
+        try {
+            $source->insert(new PlaylistReference(Source::Spotify, self::PLAYLIST), new Position(0), new TrackReference(Source::Spotify, '4uLU6hMCjMI75M1A2tKUQC'));
+            self::fail('A 401 should stay a refusal.');
+        } catch (SpotifyRefused $refused) {
+            self::assertSame(401, $refused->status);
+        }
+    }
+
+    #[Test]
+    public function a_rate_limit_on_a_change_is_source_busy(): void
+    {
+        $source = $this->source([SpotifyTesting::json([], 429, ['retry-after' => '2'])]);
+
+        $this->expectException(SourceBusy::class);
+
+        $source->remove(new PlaylistReference(Source::Spotify, self::PLAYLIST), new Position(0), new TrackReference(Source::Spotify, '4uLU6hMCjMI75M1A2tKUQC'), new SnapshotId('s'));
     }
 
     /** @param list<string|MockResponse> $answers fixture names or responses, in the order of the calls */
     private function source(array $answers): SpotifyMusicSource
     {
         $urls = &$this->urls;
+        $calls = &$this->calls;
+        $bodies = &$this->bodies;
 
-        return new SpotifyMusicSource(SpotifyTesting::api(static function (string $method, string $url) use (&$urls, &$answers): MockResponse {
+        return new SpotifyMusicSource(SpotifyTesting::api(static function (string $method, string $url, array $options) use (&$urls, &$calls, &$bodies, &$answers): MockResponse {
             $urls[] = $url;
+            $calls[] = $method.' '.$url;
+            if (\is_string($options['body'] ?? null) && '' !== $options['body']) {
+                $bodies[] = $options['body'];
+            }
             $answer = array_shift($answers) ?? throw new \LogicException('No answer left for '.$url);
 
             return \is_string($answer) ? SpotifyTesting::json($answer) : $answer;

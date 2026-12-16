@@ -47,6 +47,6 @@ abstract class DatabaseTestCase extends KernelTestCase
         int $trackCount = 4, bool $editable = true): Playlist
     {
         return Playlist::fromSource(PlaylistId::fromString($id), UserId::fromString($user), new PlaylistReference(Source::Fake, $externalId),
-            $name, new SnapshotId('s1'), $editable, true, $trackCount, []);
+            $name, new SnapshotId('s1'), $editable, true, $trackCount, [], false);
     }
 }

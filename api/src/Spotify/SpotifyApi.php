@@ -33,15 +33,23 @@ final readonly class SpotifyApi
      */
     public function get(string $path, array $query = []): array
     {
-        $startedAt = $this->log->start();
-        $response = $this->spotifyApi->request('GET', $path, ['query' => $query, 'auth_bearer' => $this->tokens->current()->value]);
-        $status = $this->log->answered('GET', $response, $startedAt);
-        SpotifyBusy::check($status, $response, 'GET '.SpotifyCallLog::path($response));
-        if ($status >= 300) {
-            throw new SpotifyRefused($status, 'GET', SpotifyCallLog::path($response));
-        }
+        return $this->call('GET', $path, ['query' => $query]);
+    }
 
-        return SpotifyJson::decode($response->getContent());
+    /**
+     * A change: $json as the body, Spotify's answer (a change answers with the playlist's new snapshot id).
+     *
+     * @param 'POST'|'PUT'|'DELETE' $method
+     * @param array<string, mixed>  $json
+     *
+     * @return array<string, mixed>
+     *
+     * @throws SourceBusy
+     * @throws SpotifyRefused
+     */
+    public function send(string $method, string $path, array $json): array
+    {
+        return $this->call($method, $path, ['json' => $json]);
     }
 
     /**
@@ -68,5 +76,23 @@ final readonly class SpotifyApi
             }
             $query = [];
         }
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     *
+     * @return array<string, mixed>
+     */
+    private function call(string $method, string $path, array $options): array
+    {
+        $startedAt = $this->log->start();
+        $response = $this->spotifyApi->request($method, $path, $options + ['auth_bearer' => $this->tokens->current()->value]);
+        $status = $this->log->answered($method, $response, $startedAt);
+        SpotifyBusy::check($status, $response, $method.' '.SpotifyCallLog::path($response));
+        if ($status >= 300) {
+            throw new SpotifyRefused($status, $method, SpotifyCallLog::path($response));
+        }
+
+        return SpotifyJson::decode($response->getContent());
     }
 }

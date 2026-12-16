@@ -6,6 +6,8 @@ namespace App\Tests\Api\Library;
 
 use App\Library\Infrastructure\Fake\FakeItem;
 use App\Library\Infrastructure\Fake\FakeMusicSource;
+use App\Library\Infrastructure\Fake\FakePlaylist;
+use App\Library\Infrastructure\Fake\FakeSourceState;
 use App\Library\Infrastructure\Fake\FakeSourceStore;
 use App\Tests\Api\ApiTestCase;
 use Doctrine\DBAL\Connection;
@@ -90,6 +92,13 @@ final class RemoveTrackTest extends ApiTestCase
     #[Test]
     public function refused_change_answers_409_and_the_index_equals_the_source(): void
     {
+        // A new snapshot id with the same tracks (she changed the description in Spotify): the check before the change
+        // passes, the reload after the refusal takes the snapshot over.
+        $this->service(FakeSourceStore::class)->change(static function (FakeSourceState $state): FakeSourceState {
+            $set = $state->playlist(self::SET_ID);
+
+            return $state->withPlaylist(new FakePlaylist($set->id, $set->name, $set->editable, 'described', $set->items));
+        });
         $this->service(FakeMusicSource::class)->refuseNextChange();
         $before = $this->sourceItems();
 
@@ -99,6 +108,39 @@ final class RemoveTrackTest extends ApiTestCase
         self::assertSame('change_refused', $this->json()['error']);
         self::assertSame($before, $this->sourceItems());
         $this->assertTheIndexEqualsTheSource();
+    }
+
+    #[Test]
+    public function a_playlist_changed_in_spotify_meanwhile_is_reloaded_and_answers_409_playlist_changed(): void
+    {
+        // She inserted a track at the top in Spotify, so position 5 holds another track there now; the snapshot id
+        // Spotify hands out is still the old one (its cached minute).
+        $this->service(FakeSourceStore::class)->change(static function (FakeSourceState $state): FakeSourceState {
+            $set = $state->playlist(self::SET_ID);
+
+            return $state->withPlaylist(new FakePlaylist($set->id, $set->name, $set->editable, $set->snapshot, [new FakeItem(self::WARM_FIELD), ...$set->items]));
+        });
+        $before = $this->sourceItems();
+
+        $this->remove(5, self::COPPER_WIRE);
+
+        self::assertResponseStatusCodeSame(409);
+        self::assertSame('playlist_changed', $this->json()['error']);
+        self::assertSame($before, $this->sourceItems(), 'the neighbour of Copper Wire is not removed');
+        $this->assertTheIndexEqualsTheSource();
+    }
+
+    #[Test]
+    public function a_busy_source_answers_503_source_unavailable(): void
+    {
+        $this->service(FakeMusicSource::class)->busyNext();
+        $before = $this->sourceItems();
+
+        $this->remove(5, self::COPPER_WIRE);
+
+        self::assertResponseStatusCodeSame(503);
+        self::assertSame('source_unavailable', $this->json()['error']);
+        self::assertSame($before, $this->sourceItems());
     }
 
     #[Test]

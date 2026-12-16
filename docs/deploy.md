@@ -125,8 +125,8 @@ pick it up; and it goes unescaped into `DATABASE_URL`, so use letters and digits
 4. **Deploy `main`.** The first start purges the fake test data (above); the login leads to Spotify, and his first
    login queues the read of his library for the worker (`compose-deploy logs flowkey main | grep library_read`).
 
-   Until slices 4 and 5 of phase 2, `main` on Spotify reads only: insert and remove answer `409 change_refused` and
-   there is no playback, so it is not handed to her before then.
+   Until slice 5 of phase 2, `main` on Spotify has no playback (play answers `500`), so it is not handed to her before
+   then. Insert and remove change her Spotify playlists since slice 4.
 
 **Rotating the token key** (it leaked, or once a year): add a new id with a new key to `TOKEN_ENCRYPTION_KEYS`, keep the
 old one, make the new id `TOKEN_ENCRYPTION_CURRENT_KEY_ID`, redeploy. Every login and every token refresh (hourly,

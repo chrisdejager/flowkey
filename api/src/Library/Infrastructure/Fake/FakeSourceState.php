@@ -62,9 +62,9 @@ final readonly class FakeSourceState
 
     /**
      * @return array{
-     *     playlists: list<array{id: string, name: string, editable: bool, snapshot: string, items: list<array{track: string, addedAt: string|null}>}>,
+     *     playlists: list<array{id: string, name: string, editable: bool, snapshot: string, items: list<array{track: string, addedAt: string|null, localFile: bool}>}>,
      *     tracks: list<array{id: string, title: string, artists: list<string>, durationMs: int, isrc: string|null, released: string|null, key: string|null, bpm: float|null}>,
-     *     likedSongs: list<array{track: string, addedAt: string|null}>
+     *     likedSongs: list<array{track: string, addedAt: string|null, localFile: bool}>
      * }
      */
     public function toArray(): array
@@ -119,15 +119,17 @@ final readonly class FakeSourceState
         );
     }
 
-    /** @return array{track: string, addedAt: string|null} */
+    /** @return array{track: string, addedAt: string|null, localFile: bool} */
     private static function itemToArray(FakeItem $item): array
     {
-        return ['track' => $item->track, 'addedAt' => $item->addedAt];
+        return ['track' => $item->track, 'addedAt' => $item->addedAt, 'localFile' => $item->localFile];
     }
 
     private static function itemFromArray(mixed $item): FakeItem
     {
-        return new FakeItem(self::string($item, 'track'), self::nullableString($item, 'addedAt'));
+        // A state saved before local files existed has no localFile.
+        return new FakeItem(self::string($item, 'track'), self::nullableString($item, 'addedAt'),
+            \is_array($item) && \array_key_exists('localFile', $item) && self::bool($item, 'localFile'));
     }
 
     private static function field(mixed $data, string $key): mixed

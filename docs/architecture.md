@@ -94,9 +94,19 @@ flowchart LR
   get through into `SourceBusy` (`Shared\Application`, `503 source_unavailable`) with Spotify's `Retry-After`. `SpotifyMusicSource` reads her playlists (editable when hers or
   collaborative), their items from `/playlists/{id}/items` only (a `403` is `ItemsNotReadable`: the playlist is indexed
   with its items not known), Liked songs and snapshot ids; `SpotifyTrackMapper` turns an entry into a `SourceTrack`
-  (`item` in a playlist, `track` in Liked songs; local files and episodes left out). It changes no Spotify playlist yet
-  and has no player (slices 4 and 5 of phase 2), and `main` has no key/BPM provider, so the fill step is skipped (door
-  4 of phase 2).
+  (`item` in a playlist, `track` in Liked songs; local files, episodes and tracks Spotify took away are left out and
+  counted as the playlist's *other entries*, `SourceItems::$otherEntries`). It inserts one track with `POST
+  /playlists/{id}/items {uris, position}` and removes one with `DELETE /playlists/{id}/items {positions: [i]}` (a
+  top-level position only: by uri Spotify removes every copy), keeping the snapshot id the write answers; a `400`,
+  `403` or `404` on a write is `ChangeRefused`. It has no player yet (slice 5 of phase 2), and `main` has no key/BPM
+  provider, so the fill step is skipped (door 4 of phase 2).
+- Changes are checked against the source first: Spotify ignores the snapshot id on a write (spike 2), so right before
+  an insert or remove `PlaylistIndexSync::ensureCurrent` reads the playlist's items and compares them, in order, with
+  the index; when they differ it reloads the playlist and answers `409 playlist_changed`. Refresh on return
+  (`syncOne`) compares the items too, not only the snapshot id, which Spotify caches for up to a minute after a change.
+  A playlist that holds other entries (`playlist.holds_other_entries`) is not changed from Flowkey: the index leaves
+  them out, so its positions behind the first one are lower than Spotify's (`409 playlist_holds_other_entries`; the
+  API shows it as not editable, the page says why).
 
 ## Domain map
 
@@ -168,9 +178,9 @@ the protection against cross-site requests, as a cross-site form cannot send JSO
 | `GET /api/playlists/{id}/items/{position}/playlists` | The other playlists containing that track: name, first position, track count, alphabetical |
 | `GET /api/labels` | Labels with their linked playlists |
 | `GET /api/index` | Index status for the header: tracks with key/BPM of all tracks |
-| `POST /api/commands/insert-track` | `{playlistId, snapshotId, position, source, reference}`: insert one track at a position; `409 playlist_changed` / `playlist_not_editable` / `change_refused`, `400 invalid_command` for a malformed body |
-| `POST /api/commands/remove-track` | `{playlistId, snapshotId, position, source, reference}`: remove the one item at that position (the track must be the one there); `409 playlist_changed` / `playlist_not_editable` / `change_refused`, `404 no_item_at_position` |
-| `POST /api/commands/refresh-source-playlist` | `{playlistId}`: sync 2, reload only when the snapshot id changed |
+| `POST /api/commands/insert-track` | `{playlistId, snapshotId, position, source, reference}`: insert one track at a position, after checking the playlist in the source; `409 playlist_changed` (also when the source's items differ: the playlist is reloaded) / `playlist_not_editable` / `playlist_holds_other_entries` / `change_refused`, `503 source_unavailable`, `400 invalid_command` for a malformed body |
+| `POST /api/commands/remove-track` | `{playlistId, snapshotId, position, source, reference}`: remove the one item at that position (the track must be the one there), checked as for insert; `409 playlist_changed` / `playlist_not_editable` / `playlist_holds_other_entries` / `change_refused`, `503 source_unavailable`, `404 no_item_at_position` |
+| `POST /api/commands/refresh-source-playlist` | `{playlistId}`: sync 2, reload when the snapshot id or the items differ from the index |
 | `POST /api/commands/refresh-index` | Queues a library read (sync 1 for all her playlists and Liked songs, by the worker) and answers `204` at once; none while one is queued or running |
 | `POST /api/commands/create-label` | `{labelId, name}`, the id made by the client so a retry is a no-op |
 | `POST /api/commands/link-label-playlist` / `unlink-label-playlist` | `{labelId, playlistId}` |
@@ -266,7 +276,8 @@ erDiagram
         text snapshot_id
         bool editable "she owns or collaborates"
         bool items_known "false for followed playlists"
-        int track_count
+        int track_count "every entry in the source, other entries too"
+        bool holds_other_entries "a local file or an episode: not changed"
         int version "optimistic lock"
     }
     playlist_item {
@@ -365,7 +376,7 @@ sequenceDiagram
     participant Bus as CommandBus
     participant Handler as InsertTrackHandler
     participant Repo as PlaylistRepository
-    participant Source as MusicSource (Fake)
+    participant Source as MusicSource (Fake or Spotify)
 
     DJ->>Web: click "+ Insert here" below the selected track
     Web->>Api: POST /api/commands/insert-track {playlistId, snapshotId, position, source, reference}
@@ -374,12 +385,18 @@ sequenceDiagram
     Handler->>Repo: get(playlistId)
     Repo-->>Handler: Playlist with items and snapshot id
     Handler->>Handler: Playlist.assertCanInsert(position, reference, expected snapshot)
-    alt snapshot differs or not editable
-        Handler-->>Web: 409 playlist_changed / playlist_not_editable
+    alt snapshot differs, not editable or other entries
+        Handler-->>Web: 409 playlist_changed / playlist_not_editable / playlist_holds_other_entries
     else allowed
+        Handler->>Source: items(playlist ref) (PlaylistIndexSync.ensureCurrent)
+        opt the source's items differ from the index
+            Handler->>Source: snapshotOf and items (PlaylistIndexSync.syncOne)
+            Handler->>Repo: save(playlist as the source has it)
+            Handler-->>Web: 409 playlist_changed
+        end
         Handler->>Source: insert(playlist ref, position, track ref)
         alt source refuses
-            Handler->>Source: snapshotOf, then playlists and items (PlaylistIndexSync.syncOne)
+            Handler->>Source: snapshotOf and items (PlaylistIndexSync.syncOne)
             Handler->>Repo: save(playlist as the source has it)
             Handler-->>Web: 409 change_refused
         else done
@@ -393,12 +410,16 @@ sequenceDiagram
     Web->>DJ: inserted track is selected, opened playlist stays open around it
 ```
 
-The source is changed first and the index second: if saving fails after the source changed, the next refresh sees a
-new snapshot id and reloads. The expected snapshot id makes a double click fail with `409` instead of inserting twice.
+The source is changed first and the index second: if saving fails after the source changed, the next refresh sees
+other items and reloads. The expected snapshot id makes a double click fail with `409` instead of inserting twice. The
+check before the write costs one read of the items (0.2–0.4 s on Spotify); a change she makes in Spotify between that
+read and the write is not seen, accepted for one DJ on her own set. A reload of one playlist (`syncOne`) reads its
+snapshot id and items only, not her whole list of playlists: its name and editable flag follow at the next library
+read.
 
 The player bar is frontend-only state: after `play` the client counts the progress itself, freezes on `blur` and
 `visibilitychange`, and on focus resets the bar and sends `refresh-source-playlist`. It never asks the source what is
-playing. `refresh-source-playlist` answers `204` whether or not the snapshot changed (`404 unknown_playlist`); the web then
+playing. `refresh-source-playlist` answers `204` whether or not the playlist changed (`404 unknown_playlist`); the web then
 reads `GET /api/playlists/{id}` and changes nothing on screen when the snapshot id is the one it shows. `refresh-index` answers
 `204` once the read is queued; the header asks `GET /api/sync` every 2 s until it is done, showing the playlists read of
 all meanwhile (`IndexStore.read`), then reads `GET /api/index` (`{tracks, withKeyAndBpm}`). When the app loads,
@@ -532,7 +553,7 @@ adapters, the fixture format, the host nginx config and the deploy.
    Changed in phase 2 (Gate 2, Chris, 2026-12-15): a background run, the `ReadLibrary` message on Messenger's Doctrine
    transport, consumed by the `worker` container; every other command stays synchronous.
 7. Errors: one exception → status + code map in `Library\UI` and `Playback\UI`: `playlist_changed` (409),
-   `playlist_not_editable` (409), `change_refused` (409), `no_active_device` (409), `unknown_label` (404),
+   `playlist_not_editable` (409), `playlist_holds_other_entries` (409), `change_refused` (409), `no_active_device` (409), `unknown_label` (404),
    `label_name_taken` (409), `invalid_label_name` (400); `invalid_command` (400) for a command body of the wrong shape, `invalid_query` (400) for a bad query string, `not_logged_in` (401), `source_unavailable` (503) when the music source is busy or cannot be reached, and `unsupported_media_type` (415) for a POST that is not JSON (`Shared\UI`);
    `unknown_playlist` (404) and `no_item_at_position` (404) for a playlist or position that is not there.
 8. No authentication in phase 1; a fixed seeded user behind `CurrentUser`. Phase 2 replaces it with the Spotify

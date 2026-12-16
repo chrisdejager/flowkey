@@ -6,6 +6,7 @@ namespace App\Library\Infrastructure\Fake;
 
 use App\Library\Application\Port\ChangeRefused;
 use App\Library\Application\Port\MusicSource;
+use App\Library\Application\Port\SourceItems;
 use App\Library\Application\Port\SourcePlaylist;
 use App\Library\Application\Port\SourceTrack;
 use App\Library\Domain\PlaylistReference;
@@ -14,17 +15,19 @@ use App\Library\Domain\ReleaseDate;
 use App\Library\Domain\SnapshotId;
 use App\Library\Domain\Source;
 use App\Library\Domain\TrackReference;
+use App\Shared\Application\SourceBusy;
 use Psr\Log\LoggerInterface;
 
 /**
  * The music source of phase 1: a real adapter of the port, on a FakeSourceStore. Every call is logged at info
  * (fake_source.*), so a session's log shows what Spotify would have received. A change refuses what Spotify would
  * refuse (a playlist she cannot edit, a position past the end, an unknown track), and the next change when a test
- * asked for it (refuseNextChange).
+ * asked for it (refuseNextChange). A test can make it busy for one call (busyNext), as Spotify is when rate limited.
  */
 final class FakeMusicSource implements MusicSource
 {
     private bool $refuseNext = false;
+    private bool $busyNext = false;
 
     public function __construct(private readonly FakeSourceStore $store, private readonly LoggerInterface $logger)
     {
@@ -36,8 +39,15 @@ final class FakeMusicSource implements MusicSource
         $this->refuseNext = true;
     }
 
+    /** Tests: the next call, whichever it is, throws SourceBusy, as Spotify's 429 does. */
+    public function busyNext(): void
+    {
+        $this->busyNext = true;
+    }
+
     public function playlists(): array
     {
+        $this->answerOrBeBusy();
         $playlists = array_map(static fn (FakePlaylist $playlist): SourcePlaylist => new SourcePlaylist(
             new PlaylistReference(Source::Fake, $playlist->id),
             $playlist->name,
@@ -52,19 +62,24 @@ final class FakeMusicSource implements MusicSource
         return $playlists;
     }
 
-    public function items(PlaylistReference $playlist): array
+    public function items(PlaylistReference $playlist): SourceItems
     {
+        $this->answerOrBeBusy();
         self::assertOwn($playlist);
         $state = $this->store->load();
-        $items = $this->tracks($state, $state->playlist($playlist->externalId)->items);
+        $entries = $state->playlist($playlist->externalId)->items;
+        $tracks = $this->tracks($state, $entries);
+        $items = new SourceItems($tracks, \count($entries) - \count($tracks));
 
-        $this->logger->info('fake_source.items', ['playlist' => $playlist->externalId, 'count' => \count($items)]);
+        $this->logger->info('fake_source.items', ['playlist' => $playlist->externalId, 'count' => \count($items->tracks),
+            'other_entries' => $items->otherEntries]);
 
         return $items;
     }
 
     public function likedSongs(): array
     {
+        $this->answerOrBeBusy();
         $state = $this->store->load();
         $likedSongs = $this->tracks($state, $state->likedSongs);
 
@@ -75,6 +90,7 @@ final class FakeMusicSource implements MusicSource
 
     public function snapshotOf(PlaylistReference $playlist): SnapshotId
     {
+        $this->answerOrBeBusy();
         self::assertOwn($playlist);
 
         return new SnapshotId($this->store->load()->playlist($playlist->externalId)->snapshot);
@@ -82,6 +98,7 @@ final class FakeMusicSource implements MusicSource
 
     public function insert(PlaylistReference $playlist, Position $at, TrackReference $track): SnapshotId
     {
+        $this->answerOrBeBusy();
         self::assertOwn($playlist);
         try {
             $state = $this->store->change(function (FakeSourceState $state) use ($playlist, $at, $track): FakeSourceState {
@@ -105,6 +122,7 @@ final class FakeMusicSource implements MusicSource
 
     public function remove(PlaylistReference $playlist, Position $at, TrackReference $track, SnapshotId $expected): SnapshotId
     {
+        $this->answerOrBeBusy();
         self::assertOwn($playlist);
         try {
             $state = $this->store->change(function (FakeSourceState $state) use ($playlist, $at, $track, $expected): FakeSourceState {
@@ -126,6 +144,17 @@ final class FakeMusicSource implements MusicSource
         return new SnapshotId($snapshot);
     }
 
+    /** @throws SourceBusy once after busyNext */
+    private function answerOrBeBusy(): void
+    {
+        if ($this->busyNext) {
+            $this->busyNext = false;
+            $this->logger->info('fake_source.busy');
+
+            throw new SourceBusy(1, 'The fake source is busy, as asked (busyNext).');
+        }
+    }
+
     /** @throws ChangeRefused */
     private function assertAcceptsRemoval(FakePlaylist $playlist, Position $at, TrackReference $track, SnapshotId $expected): void
     {
@@ -135,7 +164,7 @@ final class FakeMusicSource implements MusicSource
         }
         $item = $playlist->items[$at->value] ?? throw new ChangeRefused(
             \sprintf('Playlist %s has %d items, no item at position %d.', $playlist->id, \count($playlist->items), $at->value));
-        if (Source::Fake !== $track->source || $item->track !== $track->externalId) {
+        if (Source::Fake !== $track->source || $item->localFile || $item->track !== $track->externalId) {
             throw new ChangeRefused(\sprintf('Playlist %s holds %s at position %d, not %s.', $playlist->id, $item->track, $at->value, $track->externalId));
         }
     }
@@ -174,7 +203,7 @@ final class FakeMusicSource implements MusicSource
     /**
      * @param list<FakeItem> $items
      *
-     * @return list<SourceTrack>
+     * @return list<SourceTrack> local files left out
      */
     private function tracks(FakeSourceState $state, array $items): array
     {
@@ -190,6 +219,6 @@ final class FakeMusicSource implements MusicSource
                 null === $track->released ? null : ReleaseDate::fromSourceString($track->released),
                 null === $item->addedAt ? null : new \DateTimeImmutable($item->addedAt),
             );
-        }, $items);
+        }, array_values(array_filter($items, static fn (FakeItem $item): bool => !$item->localFile)));
     }
 }

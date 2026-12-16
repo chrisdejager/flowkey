@@ -18,8 +18,8 @@ final readonly class FakePlaylist
     }
 
     /**
-     * The fake's snapshot rule: the first 16 hex characters of a SHA-256 over the track ids in order, so the same
-     * export always gives the same state and a changed playlist gets a new snapshot.
+     * The fake's snapshot rule: the first 16 hex characters of a SHA-256 over the track ids (and local files' names) in
+     * order, so the same export always gives the same state and a changed playlist gets a new snapshot.
      *
      * @param list<FakeItem> $items
      */
