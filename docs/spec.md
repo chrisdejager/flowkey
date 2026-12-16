@@ -372,7 +372,7 @@ As a DJ I want changes I make in Spotify to come through by themselves, and to b
 Scenario: Refresh the source playlist on return
   Given I removed "Track D" from the source playlist in Spotify
   When I switch back to the app
-  Then the app compares the playlist snapshot with Spotify
+  Then the app compares the playlist's snapshot id and tracks with Spotify
   And "Track D" is no longer in the source playlist
 
 Scenario: No change, no reload
@@ -466,7 +466,7 @@ are fetched once per recording and stored permanently.
 | Sync | What | When | Direction |
 | --- | --- | --- | --- |
 | 1. Playlist index | All playlists, their tracks, key/BPM for new recordings | Nightly in the background, and via "Refresh" in the header | Spotify → app |
-| 2. Source playlist | The open source playlist, only when its snapshot id changed | When focus returns, and via the refresh button on the list | Spotify → app |
+| 2. Source playlist | The open source playlist, when its snapshot id or its tracks in order changed | When focus returns, and via the refresh button on the list | Spotify → app |
 | 3. Playback | Play, pause, seek | Only on an action in the app | App → Spotify |
 
 Insert and remove go to Spotify directly, apart from these. Spotify's rate limit applies per app across all requests
@@ -515,8 +515,8 @@ usable in the meantime with the tracks that already have key and BPM, and shows 
 | Playlist contents | Since February 2026 the API only returns the items of playlists she owns or collaborates on; followed playlists give metadata only. |
 | Spotify development mode | The app is registered with a Premium account; at most 5 test users. |
 | Playback | One-way remote control through the Web API player endpoints; the sound comes from her Spotify app. Needs Premium and an active Spotify device. The app never polls player state. If she pauses Spotify on another device while the app has focus, the player bar is wrong until her next action in the app; accepted. |
-| Changes made in Spotify | Spotify has no webhooks; the app compares the playlist's snapshot id when focus returns and on the refresh button. |
-| Insert and remove | Only in playlists she owns or collaborates on; every change goes to Spotify immediately. Targeted changes only (insert one track at a position, remove one track), with the snapshot id; never replace the whole list, so the mix transitions of the other tracks stay. Removing by URI removes every occurrence: a duplicate track needs handling. |
+| Changes made in Spotify | Spotify has no webhooks; the app compares the playlist's snapshot id and its tracks in order when focus returns, on the refresh button, and right before every insert or remove: Spotify caches the snapshot id for up to a minute after a change and ignores it on a write. A playlist changed in Spotify meanwhile is reloaded and the change refused ("try again"). |
+| Insert and remove | Only in playlists she owns or collaborates on; every change goes to Spotify immediately. A playlist that holds a local file, an episode or a track Spotify removed is read and shown but not changed from the app, for now (Chris, 2026-12-16). Targeted changes only (insert one track at a position, remove one track), checked against Spotify's current tracks first; never replace the whole list, so the mix transitions of the other tracks stay. Removing by URI removes every occurrence: a duplicate track needs handling. |
 | Multiple users | v1 has one user; the data model separates global recording data from user data. |
 | Sources | Import, playback and changes behind one adapter per source, so other sources (streaming services, local files) can follow. |
 | Device | Designed for laptop/desktop. |

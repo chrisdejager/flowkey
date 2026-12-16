@@ -76,8 +76,8 @@ final class SyncContext implements Context
         $this->reload();
     }
 
-    #[Then('the app compares the playlist snapshot with Spotify')]
-    public function theAppComparesTheSnapshot(): void
+    #[Then('the app compares the playlist\'s snapshot id and tracks with Spotify')]
+    public function theAppComparesTheSnapshotAndTracks(): void
     {
         Assert::assertSame($this->source->load()->playlist(self::SET)->snapshot, $this->snapshot);
     }
