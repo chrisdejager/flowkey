@@ -9,7 +9,7 @@ Mode: autopilot (since 2026-12-15). Slices on the session branch `claude/modest-
 needs Chris's go-ahead in a cloud session).
 
 ## Resume here
-Gates 1–4 approved. Slices 1–4 done (slice 4: reviewed twice, review fixes in, full run green on `5879df6`). Next: slice 5
+Gates 1–4 approved. Slices 1–5 done (slice 5: reviewed twice, review fixes in, full run green on `4e1bf08`). Next: slice 6
 (`04-slices.md`), one slice-builder and then one reviewer (both Opus, effort high), base for the gates the last commit
 before the slice. The slice-builder works in one git worktree on a local branch, slices one after another
 (`docs/debugging.md`, *A slice in a git worktree*); the orchestrator fast-forwards the session branch to it. Before
@@ -23,9 +23,10 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - [x] 2. Spotify login and reading her library — [log](slices/02-spotify-login-and-reading.md)
 - [x] 3. Reading in steps, with progress — [log](slices/03-reading-in-steps.md)
 - [x] 4. Insert and remove in her Spotify playlists — [log](slices/04-insert-and-remove.md)
-- [ ] 5. Playing in her Spotify app
+- [x] 5. Playing in her Spotify app — [log](slices/05-playing.md)
 - [ ] 6. Suggestions notice
 - [ ] 7. Expired and revoked access
+- [ ] 8. Other entries as greyed rows (added 2026-12-16)
 
 ## Gate 1 inputs (Chris, 2026-12-10)
 1. Two users log in, each with their own Spotify account: Chris and her, on the `main` environment
@@ -76,11 +77,14 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
   worth a per-worktree e2e preview and a branch per slice).
 - 2026-12-16 (Chris, before slice 4): a playlist that holds a local file or an episode is refused for insert and
   remove for now (mapping its positions to Spotify's is out of scope); it still reads and shows as before.
+- 2026-12-16 (Chris, slice 4): a playlist with an entry Spotify returns empty (a track it removed entirely) is
+  read-only too, like local files and episodes. New slice 8: in such a read-only playlist every other entry (local
+  file, episode, removed track) shows as a greyed, inert row at its position; she can copy the playlist in Spotify to
+  work on it.
+- 2026-12-16 (Chris, slice 5): at the end of a track the app does not know what Spotify plays (a track from a playlist
+  goes on to her next one), so the bar greys out, keeps the track, says neither playing nor stopped, and its button
+  visibly plays that track again from the start (restart icon, "Play again from the start").
 
 ## Assumptions and open questions
 - Asked Chris (2026-12-16, slice 3): add `pcntl` to the php image so the worker stops between steps on SIGTERM? Without
   it a deploy pauses a read for up to about 6.5 minutes instead of one step (slice 3 log, *Known gaps*).
-- Asked Chris (2026-12-16, slice 4): a playlist with an entry Spotify returns as an empty track (a track it removed
-  entirely: no name, no id) is read-only for now, like local files and episodes; greyed, inert placeholder rows would
-  need a playlist entry without a source reference (a domain-model change), proposed for a later phase. Chris had asked
-  for greyed rows instead of refusing; tracks unavailable in her market still come with an id and are normal tracks.

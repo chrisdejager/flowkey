@@ -55,3 +55,12 @@ After it: when Spotify no longer accepts her login (she removed access, or the r
 goes to the login screen and the labels stay; a read for her ends `failed` with `login_required` and the next
 login starts a new one. `LoginRefused` on refresh → `NotLoggedIn` → `401` in the web, `login_required` in the worker.
 - Depends on: 3 (changes `ReadLibraryHandler`)
+
+### 8. Other entries as greyed rows
+Added by Chris, 2026-12-16 (before slice 6). After it: a playlist that holds a local file, an episode or a track
+Spotify removed (an empty entry) stays read-only (slice 4) and shows those entries at their own positions as greyed,
+inert rows: a local file or an episode with its name, an empty entry as "Unavailable track"; no play, insert, remove
+or label on them. They are display rows in the index's read side, not tracks of the playlist (a playlist only holds
+tracks with a reference in its own source), so the domain stays as it is. She can copy such a playlist in Spotify to
+work on it in Flowkey.
+- Depends on: 4 (`holds_other_entries`, `SourceItems`)
