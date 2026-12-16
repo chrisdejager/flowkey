@@ -53,7 +53,7 @@ final readonly class SpotifyApi
     }
 
     /**
-     * Every item of a paged list, page after page.
+     * Every item of a paged list, page after page; an empty (null) entry is left out.
      *
      * @param array<string, mixed> $query
      *
@@ -64,11 +64,30 @@ final readonly class SpotifyApi
      */
     public function pages(string $path, array $query = []): \Generator
     {
+        foreach ($this->entries($path, $query) as $entry) {
+            if (null !== $entry) {
+                yield $entry;
+            }
+        }
+    }
+
+    /**
+     * As pages, with an empty (null) entry kept: in a playlist it still takes a position.
+     *
+     * @param array<string, mixed> $query
+     *
+     * @return \Generator<int, array<string, mixed>|null>
+     *
+     * @throws SourceBusy
+     * @throws SpotifyRefused
+     */
+    public function entries(string $path, array $query = []): \Generator
+    {
         $next = $path;
         while (null !== $next) {
             $page = $this->get($next, $query);
-            foreach (SpotifyJson::objectsIn($page, 'items') as $item) {
-                yield $item;
+            foreach (SpotifyJson::entriesIn($page, 'items') as $entry) {
+                yield $entry;
             }
             $next = SpotifyJson::optionalString($page, 'next');
             if (null !== $next && !str_starts_with($next, self::BASE)) {

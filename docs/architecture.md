@@ -94,8 +94,8 @@ flowchart LR
   get through into `SourceBusy` (`Shared\Application`, `503 source_unavailable`) with Spotify's `Retry-After`. `SpotifyMusicSource` reads her playlists (editable when hers or
   collaborative), their items from `/playlists/{id}/items` only (a `403` is `ItemsNotReadable`: the playlist is indexed
   with its items not known), Liked songs and snapshot ids; `SpotifyTrackMapper` turns an entry into a `SourceTrack`
-  (`item` in a playlist, `track` in Liked songs; local files, episodes and tracks Spotify took away are left out and
-  counted as the playlist's *other entries*, `SourceItems::$otherEntries`). It inserts one track with `POST
+  (`item` in a playlist, `track` in Liked songs; local files, episodes, tracks Spotify took away and empty (`null`)
+  entries are left out and counted as the playlist's *other entries*, `SourceItems::$otherEntries`). It inserts one track with `POST
   /playlists/{id}/items {uris, position}` and removes one with `DELETE /playlists/{id}/items {positions: [i]}` (a
   top-level position only: by uri Spotify removes every copy), keeping the snapshot id the write answers; a `400`,
   `403` or `404` on a write is `ChangeRefused`. It has no player yet (slice 5 of phase 2), and `main` has no key/BPM

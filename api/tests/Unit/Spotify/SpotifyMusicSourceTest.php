@@ -80,15 +80,16 @@ final class SpotifyMusicSourceTest extends TestCase
     }
 
     #[Test]
-    public function an_episode_and_a_track_spotify_took_away_are_other_entries_too(): void
+    public function an_episode_a_track_spotify_took_away_and_an_empty_entry_are_other_entries_too(): void
     {
+        // An empty entry still takes a position: left out, every position after it would be one off Spotify's.
         $episode = ['added_at' => null, 'is_local' => false, 'item' => ['type' => 'episode', 'id' => 'ep1', 'name' => 'E', 'duration_ms' => 1]];
-        $source = $this->source([SpotifyTesting::json(['items' => [$episode, ['added_at' => null, 'is_local' => false, 'item' => null]], 'next' => null])]);
+        $source = $this->source([SpotifyTesting::json(['items' => [$episode, ['added_at' => null, 'is_local' => false, 'item' => null], null], 'next' => null])]);
 
         $items = $source->items(new PlaylistReference(Source::Spotify, self::PLAYLIST));
 
         self::assertSame([], $items->tracks);
-        self::assertSame(2, $items->otherEntries);
+        self::assertSame(3, $items->otherEntries);
     }
 
     #[Test]

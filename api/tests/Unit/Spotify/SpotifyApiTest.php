@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Spotify;
 
 use App\Shared\Application\SourceBusy;
+use App\Spotify\SpotifyApi;
 use App\Spotify\SpotifyRefused;
 use App\Spotify\UnexpectedSpotifyAnswer;
 use App\Tests\Support\SpotifyTesting;
@@ -47,6 +48,18 @@ final class SpotifyApiTest extends TestCase
 
         self::assertSame(['Friday Flow 2026-12', 'Warm-ups together', 'Deep Listening (by another DJ)'], $names);
         self::assertSame(['https://api.spotify.com/v1/me/playlists?limit=50', 'https://api.spotify.com/v1/me/playlists?offset=50&limit=50'], $urls);
+    }
+
+    #[Test]
+    public function entries_follow_the_next_links_and_keep_an_empty_entry_where_pages_leave_it_out(): void
+    {
+        $api = static fn (): SpotifyApi => SpotifyTesting::api([
+            SpotifyTesting::json(['items' => [['id' => 'a'], null], 'next' => 'https://api.spotify.com/v1/x?offset=2']),
+            SpotifyTesting::json(['items' => [['id' => 'b']], 'next' => null]),
+        ]);
+
+        self::assertSame([['id' => 'a'], null, ['id' => 'b']], iterator_to_array($api()->entries('x'), false));
+        self::assertSame([['id' => 'a'], ['id' => 'b']], iterator_to_array($api()->pages('x'), false));
     }
 
     /** @return iterable<string, array{string}> */

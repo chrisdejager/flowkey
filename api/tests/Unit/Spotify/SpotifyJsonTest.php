@@ -61,6 +61,7 @@ final class SpotifyJsonTest extends TestCase
         self::assertSame([['k' => 1], ['k' => 2]], SpotifyJson::objectsIn(self::JSON, 'list'));
         self::assertSame([], SpotifyJson::objectsIn(['items' => []], 'items'));
         self::assertSame([['k' => 1]], SpotifyJson::objectsIn(['items' => [null, ['k' => 1], null]], 'items'), 'an empty entry is skipped');
+        self::assertSame([null, ['k' => 1]], SpotifyJson::entriesIn(['items' => [null, ['k' => 1]]], 'items'), 'an empty entry is kept');
         self::assertSame('a', SpotifyJson::text(self::JSON, 'text'));
         self::assertSame('', SpotifyJson::text(self::JSON, 'empty'));
     }
@@ -81,6 +82,8 @@ final class SpotifyJsonTest extends TestCase
         yield 'an object as a list' => [static fn () => SpotifyJson::objectsIn(self::JSON, 'object'), 'Spotify\'s field "object" is not a list.'];
         yield 'a missing list' => [static fn () => SpotifyJson::objectsIn(self::JSON, 'missing'), 'Spotify\'s field "missing" is not a list.'];
         yield 'a list of texts' => [static fn () => SpotifyJson::objectsIn(self::JSON, 'strings'), 'Spotify\'s field "strings" is not a list of objects.'];
+        yield 'entries that are texts' => [static fn () => SpotifyJson::entriesIn(self::JSON, 'strings'), 'Spotify\'s field "strings" is not a list of objects.'];
+        yield 'entries that are no list' => [static fn () => SpotifyJson::entriesIn(self::JSON, 'object'), 'Spotify\'s field "object" is not a list.'];
     }
 
     /** @param \Closure(): mixed $read */

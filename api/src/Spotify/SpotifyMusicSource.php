@@ -103,13 +103,16 @@ final readonly class SpotifyMusicSource implements MusicSource
         return 'playlists/'.rawurlencode($playlist->externalId).'/items';
     }
 
-    /** The Spotify tracks among the entries, in order; local files, episodes and tracks Spotify took away counted apart. */
+    /**
+     * The Spotify tracks among the entries, in order; local files, episodes, tracks Spotify took away and empty
+     * entries counted apart, since each still takes a position.
+     */
     private function entries(string $path, int $perPage, string $key): SourceItems
     {
         $tracks = [];
         $otherEntries = 0;
-        foreach ($this->api->pages($path, ['limit' => $perPage]) as $entry) {
-            $track = SpotifyTrackMapper::sourceTrack($entry, $key);
+        foreach ($this->api->entries($path, ['limit' => $perPage]) as $entry) {
+            $track = null === $entry ? null : SpotifyTrackMapper::sourceTrack($entry, $key);
             if (null === $track) {
                 ++$otherEntries;
             } else {

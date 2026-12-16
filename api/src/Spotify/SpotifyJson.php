@@ -100,19 +100,29 @@ final class SpotifyJson
      */
     public static function objectsIn(array $json, string $field): array
     {
+        return array_values(array_filter(self::entriesIn($json, $field), static fn (?array $entry): bool => null !== $entry));
+    }
+
+    /**
+     * The entries of a list, an empty (null) one kept: in a playlist it still takes a position.
+     *
+     * @param array<string, mixed> $json
+     *
+     * @return list<array<string, mixed>|null>
+     */
+    public static function entriesIn(array $json, string $field): array
+    {
         $value = $json[$field] ?? null;
         if (!\is_array($value) || !array_is_list($value)) {
             throw self::unexpected($field, 'a list');
         }
-        $objects = [];
+
+        $entries = [];
         foreach ($value as $entry) {
-            if (null === $entry) {
-                continue;
-            }
-            $objects[] = \is_array($entry) ? self::object($entry) : throw self::unexpected($field, 'a list of objects');
+            $entries[] = null === $entry ? null : (\is_array($entry) ? self::object($entry) : throw self::unexpected($field, 'a list of objects'));
         }
 
-        return $objects;
+        return $entries;
     }
 
     /**
