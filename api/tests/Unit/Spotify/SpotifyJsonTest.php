@@ -96,4 +96,24 @@ final class SpotifyJsonTest extends TestCase
 
         $read();
     }
+
+    /** @return iterable<string, array{string, string|null}> */
+    public static function errorBodies(): iterable
+    {
+        yield 'a player error' => ['{"error":{"status":404,"message":"Player command failed: No active device found","reason":"NO_ACTIVE_DEVICE"}}', 'NO_ACTIVE_DEVICE'];
+        yield 'an error without a reason' => ['{"error":{"status":403,"message":"Forbidden"}}', null];
+        yield 'an empty reason' => ['{"error":{"status":403,"reason":""}}', null];
+        yield 'a reason that is no text' => ['{"error":{"status":403,"reason":7}}', null];
+        yield 'an error that is a text (the accounts service)' => ['{"error":"invalid_grant"}', null];
+        yield 'no JSON' => ['<html>Bad gateway</html>', null];
+        yield 'a JSON list' => ['[1]', null];
+        yield 'nothing' => ['', null];
+    }
+
+    #[Test]
+    #[DataProvider('errorBodies')]
+    public function the_reason_of_an_error_is_read_when_there_is_one(string $body, ?string $reason): void
+    {
+        self::assertSame($reason, SpotifyJson::errorReason($body));
+    }
 }

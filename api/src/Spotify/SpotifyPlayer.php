@@ -13,13 +13,15 @@ use App\Playback\Domain\TrackReference;
 /**
  * Her Spotify app as the Player, through the Web API's player commands. A track played in a playlist goes as the
  * playlist's `context_uri` with the track as `offset`, so the playlist and her transitions go on after it; on its own
- * it goes by its uri. Spotify answers 404 (NO_ACTIVE_DEVICE) when no device of hers is active, also when her Spotify
- * app is open but has not played since it started, the common case at the start of a session. So play asks for her
- * devices once and retries on the first that takes commands: one extra call after a refusal, never a poll. Pause
- * and seek have nothing to wake: their 404 is NoActiveDevice straight away.
+ * it goes by its uri. Spotify answers 404 with the reason NO_ACTIVE_DEVICE when no device of hers is active, also
+ * when her Spotify app is open but has not played since it started, the common case at the start of a session. So
+ * play asks for her devices once and retries on the first that takes commands: one extra call after a refusal, never
+ * a poll. Pause and seek have nothing to wake: for them that refusal is NoActiveDevice straight away.
  */
 final readonly class SpotifyPlayer implements Player
 {
+    private const string NO_ACTIVE_DEVICE = 'NO_ACTIVE_DEVICE';
+
     public function __construct(private SpotifyApi $api)
     {
     }
@@ -36,9 +38,20 @@ final readonly class SpotifyPlayer implements Player
         }
     }
 
+    /**
+     * A 403 means Spotify is paused already: she paused it outside Flowkey (a media key, her phone) while the bar still
+     * played. The state pause asks for holds, so it is done, and the bar gets right again. It is no missing Premium:
+     * play would have been refused first.
+     */
     public function pause(): void
     {
-        $this->command('me/player/pause', [], null);
+        try {
+            $this->command('me/player/pause', [], null);
+        } catch (SpotifyRefused $refused) {
+            if (403 !== $refused->status) {
+                throw $refused;
+            }
+        }
     }
 
     public function seek(PositionMs $to): void
@@ -50,14 +63,15 @@ final readonly class SpotifyPlayer implements Player
      * @param array<string, mixed>      $query
      * @param array<string, mixed>|null $json
      *
-     * @throws NoActiveDevice on a 404, what the player endpoints answer when no device of hers is active
+     * @throws NoActiveDevice when Spotify names that reason
+     * @throws SpotifyRefused  any other refusal, with its reason
      */
     private function command(string $path, array $query, ?array $json): void
     {
         try {
             $this->api->put($path, $query, $json);
         } catch (SpotifyRefused $refused) {
-            throw 404 === $refused->status ? new NoActiveDevice($refused->getMessage(), previous: $refused) : $refused;
+            throw self::NO_ACTIVE_DEVICE === $refused->reason ? new NoActiveDevice($refused->getMessage(), previous: $refused) : $refused;
         }
     }
 

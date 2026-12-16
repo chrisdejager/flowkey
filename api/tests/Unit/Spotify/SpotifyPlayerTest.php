@@ -129,6 +129,50 @@ final class SpotifyPlayerTest extends TestCase
     }
 
     #[Test]
+    public function a_404_for_another_reason_stays_a_refusal_without_waking_a_device(): void
+    {
+        $player = $this->player([SpotifyTesting::json(['error' => ['status' => 404, 'message' => 'Not found', 'reason' => 'UNKNOWN']], 404)]);
+
+        try {
+            $player->play(new TrackReference('spotify', self::TRACK), new PositionMs(0), new PlaylistContext('spotify', self::PLAYLIST));
+            self::fail('Only NO_ACTIVE_DEVICE is no active device.');
+        } catch (SpotifyRefused $refused) {
+            self::assertSame('UNKNOWN', $refused->reason);
+        }
+        self::assertCount(1, $this->calls);
+    }
+
+    #[Test]
+    public function pause_refused_because_spotify_is_already_paused_is_done(): void
+    {
+        $player = $this->player([SpotifyTesting::json(['error' => ['status' => 403, 'message' => 'Player command failed: Restriction violated', 'reason' => 'UNKNOWN']], 403)]);
+
+        $player->pause();
+
+        self::assertSame([['PUT https://api.spotify.com/v1/me/player/pause', null]], $this->calls);
+    }
+
+    #[Test]
+    public function another_refusal_of_pause_stays_a_refusal(): void
+    {
+        $player = $this->player([SpotifyTesting::json(['error' => ['status' => 400, 'message' => 'Bad request']], 400)]);
+
+        $this->expectException(SpotifyRefused::class);
+
+        $player->pause();
+    }
+
+    #[Test]
+    public function seek_refused_with_403_stays_a_refusal(): void
+    {
+        $player = $this->player([SpotifyTesting::json(['error' => ['status' => 403, 'reason' => 'UNKNOWN']], 403)]);
+
+        $this->expectException(SpotifyRefused::class);
+
+        $player->seek(new PositionMs(1));
+    }
+
+    #[Test]
     public function another_refusal_stays_a_refusal(): void
     {
         $player = $this->player([SpotifyTesting::json(['error' => ['status' => 403, 'reason' => 'PREMIUM_REQUIRED']], 403)]);

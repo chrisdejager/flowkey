@@ -131,7 +131,7 @@ final readonly class SpotifyApi
         $status = $this->log->answered($method, $response, $startedAt);
         SpotifyBusy::check($status, $response, $method.' '.SpotifyCallLog::path($response));
         if ($status >= 300) {
-            throw new SpotifyRefused($status, $method, SpotifyCallLog::path($response));
+            throw new SpotifyRefused($status, $method, SpotifyCallLog::path($response), SpotifyJson::errorReason($response->getContent(false)));
         }
 
         return $response;

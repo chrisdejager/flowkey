@@ -102,10 +102,12 @@ flowchart LR
   `403` or `404` on a write is `ChangeRefused`. `SpotifyPlayer` sends the player commands (`PUT /me/player/play`,
   `pause`, `seek`; `SpotifyApi::put` reads no answer): a track played in a playlist goes as that playlist's
   `context_uri` with the track as `offset.uri`, so the playlist and her transitions go on after it; a suggestion goes by
-  its `uris`. On a `404` (no active device: also her Spotify app when it is open but has not played since it started)
-  play asks `GET /me/player/devices` once and retries on the first device that is not restricted, with its
-  `device_id`; none, or a second `404`, is `NoActiveDevice` (`409 no_active_device`). Pause and seek do not retry. No
-  call ever asks what plays. `main` has no key/BPM provider, so the fill step is skipped (door 4 of phase 2).
+  its `uris`. On a refusal with Spotify's reason `NO_ACTIVE_DEVICE` (a `404`; also her Spotify app when it is open
+  but has not played since it started) play asks `GET /me/player/devices` once and retries on the first device that
+  is not restricted, with its `device_id`; none, or the same refusal again, is `NoActiveDevice` (`409
+  no_active_device`). Pause and seek do not retry. A `403` on pause means Spotify is paused already (she paused it
+  outside Flowkey), so pause counts as done. Any other refusal is `SpotifyRefused` with its status and reason
+  (`SpotifyJson::errorReason`, also in the call log). No call ever asks what plays. `main` has no key/BPM provider, so the fill step is skipped (door 4 of phase 2).
 - Changes are checked against the source first: Spotify ignores the snapshot id on a write (spike 2), so right before
   an insert or remove `PlaylistIndexSync::ensureCurrent` reads the playlist's items and compares them, in order, with
   the index; when they differ it reloads the playlist and answers `409 playlist_changed`. The check and the write

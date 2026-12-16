@@ -22,6 +22,19 @@ final class SpotifyJson
         return self::isObject($decoded) ? self::object($decoded) : throw new UnexpectedSpotifyAnswer('Spotify answered with JSON that is not an object.');
     }
 
+    /**
+     * The `error.reason` of a refusal's body (the Web API's player errors: NO_ACTIVE_DEVICE, PREMIUM_REQUIRED, …), or
+     * null when the body has none. Never throws: a refusal stays a refusal whatever its body looks like.
+     */
+    public static function errorReason(string $body): ?string
+    {
+        $decoded = json_decode($body, true);
+        $error = \is_array($decoded) ? $decoded['error'] ?? null : null;
+        $reason = \is_array($error) ? $error['reason'] ?? null : null;
+
+        return \is_string($reason) && '' !== $reason ? $reason : null;
+    }
+
     /** @param array<string, mixed> $json */
     public static function string(array $json, string $field): string
     {

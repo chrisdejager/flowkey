@@ -161,8 +161,25 @@ final class SpotifyApiTest extends TestCase
             self::fail('A refusal should be SpotifyRefused.');
         } catch (SpotifyRefused $refused) {
             self::assertSame($status, $refused->status);
+            self::assertNull($refused->reason);
             self::assertSame(\sprintf('Spotify refused GET /v1/playlists/7dLMMa2dQ3tMcEq8cXEDvh/items with %d.', $status), $refused->getMessage());
         }
+    }
+
+    #[Test]
+    public function a_refusal_carries_spotifys_reason_and_its_log_line_too(): void
+    {
+        $log = new TestHandler();
+        $api = SpotifyTesting::api([SpotifyTesting::json(['error' => ['status' => 404, 'message' => 'Player command failed: No active device found', 'reason' => 'NO_ACTIVE_DEVICE']], 404)], $log);
+
+        try {
+            $api->put('me/player/pause');
+            self::fail('A refusal should be SpotifyRefused.');
+        } catch (SpotifyRefused $refused) {
+            self::assertSame('NO_ACTIVE_DEVICE', $refused->reason);
+            self::assertSame('Spotify refused PUT /v1/me/player/pause with 404 (NO_ACTIVE_DEVICE).', $refused->getMessage());
+        }
+        self::assertSame(['method' => 'PUT', 'path' => '/v1/me/player/pause', 'status' => 404, 'duration_ms' => 0, 'reason' => 'NO_ACTIVE_DEVICE'], $log->getRecords()[0]->context);
     }
 
     #[Test]
@@ -209,19 +226,6 @@ final class SpotifyApiTest extends TestCase
         $api->put('me/player/seek', ['position_ms' => 90000]);
 
         self::assertSame(['https://api.spotify.com/v1/me/player/seek?position_ms=90000', '', ['Content-Length: 0']], $sent);
-    }
-
-    #[Test]
-    public function a_refused_put_is_refused_with_its_status(): void
-    {
-        $api = SpotifyTesting::api([SpotifyTesting::json(['error' => ['status' => 404, 'reason' => 'NO_ACTIVE_DEVICE']], 404)]);
-
-        try {
-            $api->put('me/player/pause');
-            self::fail('A refusal should be SpotifyRefused.');
-        } catch (SpotifyRefused $refused) {
-            self::assertSame('Spotify refused PUT /v1/me/player/pause with 404.', $refused->getMessage());
-        }
     }
 
     #[Test]
