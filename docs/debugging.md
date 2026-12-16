@@ -62,7 +62,9 @@ sequenceDiagram
   gone): `GET /api/sync` shows it `failed` / `stalled`, and the next "Refresh" or "Try again" marks it so
   (`library_read.taken_over`, a warning in php's log) and queues a new one. A step that was running when its read was
   taken over ends quietly (`library_read.taken_over` in the worker's log). The dev worker handles one message and
-  restarts (`--limit=1`), so it always runs the code as it is now, one step at a time.
+  restarts (`--limit=1`), so it runs the code as it is now, one step at a time; but a worker that was already waiting
+  when a constructor changed fails its next message (`ArgumentCountError`, the read stays `queued` until it stalls):
+  `docker compose restart worker` after such a change.
 - A busy source inside a read is waited out: `index.source_busy` (`retry_after`, `wait` 1 to 3) before each wait,
   never longer than 60 s at once. On `main` the `spotify.call` line before it has status `429`.
 - The index sync logs its progress at info, so a long refresh is visibly not hung: `index.playlist_synced` per playlist
@@ -70,7 +72,8 @@ sequenceDiagram
   an unchanged playlist logs it at debug: every step walks past the playlists read before),
   `index.liked_songs_synced` and `index.audio_features_filled` (`count`, `ms`).
   `docker compose logs -f worker | grep index\.` follows a refresh; the last `n` shows where a stopped run got to, and the
-  next step or run continues there (a playlist is committed whole). Full library from empty: about 75 s, two steps.
+  next step or run continues there (a playlist is committed whole). On fakes a whole read is one step of a few seconds; a
+  first read of her Spotify library (about 1,500 playlists) takes many.
 - `FAKE_PLAYER_ACTIVE_DEVICE=false` (in `api/.env.local`, then `make down && make up` or just reload: dev reads it per
   request) makes the fake player refuse every command like Spotify without a device: `409 no_active_device`.
 - A refusal the API answers (`409 playlist_changed`, `change_refused`, `400 invalid_command`, …) is one info line,
