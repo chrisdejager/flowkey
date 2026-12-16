@@ -99,6 +99,24 @@ in theory run past 300 s (three 60 s waits on the listing alone), which no grace
   picked); nothing of that is committed. CI builds the image from the Dockerfile as it is. The prod image needs no pecl
   and was built with `make preview-images` as usual.
 
+## Also on this branch: the preview's greyed-rows playlist
+
+A second follow-up from Chris on the same day (`../00-status.md`, *Decisions*; slice 8 log, *Known gaps*):
+`fixtures/library-sample/extra-playlists.json` holds `Perjantaitanssit 26.9.2025`, six tracks of `12_9_2025.csv` with
+a local file, an episode and a removed track between them; `flowkey:fake-source:seed` adds it after the import
+(`ExtraPlaylists`, tests `ExtraPlaylistsTest`, `FixtureCommandsTest`). Checked on a fresh preview (`down --volumes`,
+prod image): the entrypoint seeds 159 playlists, the first login reads them, and `GET /api/playlists/{id}` gives the set
+read-only with 7 tracks (key and BPM from the sample) and its other entries at source positions 1 (`local_file`),
+4 (`episode`) and 7 (`unavailable`). `make fixtures` on the dev stack: 159 playlists. Tests and `make e2e` keep the
+fictional `exportify-sample`, so no count there changed. A preview whose fake source already has a state keeps it (the
+entrypoint seeds only the first time): it gets the set after `compose-deploy remove` and a new deploy.
+
 ## Proof of the gates
 
-(filled in after the full run)
+On `4a8ddbf` in the worktree, the dev image built here (above):
+
+- `make quality INFECTION_BASE=c1daff1`: PHPStan max no errors; PHPUnit 841 tests, 7635 assertions; CRAP all 640
+  methods below 10; Infection on `SeedFakeSourceCommand`, `ExtraPlaylists`, `SystemSleeper`: 50 mutants, 50 killed,
+  MSI 100 %; Behat 15 scenarios, 67 steps passed; `ng lint` clean, strict build, Vitest 33 files passed; Stryker: no
+  changed TypeScript since `c1daff1`; Mermaid: 21 diagrams in 45 files parse.
+- `make e2e`: 2 passed.
