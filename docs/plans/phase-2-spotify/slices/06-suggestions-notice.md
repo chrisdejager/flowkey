@@ -78,4 +78,11 @@ files; Stryker logic `index.store.ts` 64 of 64 (63 killed, 1 timeout) and `set.s
 100%; screens: no mutants on the changed lines; Mermaid 21 diagrams in 42 files parse. `make e2e` on f456ed3: 2 of 2
 passed (no new flow: the fake library has key and BPM, so the notice never shows there).
 
+Final full run on commit ccd5f62 (after the review fixes), `make quality INFECTION_BASE=067e80a`, caches cleared
+first: PHPStan max, no errors; PHPUnit 738 tests, 7234 assertions; CRAP all 609 methods below 10; Infection: no
+changed PHP files, nothing to mutate; Behat 15 scenarios, 67 steps passed; lint clean; Vitest 409 tests in 32 files;
+Stryker logic `index.store.ts` 64 of 64 (63 killed, 1 timeout) and `set.store.ts` 431 of 431 killed, score 100%;
+screens (`player-bar.component.ts`, `suggestions.component.ts`): no mutants on the changed lines; Mermaid 21 diagrams
+in 42 files parse. `make e2e` on ccd5f62: 2 of 2 passed.
+
 Reported, not failing: none.
