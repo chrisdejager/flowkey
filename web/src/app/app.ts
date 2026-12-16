@@ -14,7 +14,7 @@ import { SessionStore } from './session/session.store';
   template: `
     @if (!screen().bare) {
       @if (session.me()?.testData) {
-        <p class="test-data" role="note"><strong>Test data</strong> — this is a sample library. Real Spotify connection coming soon.</p>
+        <p class="test-data" role="note"><strong>Test data</strong> — this is a sample library. flowkey.chrisdejager.nl runs on your Spotify.</p>
       }
       <header>
         <a class="brand" routerLink="/">Flowkey</a>
