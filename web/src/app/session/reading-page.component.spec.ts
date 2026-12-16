@@ -71,6 +71,17 @@ describe('ReadingPageComponent', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
+  it('shows 0 of 0 for a library without playlists', async () => {
+    const fixture = await render();
+    http.expectOne('/api/sync').flush(read('running', null, { playlistsDone: 0, playlistsTotal: 0 }));
+    const root = await shown(fixture);
+
+    const bar = root.querySelector('progress');
+    expect([bar?.value, bar?.max]).toEqual([1, 1]);
+    expect(counts(root)).toEqual(['0 of 0 playlists', 'Liked songs: to do']);
+    http.expectNone('/api/sync');
+  });
+
   it('before her playlists are listed shows a bar without a value', async () => {
     const fixture = await render();
     http.expectOne('/api/sync').flush(read('queued'));

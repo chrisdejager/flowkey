@@ -35,8 +35,10 @@ interface Problem {
         </p>
         <button type="button" class="btn" (click)="tryAgain()">Try again</button>
       } @else {
-        @if (read()?.playlistsTotal; as total) {
-          <progress [max]="total" [value]="read()?.playlistsDone" aria-label="Playlists read"></progress>
+        @let total = read()?.playlistsTotal ?? null;
+        @if (total !== null) {
+          <!-- No playlists at all: all of them are read, a full bar (a progress max of 0 does not exist). -->
+          <progress [max]="total || 1" [value]="total === 0 ? 1 : read()?.playlistsDone" aria-label="Playlists read"></progress>
           <div class="counts" aria-live="polite">
             <span>{{ read()?.playlistsDone | number }} of {{ total | number }} playlists</span>
             <span class="muted">Liked songs: {{ read()?.likedSongs ? 'done' : 'to do' }}</span>
@@ -55,7 +57,7 @@ interface Problem {
     h1 { font-size: var(--text-lg); }
     .btn { align-self: flex-start; }
     progress { width: 100%; height: 8px; accent-color: var(--accent); }
-    .counts { display: flex; justify-content: space-between; gap: var(--space-4); font-size: var(--text-md); }
+    .counts { display: flex; justify-content: space-between; gap: var(--space-4); font-size: var(--text-md); font-variant-numeric: tabular-nums; }
   `,
 })
 export class ReadingPageComponent {

@@ -32,9 +32,10 @@ import { SessionStore } from './session/session.store';
           }
           <a class="btn" routerLink="/labels" [queryParams]="labelsFrom() === null ? null : { from: labelsFrom() }">Labels</a>
           @if (index.refreshing()) {
-            @if (index.read()?.playlistsTotal; as total) {
+            @let total = index.read()?.playlistsTotal ?? null;
+            @if (total !== null) {
               <span class="muted sub reading" aria-live="polite">Reading {{ index.read()?.playlistsDone | number }} of {{ total | number }} playlists</span>
-              <progress [max]="total" [value]="index.read()?.playlistsDone" aria-label="Playlists read"></progress>
+              <progress [max]="total || 1" [value]="total === 0 ? 1 : index.read()?.playlistsDone" aria-label="Playlists read"></progress>
             } @else {
               <span class="muted sub reading" aria-live="polite">Reading your library…</span>
             }

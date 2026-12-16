@@ -172,6 +172,31 @@ describe('App', () => {
     }
   });
 
+  it('shows 0 of 0 in the header for a library without playlists', async () => {
+    const fixture = await openAs('/');
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/playlists').flush([]);
+    http.expectOne('/api/index').flush({ tracks: 0, withKeyAndBpm: 0 });
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+
+    vi.useFakeTimers();
+    try {
+      root.querySelector<HTMLButtonElement>('header button')!.click();
+      http.expectOne('/api/commands/refresh-index').flush(null, { status: 204, statusText: 'No Content' });
+      await vi.advanceTimersByTimeAsync(0);
+      http.expectOne('/api/sync').flush({ state: 'running', playlistsDone: 0, playlistsTotal: 0, likedSongs: false, finishedAt: null, error: null });
+      await vi.advanceTimersByTimeAsync(0);
+      fixture.detectChanges();
+
+      expect(root.querySelector('header .reading')?.textContent.trim()).toBe('Reading 0 of 0 playlists');
+      const bar = root.querySelector<HTMLProgressElement>('header progress');
+      expect([bar?.value, bar?.max]).toEqual([1, 1]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('shows a failed index refresh in the header with its request id', async () => {
     const fixture = await openAs('/');
     const http = TestBed.inject(HttpTestingController);
