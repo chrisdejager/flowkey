@@ -161,7 +161,8 @@ describe('SetPageComponent', () => {
     const notice =
       'Suggestions by key and BPM are coming. Your tracks have no key and BPM yet; the next update adds them. Until then, Playlists shows every earlier set this track was in.';
 
-    expect(text('app-suggestions [role=note]')).toBe(notice);
+    // As she reads it: the text as the page has it, so a lost space between the parts shows.
+    expect(root().querySelector('app-suggestions [role=note]')?.textContent.replace(/\s+/g, ' ').trim()).toBe(notice);
     rows()[1]?.click();
     await settle();
 

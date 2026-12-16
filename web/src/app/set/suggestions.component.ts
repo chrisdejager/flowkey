@@ -22,8 +22,8 @@ import { TrackOptionsComponent } from './track-options.component';
   template: `
     @if (index.noKeyOrBpm()) {
       <p class="card notice" role="note">
-        <strong>Suggestions by key and BPM are coming.</strong>
-        <span class="muted">Your tracks have no key and BPM yet; the next update adds them. Until then, Playlists shows every earlier set this track was in.</span>
+        <!-- The space leads the span's text: Angular drops a text node of spaces only, between the two elements. -->
+        <strong>Suggestions by key and BPM are coming.</strong><span class="muted"> Your tracks have no key and BPM yet; the next update adds them. Until then, Playlists shows every earlier set this track was in.</span>
       </p>
     } @else if (store.selectedItem(); as selected) {
       <div class="controls">
