@@ -49,6 +49,19 @@ worktree `../flowkey-slice` on `slice/08-other-entries` (`docs/debugging.md`, *A
   `docs/glossary.md` (other entries), `docs/debugging.md` (other entries in `state.json`), `docs/design.md` (`.other`
   rows), `docs/spec.md` (the screen, a US8 scenario, the constraint).
 
+- [x] 8f. Review fixes.
+  - Other entries parse leniently (b3623c7): a missing, empty or odd name, artist or show is none (odd artists are
+    left out), so one odd local file no longer stops every read and refresh at its playlist; only greyed text is at
+    stake. `sourceTrack` again requires `type` track next to the episode flag, so a chapter or audiobook with an id
+    is an unavailable entry, never a recording. Tests: `SpotifyTrackMapperTest`.
+  - The spec's constraint "Changes made in Spotify" says the other entries are compared too (be64b26).
+  - Greyed rows (a1149d1): the kind shows once (as the title when there is no name, else under the name); an empty
+    name or maker is none, so no separator dangles. One accessible text, the visually hidden sentence, no `title`.
+    No more dimming of the whole row (`opacity: 0.55` brought its text below a readable contrast): the title is
+    `--text-muted` like the line under it (6.6:1 on `--surface`, 6.9:1 on `--surface-inset`); still no hover and no
+    buttons. Tests: `playlist-rows.spec.ts`, `set-page.component.spec.ts`, `set-page.playlists-mode.spec.ts`.
+    `docs/design.md`.
+
 ## Design (no Gate 3 section of its own)
 
 - **Display rows, not items.** The `Playlist` aggregate and its invariant (items at 0, 1, 2, … all of its own source)
@@ -89,10 +102,11 @@ worktree `../flowkey-slice` on `slice/08-other-entries` (`docs/debugging.md`, *A
 
 - **Counts.** The source playlist's header and mode Playlists' "Show all (n)" count every row, other entries
   included, as Spotify does and as `GET /api/playlists` (the picker) and "#n of count" already did since slice 4.
-- **Wording** of the greyed rows (the kind as the title when Spotify gives no name, "Someone · Local file", the
-  reasons) is my own plain wording; Chris's decision fixed only "Unavailable track" and the name.
+- **Wording** of the greyed rows (the kind as the title when Spotify gives no name, "Someone · Local file" under a
+  name, the reasons) is my own plain wording; Chris's decision fixed only "Unavailable track" and the name.
 - **What shows for an episode**: its name and its show. **For a local file**: its name and artists. A track object
-  Spotify hands out without an id but with a name (not local, no episode) counts as unavailable, without a name.
+  Spotify hands out without an id but with a name (not local, no episode), a chapter or an audiobook counts as
+  unavailable, without a name.
 - **`additional_types`** is Spotify's documented parameter for episodes in playlist items; it could not be tried
   against Spotify here (no test calls Spotify). Without it the mapper still recognises a track-shaped episode by its
   `episode` flag, only without its show.
@@ -105,16 +119,20 @@ worktree `../flowkey-slice` on `slice/08-other-entries` (`docs/debugging.md`, *A
   playlist with greyed rows; the fake's `state.json` (`docs/debugging.md`) and the tests have them.
 - A playlist indexed before this slice shows its other entries only after the next library read or refresh on return
   (the migration's snapshot id makes sure that one reads it).
+- **A deploy during a read.** An old worker still reading while the migration runs can write a playlist's real
+  snapshot id over the `read-again-for-other-entries` sentinel, without rows (its code knows no rows). The flag then
+  stays true without rows, so no greyed rows show, until the playlist changes in Spotify or she opens it as source
+  playlist: the refresh on return then sees the missing rows in `matches()` and reloads it.
 
 ## Proof
 
-Full run on commit ca594b8, `make quality INFECTION_BASE=aefac21` (PHPUnit cache and Stryker's incremental reports
-cleared first): PHPStan max, no errors; PHPUnit 805 tests, 7574 assertions; CRAP all 631 methods below 10; Infection on
-the 19 changed PHP files: 513 mutants killed, MSI 100%, covered MSI 100%; Behat 15 scenarios, 67 steps passed; lint
-clean; Vitest 422 tests in 33 files; Stryker logic `playlist-rows.ts` 21 of 21, `playlist-window.ts` 28 of 28,
-`set.store.ts` 435 of 435 killed, score 100%; screens: no mutants on the changed lines of
-`source-playlist.component.ts`, `playlists-mode.component.ts`, `selected-track.component.ts`; Mermaid 21 diagrams
-parse. `make e2e` on ca594b8: 2 of 2 passed.
+Final full run on commit a1149d1 (after the review fixes), `make quality INFECTION_BASE=aefac21` (PHPUnit cache and
+Stryker's incremental reports cleared first): PHPStan max, no errors; PHPUnit 817 tests, 7586 assertions; CRAP all 632
+methods below 10; Infection on the 19 changed PHP files: 526 mutants killed, MSI 100%, covered MSI 100%; Behat 15
+scenarios, 67 steps passed; lint clean; Vitest 423 tests in 33 files; Stryker logic `playlist-rows.ts` 33 of 33,
+`playlist-window.ts` 28 of 28, `set.store.ts` 435 of 435 killed, score 100%; screens: no mutants on the changed lines
+of `source-playlist.component.ts`, `playlists-mode.component.ts`, `selected-track.component.ts`; Mermaid 21 diagrams
+parse. `make e2e` on a1149d1: 2 of 2 passed. (Before the review: the same gates green on ca594b8.)
 
 Screenshot: the preview build after `make e2e`, the fixture state with a local file, an episode and an unavailable
 entry put into "Perjantaitanssit 6.3.2026" (`state.json`), read with `flowkey:library:read`; Playwright, device scale
