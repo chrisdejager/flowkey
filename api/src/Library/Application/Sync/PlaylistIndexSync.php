@@ -6,6 +6,7 @@ namespace App\Library\Application\Sync;
 
 use App\Library\Application\Port\ItemsNotReadable;
 use App\Library\Application\Port\MusicSource;
+use App\Library\Application\Port\OtherEntry;
 use App\Library\Application\Port\Sleeper;
 use App\Library\Application\Port\SourceItems;
 use App\Library\Application\Port\SourcePlaylist;
@@ -46,6 +47,7 @@ final readonly class PlaylistIndexSync
         private RecordingResolver $recordings,
         private LikedSongStore $likedSongs,
         private FoundOnStore $foundOn,
+        private OtherEntryStore $otherEntries,
         private AudioFeatureFill $audioFeatures,
         private Transaction $transaction,
         private UnitOfWork $unitOfWork,
@@ -169,7 +171,7 @@ final readonly class PlaylistIndexSync
         $snapshot = $this->source->snapshotOf($playlist->reference());
         $items = $this->sourceItems($playlist->reference());
         $snapshotChanged = !$playlist->snapshot()->equals($snapshot);
-        $itemsChanged = !self::matches($playlist, $items);
+        $itemsChanged = !$this->matches($playlist, $items);
         if (!$snapshotChanged && !$itemsChanged) {
             return;
         }
@@ -194,7 +196,7 @@ final readonly class PlaylistIndexSync
      */
     public function ensureCurrent(Playlist $playlist): void
     {
-        if (self::matches($playlist, $this->sourceItems($playlist->reference()))) {
+        if ($this->matches($playlist, $this->sourceItems($playlist->reference()))) {
             return;
         }
 
@@ -203,16 +205,30 @@ final readonly class PlaylistIndexSync
         throw PlaylistChanged::inSource($playlist->id());
     }
 
-    /** The source's items, null when they are closed, are the index's: the same tracks in order, other entries or none. */
-    private static function matches(Playlist $playlist, ?SourceItems $items): bool
+    /**
+     * The source's items, null when they are closed, are the index's: the same tracks in order and the same other
+     * entries, each at its position with its kind and name (these rows are there exactly when the playlist holds other
+     * entries, so they tell that too). Together they fix every position.
+     */
+    private function matches(Playlist $playlist, ?SourceItems $items): bool
     {
         if (null === $items || !$playlist->itemsKnown()) {
             return null === $items && !$playlist->itemsKnown();
         }
 
-        return $playlist->holdsOtherEntries() === ([] !== $items->otherEntries)
-            && array_map(static fn (PlaylistItem $item): string => $item->track()->key(), $playlist->items())
-                === array_map(static fn (SourceTrack $track): string => $track->reference->key(), $items->tracks);
+        return array_map(static fn (PlaylistItem $item): string => $item->track()->key(), $playlist->items())
+                === array_map(static fn (SourceTrack $track): string => $track->reference->key(), $items->tracks)
+            && self::rows($this->otherEntries->of($playlist->id())) === self::rows($items->otherEntries);
+    }
+
+    /**
+     * @param list<OtherEntry> $entries
+     *
+     * @return list<array{int, string, string|null, string|null}>
+     */
+    private static function rows(array $entries): array
+    {
+        return array_map(static fn (OtherEntry $entry): array => [$entry->position->value, $entry->kind->value, $entry->name, $entry->by], $entries);
     }
 
     /**
@@ -234,8 +250,8 @@ final readonly class PlaylistIndexSync
 
     /**
      * The playlist with the items the source handed out ($items null: closed), in one transaction with its new
-     * recordings and found on. With known items its track count is theirs, other entries included; the listing's count
-     * may be older than the items.
+     * recordings, its other entries and found on. With known items its track count is theirs, other entries included;
+     * the listing's count may be older than the items.
      *
      * @return 'added'|'changed'
      */
@@ -246,18 +262,20 @@ final readonly class PlaylistIndexSync
             $playlistItems = null === $items ? [] : $this->items($items->tracks, $earliest);
             $itemsKnown = $found->itemsKnown && null !== $items;
             $trackCount = null === $items ? $found->trackCount : $items->entryCount();
-            $holdsOtherEntries = $itemsKnown && [] !== $items->otherEntries;
+            $otherEntries = $itemsKnown ? $items->otherEntries : [];
+            $holdsOtherEntries = [] !== $otherEntries;
             $this->foundOn->recordEarliest($user, $earliest->byRecording());
             if (null === $indexed) {
-                $this->playlists->save(Playlist::fromSource($this->playlists->nextId(), $user, $found->reference, $found->name,
-                    $found->snapshot, $found->editable, $itemsKnown, $trackCount, $playlistItems, $holdsOtherEntries));
-
-                return 'added';
+                $playlist = Playlist::fromSource($this->playlists->nextId(), $user, $found->reference, $found->name,
+                    $found->snapshot, $found->editable, $itemsKnown, $trackCount, $playlistItems, $holdsOtherEntries);
+            } else {
+                $playlist = $indexed;
+                $playlist->replacedBySource($found->name, $found->snapshot, $found->editable, $itemsKnown, $trackCount, $playlistItems, $holdsOtherEntries);
             }
-            $indexed->replacedBySource($found->name, $found->snapshot, $found->editable, $itemsKnown, $trackCount, $playlistItems, $holdsOtherEntries);
-            $this->playlists->save($indexed);
+            $this->playlists->save($playlist);
+            $this->otherEntries->replace($playlist->id(), $otherEntries);
 
-            return 'changed';
+            return null === $indexed ? 'added' : 'changed';
         });
     }
 

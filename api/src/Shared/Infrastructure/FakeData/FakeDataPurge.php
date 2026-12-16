@@ -31,7 +31,7 @@ final readonly class FakeDataPurge
             );
             $mine = ['users' => $users];
             $types = ['users' => ArrayParameterType::STRING];
-            // label_playlist and playlist_item go with their label or playlist (ON DELETE CASCADE).
+            // label_playlist, playlist_item and playlist_other_entry go with their label or playlist (ON DELETE CASCADE).
             foreach (['sync_run', 'label', 'bpm_correction', 'found_on', 'liked_song', 'playlist', 'source_account'] as $table) {
                 $db->executeStatement("DELETE FROM {$table} WHERE user_id IN (:users)", $mine, $types);
             }

@@ -119,6 +119,7 @@ flowchart LR
   the index; when they differ it reloads the playlist and answers `409 playlist_changed`. The check and the write
   hold the playlist's lock (`PlaylistLock`), so two changes to one playlist never pass the check together. Refresh on return
   (`syncOne`) compares the items too, not only the snapshot id, which Spotify caches for up to a minute after a change.
+  The items are the tracks in order and the other entries with their positions, kinds and names.
   A playlist that holds other entries (`playlist.holds_other_entries`) is not changed from Flowkey: the index leaves
   them out, so its positions behind the first one are lower than Spotify's (`409 playlist_holds_other_entries`; the
   API shows it as not editable, the page says why).
@@ -228,6 +229,7 @@ erDiagram
     app_user ||--o{ bpm_correction : corrects
     recording ||--o{ bpm_correction : "corrected by"
     playlist ||--o{ playlist_item : contains
+    playlist ||--o{ playlist_other_entry : "shows between its items"
     source_reference ||--o{ playlist_item : "appears as"
     source_reference ||--o{ liked_song : "appears as"
     label ||--o{ label_playlist : "fed by"
@@ -305,6 +307,13 @@ erDiagram
         text external_id FK
         timestamptz added_at "nullable"
     }
+    playlist_other_entry {
+        uuid playlist_id PK "goes with its playlist"
+        int position PK "in the source, every entry counted"
+        text kind "local_file, episode or unavailable"
+        text name "nullable; none when unavailable"
+        text made_by "nullable: artists or show"
+    }
     liked_song {
         uuid user_id PK
         text source PK
@@ -335,6 +344,12 @@ erDiagram
         int version "optimistic lock"
     }
 ```
+
+A playlist's *other entries* (`playlist_other_entry`, `OtherEntryStore`) are display rows, not items: a playlist only
+holds tracks of its own source, so the `Playlist` aggregate does not know them. The index sync writes them with the
+playlist, in its transaction, from the same `SourceItems` as `holds_other_entries`: rows exist exactly when the flag is
+true (none while the items are closed). A playlist indexed before the table existed got a snapshot id no source hands
+out (migration `Version20261216000003`), so the next library read or refresh reads it again and writes its rows.
 
 Query outlines:
 

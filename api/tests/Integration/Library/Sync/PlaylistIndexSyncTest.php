@@ -21,6 +21,7 @@ use App\Library\Domain\TrackReference;
 use App\Shared\Domain\UserId;
 use App\Library\Infrastructure\Dbal\DbalAudioFeatureStore;
 use App\Library\Infrastructure\Dbal\DbalFoundOnStore;
+use App\Library\Infrastructure\Dbal\DbalOtherEntryStore;
 use App\Library\Infrastructure\Dbal\DbalLikedSongStore;
 use App\Library\Infrastructure\Dbal\DbalRecordingStore;
 use App\Shared\Infrastructure\DbalTransaction;
@@ -366,6 +367,75 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
             'SELECT name, holds_other_entries, track_count FROM playlist ORDER BY name'));
         self::assertSame([[0, 'a'], [1, 'b']], $this->connection()->fetchAllNumeric(
             "SELECT i.position, i.external_id FROM playlist_item i JOIN playlist p ON p.id = i.playlist_id WHERE p.name = 'Set' ORDER BY i.position"));
+        self::assertSame([['Set', 1, 'local_file', 'Intro.mp3']], $this->otherEntryRows());
+    }
+
+    /** @return iterable<string, array{list<FakeItem>}> */
+    public static function otherEntriesChanged(): iterable
+    {
+        yield 'moved' => [[new FakeItem('a'), FakeItem::localFile('Intro.mp3', 'Someone'), new FakeItem('b')]];
+        yield 'renamed' => [[FakeItem::localFile('Opening.mp3', 'Someone'), new FakeItem('a'), new FakeItem('b')]];
+        yield 'by someone else' => [[FakeItem::localFile('Intro.mp3', 'Lune'), new FakeItem('a'), new FakeItem('b')]];
+        yield 'of another kind' => [[FakeItem::episode('Intro.mp3', 'Someone'), new FakeItem('a'), new FakeItem('b')]];
+        yield 'one more' => [[FakeItem::localFile('Intro.mp3', 'Someone'), new FakeItem('a'), new FakeItem('b'), FakeItem::unavailable()]];
+        yield 'all gone' => [[new FakeItem('a'), new FakeItem('b')]];
+    }
+
+    /** @param list<FakeItem> $items */
+    #[Test]
+    #[DataProvider('otherEntriesChanged')]
+    public function sync_one_reloads_when_only_the_other_entries_changed_with_the_old_snapshot(array $items): void
+    {
+        $tracks = [FakeSource::track('a'), FakeSource::track('b')];
+        $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1',
+            [FakeItem::localFile('Intro.mp3', 'Someone'), new FakeItem('a'), new FakeItem('b')])], $tracks));
+        $this->sync->syncAll($this->user);
+        $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1', $items)], $tracks));
+
+        $this->sync->syncOne($this->indexed('set'));
+
+        self::assertSame([['playlist' => 'set', 'snapshot_changed' => false, 'items_changed' => true]], $this->reloads());
+        $expected = [];
+        foreach ($items as $position => $item) {
+            if (null !== $item->other) {
+                $expected[] = ['Set', $position, $item->other->value, '' === $item->track ? null : $item->track, $item->by];
+            }
+        }
+        self::assertSame($expected, $this->connection()->fetchAllNumeric(
+            'SELECT p.name, o.position, o.kind, o.name, o.made_by FROM playlist_other_entry o JOIN playlist p ON p.id = o.playlist_id ORDER BY o.position'));
+        self::assertSame([[[] !== $expected]], $this->connection()->fetchAllNumeric('SELECT holds_other_entries FROM playlist'));
+    }
+
+    #[Test]
+    public function sync_one_leaves_a_playlist_with_the_same_tracks_and_other_entries_alone(): void
+    {
+        $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1',
+            [FakeItem::localFile('Intro.mp3', 'Someone'), new FakeItem('a'), FakeItem::unavailable()])], [FakeSource::track('a')]));
+        $this->sync->syncAll($this->user);
+
+        $this->sync->syncOne($this->indexed('set'));
+
+        self::assertSame([], $this->reloads());
+    }
+
+    #[Test]
+    public function sync_one_writes_the_rows_of_a_playlist_indexed_before_they_were_kept(): void
+    {
+        $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1', [FakeItem::localFile('Intro.mp3'), new FakeItem('a')])],
+            [FakeSource::track('a')]));
+        $this->sync->syncAll($this->user);
+        $this->connection()->executeStatement('DELETE FROM playlist_other_entry');
+
+        $this->sync->syncOne($this->indexed('set'));
+
+        self::assertSame([['Set', 0, 'local_file', 'Intro.mp3']], $this->otherEntryRows());
+    }
+
+    /** @return list<list<mixed>> name, position, kind and name of every other entry */
+    private function otherEntryRows(): array
+    {
+        return $this->connection()->fetchAllNumeric(
+            'SELECT p.name, o.position, o.kind, o.name FROM playlist_other_entry o JOIN playlist p ON p.id = o.playlist_id ORDER BY p.name, o.position');
     }
 
     #[Test]
@@ -648,6 +718,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
             new RecordingResolver(new DbalRecordingStore($connection)),
             new DbalLikedSongStore($connection),
             new DbalFoundOnStore($connection),
+            new DbalOtherEntryStore($connection),
             new AudioFeatureFill($provider, new DbalAudioFeatureStore($connection), 2),
             new DbalTransaction($connection),
             new DoctrineUnitOfWork($this->entityManager()),

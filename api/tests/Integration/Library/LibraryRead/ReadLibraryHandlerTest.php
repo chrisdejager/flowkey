@@ -20,6 +20,7 @@ use App\Library\Domain\SnapshotId;
 use App\Library\Domain\TrackReference;
 use App\Library\Infrastructure\Dbal\DbalAudioFeatureStore;
 use App\Library\Infrastructure\Dbal\DbalFoundOnStore;
+use App\Library\Infrastructure\Dbal\DbalOtherEntryStore;
 use App\Library\Infrastructure\Dbal\DbalLikedSongStore;
 use App\Library\Infrastructure\Dbal\DbalRecordingStore;
 use App\Library\Infrastructure\Doctrine\DoctrinePlaylistRepository;
@@ -262,6 +263,7 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
             new RecordingResolver(new DbalRecordingStore($connection)),
             new DbalLikedSongStore($connection),
             new DbalFoundOnStore($connection),
+            new DbalOtherEntryStore($connection),
             new AudioFeatureFill($provider ?? new FakeAudioFeatureProvider($this->source), new DbalAudioFeatureStore($connection), 50),
             new DbalTransaction($connection),
             new DoctrineUnitOfWork($this->entityManager()),
