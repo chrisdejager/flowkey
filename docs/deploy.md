@@ -18,9 +18,13 @@ flowchart LR
         nginx[nginx<br/>built app + /api] --> php[php<br/>PHP-FPM, prod]
         php --> db[(db)]
         php --> vol[(fake-source volume)]
+        worker[worker<br/>messenger:consume library_reads] --> db
+        worker --> vol
         db -. "pg_dump before each deploy of main" .-> dumps[(/var/apps/deploy-backups/<br/>flowkey--main/)]
     end
     ghcr -. pull .-> server
+    php -- "main only" --> spotify[(Spotify Web API<br/>and accounts service)]
+    worker -- "main only" --> spotify
     dj([DJ]) -- HTTPS --> host
     job -. "commit status 'deploy'<br/>with the URL" .-> pr([pull request])
 ```
@@ -79,19 +83,31 @@ gh secret   set PREVIEW_SSH_KEY         -R chrisdejager/flowkey < preview_key
 
 Until `PREVIEW_SSH_HOST` is set, `prod-images.yml` builds and pushes the images and skips the deploy.
 
-On the server, `main` as the environment `flowkey`, and basic auth for the environment and every preview (a hash,
-never the password itself; only a person sets it; it takes effect at the next deploy of each branch). How to dump is
-not set here: it is the `dump` service in `compose.deploy.yml`.
+On the server, `main` as the environment `flowkey`. How to dump is not set here: it is the `dump` service in
+`compose.deploy.yml`.
 
 ```bash
 printf 'main flowkey\n' > /var/apps/deploy-config/flowkey/environments
-printf 'dj:%s\n' "$(openssl passwd -apr1)" > /var/apps/deploy-config/flowkey/htpasswd
 ```
 
 The shared `.env` may stay empty. `DB_PASSWORD` may be set there (the database is only reachable inside the preview's
 network anyway), with two catches: PostgreSQL reads it only when it creates an
 empty database, so a preview that already exists keeps its old password and must be removed (`compose-deploy remove`) to
 pick it up; and it goes unescaped into `DATABASE_URL`, so use letters and digits only.
+
+### Basic auth
+
+Chris's choice (2026-12-16): on every preview, which runs on fakes where anyone gets in as "Test DJ"; off on `main`,
+where the Spotify login and Spotify's tester list are the way in. compose-deploy cannot do that yet: it has one
+`htpasswd` per repo (its `docs/reference.md`, *Configuration per app*). When
+`/var/apps/deploy-config/flowkey/htpasswd` exists, every preview **and** `main` ask for it; without it, all of them
+are public. The previews need it, so it stays, and covers `main` too until compose-deploy can leave an environment
+out (step 4 below). A person sets it (a hash, never the password itself); it takes effect at the next deploy of each
+branch:
+
+```bash
+printf 'dj:%s\n' "$(openssl passwd -apr1)" > /var/apps/deploy-config/flowkey/htpasswd
+```
 
 ### Spotify, before `main` leaves the fakes
 
@@ -122,7 +138,10 @@ pick it up; and it goes unescaped into `DATABASE_URL`, so use letters and digits
    `TOKEN_ENCRYPTION_KEYS` is JSON, key id → 32 random bytes in base64, in single quotes so compose takes it as it is.
    The key is outside the database and the repo, so a database dump holds no usable token. Keep a copy elsewhere (a
    password manager): without it the stored tokens cannot be opened and everyone logs in again; nothing else is lost.
-4. **Deploy `main`.** The first start purges the fake test data (above); the login leads to Spotify, and his first
+4. **Basic auth off on `main`** (*Basic auth* above): needs auth per environment in compose-deploy, which it does not
+   have yet (its `CLAUDE.md` lists per-environment config as "maybe later"). Until then `main` keeps the repo's basic
+   auth in front of the Spotify login.
+5. **Deploy `main`.** The first start purges the fake test data (above); the login leads to Spotify, and his first
    login queues the read of his library for the worker (`compose-deploy logs flowkey main | grep library_read`).
 
    Since slices 4 and 5 of phase 2, insert and remove change her Spotify playlists and the player bar controls her

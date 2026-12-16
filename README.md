@@ -8,7 +8,7 @@ what came before and after. Insert a track with one click; the change lands in S
 - Where it is going: [`docs/roadmap.md`](docs/roadmap.md)
 - How we work on it: [`AGENTS.md`](AGENTS.md)
 
-Status: phase 1 (interaction, offline) — building the slices.
+Status: phase 2 (Spotify) — closing the phase.
 
 ## Run it
 
