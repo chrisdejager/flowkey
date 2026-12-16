@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Library\Console;
 
+use App\Library\Application\Port\OtherEntryKind;
+use App\Library\Infrastructure\Fake\FakeItem;
 use App\Library\Infrastructure\Fake\FakeSourceStore;
 use App\Tests\Integration\DatabaseTestCase;
 use App\Tests\Support\TestUser;
@@ -39,6 +41,29 @@ final class FixtureCommandsTest extends DatabaseTestCase
         self::assertStringContainsString('Read 12 playlists (0 new, 0 changed) and 29 Liked songs.', self::oneLine($read));
         self::assertSame($versions, $this->connection()->fetchFirstColumn('SELECT version FROM playlist ORDER BY id'));
         self::assertSame(12, $this->connection()->fetchOne('SELECT count(*) FROM playlist'));
+    }
+
+    /**
+     * The preview's sample: the export plus extra-playlists.json, one set with a local file, an episode and a track
+     * Spotify removed, each between tracks of the export (slice 8's greyed rows).
+     */
+    #[Test]
+    public function seed_adds_the_extra_playlist_with_other_entries_to_the_library_sample(): void
+    {
+        $seed = $this->command('flowkey:fake-source:seed');
+
+        self::assertSame(0, $seed->execute(['directory' => '../fixtures/library-sample']));
+        self::assertStringContainsString('The fake source holds the 159 playlists of ../fixtures/library-sample.', self::oneLine($seed));
+        $store = self::getContainer()->get(FakeSourceStore::class);
+        self::assertInstanceOf(FakeSourceStore::class, $store);
+        $state = $store->load();
+        $friday = $state->playlist('perjantaitanssit_26_9_2025');
+        self::assertSame('Perjantaitanssit 26.9.2025', $friday->name);
+        $kinds = array_map(static fn (FakeItem $item): ?OtherEntryKind => $item->other, $friday->items);
+        self::assertSame([1 => OtherEntryKind::LocalFile, 4 => OtherEntryKind::Episode, 7 => OtherEntryKind::Unavailable], array_filter($kinds));
+        foreach (array_diff_key($friday->items, array_filter($kinds)) as $track) {
+            self::assertTrue($state->hasTrack($track->track), $track->track.' is a track of the export');
+        }
     }
 
     #[Test]

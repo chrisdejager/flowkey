@@ -115,8 +115,12 @@ worktree `../flowkey-slice` on `slice/08-other-entries` (`docs/debugging.md`, *A
 
 ## Known gaps
 
-- The Exportify importer (the fixtures) still knows no local files or episodes, so the preview's sample has no
-  playlist with greyed rows; the fake's `state.json` (`docs/debugging.md`) and the tests have them.
+- **Closed 2026-12-16** (Chris, follow-up on `followup/pcntl`): the preview's sample has a playlist with greyed rows,
+  `Perjantaitanssit 26.9.2025` in `fixtures/library-sample/extra-playlists.json` (a local file, an episode and a removed
+  track between tracks of the sample), which `flowkey:fake-source:seed` adds after the import (`ExtraPlaylists`); the
+  importer is as it was. What the gap was: the Exportify importer (the fixtures) knows no local files or episodes, so
+  the preview's sample had no playlist with greyed rows; the fake's `state.json` (`docs/debugging.md`) and the tests
+  have them.
 - A playlist indexed before this slice shows its other entries only after the next library read or refresh on return
   (the migration's snapshot id makes sure that one reads it).
 - **A deploy during a read.** An old worker still reading while the migration runs can write a playlist's real

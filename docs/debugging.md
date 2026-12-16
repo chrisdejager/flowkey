@@ -110,8 +110,9 @@ normal requests and test runs pay nothing.
 
 ## Reproduce a problem locally
 
-- `make fixtures` resets the fake source to `fixtures/library-sample/` (the real-shaped sample; tests use
-  `fixtures/exportify-sample/`); log in (the first login reads it) or click "Refresh" to read it into the index through
+- `make fixtures` resets the fake source to `fixtures/library-sample/` (the real-shaped sample, plus the set
+  `Perjantaitanssit 26.9.2025` from its `extra-playlists.json`, with a local file, an episode and a removed track as
+  greyed rows; tests use `fixtures/exportify-sample/`); log in (the first login reads it) or click "Refresh" to read it into the index through
   the real sync, so every session starts from the same state. Locally, "Log in with Spotify" logs in the fake
   identity "Test DJ" (`FLOWKEY_SOURCE=fake` in `api/.env`).
 - The fake source's whole state is `api/var/fake-source/state.json`, readable JSON: look at it, or edit it and run

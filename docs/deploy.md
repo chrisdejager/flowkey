@@ -51,7 +51,7 @@ flowchart LR
     exists: the defaults of `api/.env` in the image (fakes, plain HTTP, a fixed token key for the fake source's fake
     tokens).
 - **Start of php** (`docker/php/prod-entrypoint.sh`): migrations; then, on fakes, the fake source seeded from
-  `fixtures/library-sample` the first time only, and on any other source `flowkey:fake-data:purge`, every start: it
+  `fixtures/library-sample` (with the greyed-rows set of its `extra-playlists.json`) the first time only, and on any other source `flowkey:fake-data:purge`, every start: it
   removes whatever the fake source left (users who only logged in on fakes with all their rows, the fake references,
   recordings no source knows any more), so the fixtures never mix with her library; a no-op once it is gone. It reads
   no library: the first login queues that read for the worker. So her inserts and removes survive a redeploy;
