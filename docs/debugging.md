@@ -73,7 +73,10 @@ sequenceDiagram
   taken over ends quietly (`library_read.taken_over` in the worker's log). The dev worker handles one message and
   restarts (`--limit=1`), so it runs the code as it is now, one step at a time; but a worker that was already waiting
   when a constructor changed fails its next message (`ArgumentCountError`, the read stays `queued` until it stalls):
-  `docker compose restart worker` after such a change.
+  `docker compose restart worker` after such a change. A stop (`docker compose stop worker`, a deploy) ends the
+  worker once the message it is on is done (`pcntl`): exit code 0, and in the preview's or the server's log
+  `Received signal 3.` (SIGQUIT, the image's stop signal; 15 for SIGTERM) and `Stopping worker.` from the `messenger`
+  channel, which the dev log leaves out. An exit code 137 means Docker killed it after `stop_grace_period`.
 - A busy source inside a read is waited out: `index.source_busy` (`retry_after`, `wait` 1 to 3) before each wait,
   never longer than 60 s at once. On `main` the `spotify.call` line before it has status `429`.
 - The index sync logs its progress at info, so a long refresh is visibly not hung: `index.playlist_synced` per playlist

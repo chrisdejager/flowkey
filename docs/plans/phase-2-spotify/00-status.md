@@ -84,9 +84,11 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - 2026-12-16 (Chris, slice 5): at the end of a track the app does not know what Spotify plays (a track from a playlist
   goes on to her next one), so the bar greys out, keeps the track, says neither playing nor stopped, and its button
   visibly plays that track again from the start (restart icon, "Play again from the start").
+- 2026-12-16 (Chris): pcntl in the php image (both stages), so a deploy stops the worker after the step it is on
+  instead of killing it, and the read goes on with the next step at once. With it `SystemSleeper` waits out a busy
+  source whole when a signal arrives, and the worker's `stop_grace_period` goes from 90 s to 120 s (a step plus a wait
+  or two). [Follow-up log](slices/followup-pcntl.md).
 
 ## Assumptions and open questions
-- Asked Chris (2026-12-16, slice 3): add `pcntl` to the php image so the worker stops between steps on SIGTERM? Without
-  it a deploy pauses a read for up to about 6.5 minutes instead of one step (slice 3 log, *Known gaps*).
 - Asked Chris (2026-12-16, slice 5): is the restart icon on the ended player bar clear enough, or should it show
   visible text ("Play again from the start" is only its label and title now)?

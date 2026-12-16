@@ -102,7 +102,9 @@ done; closing the page does not stop it") and "Refresh" ("she can keep working m
 
 ## Known gaps
 
-- **A deploy pauses a read for up to about 6.5 minutes, not one step.** The php image has no `pcntl`, so
+- **Closed 2026-12-16** ([follow-up: pcntl](followup-pcntl.md)): the php image has `pcntl`, so the worker finishes the
+  step it is on and stops; a step that outlasts `stop_grace_period` (now 120 s) is still killed and redelivered. What
+  the gap was: **a deploy pauses a read for up to about 6.5 minutes, not one step.** The php image has no `pcntl`, so
   `messenger:consume` does not stop on SIGTERM between two steps: Docker kills it after `stop_grace_period` (90 s), and
   the step it was on is handed to the next worker after `redeliver_timeout` (5 minutes). The read goes on where the
   index stopped, as the slice asks ("a deploy only pauses it"). With `pcntl` in `docker/php/Dockerfile` the worker

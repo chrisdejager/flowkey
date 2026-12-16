@@ -74,8 +74,11 @@ flowchart LR
   `library_reads`), the worker consumes it. A read goes in steps of about a minute (`PlaylistIndexSync::readStep`):
   each step lists her playlists, walks past the ones that are current, reads the changed ones until its deadline,
   writes the progress to the run after each playlist, and queues the next `ReadLibrary` for the same run; the last
-  step reads her Liked songs and marks the run done. A deploy stops the worker (the image has no `pcntl`, so it does
-  not stop on SIGTERM and Docker kills it after `stop_grace_period`); the step cut off is handed to the next worker
+  step reads her Liked songs and marks the run done. A deploy stops the worker: the php image has `pcntl`, so
+  `messenger:consume` handles Docker's stop signal (SIGQUIT, the `php:fpm` image's `STOPSIGNAL`, as it does SIGTERM),
+  finishes the step it is on and stops, and the next worker goes on with the next step at once. A busy-wait in that
+  step is waited out whole (`SystemSleeper`: a signal does not cut it short). A step that outlasts the worker's
+  `stop_grace_period` (120 s: the 60 s budget plus a wait or two) is killed, as before; it is handed to the next worker
   after the transport's `redeliver_timeout` (5 minutes) and goes on where the index stopped, a playlist being committed
   whole: a deploy only pauses a read. **One worker** (one replica of the `worker` service, one message at a time): a
   step can run longer than the 300 s `redeliver_timeout` (up to three waits of 60 s on the listing, the 60 s budget,

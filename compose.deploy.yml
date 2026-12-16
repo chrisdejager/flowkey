@@ -52,11 +52,13 @@ services:
 
   # Reads her library in the background (ReadLibrary from the table messenger_messages): the first read after her
   # first login, and "Refresh". The same image; it starts once php is healthy, so the migrations have run. A read goes
-  # in steps of about a minute, each its own message. A deploy stops the worker (the image has no pcntl, so
-  # messenger:consume does not stop on SIGTERM: Docker kills it after stop_grace_period); the step it was on is handed
-  # to the next worker after 5 minutes (redeliver_timeout) and carries on where the index stopped, so a deploy only
-  # pauses a read. One replica only: a step can outlast redeliver_timeout (waits for a busy Spotify), and a second
-  # worker would then take up the same step and read the run twice (docs/architecture.md).
+  # in steps of about a minute, each its own message. A deploy stops the worker: with pcntl in the image
+  # messenger:consume finishes the step it is on and stops, and the next worker carries on with the next step at once.
+  # stop_grace_period covers a step (its 60 s budget and the playlist it is on) plus a wait or two for a busy Spotify
+  # (Retry-After, usually up to 30 s); a step still waiting after that is killed, handed to the next worker after
+  # 5 minutes (redeliver_timeout) and carries on where the index stopped, so a deploy only pauses a read. One replica
+  # only: a step can outlast redeliver_timeout (waits for a busy Spotify), and a second worker would then take up the
+  # same step and read the run twice (docs/architecture.md).
   worker:
     image: ghcr.io/chrisdejager/flowkey-prod-php:${DEPLOY_SHA:-local}
     entrypoint: ["docker-php-entrypoint"]
@@ -64,7 +66,7 @@ services:
     env_file: *instance-settings
     environment: *php-environment
     restart: unless-stopped
-    stop_grace_period: 90s
+    stop_grace_period: 120s
     volumes:
       - fake-source:/app/var/fake-source
     depends_on:

@@ -33,8 +33,8 @@ flowchart LR
   context `app`, so the php image has one Dockerfile for dev and prod. Tag: the commit sha; for a pull request its head
   commit.
 - **`compose.deploy.yml`**: nginx, php, the `worker` (the same php image running `messenger:consume library_reads`:
-  it reads a library after a login or "Refresh"; it restarts every hour and waits up to 90 s for a read on its way at
-  a stop), db and two volumes (database, fake source state). It is the only file the server gets.
+  it reads a library after a login or "Refresh"; it restarts every hour, and at a stop finishes the step of a read it is
+  on, waiting up to 120 s for it), db and two volumes (database, fake source state). It is the only file the server gets.
 - **Settings**, two kinds (compose-deploy's `docs/reference.md`, *Configuration per app*):
   - `/var/apps/deploy-config/flowkey/.env`: the repo's one `.env`, shared by `main` and every preview, passed with
     `--env-file`, so `compose.deploy.yml` can use its values (`${DB_PASSWORD}`). Only what is the same everywhere.
