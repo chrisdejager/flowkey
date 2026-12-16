@@ -9,7 +9,7 @@ Mode: autopilot (since 2026-12-15). Slices on the session branch `claude/modest-
 needs Chris's go-ahead in a cloud session).
 
 ## Resume here
-Gates 1–4 approved. Slices 1–3 done (slice 3: reviewed, review fixes in, full run green on `d7de664`). Next: slice 4
+Gates 1–4 approved. Slices 1–4 done (slice 4: reviewed twice, review fixes in, full run green on `5879df6`). Next: slice 5
 (`04-slices.md`), one slice-builder and then one reviewer (both Opus, effort high), base for the gates the last commit
 before the slice. The slice-builder works in one git worktree on a local branch, slices one after another
 (`docs/debugging.md`, *A slice in a git worktree*); the orchestrator fast-forwards the session branch to it. Before
@@ -22,7 +22,7 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - [x] 1. Login and first read on fakes — [log](slices/01-login-and-first-read.md)
 - [x] 2. Spotify login and reading her library — [log](slices/02-spotify-login-and-reading.md)
 - [x] 3. Reading in steps, with progress — [log](slices/03-reading-in-steps.md)
-- [ ] 4. Insert and remove in her Spotify playlists
+- [x] 4. Insert and remove in her Spotify playlists — [log](slices/04-insert-and-remove.md)
 - [ ] 5. Playing in her Spotify app
 - [ ] 6. Suggestions notice
 - [ ] 7. Expired and revoked access
@@ -80,3 +80,7 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 ## Assumptions and open questions
 - Asked Chris (2026-12-16, slice 3): add `pcntl` to the php image so the worker stops between steps on SIGTERM? Without
   it a deploy pauses a read for up to about 6.5 minutes instead of one step (slice 3 log, *Known gaps*).
+- Asked Chris (2026-12-16, slice 4): a playlist with an entry Spotify returns as an empty track (a track it removed
+  entirely: no name, no id) is read-only for now, like local files and episodes; greyed, inert placeholder rows would
+  need a playlist entry without a source reference (a domain-model change), proposed for a later phase. Chris had asked
+  for greyed rows instead of refusing; tracks unavailable in her market still come with an id and are normal tracks.
