@@ -11,10 +11,10 @@ needs Chris's go-ahead in a cloud session).
 ## Resume here
 Gates 1–4 approved. Slices 1–3 done (slice 3: reviewed, review fixes in, full run green on `d7de664`). Next: slice 4
 (`04-slices.md`), one slice-builder and then one reviewer (both Opus, effort high), base for the gates the last commit
-before the slice. At its start ask Chris the slice 4 question under *Assumptions and open questions*. The
-slice-builder works in one git worktree on a local branch, slices one after another (`docs/debugging.md`, *A slice in
-a git worktree*); the orchestrator fast-forwards the session branch to it. Before `main` leaves the fakes Chris sets
-up the Spotify dashboard and `flowkey--main.env` (`docs/deploy.md`); `main` is not handed to her before slices 4–5.
+before the slice. The slice-builder works in one git worktree on a local branch, slices one after another
+(`docs/debugging.md`, *A slice in a git worktree*); the orchestrator fast-forwards the session branch to it. Before
+`main` leaves the fakes Chris sets up the Spotify dashboard and `flowkey--main.env` (`docs/deploy.md`); `main` is not
+handed to her before slices 4–5.
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
@@ -74,9 +74,9 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - 2026-12-15 (Chris): a slice-builder works in its own git worktree, so its work in progress stays out of the main
   checkout; one worktree, slices one after another (parallel slices would save about 1.5–2 hours over slices 3–7, not
   worth a per-worktree e2e preview and a branch per slice).
+- 2026-12-16 (Chris, before slice 4): a playlist that holds a local file or an episode is refused for insert and
+  remove for now (mapping its positions to Spotify's is out of scope); it still reads and shows as before.
 
 ## Assumptions and open questions
-- Slice 4, ask Chris at its start: the index leaves local files and episodes out, so positions after one differ from
-  Spotify's; a targeted insert or remove there must map positions or refuse such playlists (slice 2 log, *Known gaps*).
 - Asked Chris (2026-12-16, slice 3): add `pcntl` to the php image so the worker stops between steps on SIGTERM? Without
   it a deploy pauses a read for up to about 6.5 minutes instead of one step (slice 3 log, *Known gaps*).
