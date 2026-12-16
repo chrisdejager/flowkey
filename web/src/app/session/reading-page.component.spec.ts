@@ -145,6 +145,17 @@ describe('ReadingPageComponent', () => {
     http.expectOne('/api/sync').flush(read('queued'));
   });
 
+  it('sends her to the login screen when Spotify no longer accepts her login', async () => {
+    const fixture = await render();
+    http.expectOne('/api/sync').flush(read('failed', 'login_required'));
+    const root = await shown(fixture);
+
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/login');
+    expect(root.querySelector('[role=alert]')).toBeNull();
+    await vi.advanceTimersByTimeAsync(2000);
+    http.expectNone('/api/sync');
+  });
+
   it('shows a failed question with its request id', async () => {
     const fixture = await render();
     http.expectOne('/api/sync').flush({ error: 'boom', requestId: 'r-7' }, { status: 500, statusText: 'Server Error' });

@@ -5,6 +5,7 @@ import { FlowkeyApi } from '../api/flowkey-api';
 import { requestIdOf } from '../api/request-id';
 import { LibraryReadStatus } from '../api/types';
 import { READ_POLL_MS } from '../index/index.store';
+import { waitsForLogin } from './login-required';
 import { SessionStore } from './session.store';
 
 interface Problem {
@@ -15,8 +16,9 @@ interface Problem {
 /**
  * Route /reading: the waiting screen of her first library read (sessionGuard sends her here). It asks how the read is
  * doing every READ_POLL_MS while it is open and shows how many of her playlists are read, with a progress bar (one
- * without a value until they are listed); once it is done it loads her session anew and opens the picker. A failed
- * read, or a failed question, shows "Try again", which queues a read (none when one is on its way) and asks again.
+ * without a value until they are listed); once it is done it loads her session anew and opens the picker. A read
+ * stopped because Spotify no longer accepts her login sends her to the login screen. Another failed read, or a failed
+ * question, shows "Try again", which queues a read (none when one is on its way) and asks again.
  */
 @Component({
   imports: [DecimalPipe],
@@ -107,6 +109,8 @@ export class ReadingPageComponent {
       // A failed load is asked again by sessionGuard on the way to the picker.
       await this.session.load().catch(() => null);
       await this.router.navigateByUrl('/');
+    } else if (waitsForLogin(read)) {
+      await this.router.navigateByUrl('/login');
     } else if (state === 'failed') {
       this.problem.set({ text: 'Reading your library did not work.', requestId: null });
     } else {

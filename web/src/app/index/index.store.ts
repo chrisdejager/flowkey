@@ -1,7 +1,9 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
 import { FlowkeyApi } from '../api/flowkey-api';
 import { requestIdOf } from '../api/request-id';
 import { IndexStatus, LibraryReadStatus } from '../api/types';
+import { waitsForLogin } from '../session/login-required';
 
 /** How often a library read on its way is asked after: the reading screen asks as often. */
 export const READ_POLL_MS = 2000;
@@ -9,12 +11,14 @@ export const READ_POLL_MS = 2000;
 /**
  * The header's index: how many of her tracks have a key and BPM, and the Refresh button (a read of her whole library,
  * all her playlists and Liked songs, by the worker). While a refresh follows its read, `read` is the latest answer, so
- * the header shows how far it is; a read already on its way when the app loads is followed the same way. `refreshes` counts the finished refreshes, so the set page can read again what it
- * shows.
+ * the header shows how far it is; a read already on its way when the app loads is followed the same way. `refreshes`
+ * counts the finished refreshes, so the set page can read again what it shows. A read stopped because Spotify no
+ * longer accepts her login sends her to the login screen, as any other screen goes there then.
  */
 @Injectable({ providedIn: 'root' })
 export class IndexStore {
   private readonly api = inject(FlowkeyApi);
+  private readonly router = inject(Router);
   private readonly statusState = signal<IndexStatus | null>(null);
   private readonly refreshingState = signal(false);
   private readonly errorState = signal<{ readonly requestId: string | null } | null>(null);
@@ -78,7 +82,12 @@ export class IndexStore {
     this.errorState.set(null);
     try {
       await start();
-      if (!(await this.readDone())) {
+      const read = await this.readEnded();
+      if (waitsForLogin(read)) {
+        void this.router.navigateByUrl('/login');
+        return;
+      }
+      if (read.state !== 'done') {
         // The read failed in the worker: no request of hers failed, so there is no request id to show.
         this.errorState.set({ requestId: null });
         return;
@@ -93,13 +102,13 @@ export class IndexStore {
     }
   }
 
-  /** Follows the queued read until it ends: true when it is done, false when it failed. */
-  private async readDone(): Promise<boolean> {
+  /** Follows the queued read until it ends: done or failed. */
+  private async readEnded(): Promise<LibraryReadStatus> {
     for (;;) {
       const read = await this.api.libraryRead();
       this.readState.set(read);
       if (!onItsWay(read)) {
-        return read.state === 'done';
+        return read;
       }
       await pause();
     }

@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
 import { IndexStore, READ_POLL_MS } from './index.store';
 
 describe('IndexStore', () => {
@@ -8,7 +9,7 @@ describe('IndexStore', () => {
   let http: HttpTestingController;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
     store = TestBed.inject(IndexStore);
     http = TestBed.inject(HttpTestingController);
   });
@@ -185,6 +186,20 @@ describe('IndexStore', () => {
     expect(store.refreshing()).toBe(false);
     expect(store.refreshes()).toBe(0);
     expect(store.read()).toBeNull();
+  });
+
+  it('sends her to the login screen when Spotify no longer accepts her login during a read, without an error', async () => {
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    const refreshing = store.refresh();
+    http.expectOne('/api/commands/refresh-index').flush(null, { status: 204, statusText: 'No Content' });
+    await tick();
+    http.expectOne('/api/sync').flush(read('failed', 'login_required'));
+    await refreshing;
+
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/login');
+    expect(store.error()).toBeNull();
+    expect(store.refreshing()).toBe(false);
+    expect(store.refreshes()).toBe(0);
   });
 
   it('shows a failed refresh with its request id and does not count it', async () => {

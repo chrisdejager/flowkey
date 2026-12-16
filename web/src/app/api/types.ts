@@ -208,6 +208,6 @@ export interface LibraryReadStatus {
   readonly likedSongs: boolean;
   /** ISO 8601 in UTC, set once the read is done or failed. */
   readonly finishedAt: string | null;
-  /** Why it failed: `source_error`, `source_busy` or `stalled`; null unless failed. */
+  /** Why it failed: `source_error`, `source_busy`, `stalled` or `login_required` (waitsForLogin); null unless failed. */
   readonly error: string | null;
 }
