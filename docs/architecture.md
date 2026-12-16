@@ -106,8 +106,9 @@ flowchart LR
   but has not played since it started) play asks `GET /me/player/devices` once and retries on the first device that
   is not restricted, with its `device_id`; none, or the same refusal again, is `NoActiveDevice` (`409
   no_active_device`). Pause and seek do not retry. A `403` on pause means Spotify is paused already (she paused it
-  outside Flowkey), so pause counts as done. Any other refusal is `SpotifyRefused` with its status and reason
-  (`SpotifyJson::errorReason`, also in the call log). No call ever asks what plays. `main` has no key/BPM provider, so the fill step is skipped (door 4 of phase 2).
+  outside Flowkey), so pause counts as done. A `401` on any call is `NotLoggedIn` (`401 not_logged_in`, in the worker
+  `login_required`): Spotify no longer accepts her access token, as when she removed Flowkey's access in her account.
+  Any other refusal is `SpotifyRefused` with its status and reason (`SpotifyJson::errorReason`, also in the call log). No call ever asks what plays. `main` has no key/BPM provider, so the fill step is skipped (door 4 of phase 2).
 - Changes are checked against the source first: Spotify ignores the snapshot id on a write (spike 2), so right before
   an insert or remove `PlaylistIndexSync::ensureCurrent` reads the playlist's items and compares them, in order, with
   the index; when they differ it reloads the playlist and answers `409 playlist_changed`. The check and the write
@@ -182,7 +183,7 @@ the protection against cross-site requests, as a cross-site form cannot send JSO
 | `GET /api/auth/callback?code&state` | `CallbackAuthenticator`: checks `state`, `LogIn` (exchange, profile, user and source account), logs in with remember-me, queues the first library read unless one is done, `302 /`. A refusal goes `302 /login?error=not_allowed` (not an allowed tester) or `?error=login_failed` |
 | `POST /api/auth/logout` | Ends the session and the remember-me cookie; `204`. Records `app_user.logged_out_at`, which is in the remember-me signature and in `SecurityUser::isEqualTo`, so every other cookie and session of hers from before ends too |
 | `GET /api/me` | `{name, testData, library: reading\|ready}`: who is logged in, whether this runs on fakes (the banner), whether her first read is done |
-| `GET /api/sync` | Her latest library read `{state: queued\|running\|done\|failed, playlistsDone, playlistsTotal, likedSongs, finishedAt, error}` (`playlistsTotal` null until a step listed them; `error` `source_error`, `source_busy` or `stalled`); a read that has stalled shows as `failed` / `stalled`, so the screens offer "Try again". `404` before the first. The reading screen and "Refresh" ask every 2 s while one is on its way |
+| `GET /api/sync` | Her latest library read `{state: queued\|running\|done\|failed, playlistsDone, playlistsTotal, likedSongs, finishedAt, error}` (`playlistsTotal` null until a step listed them; `error` `source_error`, `source_busy`, `stalled` or `login_required`); a read that has stalled shows as `failed` / `stalled`, so the screens offer "Try again". `404` before the first. The reading screen and "Refresh" ask every 2 s while one is on its way |
 | `GET /api/playlists` | Her playlists to open as source playlist (name, track count, editable) |
 | `GET /api/playlists/{id}` | One playlist with its snapshot id, `editable` (Flowkey may insert and remove) and `holdsOtherEntries` (hers, but read-only for a local file, an episode or a track Spotify removed), and every item: position, title, artists, key, BPM, duration, labels, found year, source reference. Serves the source playlist and an opened playlist in mode Playlists |
 | `GET /api/playlists/{id}/items/{position}/suggestions?labels=…&sort=found\|release\|bpm` | Matches for the track at that position (Matching rules), each with its duration; a bad `labels` or `sort` answers `400 invalid_query` |
@@ -342,7 +343,8 @@ Query outlines:
   source before its transaction opens). Tokens are sealed by `TokenCipher` (XChaCha20-Poly1305, a random nonce per
   value, the key id in front and authenticated) with keys from `TOKEN_ENCRYPTION_KEYS`, never stored in the database;
   tokens no configured key opens are `TokensNotReadable`, which `AccessTokens` turns into `NotLoggedIn` (`401`): she
-  logs in again.
+  logs in again. A refresh the source refuses (`LoginRefused`: the refresh token is dead, or she removed Flowkey's
+  access) is `NotLoggedIn` the same way.
 - **Suggestions**: `audio_features` with `status = found` and `camelot_key = ANY(:neighbours)` (the key part of index
   `audio_features_key_bpm`) → `recording`, left joined to her `bpm_correction`, filtered on the corrected BPM
   `af.bpm * coalesce(factor, 1) BETWEEN :low AND :high` (see *Corrected BPM*) → its `source_reference`s in the source
@@ -491,14 +493,16 @@ sequenceDiagram
 
 A failed read is marked `failed` with `error = source_busy` (the source stayed busy after three waits) or
 `source_error` and logged; the message is not retried (`max_retries: 0`), "Try again" or "Refresh" queues a new one,
-which skips the playlists already read.
+which skips the playlists already read. A read the source stops because it no longer accepts her login
+(`NotLoggedIn`) is marked `failed` with `error = login_required`, without an error for Messenger.
 
 ## Debugging & observability
 
 - Request id (`X-Request-Id`, taken from the request or generated) in every response, error body and log line.
 - Monolog JSON to stderr; a Messenger middleware logs each command: name, payload, duration, outcome (`queued` when
   it went to the worker's transport). The worker logs `library_read.step` per step (read id, user, playlists done of
-  all, Liked songs), `library_read.done` (read id, user, trigger, playlists, seconds) or `library_read.failed`, and
+  all, Liked songs), `library_read.done` (read id, user, trigger, playlists, seconds), `library_read.failed` or
+  `library_read.login_required`, and
   `index.source_busy` per wait; `make worker-logs` follows it.
 - The fake adapters log every call at `info` (`fake_source.insert`, `fake_player.play`), so a session shows what
   Spotify would have received. The Spotify adapter logs every call as `spotify.call` (method, path with ids and query,

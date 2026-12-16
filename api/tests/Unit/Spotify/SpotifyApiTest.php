@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Spotify;
 
+use App\Shared\Application\NotLoggedIn;
 use App\Shared\Application\SourceBusy;
 use App\Spotify\SpotifyApi;
 use App\Spotify\SpotifyRefused;
@@ -148,6 +149,36 @@ final class SpotifyApiTest extends TestCase
         yield 'bad request' => [400];
         yield 'a redirect it should not send' => [302];
         yield 'the first status that is no success' => [300];
+    }
+
+    /** @return iterable<string, array{\Closure(SpotifyApi): mixed, string}> */
+    public static function calls(): iterable
+    {
+        yield 'a read' => [static fn (SpotifyApi $api): mixed => $api->get('me/playlists'), 'GET /v1/me/playlists'];
+        yield 'a change' => [static fn (SpotifyApi $api): mixed => $api->send('POST', 'playlists/7dLMMa2dQ3tMcEq8cXEDvh/items', []), 'POST /v1/playlists/7dLMMa2dQ3tMcEq8cXEDvh/items'];
+        yield 'a player command' => [static function (SpotifyApi $api): mixed {
+            $api->put('me/player/pause');
+
+            return null;
+        }, 'PUT /v1/me/player/pause'];
+    }
+
+    /** @param \Closure(SpotifyApi): mixed $call */
+    #[Test]
+    #[DataProvider('calls')]
+    public function a_token_spotify_no_longer_accepts_means_she_has_to_log_in_again(\Closure $call, string $request): void
+    {
+        $api = SpotifyTesting::api([SpotifyTesting::json(['error' => ['status' => 401, 'message' => 'Invalid access token']], 401)]);
+
+        try {
+            $call($api);
+            self::fail('A 401 should be NotLoggedIn.');
+        } catch (NotLoggedIn $notLoggedIn) {
+            self::assertSame('Spotify no longer accepts her access token: she has to log in again.', $notLoggedIn->getMessage());
+            $refused = $notLoggedIn->getPrevious();
+            self::assertInstanceOf(SpotifyRefused::class, $refused);
+            self::assertSame(\sprintf('Spotify refused %s with 401.', $request), $refused->getMessage());
+        }
     }
 
     #[Test]

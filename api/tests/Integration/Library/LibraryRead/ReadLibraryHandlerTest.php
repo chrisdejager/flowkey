@@ -156,6 +156,21 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
     }
 
     #[Test]
+    public function a_source_that_no_longer_accepts_her_login_fails_the_read_as_login_required(): void
+    {
+        $refused = $this->sourceThat(items: static fn () => throw new NotLoggedIn('Spotify no longer accepts her access token: she has to log in again.'));
+
+        // No exception for Messenger: her login is no failure of the worker, the next login queues a new read.
+        $this->step($this->handler(source: $refused));
+
+        self::assertSame(['failed', 'login_required'], $this->connection()->fetchFirstColumn("SELECT state FROM sync_run UNION ALL SELECT error FROM sync_run"));
+        self::assertSame(0, $this->queued());
+        self::assertSame([['read' => $this->readId, 'user' => TestUser::ID, 'trigger' => 'first_login']], $this->logged('library_read.login_required'));
+        self::assertSame([], $this->logged('library_read.failed'));
+        $this->assertNobodyActs();
+    }
+
+    #[Test]
     public function a_read_taken_over_while_its_step_ran_lets_the_step_end_quietly(): void
     {
         // The step ran longer than a read may stand still; a request marked it stalled and queued a new read.

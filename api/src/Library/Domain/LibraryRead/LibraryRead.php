@@ -23,10 +23,13 @@ final class LibraryRead
      */
     public const int STALLS_AFTER_SECONDS = 600;
 
+    /** The error of a read the source stopped because it no longer accepts her login: her next login reads again. */
+    public const string LOGIN_REQUIRED = 'login_required';
+
     private ReadState $state = ReadState::Queued;
     private ?\DateTimeImmutable $startedAt = null;
     private ?\DateTimeImmutable $finishedAt = null;
-    /** A code (source_error, source_busy, stalled), never content from the source. */
+    /** A code (source_error, source_busy, stalled, login_required), never content from the source. */
     private ?string $error = null;
     /** Null until the first step has listed her playlists. */
     private ?int $playlistsTotal = null;

@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Spotify;
 
 use App\Library\Application\Port\ChangeRefused;
 use App\Library\Application\Port\ItemsNotReadable;
+use App\Shared\Application\NotLoggedIn;
 use App\Shared\Application\SourceBusy;
 use App\Library\Domain\PlaylistReference;
 use App\Library\Domain\Position;
@@ -208,14 +209,24 @@ final class SpotifyMusicSourceTest extends TestCase
     #[Test]
     public function another_refusal_of_a_change_stays_a_refusal(): void
     {
-        $source = $this->source([SpotifyTesting::json(['error' => ['status' => 401]], 401)]);
+        $source = $this->source([SpotifyTesting::json(['error' => ['status' => 409]], 409)]);
 
         try {
             $source->insert(new PlaylistReference(Source::Spotify, self::PLAYLIST), new Position(0), new TrackReference(Source::Spotify, '4uLU6hMCjMI75M1A2tKUQC'));
-            self::fail('A 401 should stay a refusal.');
+            self::fail('A 409 should stay a refusal.');
         } catch (SpotifyRefused $refused) {
-            self::assertSame(401, $refused->status);
+            self::assertSame(409, $refused->status);
         }
+    }
+
+    #[Test]
+    public function a_token_spotify_no_longer_accepts_is_no_refused_change_but_a_login_again(): void
+    {
+        $source = $this->source([SpotifyTesting::json(['error' => ['status' => 401]], 401)]);
+
+        $this->expectException(NotLoggedIn::class);
+
+        $source->insert(new PlaylistReference(Source::Spotify, self::PLAYLIST), new Position(0), new TrackReference(Source::Spotify, '4uLU6hMCjMI75M1A2tKUQC'));
     }
 
     #[Test]

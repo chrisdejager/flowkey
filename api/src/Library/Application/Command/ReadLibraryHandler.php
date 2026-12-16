@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Library\Application\Command;
 
 use App\Library\Application\Sync\PlaylistIndexSync;
+use App\Library\Domain\LibraryRead\LibraryRead;
 use App\Library\Domain\LibraryRead\LibraryReadId;
 use App\Library\Domain\LibraryRead\LibraryReadRepository;
 use App\Shared\Application\ActingUser;
 use App\Shared\Application\CommandBus;
+use App\Shared\Application\NotLoggedIn;
 use App\Shared\Application\SourceBusy;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
@@ -21,8 +23,10 @@ use Psr\Log\LoggerInterface;
  *
  * A failing step marks the read failed (source_busy when the source stayed busy, else source_error) and goes on to
  * Messenger, which logs it and does not retry (max_retries 0): "Refresh" queues a new read, and the sync skips what
- * is current. A step for a finished read (a redelivery) does nothing; a read that is finished while its step runs (a
- * request took it over as stalled) lets the step end quietly. CommandLoggingMiddleware logs every step's duration.
+ * is current. A source that no longer accepts her login (NotLoggedIn) marks it failed with login_required and ends the
+ * step quietly: nothing in the worker went wrong, and her next login queues a new read (QueueLibraryReadHandler). A
+ * step for a finished read (a redelivery) does nothing; a read that is finished while its step runs (a request took it
+ * over as stalled) lets the step end quietly. CommandLoggingMiddleware logs every step's duration.
  */
 final readonly class ReadLibraryHandler
 {
@@ -91,6 +95,13 @@ final readonly class ReadLibraryHandler
         $read = $this->reads->get($id);
         if ($read->isFinished()) {
             $this->logger->info('library_read.taken_over', $context);
+
+            return;
+        }
+        if ($failure instanceof NotLoggedIn) {
+            $read->failed(LibraryRead::LOGIN_REQUIRED, $this->clock->now());
+            $this->reads->save($read);
+            $this->logger->warning('library_read.login_required', $context + ['trigger' => $read->trigger()->value]);
 
             return;
         }

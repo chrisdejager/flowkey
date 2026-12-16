@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Spotify;
 
 use App\Account\Application\AccessTokens;
+use App\Shared\Application\NotLoggedIn;
 use App\Shared\Application\SourceBusy;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
@@ -12,7 +13,8 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
 /**
  * Spotify's Web API on behalf of the acting user: her access token as the bearer (AccessTokens refreshes it when it
  * has expired), every page of a list over its `next` links, a log line per call (SpotifyCallLog). A 429 or 5xx is
- * SourceBusy with Spotify's Retry-After; another refusal is SpotifyRefused with its status.
+ * SourceBusy with Spotify's Retry-After; a 401 is NotLoggedIn: Spotify no longer accepts her token (she removed
+ * Flowkey's access in her account), so she has to log in again; another refusal is SpotifyRefused with its status.
  */
 final readonly class SpotifyApi
 {
@@ -31,6 +33,7 @@ final readonly class SpotifyApi
      *
      * @throws SourceBusy
      * @throws SpotifyRefused
+     * @throws NotLoggedIn
      */
     public function get(string $path, array $query = []): array
     {
@@ -47,6 +50,7 @@ final readonly class SpotifyApi
      *
      * @throws SourceBusy
      * @throws SpotifyRefused
+     * @throws NotLoggedIn
      */
     public function send(string $method, string $path, array $json): array
     {
@@ -62,6 +66,7 @@ final readonly class SpotifyApi
      *
      * @throws SourceBusy
      * @throws SpotifyRefused
+     * @throws NotLoggedIn
      */
     public function put(string $path, array $query = [], ?array $json = null): void
     {
@@ -77,6 +82,7 @@ final readonly class SpotifyApi
      *
      * @throws SourceBusy
      * @throws SpotifyRefused
+     * @throws NotLoggedIn
      */
     public function pages(string $path, array $query = []): \Generator
     {
@@ -96,6 +102,7 @@ final readonly class SpotifyApi
      *
      * @throws SourceBusy
      * @throws SpotifyRefused
+     * @throws NotLoggedIn
      */
     public function entries(string $path, array $query = []): \Generator
     {
@@ -131,7 +138,8 @@ final readonly class SpotifyApi
         $status = $this->log->answered($method, $response, $startedAt);
         SpotifyBusy::check($status, $response, $method.' '.SpotifyCallLog::path($response));
         if ($status >= 300) {
-            throw new SpotifyRefused($status, $method, SpotifyCallLog::path($response), SpotifyJson::errorReason($response->getContent(false)));
+            $refused = new SpotifyRefused($status, $method, SpotifyCallLog::path($response), SpotifyJson::errorReason($response->getContent(false)));
+            throw 401 === $status ? new NotLoggedIn('Spotify no longer accepts her access token: she has to log in again.', $refused) : $refused;
         }
 
         return $response;

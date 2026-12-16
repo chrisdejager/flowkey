@@ -50,7 +50,9 @@ sequenceDiagram
   becomes `SourceBusy` (its message names the call and status; `503 source_unavailable` in a web request), a `403` on a
   playlist's items is "items not known"
   (the playlist is indexed without them), a player command refused with reason `NO_ACTIVE_DEVICE` is "no active
-  device", a `403` on pause is "already paused" (done), any other refusal `SpotifyRefused` with its status and reason. `compose-deploy logs flowkey main | grep spotify.call` shows what Flowkey asked
+  device", a `403` on pause is "already paused" (done), a `401` is `NotLoggedIn` (Spotify no longer accepts her token:
+  `401 not_logged_in` in a web request, `login_required` in a read), any other refusal `SpotifyRefused` with its
+  status and reason. `compose-deploy logs flowkey main | grep spotify.call` shows what Flowkey asked
   Spotify and how long each answer took. A play that woke her idle app shows as three lines: `PUT /v1/me/player/play`
   `404` `NO_ACTIVE_DEVICE`, `GET /v1/me/player/devices`, `PUT /v1/me/player/play?device_id=…` `204`.
 - Library reads run in the `worker` container (`messenger:consume library_reads`), not in php: `make worker-logs`
@@ -58,11 +60,13 @@ sequenceDiagram
   then the worker reads it in steps of about a minute, each a `ReadLibrary` message of its own (`command handled`, and
   `command queued` for the next step). Per step it logs `library_read.step` (`read`, `user`, `playlists_done`,
   `playlists_total`, `liked_songs`), at the end `library_read.done` (`read`, `user`, `trigger`, `playlists`, `seconds`)
-  or `library_read.failed` (`read`, `user`, `trigger`, `exception`). The run itself is a `sync_run` row with its
+  or `library_read.failed` (`read`, `user`, `trigger`, `exception`), or `library_read.login_required` (`read`,
+  `user`, `trigger`, a warning) when Spotify no longer accepts her login. The run itself is a `sync_run` row with its
   progress (`make psql`, then `select state, playlists_done, playlists_total, liked_songs_done, updated_at, error from
   sync_run order by queued_at desc limit 5`); `GET /api/sync` shows the same. A failed one says `source_busy` (Spotify
   still rate-limited after three waits) or `source_error` and is not retried; "Refresh" queues a new one, which skips
-  what was read. A read whose `updated_at` is more than 10 minutes old has stalled (its worker died and the message is
+  what was read. One that says `login_required` stopped because Spotify refused her login (the refresh of her token,
+  or a `401`): the web sends her to the login screen, and her next login queues a new read. A read whose `updated_at` is more than 10 minutes old has stalled (its worker died and the message is
   gone): `GET /api/sync` shows it `failed` / `stalled`, and the next "Refresh" or "Try again" marks it so
   (`library_read.taken_over`, a warning in php's log) and queues a new one. A step that was running when its read was
   taken over ends quietly (`library_read.taken_over` in the worker's log). The dev worker handles one message and
