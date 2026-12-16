@@ -99,8 +99,14 @@ export interface PlaylistOfTrack {
 /** What is needed to insert a track and to show the insert slots: a suggestion or an item of an opened playlist. */
 export type Candidate = Pick<Suggestion, 'title' | 'source' | 'reference'>;
 
-/** What the player bar needs to play a track and to show it: an item of a playlist or a suggestion. */
-export type PlayTrack = Pick<PlaylistItem, 'recordingId' | 'title' | 'artists' | 'key' | 'bpm' | 'bpmFactor' | 'durationMs' | 'source' | 'reference'>;
+/**
+ * What the player bar needs to play a track and to show it: an item of a playlist or a suggestion. `playlistId`: the
+ * playlist it was played from (the source playlist or an opened one), so it plays as part of it and her transitions
+ * follow; a suggestion has none.
+ */
+export type PlayTrack = Pick<PlaylistItem, 'recordingId' | 'title' | 'artists' | 'key' | 'bpm' | 'bpmFactor' | 'durationMs' | 'source' | 'reference'> & {
+  readonly playlistId?: string;
+};
 
 /** What the BPM correction needs of a track: an item of a playlist or a suggestion. */
 export type CorrectableTrack = Pick<PlaylistItem, 'recordingId' | 'title' | 'bpm' | 'bpmFactor'>;
@@ -111,11 +117,15 @@ export interface CorrectBpm {
   readonly factor: BpmFactor;
 }
 
-/** POST /api/commands/play: play a track from a position; 409 no_active_device when Spotify has no device. */
+/**
+ * POST /api/commands/play: play a track from a position, with `playlistId` as part of that playlist of hers (404
+ * unknown_playlist when it is not); 409 no_active_device when Spotify has no device.
+ */
 export interface PlayCommand {
   readonly source: string;
   readonly reference: string;
   readonly positionMs: number;
+  readonly playlistId?: string;
 }
 
 /** POST /api/commands/seek: continue the current track from a position. */

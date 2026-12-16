@@ -54,7 +54,7 @@ import { TrackOptionsComponent } from './track-options.component';
             </li>
           }
           <li class="item" [class.selected]="item.position === store.selected()">
-            <app-play-button [track]="item" />
+            <app-play-button [track]="item" [playlistId]="playlist.id" />
             <button type="button" class="row" [class.selected]="item.position === store.selected()" [attr.aria-pressed]="item.position === store.selected()"
               (click)="store.select(item.position)">
               <span class="number muted">{{ item.position + 1 }}</span>

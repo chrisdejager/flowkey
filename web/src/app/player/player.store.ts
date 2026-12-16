@@ -61,10 +61,14 @@ export class PlayerStore {
     });
   }
 
-  /** Plays a track from a position (0 when it starts). A refused command leaves the bar as it was. */
+  /**
+   * Plays a track from a position (0 when it starts), as part of its playlist when it has one. A refused command leaves
+   * the bar as it was.
+   */
   async play(track: PlayTrack, atMs = 0): Promise<void> {
     const startedAt = Date.now();
-    await this.command(track, () => this.api.play({ source: track.source, reference: track.reference, positionMs: atMs }), () => {
+    const inPlaylist = track.playlistId === undefined ? {} : { playlistId: track.playlistId };
+    await this.command(track, () => this.api.play({ source: track.source, reference: track.reference, positionMs: atMs, ...inPlaylist }), () => {
       this.trackState.set(track);
       this.durationMs.set(track.durationMs);
       this.begin(atMs, startedAt);

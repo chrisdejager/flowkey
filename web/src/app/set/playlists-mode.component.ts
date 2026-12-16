@@ -10,7 +10,8 @@ import { TrackOptionsComponent } from './track-options.component';
 /**
  * Mode Playlists: every other playlist that holds the selected track, alphabetically, each with the track's position
  * and the playlist's length. A click opens one around the track: 2 tracks before and after, or all with "Show all".
- * A click on a track of an opened playlist makes it the candidate; its play button plays it and makes it the candidate too.
+ * A click on a track of an opened playlist makes it the candidate; its play button plays it, as part of that playlist,
+ * and makes it the candidate too.
  */
 @Component({
   selector: 'app-playlists-mode',
@@ -61,7 +62,7 @@ import { TrackOptionsComponent } from './track-options.component';
                           @let isSelected = item.position === at;
                           @let isCandidate = !isSelected && item.source === store.candidate()?.source && item.reference === store.candidate()?.reference;
                           <tr [class.selected]="isSelected" [class.candidate]="isCandidate">
-                            <td class="play"><app-play-button [track]="item" (played)="isSelected || store.setCandidate(item)" /></td>
+                            <td class="play"><app-play-button [track]="item" [playlistId]="playlist.id" (played)="isSelected || store.setCandidate(item)" /></td>
                             <td class="number muted">{{ item.position + 1 }}</td>
                             <td class="track">
                               @if (isSelected) {

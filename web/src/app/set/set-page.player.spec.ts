@@ -6,7 +6,11 @@ import { PlayerStore } from '../player/player.store';
 import { SetPageComponent } from './set-page.component';
 import { item, playlist, suggestion, suggestions } from './set.testing';
 
-/** The play buttons of the three lists: each plays its own track from 0:00; in the source playlist that is all, elsewhere it also makes the track the candidate. */
+/**
+ * The play buttons of the three lists: each plays its own track from 0:00, a track of the source or an opened playlist
+ * as part of that playlist (its id goes along); in the source playlist that is all, elsewhere it also makes the track
+ * the candidate.
+ */
 describe('SetPageComponent, play buttons', () => {
   let fixture: ComponentFixture<SetPageComponent>;
   let http: HttpTestingController;
@@ -28,8 +32,6 @@ describe('SetPageComponent, play buttons', () => {
   });
 
   const root = (): HTMLElement => fixture.nativeElement as HTMLElement;
-  const button = (label: string): HTMLButtonElement => root().querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
-
   const first = (selector: string): HTMLButtonElement => root().querySelector<HTMLButtonElement>(selector)!;
 
   async function settle(): Promise<void> {
@@ -37,16 +39,17 @@ describe('SetPageComponent, play buttons', () => {
     await fixture.whenStable();
   }
 
-  async function plays(label: string, reference: string): Promise<void> {
-    button(label).click();
+  /** Clicks the play button with this label (inside `within`) and expects the play command, in that playlist when one is named. */
+  async function plays(label: string, reference: string, playlistId: string | null, within = ''): Promise<void> {
+    first(`${within} button[aria-label="${label}"]`).click();
     const request = http.expectOne({ method: 'POST', url: '/api/commands/play' });
-    expect(request.request.body).toEqual({ source: 'fake', reference, positionMs: 0 });
+    expect(request.request.body).toStrictEqual({ source: 'fake', reference, positionMs: 0, ...(playlistId === null ? {} : { playlistId }) });
     request.flush(null, { status: 204, statusText: 'No Content' });
     await settle();
   }
 
-  it('plays a track of the source playlist without selecting it', async () => {
-    await plays('Play Copper Wire', 'ref-Copper Wire');
+  it('plays a track of the source playlist in that playlist without selecting it', async () => {
+    await plays('Play Copper Wire', 'ref-Copper Wire', 'p-1');
 
     expect(TestBed.inject(PlayerStore).track()?.title).toBe('Copper Wire');
     expect(TestBed.inject(PlayerStore).state()).toBe('playing');
@@ -63,14 +66,14 @@ describe('SetPageComponent, play buttons', () => {
     http.expectOne('/api/playlists/p-1/items/0/suggestions').flush(suggestions([suggestion('Basalt Choir', '8A', 112, 2025)]));
     await settle();
 
-    await plays('Play Basalt Choir', 'ref-Basalt Choir');
+    await plays('Play Basalt Choir', 'ref-Basalt Choir', null);
 
     expect(root().querySelector('app-suggestions tr.candidate')).not.toBeNull();
     expect(root().querySelectorAll('.slot').length).toBe(2);
     expect(TestBed.inject(PlayerStore).track()?.durationMs).toBe(200_000);
   });
 
-  it('plays a track of an opened playlist and makes it the candidate, except the selected one', async () => {
+  it('plays a track of an opened playlist in that playlist and makes it the candidate, except the selected one', async () => {
     first('app-source-playlist button.row').click();
     await fixture.whenStable();
     http.expectOne('/api/playlists/p-1/items/0/suggestions').flush(suggestions([]));
@@ -85,10 +88,10 @@ describe('SetPageComponent, play buttons', () => {
     http.expectOne('/api/playlists/p-2').flush({ ...playlist([item(0, 'Slow River Drum'), item(1, 'Ochre Morning'), item(2, 'Warm Field')]), id: 'p-2' });
     await settle();
 
-    await plays('Play Ochre Morning', 'ref-Ochre Morning');
+    await plays('Play Ochre Morning', 'ref-Ochre Morning', 'p-2', 'app-playlists-mode');
     expect(root().querySelector('app-playlists-mode tr.candidate')).toBeNull();
 
-    await plays('Play Warm Field', 'ref-Warm Field');
+    await plays('Play Warm Field', 'ref-Warm Field', 'p-2', 'app-playlists-mode');
     expect(root().querySelector('app-playlists-mode tr.candidate .title')?.textContent).toBe('Warm Field');
   });
 });

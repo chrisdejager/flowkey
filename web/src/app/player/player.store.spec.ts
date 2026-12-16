@@ -65,6 +65,23 @@ describe('PlayerStore', () => {
   });
 
   describe('play', () => {
+    it('plays a track of a playlist in that playlist, also when it goes on after a pause', async () => {
+      const inPlaylist: PlayTrack = { ...trackD, playlistId: 'p-1' };
+      await answered(store.play(inPlaylist, 30_000), '/api/commands/play', { source: 'fake', reference: 'ref-d', positionMs: 30_000, playlistId: 'p-1' });
+      expect(store.track()).toEqual(inPlaylist);
+
+      await answered(store.toggle(), '/api/commands/pause', {});
+      await answered(store.toggle(), '/api/commands/play', { source: 'fake', reference: 'ref-d', positionMs: 30_000, playlistId: 'p-1' });
+    });
+
+    it('sends no playlist for a track played on its own', async () => {
+      const call = store.play(trackD);
+      const request = http.expectOne({ method: 'POST', url: '/api/commands/play' });
+      expect(request.request.body).toStrictEqual({ source: 'fake', reference: 'ref-d', positionMs: 0 });
+      request.flush(null, { status: 204, statusText: 'No Content' });
+      await call;
+    });
+
     it('sends the source, the reference and the position, then shows the track playing from there', async () => {
       const call = store.play(trackD, 30_000);
       expect(store.busy()).toBe(true);
