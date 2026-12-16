@@ -101,3 +101,12 @@ commands) are in the login's scopes since slice 2 (`SpotifyIdentityProvider::SCO
 Fast checks while building: the narrowest PHPUnit filters, the US7 Behat feature, PHPStan max, `ng lint`, `ng build`,
 the affected Vitest specs, `make infection INFECTION_BASE=31bd7a1` on 85c7992 (166 mutants killed, MSI 100%) and
 `make fe-mutation INFECTION_BASE=31bd7a1` on the web changes (`player.store.ts` 135 of 135 killed).
+
+Full run on commit dbb5454, `make quality INFECTION_BASE=31bd7a1` (PHPUnit cache and Stryker's incremental reports
+cleared first): PHPStan max, no errors; PHPUnit 725 tests, 7208 assertions; CRAP all 608 methods below 10; Infection
+166 mutants killed, MSI 100%, covered MSI 100%; Behat 15 scenarios, 66 steps passed; lint clean; Vitest 389 tests in
+31 files; Stryker logic `player.store.ts` 135 of 135 killed, screens `play-button.component.ts` 2 of 2 killed;
+Mermaid 21 diagrams in 41 files parse. `make e2e` on dbb5454: 2 of 2 passed (the play flow now sends the source
+playlist's id).
+
+Reported, not failing: none.
