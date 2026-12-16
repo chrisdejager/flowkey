@@ -11,7 +11,7 @@ frozen and this page is updated by every slice from phase 2 on. Phase 2 is desig
 Four containers in docker compose: web, api, the worker that reads her library, and the database. On the VPS, where
 she tries Flowkey as a branch preview, the host nginx of branch-previews sits in front (decision 11). The API talks to
 four ports; `FLOWKEY_SOURCE` picks the adapters: `spotify` on `main`, `fake` everywhere else (previews, local stacks,
-tests). The spike against the real Spotify API is throwaway code in `spike/`, outside the app.
+tests).
 
 ```mermaid
 flowchart LR
@@ -35,7 +35,6 @@ flowchart LR
         spotifyIdp[SpotifyIdentityProvider<br/>PKCE login, token refresh]
     end
     fixtures[/fixtures/<br/>from her Exportify export/]
-    spike[spike/<br/>throwaway scripts]
     spotify[(Spotify Web API<br/>and accounts service)]
 
     dj -- HTTPS --> edge
@@ -56,7 +55,6 @@ flowchart LR
     dj -. "login: to accounts.spotify.com and back" .-> spotify
     fixtures --> src
     fixtures --> feat
-    spike -.-> spotify
 ```
 
 - On the VPS, every branch is a preview made by branch-previews (`https://flowkey--<branch>.<preview host>`); `main`
@@ -559,8 +557,7 @@ remember-me cookie, `SPOTIFY_CLIENT_ID`, `SPOTIFY_REDIRECT_URI`, and `TOKEN_ENCR
 `TOKEN_ENCRYPTION_CURRENT_KEY_ID`, the keys that seal her tokens; off fakes the entrypoint refuses to start without
 them); previews run on fakes, where the entrypoint makes an `APP_SECRET` when there is none and `api/.env`'s fixed
 token key seals the fake tokens. Off fakes every start purges the fake source's data
-(`flowkey:fake-data:purge`). The spike, from `spike/` with a local `.env` that is never committed,
-had its own `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `SPOTIFY_REDIRECT_URI`. Her Exportify export stays outside the repo;
+(`flowkey:fake-data:purge`). Her Exportify export stays outside the repo;
 a converter turns a chosen subset into `fixtures/`.
 
 The Spotify adapter for `Playback` (phase 2) maps Spotify's `404 NO_ACTIVE_DEVICE` to the port's `NoActiveDevice`.
@@ -619,8 +616,8 @@ adapters, the fixture format, the host nginx config and the deploy.
    login. Changed in phase 2 slice 1: Symfony Security with a custom authenticator for the callback, remember-me for a
    year, the acting user behind `CurrentUser`; the seeded user and the phase 1 test data are gone (migration
    `Version20261215000001`).
-9. The spike lives in `spike/`, outside `make quality`, and is removed at the end of the phase; `spike.md` is the
-   record.
+9. The spike lived in `spike/`, outside `make quality`; `plans/phase-1-interaction/spike.md` is the record.
+   Removed at the end of phase 2 (Chris, 2026-12-16), later than planned.
 10. Opening a source playlist: a plain list of her editable playlists (`GET /api/playlists`), not mocked at Gate 1 —
     the smallest screen that lets her pick one.
 11. She tries phase 1 on the VPS behind basic auth (Chris, 2026-11-23), so a minimal deploy moves forward from phase 3:
