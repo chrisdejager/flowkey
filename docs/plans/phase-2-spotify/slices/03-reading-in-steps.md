@@ -112,3 +112,16 @@ done; closing the page does not stop it") and "Refresh" ("she can keep working m
   reading screen of the first read does pick it up.
 - A row written by hand with sub-second timestamps (`now()` in `psql`) cannot be loaded by the ORM (`Y-m-d H:i:sO`):
   use `date_trunc('second', now())` when changing `sync_run` by hand. The application writes whole seconds.
+
+## Proof
+
+The one full run, on commit `17ed1a9f5018a8bdb3fd22817f83011c155dbaca` against the slice's base `2773705` (test cache cleared first), with no change
+needed:
+
+- `make quality INFECTION_BASE=2773705`: PHPStan max no errors; PHPUnit 659 tests (6755 assertions) OK; CRAP all 576
+  methods below 10; Infection on the PHP files changed in `api/src` MSI 100% (280 killed); Behat 15 scenarios, 65
+  steps; strict build, typed lint ("All files pass linting"), Vitest 373; Stryker: logic (`types.ts`,
+  `index.store.ts`) 42 mutants, 41 killed and 1 timeout, none survived; changed lines of screen components 1 killed,
+  none survived; `make docs-check` 21 diagrams parse.
+- `make e2e`: 2 of 2 flows (on fakes).
+- Reported, not failing: none.
