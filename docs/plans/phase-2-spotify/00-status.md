@@ -9,12 +9,18 @@ Mode: autopilot (since 2026-12-15). Slices on the session branch `claude/modest-
 needs Chris's go-ahead in a cloud session).
 
 ## Resume here
-Gates 1–4 approved. Slices 1–8 done, each reviewed with its review fixes in (slice 8: full run green on `a1149d1`).
-Next: closing the phase. A review of the whole phase diff against Gates 1–3 and AGENTS.md, the manual `quality`
-workflow with `full=true`, Chris's open questions below, then `docs/architecture.md` as the phase's current
-architecture. Before `main` leaves the fakes Chris sets up the Spotify dashboard and `flowkey--main.env`
-(`docs/deploy.md`). Slices were built by one slice-builder and reviewed by one reviewer each (both Opus, effort high),
-in one git worktree (`docs/debugging.md`, *A slice in a git worktree*).
+Gates 1–4 approved. Slices 1–8 done, each reviewed with its review fixes in (slice 8: full run green on `a1149d1`),
+plus the pcntl follow-up and the preview's greyed-rows playlist (full run green on `4a8ddbf`; not reviewed apart, the
+closing review covers it). No open questions. Next: closing the phase:
+1. A review of the whole phase diff (`git diff a11194a..HEAD`, from Gate 4's approval) against Gates 1–3 and
+   AGENTS.md, by one reviewer (Opus, effort high); its fixes by one slice-builder in a worktree.
+2. The manual `quality` workflow with `full=true` (Actions → quality → Run workflow), or the same run locally.
+3. `docs/architecture.md` checked as the phase's current architecture.
+4. Before `main` leaves the fakes Chris sets up the Spotify dashboard and `flowkey--main.env` (`docs/deploy.md`).
+
+Work goes in one git worktree on a local branch (`docs/debugging.md`, *A slice in a git worktree*); the orchestrator
+fast-forwards the session branch to it. In this cloud session `pecl` answers `426` through the proxy, so a local build
+of the php dev image needs the workaround in the [follow-up log](slices/followup-pcntl.md); CI builds it as it is.
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
@@ -91,7 +97,9 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - 2026-12-16 (Chris): the preview's sample gets one fixed playlist with greyed rows, so slice 8 can be seen and tried
   there: `Perjantaitanssit 26.9.2025` in `fixtures/library-sample/extra-playlists.json`, added by the seed next to the
   import (`ExtraPlaylists`; the Exportify importer is as it was). Slice 8 log, *Known gaps*.
+- 2026-12-16 (Chris): the restart icon on the ended player bar stays as it is (label and title "Play again from the
+  start", no visible text); tokens that can no longer be opened (a lost encryption key) stay a plain `NotLoggedIn`
+  (slice 7 log).
 
 ## Assumptions and open questions
-- Asked Chris (2026-12-16, slice 5): is the restart icon on the ended player bar clear enough, or should it show
-  visible text ("Play again from the start" is only its label and title now)?
+- None open.
