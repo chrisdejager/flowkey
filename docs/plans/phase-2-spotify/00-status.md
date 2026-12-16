@@ -9,19 +9,19 @@ Mode: autopilot (since 2026-12-15). Slices on the session branch `claude/modest-
 needs Chris's go-ahead in a cloud session).
 
 ## Resume here
-Gates 1–4 approved. Slices 1 and 2 done (slice 2: reviewed, full run green on `d311f61`). Next: slice 3
+Gates 1–4 approved. Slices 1–3 done (slice 3: reviewed, review fixes in, full run green on `d7de664`). Next: slice 4
 (`04-slices.md`), one slice-builder and then one reviewer (both Opus, effort high), base for the gates the last commit
-before the slice. The slice-builder works in one git worktree on a local branch, slices one after another
-(`docs/debugging.md`, *A slice in a git worktree*); the orchestrator fast-forwards the session branch to it. Before
-`main` leaves the fakes Chris sets up the Spotify dashboard and `flowkey--main.env` (`docs/deploy.md`); `main` is not
-handed to her before slices 4–5.
+before the slice. At its start ask Chris the slice 4 question under *Assumptions and open questions*. The
+slice-builder works in one git worktree on a local branch, slices one after another (`docs/debugging.md`, *A slice in
+a git worktree*); the orchestrator fast-forwards the session branch to it. Before `main` leaves the fakes Chris sets
+up the Spotify dashboard and `flowkey--main.env` (`docs/deploy.md`); `main` is not handed to her before slices 4–5.
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 
 - [x] 1. Login and first read on fakes — [log](slices/01-login-and-first-read.md)
 - [x] 2. Spotify login and reading her library — [log](slices/02-spotify-login-and-reading.md)
-- [ ] 3. Reading in steps, with progress
+- [x] 3. Reading in steps, with progress — [log](slices/03-reading-in-steps.md)
 - [ ] 4. Insert and remove in her Spotify playlists
 - [ ] 5. Playing in her Spotify app
 - [ ] 6. Suggestions notice
@@ -78,3 +78,5 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 ## Assumptions and open questions
 - Slice 4, ask Chris at its start: the index leaves local files and episodes out, so positions after one differ from
   Spotify's; a targeted insert or remove there must map positions or refuse such playlists (slice 2 log, *Known gaps*).
+- Asked Chris (2026-12-16, slice 3): add `pcntl` to the php image so the worker stops between steps on SIGTERM? Without
+  it a deploy pauses a read for up to about 6.5 minutes instead of one step (slice 3 log, *Known gaps*).
