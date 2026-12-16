@@ -446,9 +446,10 @@ tracks and editable flag (`sameVersion` in `SetStore`; the snapshot id alone can
 `204` once the read is queued; the header asks `GET /api/sync` every 2 s until it is done, showing the playlists read of
 all meanwhile (`IndexStore.read`), then reads `GET /api/index` (`{tracks, withKeyAndBpm}`). When the app loads,
 `IndexStore.load()` asks `GET /api/sync` too and follows a read that is queued or running the same way, so after a
-reload the header still shows how far her refresh is. A read that ends `failed` / `login_required` sends her to the
-login screen (`waitsForLogin`, in the header and on the reading screen), as a `401 not_logged_in` on any request does
-(`notLoggedInInterceptor`); her next login reads again. While that status says none of her tracks has a key and BPM
+reload the header still shows how far her refresh is. A read that ends `failed` / `login_required`, or that had ended so
+when the app loads, sends her to the login screen (`waitsForLogin`, in the header and on the reading screen), as a
+`401 not_logged_in` on any request does (`notLoggedInInterceptor`); her next login reads again. The login screen asks
+nothing itself, so it cannot send her there again. While that status says none of her tracks has a key and BPM
 (`withKeyAndBpm = 0`, her real library until phase 3 brings a provider), `IndexStore.noKeyOrBpm` is true: mode
 Suggestions shows a notice instead of the selected track's matches and `SetStore` asks for no suggestions; once a refresh brings key and
 BPM, it selects the track again and loads them. A single track without key or BPM keeps its own message.

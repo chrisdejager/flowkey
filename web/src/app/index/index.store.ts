@@ -41,7 +41,8 @@ export class IndexStore {
 
   /**
    * Loads the status, then asks how her latest read is: one that is on its way (a refresh she started before she
-   * reloaded the app) is followed as a refresh is, so the header shows how far it is.
+   * reloaded the app) is followed as a refresh is, so the header shows how far it is; one that waits for her login
+   * sends her to the login screen. App calls this once she is known with a ready library, never on the login screen.
    */
   async load(): Promise<void> {
     await this.loadStatus();
@@ -50,6 +51,11 @@ export class IndexStore {
       latest = await this.api.libraryRead();
     } catch {
       // None before her first read (404); either way information only.
+      return;
+    }
+    if (waitsForLogin(latest)) {
+      // Her Refresh stopped for her login while the app was closed: as when it stops while she watches.
+      void this.router.navigateByUrl('/login');
       return;
     }
     if (this.refreshingState() || !onItsWay(latest)) {

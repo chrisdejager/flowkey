@@ -117,8 +117,9 @@ Scenario: First login
 ```
 
 When Spotify no longer accepts her login (she removed Flowkey's access in her Spotify account, or the login has
-expired), the next screen that asks Spotify sends her to the login screen. Her labels and BPM corrections are kept;
-a library read that stopped for it starts again when she logs in.
+expired), the next screen that asks Spotify sends her to the login screen, and so does opening the app while a
+library read waits for her login. Her labels and BPM corrections are kept; a library read that stopped for it starts
+again when she logs in.
 
 ### US2 — Define labels
 

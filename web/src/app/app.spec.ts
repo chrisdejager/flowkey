@@ -195,6 +195,23 @@ describe('App', () => {
     }
   });
 
+  it('sends her to the login screen when her latest read waits for her login, and asks nothing more there', async () => {
+    const fixture = await openAs('/');
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/playlists').flush([]);
+    http.expectOne('/api/index').flush({ tracks: 10083, withKeyAndBpm: 7412 });
+    await new Promise((resolve) => setTimeout(resolve));
+    http.expectOne('/api/sync').flush({ state: 'failed', playlistsDone: 612, playlistsTotal: 1503, likedSongs: false, finishedAt: '2026-12-16T10:00:00Z', error: 'login_required' });
+    await new Promise((resolve) => setTimeout(resolve));
+    await fixture.whenStable();
+
+    expect(TestBed.inject(Router).url).toBe('/login');
+    expect((fixture.nativeElement as HTMLElement).querySelector('main app-login-page')).not.toBeNull();
+    http.expectNone('/api/me');
+    http.expectNone('/api/index');
+    http.expectNone('/api/sync');
+  });
+
   it('shows 0 of 0 in the header for a library without playlists', async () => {
     const fixture = await openAs('/');
     const http = TestBed.inject(HttpTestingController);

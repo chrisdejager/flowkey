@@ -70,7 +70,21 @@ describe('IndexStore', () => {
     expect(store.error()).toBeNull();
   });
 
+  it('sends her to the login screen when her latest read, ended before she came, waits for her login', async () => {
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    const loading = store.load();
+    http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1 });
+    await tick();
+    http.expectOne('/api/sync').flush(read('failed', 'login_required'));
+    await loading;
+
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/login');
+    expect(store.error()).toBeNull();
+    expect(store.refreshing()).toBe(false);
+  });
+
   it('shows no error for a read that failed before she came', async () => {
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
     const loading = store.load();
     http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1 });
     await tick();
@@ -79,6 +93,7 @@ describe('IndexStore', () => {
 
     expect(store.error()).toBeNull();
     expect(store.refreshing()).toBe(false);
+    expect(navigate).not.toHaveBeenCalled();
   });
 
   it('follows a read that is on its way when it loads, as a refresh, without asking for another', async () => {
