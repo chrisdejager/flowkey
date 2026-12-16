@@ -182,9 +182,16 @@ export interface Me {
 
 /** GET /api/sync: her latest library read (404 before the first). */
 export interface LibraryReadStatus {
+  /** A read that stalled (its worker died) comes as failed with error `stalled`: "Try again" takes it over. */
   readonly state: 'queued' | 'running' | 'done' | 'failed';
+  /** How many of her playlists are read: the first n of the listing. */
+  readonly playlistsDone: number;
+  /** All her playlists; null until the read listed them. */
+  readonly playlistsTotal: number | null;
+  /** Whether her Liked songs are read: the last part of a read. */
+  readonly likedSongs: boolean;
   /** ISO 8601 in UTC, set once the read is done or failed. */
   readonly finishedAt: string | null;
-  /** Why it failed, e.g. `source_error`; null unless failed. */
+  /** Why it failed: `source_error`, `source_busy` or `stalled`; null unless failed. */
   readonly error: string | null;
 }

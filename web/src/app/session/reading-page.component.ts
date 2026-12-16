@@ -1,7 +1,9 @@
+import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { FlowkeyApi } from '../api/flowkey-api';
 import { requestIdOf } from '../api/request-id';
+import { LibraryReadStatus } from '../api/types';
 import { READ_POLL_MS } from '../index/index.store';
 import { SessionStore } from './session.store';
 
@@ -12,10 +14,12 @@ interface Problem {
 
 /**
  * Route /reading: the waiting screen of her first library read (sessionGuard sends her here). It asks how the read is
- * doing every READ_POLL_MS while it is open; once it is done it loads her session anew and opens the picker. A failed
+ * doing every READ_POLL_MS while it is open and shows how many of her playlists are read, with a progress bar (one
+ * without a value until they are listed); once it is done it loads her session anew and opens the picker. A failed
  * read, or a failed question, shows "Try again", which queues a read (none when one is on its way) and asks again.
  */
 @Component({
+  imports: [DecimalPipe],
   selector: 'app-reading-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -31,7 +35,16 @@ interface Problem {
         </p>
         <button type="button" class="btn" (click)="tryAgain()">Try again</button>
       } @else {
-        <div class="spinner" role="status" aria-label="Reading your library"></div>
+        @if (read()?.playlistsTotal; as total) {
+          <progress [max]="total" [value]="read()?.playlistsDone" aria-label="Playlists read"></progress>
+          <div class="counts" aria-live="polite">
+            <span>{{ read()?.playlistsDone | number }} of {{ total | number }} playlists</span>
+            <span class="muted">Liked songs: {{ read()?.likedSongs ? 'done' : 'to do' }}</span>
+          </div>
+        } @else {
+          <progress aria-label="Playlists read"></progress>
+          <div class="counts" aria-live="polite"><span>Listing your playlists…</span></div>
+        }
       }
       <p class="note sub">When it is done, you choose a playlist to work on.</p>
     </section>
@@ -41,9 +54,8 @@ interface Problem {
     .box { width: 100%; max-width: 440px; padding: 32px; display: flex; flex-direction: column; gap: var(--space-4); }
     h1 { font-size: var(--text-lg); }
     .btn { align-self: flex-start; }
-    .spinner { width: 28px; height: 28px; border: 3px solid var(--border-control); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.9s linear infinite; }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+    progress { width: 100%; height: 8px; accent-color: var(--accent); }
+    .counts { display: flex; justify-content: space-between; gap: var(--space-4); font-size: var(--text-md); }
   `,
 })
 export class ReadingPageComponent {
@@ -54,6 +66,8 @@ export class ReadingPageComponent {
   private left = false;
 
   protected readonly problem = signal<Problem | null>(null);
+  /** The latest answer: how far the read is. */
+  protected readonly read = signal<LibraryReadStatus | null>(null);
 
   constructor() {
     inject(DestroyRef).onDestroy(() => {
@@ -75,9 +89,9 @@ export class ReadingPageComponent {
   }
 
   private async check(): Promise<void> {
-    let state: string;
+    let read: LibraryReadStatus;
     try {
-      state = (await this.api.libraryRead()).state;
+      read = await this.api.libraryRead();
     } catch (failure: unknown) {
       this.problem.set({ text: 'Could not check how the reading is doing.', requestId: requestIdOf(failure) });
       return;
@@ -85,6 +99,8 @@ export class ReadingPageComponent {
     if (this.left) {
       return;
     }
+    this.read.set(read);
+    const state = read.state;
     if (state === 'done') {
       // A failed load is asked again by sessionGuard on the way to the picker.
       await this.session.load().catch(() => null);

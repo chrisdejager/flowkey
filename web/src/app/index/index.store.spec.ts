@@ -17,6 +17,7 @@ describe('IndexStore', () => {
 
   it('has no status before it is loaded', () => {
     expect(store.status()).toBeNull();
+    expect(store.read()).toBeNull();
     expect(store.refreshing()).toBe(false);
     expect(store.refreshes()).toBe(0);
   });
@@ -38,7 +39,14 @@ describe('IndexStore', () => {
   });
 
   const tick = (): Promise<unknown> => new Promise((resolve) => setTimeout(resolve));
-  const read = (state: string, error: string | null = null): object => ({ state, finishedAt: null, error });
+  const read = (state: string, error: string | null = null, playlistsDone = 0, playlistsTotal: number | null = null): object => ({
+    state,
+    playlistsDone,
+    playlistsTotal,
+    likedSongs: false,
+    finishedAt: null,
+    error,
+  });
 
   it('queues a read of her library, follows it until done, then reads the new status and counts the refresh', async () => {
     vi.useFakeTimers();
@@ -47,11 +55,15 @@ describe('IndexStore', () => {
       expect(store.refreshing()).toBe(true);
       http.expectOne({ method: 'POST', url: '/api/commands/refresh-index' }).flush(null, { status: 204, statusText: 'No Content' });
       await vi.advanceTimersByTimeAsync(0);
+      expect(store.read()).toBeNull();
       http.expectOne({ method: 'GET', url: '/api/sync' }).flush(read('queued'));
       await vi.advanceTimersByTimeAsync(READ_POLL_MS - 1);
+      expect(store.read()).toEqual(read('queued'));
       http.expectNone('/api/sync');
       await vi.advanceTimersByTimeAsync(1);
-      http.expectOne('/api/sync').flush(read('running'));
+      http.expectOne('/api/sync').flush(read('running', null, 612, 1503));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.read()).toEqual(read('running', null, 612, 1503));
       await vi.advanceTimersByTimeAsync(READ_POLL_MS);
       http.expectNone('/api/index');
       http.expectOne('/api/sync').flush(read('done'));
@@ -68,6 +80,7 @@ describe('IndexStore', () => {
     expect(store.refreshing()).toBe(false);
     expect(store.refreshes()).toBe(1);
     expect(store.error()).toBeNull();
+    expect(store.read()).toBeNull();
   });
 
   it('sends one refresh at a time', async () => {
@@ -91,6 +104,7 @@ describe('IndexStore', () => {
     expect(store.error()).toEqual({ requestId: null });
     expect(store.refreshing()).toBe(false);
     expect(store.refreshes()).toBe(0);
+    expect(store.read()).toBeNull();
   });
 
   it('shows a failed refresh with its request id and does not count it', async () => {

@@ -22,7 +22,16 @@ describe('ReadingPageComponent', () => {
     vi.useRealTimers();
   });
 
-  const read = (state: LibraryReadStatus['state'], error: string | null = null): LibraryReadStatus => ({ state, finishedAt: null, error });
+  const read = (state: LibraryReadStatus['state'], error: string | null = null, progress: Partial<LibraryReadStatus> = {}): LibraryReadStatus => ({
+    state,
+    playlistsDone: 0,
+    playlistsTotal: null,
+    likedSongs: false,
+    finishedAt: null,
+    error,
+    ...progress,
+  });
+  const counts = (root: HTMLElement): string[] => Array.from(root.querySelectorAll('.counts span'), (span) => span.textContent.trim());
 
   async function render(): Promise<ComponentFixture<ReadingPageComponent>> {
     const fixture = TestBed.createComponent(ReadingPageComponent);
@@ -36,22 +45,52 @@ describe('ReadingPageComponent', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
-  it('shows a spinner and asks every 2 s how the read is doing', async () => {
+  it('shows how many of her playlists are read and asks every 2 s how the read is doing', async () => {
     const fixture = await render();
-    http.expectOne({ method: 'GET', url: '/api/sync' }).flush(read('queued'));
+    http.expectOne({ method: 'GET', url: '/api/sync' }).flush(read('running', null, { playlistsDone: 612, playlistsTotal: 1503 }));
     const root = await shown(fixture);
 
     expect(root.querySelector('h1')?.textContent).toBe('Reading your Spotify library');
-    expect(root.querySelector('[role=status]')?.getAttribute('aria-label')).toBe('Reading your library');
     expect(root.querySelector('section')?.getAttribute('aria-busy')).toBe('true');
+    const bar = root.querySelector('progress');
+    expect(bar?.getAttribute('aria-label')).toBe('Playlists read');
+    expect(bar?.max).toBe(1503);
+    expect(bar?.value).toBe(612);
+    expect(counts(root)).toEqual(['612 of 1,503 playlists', 'Liked songs: to do']);
+    expect(root.querySelector('.counts')?.getAttribute('aria-live')).toBe('polite');
 
     await vi.advanceTimersByTimeAsync(1999);
     http.expectNone('/api/sync');
     await vi.advanceTimersByTimeAsync(1);
-    http.expectOne('/api/sync').flush(read('running'));
+    http.expectOne('/api/sync').flush(read('running', null, { playlistsDone: 1503, playlistsTotal: 1503, likedSongs: true }));
+    await shown(fixture);
+    expect(bar?.value).toBe(1503);
+    expect(counts(root)).toEqual(['1,503 of 1,503 playlists', 'Liked songs: done']);
     await vi.advanceTimersByTimeAsync(2000);
     http.expectOne('/api/sync');
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('before her playlists are listed shows a bar without a value', async () => {
+    const fixture = await render();
+    http.expectOne('/api/sync').flush(read('queued'));
+    const root = await shown(fixture);
+
+    const bar = root.querySelector('progress');
+    expect(bar?.getAttribute('aria-label')).toBe('Playlists read');
+    expect(bar?.hasAttribute('value')).toBe(false);
+    expect(counts(root)).toEqual(['Listing your playlists…']);
+    await vi.advanceTimersByTimeAsync(2000);
+    http.expectOne('/api/sync');
+  });
+
+  it('shows a bar without a value until the first answer', async () => {
+    const fixture = await render();
+    const root = await shown(fixture);
+
+    expect(root.querySelector('progress')?.hasAttribute('value')).toBe(false);
+    expect(counts(root)).toEqual(['Listing your playlists…']);
+    http.expectOne('/api/sync');
   });
 
   it('once the read is done loads her session anew and opens the picker', async () => {
@@ -82,7 +121,7 @@ describe('ReadingPageComponent', () => {
     const root = await shown(fixture);
 
     expect(root.querySelector('[role=alert]')?.textContent.trim()).toBe('Reading your library did not work.');
-    expect(root.querySelector('[role=status]')).toBeNull();
+    expect(root.querySelector('progress')).toBeNull();
     expect(root.querySelector('section')?.getAttribute('aria-busy')).toBe('false');
     await vi.advanceTimersByTimeAsync(2000);
     http.expectNone('/api/sync');

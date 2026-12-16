@@ -396,8 +396,8 @@ The player bar is frontend-only state: after `play` the client counts the progre
 `visibilitychange`, and on focus resets the bar and sends `refresh-source-playlist`. It never asks the source what is
 playing. `refresh-source-playlist` answers `204` whether or not the snapshot changed (`404 unknown_playlist`); the web then
 reads `GET /api/playlists/{id}` and changes nothing on screen when the snapshot id is the one it shows. `refresh-index` answers
-`204` once the read is queued; the header asks `GET /api/sync` every 2 s until it is done, then reads `GET /api/index`
-(`{tracks, withKeyAndBpm}`).
+`204` once the read is queued; the header asks `GET /api/sync` every 2 s until it is done, showing the playlists read of
+all meanwhile (`IndexStore.read`), then reads `GET /api/index` (`{tracks, withKeyAndBpm}`).
 
 **Login and the first read** (on fakes; with Spotify `GET /api/auth/login` sends her to Spotify's authorize page,
 which sends her back to the callback with a code, and `LogIn` exchanges it and reads her profile there):

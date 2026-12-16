@@ -31,6 +31,14 @@ import { SessionStore } from './session/session.store';
             <span class="muted mono sub index">Index: {{ status.withKeyAndBpm | number }} of {{ status.tracks | number }} tracks with key/BPM</span>
           }
           <a class="btn" routerLink="/labels" [queryParams]="labelsFrom() === null ? null : { from: labelsFrom() }">Labels</a>
+          @if (index.refreshing()) {
+            @if (index.read()?.playlistsTotal; as total) {
+              <span class="muted sub reading" aria-live="polite">Reading {{ index.read()?.playlistsDone | number }} of {{ total | number }} playlists</span>
+              <progress [max]="total" [value]="index.read()?.playlistsDone" aria-label="Playlists read"></progress>
+            } @else {
+              <span class="muted sub reading" aria-live="polite">Reading your library…</span>
+            }
+          }
           <button type="button" class="btn" [disabled]="index.refreshing()" (click)="index.refresh()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg> Refresh</button>
           @if (session.me(); as me) {
             <span class="muted sub account">Signed in as {{ me.name }}</span>
@@ -50,6 +58,7 @@ import { SessionStore } from './session/session.store';
     .test-data strong { color: var(--text); font-weight: 600; }
     header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-4); padding: var(--space-4) var(--gutter); border-bottom: 1px solid var(--border); }
     .actions { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
+    progress { width: 96px; height: 6px; accent-color: var(--accent); }
     .brand { font-size: var(--text-lg); font-weight: 600; color: var(--text); text-decoration: none; }
     main { flex: 1; padding: var(--space-5) var(--gutter); }
   `,

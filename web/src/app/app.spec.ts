@@ -126,7 +126,9 @@ describe('App', () => {
     expect(refresh().disabled).toBe(true);
     http.expectOne({ method: 'POST', url: '/api/commands/refresh-index' }).flush(null, { status: 204, statusText: 'No Content' });
     await new Promise((resolve) => setTimeout(resolve));
-    http.expectOne('/api/sync').flush({ state: 'done', finishedAt: '2026-12-15T10:00:00Z', error: null });
+    http
+      .expectOne('/api/sync')
+      .flush({ state: 'done', playlistsDone: 3, playlistsTotal: 3, likedSongs: true, finishedAt: '2026-12-15T10:00:00Z', error: null });
     await new Promise((resolve) => setTimeout(resolve));
     http.expectOne('/api/index').flush({ tracks: 10100, withKeyAndBpm: 7500 });
     await new Promise((resolve) => setTimeout(resolve));
@@ -134,6 +136,40 @@ describe('App', () => {
 
     expect(root.querySelector('header .index')?.textContent).toBe('Index: 7,500 of 10,100 tracks with key/BPM');
     expect(refresh().disabled).toBe(false);
+  });
+
+  it('shows in the header how far a refresh is while she keeps working', async () => {
+    const fixture = await openAs('/');
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/playlists').flush([]);
+    http.expectOne('/api/index').flush({ tracks: 10083, withKeyAndBpm: 7412 });
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    const progress = (): string | undefined => root.querySelector('header .reading')?.textContent.trim();
+    expect(progress()).toBeUndefined();
+
+    vi.useFakeTimers();
+    try {
+      root.querySelector<HTMLButtonElement>('header button')!.click();
+      await vi.advanceTimersByTimeAsync(0);
+      fixture.detectChanges();
+      expect(progress()).toBe('Reading your library…');
+      expect(root.querySelector('header progress')).toBeNull();
+      http.expectOne('/api/commands/refresh-index').flush(null, { status: 204, statusText: 'No Content' });
+      await vi.advanceTimersByTimeAsync(0);
+      http.expectOne('/api/sync').flush({ state: 'running', playlistsDone: 612, playlistsTotal: 1503, likedSongs: false, finishedAt: null, error: null });
+      await vi.advanceTimersByTimeAsync(0);
+      fixture.detectChanges();
+
+      expect(progress()).toBe('Reading 612 of 1,503 playlists');
+      expect(root.querySelector('header .reading')?.getAttribute('aria-live')).toBe('polite');
+      const bar = root.querySelector<HTMLProgressElement>('header progress');
+      expect(bar?.max).toBe(1503);
+      expect(bar?.value).toBe(612);
+      expect(bar?.getAttribute('aria-label')).toBe('Playlists read');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('shows a failed index refresh in the header with its request id', async () => {
