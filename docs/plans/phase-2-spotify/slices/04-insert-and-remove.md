@@ -57,9 +57,10 @@ playlist twice". Every test runs on fakes or `MockHttpClient`; no test calls Spo
   tracks, which the check before the write does not see and the reload after the refusal takes over).
 - [x] 4d. The web. After a refresh `SetStore` keeps what it shows only when the playlist it read is the same version:
   the same snapshot id, tracks in order and editable flags (`sameVersion`); the snapshot id alone hid a change she made
-  in Spotify within its cached minute. The set page's header says "read-only: it holds a local file or an episode"
-  for such a playlist; a refused change shows "This playlist holds a local file or an episode, so Flowkey does not
-  change it. Change it in Spotify." (`playlist_holds_other_entries`) and "Spotify is busy. Try again in a moment."
+  in Spotify within its cached minute. The set page's header says "read-only: it holds a local file, an episode or a
+  track Spotify removed" for such a playlist of hers (a followed one just says "read-only": the detail's
+  `holdsOtherEntries` is `editable AND holds_other_entries`, review fix); a refused change shows "This playlist holds a
+  local file, an episode or a track Spotify removed, so Flowkey does not change it. Change it in Spotify." (`playlist_holds_other_entries`) and "Spotify is busy. Try again in a moment."
   (`source_unavailable`). Tests: `set.store.refresh.spec.ts` (other order, a track replaced or added, another source,
   editable and the reason under the same snapshot), `set-page.component.spec.ts` (the header, both messages).
 - [x] 4e. Docs: `docs/architecture.md` (Spotify writes, the check before a change, `holds_other_entries` and the
@@ -67,6 +68,17 @@ playlist twice". Every test runs on fakes or `MockHttpClient`; no test calls Spo
   entries; snapshot id, refresh source playlist and targeted change brought up to date), `docs/debugging.md`
   (`index.playlist_reloaded`, `fake_source.busy`, a local file in `state.json`), `docs/deploy.md` (`main` no longer
   refuses changes; play still waits for slice 5).
+- [x] 4f. Review fixes.
+  - An empty (`null`) entry in `/items` counts as an other entry (`SpotifyApi::entries`, `SpotifyJson::entriesIn`);
+    before, it was left out and every position behind it was one off Spotify's. Test: `SpotifyMusicSourceTest`.
+  - One change to a playlist at a time: `PlaylistLock` around loading, checking, writing and saving in
+    `InsertTrackHandler` and `RemoveTrackHandler`, so two removes from two tabs cannot both pass the check and delete
+    two tracks. Test: `DbalPlaylistLockTest` with a second connection.
+  - The detail's `holdsOtherEntries` is `editable AND holds_other_entries`: a followed playlist holding an episode
+    just says "read-only". The reason names tracks Spotify removed too. Tests: `GetPlaylistTest`,
+    `set-page.component.spec.ts`.
+  - `docs/spec.md` (US9 and the constraints), the container diagram, the `GET /api/playlists/{id}` row, the
+    controllers' docblocks and `SetStore.reload()`'s comment brought up to date; the Behat step follows the spec.
 
 ## Decisions
 
@@ -77,6 +89,8 @@ playlist twice". Every test runs on fakes or `MockHttpClient`; no test calls Spo
   once, by the migration.
 - **Tracks Spotify took away count as other entries.** An entry whose track is `null` holds a position in Spotify and
   is left out of the index just like a local file, so a change by position behind it would hit the wrong track too.
+  So does an empty entry (`null` in `/items`): `SpotifyApi::entries` keeps it where `pages` leaves it out, rather than
+  taking the page's `total` minus the tracks, which would trust a count read apart from the entries (review fix).
 - **Refusal code `playlist_holds_other_entries` (409)**, next to `playlist_not_editable`: the same family (Flowkey does
   not change it), but the page can say why. In normal use she never meets it: the API shows such a playlist as not
   editable, so the page offers no insert slots or remove buttons and says why in the header; the code answers a page
@@ -92,6 +106,12 @@ playlist twice". Every test runs on fakes or `MockHttpClient`; no test calls Spo
 
 ## Deviations from Gate 3
 
+- New after review: `PlaylistLock` (`DbalPlaylistLock`), held by `InsertTrackHandler` and `RemoveTrackHandler` from
+  loading the playlist to saving it. A PostgreSQL advisory lock held by the connection, not `pg_advisory_xact_lock`
+  in a `Transaction`: the work calls Spotify, and a reload or a token refresh written meanwhile must not roll back
+  when the change fails (a lost rotated refresh token would end her login). `RefreshSourcePlaylist` and library reads
+  do not take it (*Known gaps*).
+
 - `MusicSource::items()` returns `SourceItems` (tracks plus the count of other entries), not `list<SourceTrack>`.
 - `syncOne(Playlist)` and `ensureCurrent(Playlist)`: the playlist carries its user; Gate 3 had `syncOne(UserId,
   PlaylistReference)` and `ensureCurrent(UserId, Playlist)`. `syncOne` reloads from the snapshot id and the items
@@ -104,10 +124,12 @@ playlist twice". Every test runs on fakes or `MockHttpClient`; no test calls Spo
 
 ## Assumptions
 
-- The header's "read-only: it holds a local file or an episode" and the two messages are the industry-plain wording;
-  a track Spotify took away is not named there (rare, and the rule is the same).
-- `docs/spec.md`, US9's sync table still says the source playlist reloads "only when its snapshot id changed"; Gate 2
-  (*Endpoints*) changed that to "compares the item order too". The spec is not changed here.
+- The header's "read-only: it holds a local file, an episode or a track Spotify removed" and the two messages are
+  plain wording of my own; after review the reason names removed tracks too, since those are refused as well (the
+  scope of that is with Chris). An empty entry is not named: Spotify shows none, and it is rarer still.
+- `docs/spec.md` (US9's Gherkin and sync table, the constraints on changes made in Spotify and on insert and remove)
+  now says what the code does: the tracks are compared too, before every change as well, and a playlist holding other
+  entries is not changed (review fix).
 
 ## Known gaps
 
@@ -121,6 +143,19 @@ playlist twice". Every test runs on fakes or `MockHttpClient`; no test calls Spo
 - **A Web API `401`** is still `SpotifyRefused` (`500`) until slice 7.
 - A playlist that loses its last local file in Spotify becomes changeable at the next refresh on return or library
   read, not before.
+- **Read-after-write lag.** Spotify's `/items` shows a write only after about a second. A change sent within that
+  window makes `ensureCurrent` read items without the previous write: it sees a difference, reloads (the stale items)
+  and answers `409 playlist_changed`; the next refresh or library read puts the index right.
+- **Insert from a stale second tab.** After a reload under Spotify's cached snapshot id, an insert from a second tab
+  that still shows older items can carry the same snapshot id and land at a position counted on that old view.
+  Remove is protected by its track check (the track must be the one at that position).
+- **Double reads on a mismatch.** On a mismatch `ensureCurrent` throws away the items it read and `syncOne` reads the
+  snapshot id and items again, about twice the calls; refresh on return is two requests (snapshot id, then items)
+  where Gate 2 counted one. Not optimised: reusing the items would read them before the snapshot id, and a stored
+  snapshot id newer than the items it goes with is the order `syncOne` avoids.
+- **A refresh or library read during a change** does not take `PlaylistLock`. If one reloads the playlist while a
+  change is in flight, the change's save meets Doctrine's version check and answers `500` after Spotify changed; the
+  next check reloads the playlist. Rare (a refresh on return while she clicks), so left out of the lock for now.
 
 ## Proof
 
