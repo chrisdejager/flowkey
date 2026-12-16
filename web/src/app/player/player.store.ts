@@ -21,8 +21,9 @@ const TICK_MS = 250;
 /**
  * The player bar's state (program design, *Player*). The bar is a one-way remote control: every command is a request,
  * and the progress is counted here from the moment the play request was sent (`startedAt` and `offsetMs`), never asked
- * from Spotify. At the end of the track the bar stops by itself, as Spotify does. Losing focus freezes the bar,
- * getting it back resets it, both without a request.
+ * from Spotify. At the end of the track the bar stops by itself, without a request. Spotify then stops a track played
+ * on its own, but goes on with the next track of the playlist a track was played in; the bar does not follow it there
+ * (it never asks what plays). Losing focus freezes the bar, getting it back resets it, both without a request.
  */
 @Injectable({ providedIn: 'root' })
 export class PlayerStore {

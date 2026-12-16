@@ -185,7 +185,7 @@ describe('PlayerStore', () => {
   });
 
   describe('end of track', () => {
-    it('stops at the duration, with no request: Spotify stops by itself', async () => {
+    it('stops at the duration, with no request, also where Spotify goes on with the next track of the playlist', async () => {
       await playing(trackE);
 
       await vi.advanceTimersByTimeAsync(99_750);
