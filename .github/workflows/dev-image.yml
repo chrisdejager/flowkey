@@ -29,6 +29,10 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # Anonymous pulls from Docker Hub: the runners' shared login failed on 2026-12-16 (prod-images.yml).
+      - name: Pull from Docker Hub anonymously
+        run: docker logout
+
       - name: Compute the image name
         id: image
         run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}-php:$(sh docker/php-image-tag.sh)" >> "$GITHUB_OUTPUT"

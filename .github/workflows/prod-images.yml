@@ -37,6 +37,13 @@ jobs:
         with:
           ref: ${{ env.SHA }}
 
+      # GitHub's runners come logged in to Docker Hub with a shared account (`docker info`: Username: githubactions).
+      # On 2026-12-16 that login started failing (401 incorrect username or password, then "too many failed login
+      # attempts"), so every pull of a base image failed. Logged out, the pulls are anonymous: their rate limit per IP
+      # is plenty for two images.
+      - name: Pull from Docker Hub anonymously
+        run: docker logout
+
       # The docker-container builder, which can export a layer cache (npm ci and composer install are skipped when the
       # lock files did not change). The cache is an image in GHCR next to the app images, so the login below suffices.
       # BuildKit from Google's Docker Hub mirror: on 2026-12-16 Docker Hub refused the runners' IPs for this image
