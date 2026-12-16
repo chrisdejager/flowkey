@@ -9,7 +9,7 @@ Mode: autopilot (since 2026-12-15). Slices on the session branch `claude/modest-
 needs Chris's go-ahead in a cloud session).
 
 ## Resume here
-Gates 1–4 approved. Slices 1–5 done (slice 5: reviewed twice, review fixes in, full run green on `4e1bf08`). Next: slice 6
+Gates 1–4 approved. Slices 1–6 done (slice 6: reviewed, review fixes in, full run green on `ccd5f62`). Next: slice 7
 (`04-slices.md`), one slice-builder and then one reviewer (both Opus, effort high), base for the gates the last commit
 before the slice. The slice-builder works in one git worktree on a local branch, slices one after another
 (`docs/debugging.md`, *A slice in a git worktree*); the orchestrator fast-forwards the session branch to it. Before
@@ -24,7 +24,7 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - [x] 3. Reading in steps, with progress — [log](slices/03-reading-in-steps.md)
 - [x] 4. Insert and remove in her Spotify playlists — [log](slices/04-insert-and-remove.md)
 - [x] 5. Playing in her Spotify app — [log](slices/05-playing.md)
-- [ ] 6. Suggestions notice
+- [x] 6. Suggestions notice — [log](slices/06-suggestions-notice.md)
 - [ ] 7. Expired and revoked access
 - [ ] 8. Other entries as greyed rows (added 2026-12-16)
 
@@ -88,3 +88,5 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 ## Assumptions and open questions
 - Asked Chris (2026-12-16, slice 3): add `pcntl` to the php image so the worker stops between steps on SIGTERM? Without
   it a deploy pauses a read for up to about 6.5 minutes instead of one step (slice 3 log, *Known gaps*).
+- Asked Chris (2026-12-16, slice 5): is the restart icon on the ended player bar clear enough, or should it show
+  visible text ("Play again from the start" is only its label and title now)?
