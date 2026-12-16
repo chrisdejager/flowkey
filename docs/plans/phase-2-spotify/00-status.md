@@ -9,7 +9,7 @@ Mode: autopilot (since 2026-12-15). Slices on the session branch `claude/modest-
 needs Chris's go-ahead in a cloud session).
 
 ## Resume here
-Gates 1–4 approved. Slices 1–6 done (slice 6: reviewed, review fixes in, full run green on `ccd5f62`). Next: slice 7
+Gates 1–4 approved. Slices 1–7 done (slice 7: reviewed twice, review fixes in, full run green on `f31ad4b`). Next: slice 8
 (`04-slices.md`), one slice-builder and then one reviewer (both Opus, effort high), base for the gates the last commit
 before the slice. The slice-builder works in one git worktree on a local branch, slices one after another
 (`docs/debugging.md`, *A slice in a git worktree*); the orchestrator fast-forwards the session branch to it. Before
@@ -25,7 +25,7 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - [x] 4. Insert and remove in her Spotify playlists — [log](slices/04-insert-and-remove.md)
 - [x] 5. Playing in her Spotify app — [log](slices/05-playing.md)
 - [x] 6. Suggestions notice — [log](slices/06-suggestions-notice.md)
-- [ ] 7. Expired and revoked access
+- [x] 7. Expired and revoked access — [log](slices/07-expired-access.md)
 - [ ] 8. Other entries as greyed rows (added 2026-12-16)
 
 ## Gate 1 inputs (Chris, 2026-12-10)
