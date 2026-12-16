@@ -6,7 +6,9 @@ namespace App\Library\Infrastructure\Dbal\Query;
 
 use App\Library\Application\Query\PlaylistDetail;
 use App\Library\Application\Query\PlaylistDetailQuery;
+use App\Library\Application\Query\OtherEntryView;
 use App\Library\Application\Query\PlaylistItemView;
+use App\Library\Application\Query\SourcePositions;
 use App\Library\Domain\Label\LabelTag;
 use App\Library\Domain\Playlist\UnknownPlaylist;
 use App\Library\Domain\PlaylistId;
@@ -51,16 +53,29 @@ final readonly class DbalPlaylistDetailQuery implements PlaylistDetailQuery
             ORDER BY i.position
             SQL, ['id' => $id->toString(), 'user' => $user->toString()]);
 
+        $otherEntries = $this->otherEntries($id);
+        $positions = new SourcePositions(array_map(static fn (OtherEntryView $entry): int => $entry->sourcePosition, $otherEntries));
+
         return new PlaylistDetail($playlist['id'], $playlist['name'], $playlist['snapshot_id'], $playlist['editable'], $playlist['holds_other_entries'], array_map(
-            static function (array $row): PlaylistItemView {
+            static function (array $row) use ($positions): PlaylistItemView {
                 /** @var list<string> $artists */
                 $artists = json_decode($row['artists'], true, flags: \JSON_THROW_ON_ERROR);
 
-                return new PlaylistItemView($row['position'], $row['recording_id'], $row['title'], $artists, $row['camelot_key'],
+                return new PlaylistItemView($row['position'], $positions->ofTrack($row['position']), $row['recording_id'], $row['title'], $artists, $row['camelot_key'],
                     null === $row['bpm'] ? null : (float) $row['bpm'], (float) $row['bpm_factor'], $row['found_year'], $row['duration_ms'], $row['source'], $row['external_id'],
                     array_map(static fn (LabelTag $tag): string => $tag->name, RecordingLabels::tags($row['labels'])));
             },
             $rows,
-        ));
+        ), $otherEntries);
+    }
+
+    /** @return list<OtherEntryView> */
+    private function otherEntries(PlaylistId $id): array
+    {
+        /** @var list<array{position: int, kind: string, name: string|null, made_by: string|null}> $rows */
+        $rows = $this->connection->fetchAllAssociative('SELECT position, kind, name, made_by FROM playlist_other_entry WHERE playlist_id = :id ORDER BY position',
+            ['id' => $id->toString()]);
+
+        return array_map(static fn (array $row): OtherEntryView => new OtherEntryView($row['position'], $row['kind'], $row['name'], $row['made_by']), $rows);
     }
 }

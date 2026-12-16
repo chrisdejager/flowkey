@@ -191,9 +191,9 @@ the protection against cross-site requests, as a cross-site form cannot send JSO
 | `GET /api/me` | `{name, testData, library: reading\|ready}`: who is logged in, whether this runs on fakes (the banner), whether her first read is done |
 | `GET /api/sync` | Her latest library read `{state: queued\|running\|done\|failed, playlistsDone, playlistsTotal, likedSongs, finishedAt, error}` (`playlistsTotal` null until a step listed them; `error` `source_error`, `source_busy`, `stalled` or `login_required`); a read that has stalled shows as `failed` / `stalled`, so the screens offer "Try again". `404` before the first. The reading screen and "Refresh" ask every 2 s while one is on its way |
 | `GET /api/playlists` | Her playlists to open as source playlist (name, track count, editable) |
-| `GET /api/playlists/{id}` | One playlist with its snapshot id, `editable` (Flowkey may insert and remove) and `holdsOtherEntries` (hers, but read-only for a local file, an episode or a track Spotify removed), and every item: position, title, artists, key, BPM, duration, labels, found year, source reference. Serves the source playlist and an opened playlist in mode Playlists |
+| `GET /api/playlists/{id}` | One playlist with its snapshot id, `editable` (Flowkey may insert and remove) and `holdsOtherEntries` (hers, but read-only for a local file, an episode or a track Spotify removed), every item (position, its `sourcePosition` in Spotify, title, artists, key, BPM, duration, labels, found year, source reference) and its `otherEntries` (`sourcePosition`, `kind` `local_file`/`episode`/`unavailable`, `name`, `by`), shown as greyed rows between the items. Serves the source playlist and an opened playlist in mode Playlists |
 | `GET /api/playlists/{id}/items/{position}/suggestions?labels=…&sort=found\|release\|bpm` | Matches for the track at that position (Matching rules), each with its duration; a bad `labels` or `sort` answers `400 invalid_query` |
-| `GET /api/playlists/{id}/items/{position}/playlists` | The other playlists containing that track: name, first position, track count, alphabetical |
+| `GET /api/playlists/{id}/items/{position}/playlists` | The other playlists containing that track: name, first position (and its `sourcePosition`), track count, alphabetical |
 | `GET /api/labels` | Labels with their linked playlists |
 | `GET /api/index` | Index status for the header: tracks with key/BPM of all tracks |
 | `POST /api/commands/insert-track` | `{playlistId, snapshotId, position, source, reference}`: insert one track at a position, after checking the playlist in the source; `409 playlist_changed` (also when the source's items differ: the playlist is reloaded) / `playlist_not_editable` / `playlist_holds_other_entries` / `change_refused`, `503 source_unavailable`, `400 invalid_command` for a malformed body |
@@ -206,7 +206,9 @@ the protection against cross-site requests, as a cross-site form cannot send JSO
 | `POST /api/commands/play` | `{source, reference, positionMs, playlistId?}`: with `playlistId` (one of her playlists that holds the track, else `404 unknown_playlist`) the track plays as part of that playlist, so the playlist and her transitions go on after it; without, on its own (a suggestion). `409 no_active_device` when there is none |
 | `POST /api/commands/pause` / `seek` | `{}` / `{positionMs}` |
 
-Items are addressed by position, not by recording, because a playlist can hold the same track twice. The client
+Items are addressed by position, not by recording, because a playlist can hold the same track twice. That position is
+the index's (0, 1, 2, … over the tracks); behind an other entry Spotify's is higher, so every list that numbers its
+rows shows `sourcePosition` (`SourcePositions`: the tracks fill the positions the other entries leave free). The client
 windows an opened playlist (2 before, 2 after, "Show all") from the full item list; her largest playlists hold a
 few hundred items.
 
@@ -377,8 +379,10 @@ Query outlines:
   query takes 26 ms, it starts from `audio_features_key_bpm` and reaches the pool through the recording's references), so
   the matching rules are unit-tested.
 - **Playlists of a track**: `playlist_item` → `source_reference` with the selected recording, grouped per playlist
-  (`min(position)`), excluding the source playlist, ordered by name.
-- **Playlist with items**: `playlist_item` ordered by position, joined to recording, key/BPM, found year and labels.
+  (`min(position)`, with the positions of its other entries for the source position), excluding the source playlist,
+  ordered by name.
+- **Playlist with items**: `playlist_item` ordered by position, joined to recording, key/BPM, found year and labels;
+  its `playlist_other_entry` rows by position, which also give each item its source position.
 - **Corrected BPM** (slice 14): the suggestions and the playlist with items left join her `bpm_correction` and use `af.bpm * coalesce(factor, 1)`
   (`CorrectedBpm`) for what they hand out and, in the suggestions, for the BPM window; the window is then a filter
   after the `camelot_key` part of `audio_features_key_bpm`, not part of the index range (a few thousand rows at most).

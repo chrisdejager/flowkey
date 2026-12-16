@@ -13,9 +13,11 @@ final readonly class PlaylistDetail
      *                                                source (a local file, an episode, a track Spotify removed): why
      *                                                it is not editable; false for a followed playlist, read-only anyway
      * @param list<PlaylistItemView> $items           in position order
+     * @param list<OtherEntryView>   $otherEntries    in position order, shown between the items at their positions in the
+     *                                                source; none while it holds only tracks
      */
     public function __construct(public string $id, public string $name, public string $snapshotId, public bool $editable,
-        public bool $holdsOtherEntries, public array $items)
+        public bool $holdsOtherEntries, public array $items, public array $otherEntries)
     {
     }
 }

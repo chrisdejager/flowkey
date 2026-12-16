@@ -12,6 +12,7 @@ use App\Library\Domain\PlaylistId;
 use App\Library\Domain\Position;
 use App\Shared\Domain\UserId;
 use App\Library\Infrastructure\Dbal\Query\DbalPlaylistsOfTrackQuery;
+use App\Library\Infrastructure\Fake\FakeItem;
 use App\Library\Infrastructure\Fake\FakePlaylist;
 use App\Library\Infrastructure\Fake\FakeSourceState;
 use App\Library\Infrastructure\Fake\FakeSourceStore;
@@ -42,9 +43,9 @@ final class DbalPlaylistsOfTrackQueryTest extends DatabaseTestCase
         ]);
 
         self::assertEquals([
-            new PlaylistOfTrackView($this->id('Favourites'), 'Favourites', 2, 3),
-            new PlaylistOfTrackView($this->id('flowing'), 'flowing', 0, 1),
-            new PlaylistOfTrackView($this->id('perjantai'), 'perjantai', 3, 5),
+            new PlaylistOfTrackView($this->id('Favourites'), 'Favourites', 2, 2, 3),
+            new PlaylistOfTrackView($this->id('flowing'), 'flowing', 0, 0, 1),
+            new PlaylistOfTrackView($this->id('perjantai'), 'perjantai', 3, 3, 5),
         ], $this->at('set', 0), 'ignoring case; the first position of a track that is there twice; the source playlist is left out');
     }
 
@@ -53,7 +54,15 @@ final class DbalPlaylistsOfTrackQueryTest extends DatabaseTestCase
     {
         $this->given(['set' => ['a'], 'old' => ['a-old'], 'unrelated' => ['b']], ['a-old' => 'ZZ1', 'a' => 'ZZ1']);
 
-        self::assertEquals([new PlaylistOfTrackView($this->id('old'), 'old', 0, 1)], $this->at('set', 0));
+        self::assertEquals([new PlaylistOfTrackView($this->id('old'), 'old', 0, 0, 1)], $this->at('set', 0));
+    }
+
+    #[Test]
+    public function the_position_she_sees_counts_the_other_entries_before_the_track(): void
+    {
+        $this->given(['set' => ['a'], 'with_intro' => ['b', 'a', 'a']], otherEntries: ['with_intro' => [0, 2]]);
+
+        self::assertEquals([new PlaylistOfTrackView($this->id('with_intro'), 'with_intro', 1, 3, 5)], $this->at('set', 0));
     }
 
     #[Test]
@@ -107,9 +116,10 @@ final class DbalPlaylistsOfTrackQueryTest extends DatabaseTestCase
      * Syncs playlists by id (their name is the id) with these tracks, each with a title of its own.
      *
      * @param array<string, list<string>> $playlists
-     * @param array<string, string>       $isrcs     by track id, to give two ids one recording
+     * @param array<string, string>       $isrcs        by track id, to give two ids one recording
+     * @param array<string, list<int>>    $otherEntries by playlist id: where local files sit among its entries
      */
-    private function given(array $playlists, array $isrcs = []): void
+    private function given(array $playlists, array $isrcs = [], array $otherEntries = []): void
     {
         $ids = array_values(array_unique(array_merge(...array_values($playlists))));
         $store = self::getContainer()->get(FakeSourceStore::class);
@@ -117,7 +127,14 @@ final class DbalPlaylistsOfTrackQueryTest extends DatabaseTestCase
         self::assertInstanceOf(FakeSourceStore::class, $store);
         self::assertInstanceOf(PlaylistIndexSync::class, $sync);
         $store->save(new FakeSourceState(
-            array_map(static fn (string $id, array $tracks): FakePlaylist => new FakePlaylist($id, $id, true, 's-'.$id, FakeSource::items($tracks)), array_keys($playlists), $playlists),
+            array_map(static function (string $id, array $tracks) use ($otherEntries): FakePlaylist {
+                $items = FakeSource::items($tracks);
+                foreach ($otherEntries[$id] ?? [] as $at) {
+                    array_splice($items, $at, 0, [FakeItem::localFile('Intro.mp3')]);
+                }
+
+                return new FakePlaylist($id, $id, true, 's-'.$id, $items);
+            }, array_keys($playlists), $playlists),
             array_map(static fn (string $id) => FakeSource::track($id, isrc: $isrcs[$id] ?? null), $ids),
             [],
         ));
