@@ -15,8 +15,11 @@ use App\Shared\Domain\UserId;
 final class LibraryRead
 {
     /**
-     * Longer than a step (about a minute, with at most three waits for a busy source per call) and than the transport's
-     * redeliver_timeout (5 minutes), so a read the worker will still take up again is never taken over.
+     * Longer than the transport's redeliver_timeout (5 minutes), so a step cut off is handed to the next worker before
+     * its read counts as stalled. A step writes its progress after every playlist; it moves no more for at most the
+     * waits for a busy source on one call (three of at most 60 s) plus the call and that playlist's transaction, so a
+     * read whose step is still running is not taken over unless something hangs. The fill at the end writes nothing
+     * (a known gap for phase 3's provider).
      */
     public const int STALLS_AFTER_SECONDS = 600;
 

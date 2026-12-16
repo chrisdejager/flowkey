@@ -76,7 +76,10 @@ flowchart LR
   step reads her Liked songs and marks the run done. A deploy stops the worker (the image has no `pcntl`, so it does
   not stop on SIGTERM and Docker kills it after `stop_grace_period`); the step cut off is handed to the next worker
   after the transport's `redeliver_timeout` (5 minutes) and goes on where the index stopped, a playlist being committed
-  whole: a deploy only pauses a read. A busy source (`SourceBusy`, Spotify's `429`) is waited out inside the step through the
+  whole: a deploy only pauses a read. **One worker** (one replica of the `worker` service, one message at a time): a
+  step can run longer than the 300 s `redeliver_timeout` (up to three waits of 60 s on the listing, the 60 s budget,
+  then up to three waits on each call of the last playlist), and a second worker would then be handed the same step
+  again and read the same run twice. More workers need a longer `redeliver_timeout` or a lock per run. A busy source (`SourceBusy`, Spotify's `429`) is waited out inside the step through the
   `Sleeper` port: its `Retry-After`, at most three times per call and never more than 60 s at once, then the run fails
   `source_busy`. No scheduler container yet: the nightly read is phase 3.
 - Login: every `/api` route but `/api/auth/*` needs a session (Symfony Security, one firewall, remember-me for a
@@ -398,7 +401,9 @@ The player bar is frontend-only state: after `play` the client counts the progre
 playing. `refresh-source-playlist` answers `204` whether or not the snapshot changed (`404 unknown_playlist`); the web then
 reads `GET /api/playlists/{id}` and changes nothing on screen when the snapshot id is the one it shows. `refresh-index` answers
 `204` once the read is queued; the header asks `GET /api/sync` every 2 s until it is done, showing the playlists read of
-all meanwhile (`IndexStore.read`), then reads `GET /api/index` (`{tracks, withKeyAndBpm}`).
+all meanwhile (`IndexStore.read`), then reads `GET /api/index` (`{tracks, withKeyAndBpm}`). When the app loads,
+`IndexStore.load()` asks `GET /api/sync` too and follows a read that is queued or running the same way, so after a
+reload the header still shows how far her refresh is.
 
 **Login and the first read** (on fakes; with Spotify `GET /api/auth/login` sends her to Spotify's authorize page,
 which sends her back to the callback with a code, and `LogIn` exchanges it and reads her profile there):

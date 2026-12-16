@@ -55,7 +55,8 @@ services:
   # in steps of about a minute, each its own message. A deploy stops the worker (the image has no pcntl, so
   # messenger:consume does not stop on SIGTERM: Docker kills it after stop_grace_period); the step it was on is handed
   # to the next worker after 5 minutes (redeliver_timeout) and carries on where the index stopped, so a deploy only
-  # pauses a read.
+  # pauses a read. One replica only: a step can outlast redeliver_timeout (waits for a busy Spotify), and a second
+  # worker would then take up the same step and read the run twice (docs/architecture.md).
   worker:
     image: ghcr.io/chrisdejager/flowkey-prod-php:${DEPLOY_SHA:-local}
     entrypoint: ["docker-php-entrypoint"]

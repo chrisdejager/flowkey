@@ -52,7 +52,8 @@ done; closing the page does not stop it") and "Refresh" ("she can keep working m
 - [x] 3c. The screens. The reading screen shows a progress bar (`aria-label="Playlists read"`) and "612 of 1,503
   playlists" with "Liked songs: to do" / "done" (`aria-live="polite"`), a bar without a value and "Listing your
   playlists…" until her playlists are listed, as the mockup, in place of the spinner. `IndexStore.read` is the latest
-  answer of the read a refresh follows (null otherwise); the header shows "Reading 612 of 1,503 playlists" with a 96px
+  answer of the read a refresh follows (null otherwise), and `IndexStore.load()` follows a read already on its way
+  when the app loads (after a reload); the header shows "Reading 612 of 1,503 playlists" with a 96px
   bar (or "Reading your library…") between `Labels` and `Refresh` while she keeps working. Tests:
   `reading-page.component.spec.ts` (numbers and bar, every 2 s; no value before the listing and before the first
   answer; the bar gone on a failure), `index.store.spec.ts` + (`read` follows, null before and after),
@@ -107,9 +108,20 @@ done; closing the page does not stop it") and "Refresh" ("she can keep working m
   index stopped, as the slice asks ("a deploy only pauses it"). With `pcntl` in `docker/php/Dockerfile` the worker
   would stop between steps and the next one would go on at once; that is a change to the image (both stages), so a
   question for Chris, not taken here.
-- **The header does not pick up a refresh that is already on its way** when she opens or reloads the app: the bar
-  shows only after she presses Refresh (a no-op on the server, which then follows the read that is on its way). The
-  reading screen of the first read does pick it up.
+- **One worker only.** A step can run longer than the 300 s `redeliver_timeout`: up to three waits of 60 s on the
+  listing, the 60 s budget, then up to three waits on each call of the last playlist. A second worker replica would
+  then be handed the same step again and read the same run twice. Written in `docs/architecture.md` and at the worker
+  in `compose.deploy.yml`; more workers need a longer `redeliver_timeout` or a lock per run.
+- **No version on `LibraryRead`** (from before this slice), so a take-over that lands between a step's load and save
+  of its run is not refused by Doctrine. The step saves only the fields it changed: a `done` over the take-over would
+  leave `state = done` with `error = stalled`, which `sync_run`'s check `(state = 'failed') = (error IS NOT NULL)`
+  refuses, so the step fails, finds its run finished and ends quietly; a progress write over it moves
+  `playlists_done` and `updated_at` of the failed run, and the step stops at its next write. Needs a step to stand
+  still for 10 minutes and then write in the same moment: very unlikely. Doctrine optimistic locking on `sync_run` (a
+  `version` column) would refuse the stale write outright.
+- **Phase 3: the fill in the last step has no deadline and writes no progress.** With a real key/BPM provider it can
+  run for longer than 600 s, and the read then looks stalled and is taken over by the next request. Phase 3 gives the
+  fill its own steps (or progress), or touches `updated_at` per batch.
 - A row written by hand with sub-second timestamps (`now()` in `psql`) cannot be loaded by the ORM (`Y-m-d H:i:sO`):
   use `date_trunc('second', now())` when changing `sync_run` by hand. The application writes whole seconds.
 
