@@ -9,7 +9,7 @@ export const READ_POLL_MS = 2000;
 /**
  * The header's index: how many of her tracks have a key and BPM, and the Refresh button (a read of her whole library,
  * all her playlists and Liked songs, by the worker). While a refresh follows its read, `read` is the latest answer, so
- * the header shows how far it is. `refreshes` counts the finished refreshes, so the set page can read again what it
+ * the header shows how far it is; a read already on its way when the app loads is followed the same way. `refreshes` counts the finished refreshes, so the set page can read again what it
  * shows.
  */
 @Injectable({ providedIn: 'root' })
@@ -29,7 +29,36 @@ export class IndexStore {
   /** The read a refresh follows, as of its latest answer; null when no refresh is on its way. */
   readonly read = this.readState.asReadonly();
 
+  /**
+   * Loads the status, then asks how her latest read is: one that is on its way (a refresh she started before she
+   * reloaded the app) is followed as a refresh is, so the header shows how far it is.
+   */
   async load(): Promise<void> {
+    await this.loadStatus();
+    let latest: LibraryReadStatus;
+    try {
+      latest = await this.api.libraryRead();
+    } catch {
+      // None before her first read (404); either way information only.
+      return;
+    }
+    if (this.refreshingState() || !onItsWay(latest)) {
+      return;
+    }
+    await this.follow(async () => {
+      this.readState.set(latest);
+      await pause();
+    });
+  }
+
+  async refresh(): Promise<void> {
+    if (this.refreshingState()) {
+      return;
+    }
+    await this.follow(() => this.api.refreshIndex());
+  }
+
+  private async loadStatus(): Promise<void> {
     try {
       this.statusState.set(await this.api.indexStatus());
     } catch {
@@ -37,20 +66,18 @@ export class IndexStore {
     }
   }
 
-  async refresh(): Promise<void> {
-    if (this.refreshingState()) {
-      return;
-    }
+  /** Starts (queues a read, or waits for the next question), then follows the read until it ends. */
+  private async follow(start: () => Promise<void>): Promise<void> {
     this.refreshingState.set(true);
     this.errorState.set(null);
     try {
-      await this.api.refreshIndex();
+      await start();
       if (!(await this.readDone())) {
         // The read failed in the worker: no request of hers failed, so there is no request id to show.
         this.errorState.set({ requestId: null });
         return;
       }
-      await this.load();
+      await this.loadStatus();
       this.refreshesState.update((count) => count + 1);
     } catch (failure: unknown) {
       this.errorState.set({ requestId: requestIdOf(failure) });
@@ -65,10 +92,18 @@ export class IndexStore {
     for (;;) {
       const read = await this.api.libraryRead();
       this.readState.set(read);
-      if (read.state !== 'queued' && read.state !== 'running') {
+      if (!onItsWay(read)) {
         return read.state === 'done';
       }
-      await new Promise((resolve) => setTimeout(resolve, READ_POLL_MS));
+      await pause();
     }
   }
+}
+
+function onItsWay(read: LibraryReadStatus): boolean {
+  return read.state === 'queued' || read.state === 'running';
+}
+
+function pause(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, READ_POLL_MS));
 }

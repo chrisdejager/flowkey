@@ -15,29 +15,6 @@ describe('IndexStore', () => {
 
   afterEach(() => http.verify());
 
-  it('has no status before it is loaded', () => {
-    expect(store.status()).toBeNull();
-    expect(store.read()).toBeNull();
-    expect(store.refreshing()).toBe(false);
-    expect(store.refreshes()).toBe(0);
-  });
-
-  it('loads the status', async () => {
-    const loading = store.load();
-    http.expectOne({ method: 'GET', url: '/api/index' }).flush({ tracks: 10083, withKeyAndBpm: 7412 });
-    await loading;
-
-    expect(store.status()).toEqual({ tracks: 10083, withKeyAndBpm: 7412 });
-  });
-
-  it('keeps the status null when it cannot be loaded', async () => {
-    const loading = store.load();
-    http.expectOne('/api/index').flush({ error: 'boom', requestId: 'r-1' }, { status: 500, statusText: 'Server Error' });
-    await loading;
-
-    expect(store.status()).toBeNull();
-  });
-
   const tick = (): Promise<unknown> => new Promise((resolve) => setTimeout(resolve));
   const read = (state: string, error: string | null = null, playlistsDone = 0, playlistsTotal: number | null = null): object => ({
     state,
@@ -46,6 +23,96 @@ describe('IndexStore', () => {
     likedSongs: false,
     finishedAt: null,
     error,
+  });
+
+  it('has no status before it is loaded', () => {
+    expect(store.status()).toBeNull();
+    expect(store.read()).toBeNull();
+    expect(store.refreshing()).toBe(false);
+    expect(store.refreshes()).toBe(0);
+  });
+
+  it('loads the status, and finds no read on its way', async () => {
+    const loading = store.load();
+    http.expectOne({ method: 'GET', url: '/api/index' }).flush({ tracks: 10083, withKeyAndBpm: 7412 });
+    await tick();
+    http.expectOne({ method: 'GET', url: '/api/sync' }).flush(read('done'));
+    await loading;
+
+    expect(store.status()).toEqual({ tracks: 10083, withKeyAndBpm: 7412 });
+    expect(store.refreshing()).toBe(false);
+    expect(store.read()).toBeNull();
+  });
+
+  it('keeps the status null when it cannot be loaded, and asks for a read before her first one in vain', async () => {
+    const loading = store.load();
+    http.expectOne('/api/index').flush({ error: 'boom', requestId: 'r-1' }, { status: 500, statusText: 'Server Error' });
+    await tick();
+    http.expectOne('/api/sync').flush({ error: 'not_found', requestId: 'r-2' }, { status: 404, statusText: 'Not Found' });
+    await loading;
+
+    expect(store.status()).toBeNull();
+    expect(store.refreshing()).toBe(false);
+    expect(store.error()).toBeNull();
+  });
+
+  it('shows no error for a read that failed before she came', async () => {
+    const loading = store.load();
+    http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1 });
+    await tick();
+    http.expectOne('/api/sync').flush(read('failed', 'source_error'));
+    await loading;
+
+    expect(store.error()).toBeNull();
+    expect(store.refreshing()).toBe(false);
+  });
+
+  it('follows a read that is on its way when it loads, as a refresh, without asking for another', async () => {
+    vi.useFakeTimers();
+    try {
+      const loading = store.load();
+      http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1 });
+      await vi.advanceTimersByTimeAsync(0);
+      http.expectOne('/api/sync').flush(read('running', null, 612, 1503));
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(store.refreshing()).toBe(true);
+      expect(store.read()).toEqual(read('running', null, 612, 1503));
+      void store.refresh();
+      http.expectNone('/api/commands/refresh-index');
+      await vi.advanceTimersByTimeAsync(READ_POLL_MS - 1);
+      http.expectNone('/api/sync');
+      await vi.advanceTimersByTimeAsync(1);
+      http.expectOne('/api/sync').flush(read('done', null, 1503, 1503));
+      await vi.advanceTimersByTimeAsync(0);
+      http.expectOne('/api/index').flush({ tracks: 5, withKeyAndBpm: 5 });
+      await loading;
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(store.status()).toEqual({ tracks: 5, withKeyAndBpm: 5 });
+    expect(store.refreshing()).toBe(false);
+    expect(store.read()).toBeNull();
+    expect(store.refreshes()).toBe(1);
+  });
+
+  it('does not follow a read twice when a refresh started while it loaded', async () => {
+    const loading = store.load();
+    http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1 });
+    await tick();
+    const sync = http.expectOne('/api/sync');
+    const refreshing = store.refresh();
+    http.expectOne('/api/commands/refresh-index').flush(null, { status: 204, statusText: 'No Content' });
+    sync.flush(read('queued'));
+    await loading;
+    await tick();
+    http.expectOne('/api/sync').flush(read('done'));
+    await tick();
+    http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1 });
+    await refreshing;
+
+    expect(store.refreshes()).toBe(1);
   });
 
   it('queues a read of her library, follows it until done, then reads the new status and counts the refresh', async () => {

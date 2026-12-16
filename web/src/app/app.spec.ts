@@ -114,6 +114,7 @@ describe('App', () => {
     http.expectOne('/api/playlists').flush([]);
     http.expectOne('/api/index').flush({ tracks: 10083, withKeyAndBpm: 7412 });
     await new Promise((resolve) => setTimeout(resolve));
+    http.expectOne('/api/sync').flush({ state: 'done', playlistsDone: 1, playlistsTotal: 1, likedSongs: true, finishedAt: '2026-12-15T10:00:00Z', error: null });
     await fixture.whenStable();
     const root = fixture.nativeElement as HTMLElement;
     const refresh = (): HTMLButtonElement => root.querySelector<HTMLButtonElement>('header button')!;
@@ -143,6 +144,8 @@ describe('App', () => {
     const http = TestBed.inject(HttpTestingController);
     http.expectOne('/api/playlists').flush([]);
     http.expectOne('/api/index').flush({ tracks: 10083, withKeyAndBpm: 7412 });
+    await new Promise((resolve) => setTimeout(resolve));
+    http.expectOne('/api/sync').flush({ state: 'done', playlistsDone: 1, playlistsTotal: 1, likedSongs: true, finishedAt: '2026-12-15T10:00:00Z', error: null });
     await fixture.whenStable();
     const root = fixture.nativeElement as HTMLElement;
     const progress = (): string | undefined => root.querySelector('header .reading')?.textContent.trim();
@@ -172,11 +175,33 @@ describe('App', () => {
     }
   });
 
+  it('after a reload shows in the header how far a refresh that is on its way is', async () => {
+    const fixture = await openAs('/');
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/playlists').flush([]);
+    vi.useFakeTimers();
+    try {
+      http.expectOne('/api/index').flush({ tracks: 10083, withKeyAndBpm: 7412 });
+      await vi.advanceTimersByTimeAsync(0);
+      http.expectOne('/api/sync').flush({ state: 'running', playlistsDone: 612, playlistsTotal: 1503, likedSongs: false, finishedAt: null, error: null });
+      await vi.advanceTimersByTimeAsync(0);
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+
+      expect(root.querySelector('header .reading')?.textContent.trim()).toBe('Reading 612 of 1,503 playlists');
+      expect(root.querySelector<HTMLButtonElement>('header button')?.disabled).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('shows 0 of 0 in the header for a library without playlists', async () => {
     const fixture = await openAs('/');
     const http = TestBed.inject(HttpTestingController);
     http.expectOne('/api/playlists').flush([]);
     http.expectOne('/api/index').flush({ tracks: 0, withKeyAndBpm: 0 });
+    await new Promise((resolve) => setTimeout(resolve));
+    http.expectOne('/api/sync').flush({ state: 'done', playlistsDone: 1, playlistsTotal: 1, likedSongs: true, finishedAt: '2026-12-15T10:00:00Z', error: null });
     await fixture.whenStable();
     const root = fixture.nativeElement as HTMLElement;
 
