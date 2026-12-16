@@ -84,3 +84,14 @@ into `NotLoggedIn`, `SharedErrorCodes` maps it to `401 not_logged_in`, and `notL
 Fast checks while building: the narrowest PHPUnit filters per step, PHPStan max, the two Vitest specs and then all
 411, `ng build`, `ng lint`, `make fe-mutation INFECTION_BASE=f63f5e6` (`index.store.ts` 64 killed + 1 timeout,
 `login-required.ts` 5 of 5, `reading-page.component.ts` 3 of 3 on its changed lines).
+
+Full run on commit cbcf999, `make quality INFECTION_BASE=f63f5e6` (PHPUnit cache and Stryker's incremental reports
+cleared first): PHPStan max, no errors; PHPUnit 754 tests, 7339 assertions; CRAP all 613 methods below 10; Infection
+on the 8 changed PHP files (`QueueLibraryRead`, `QueueLibraryReadHandler`, `ReadLibraryHandler`, `LibraryRead`,
+`LibraryReadRepository`, `DoctrineLibraryReadRepository`, `FakeMusicSource`, `SpotifyApi`): 294 mutants killed, MSI
+100%, covered MSI 100%; Behat 15 scenarios, 67 steps passed; lint clean; Vitest 411 tests in 32 files; Stryker logic
+`index.store.ts` 65 of 65 (64 killed, 1 timeout) and `login-required.ts` 5 of 5 killed, score 100% (`types.ts`: a
+comment only, no mutants); screens: `reading-page.component.ts` 3 of 3 killed on its changed lines; Mermaid 21
+diagrams in 43 files parse. `make e2e` on cbcf999: 2 of 2 passed (no new flow, as Gate 3's test plan says).
+
+Reported, not failing: none.
