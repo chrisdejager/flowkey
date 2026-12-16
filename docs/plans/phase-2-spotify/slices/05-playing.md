@@ -56,8 +56,17 @@ commands) are in the login's scopes since slice 2 (`SpotifyIdentityProvider::SCO
     is `NoActiveDevice` and starts the device retry; any other `404` stays a refusal with its reason. Spotify's Web
     API reference lists the player's error reasons (`NO_ACTIVE_DEVICE`, `PREMIUM_REQUIRED`, `UNKNOWN`, …); the
     spikes did not record one. Tests: `SpotifyPlayerTest`, `SpotifyApiTest`, `SpotifyJsonTest`.
-  - `PlayerStore`'s comment and the end-of-track test no longer say that Spotify stops at the end of the track: a
-    track played in a playlist goes on with the next one, which the bar does not follow. Behaviour unchanged.
+  - `PlayerStore`'s comment and the end-of-track test no longer said honestly what Spotify does at the end of a
+    track; replaced by the next item (Chris's decision).
+  - The end of a track (Chris, 2026-12-16). `PlayerState` gets `ended`: when the bar's clock reaches the duration,
+    the track stays at its end, the clock stops, ±10 and seek do nothing, and play/pause plays it again from 0:00 in
+    its playlist when it had one; losing and getting back focus leave it ended (the message is still cleared). The
+    bar greys title, progress and time, says "Played to its end", and keeps the main button in full colour with a
+    restart icon, labelled and titled "Play again from the start". The labels per state are a logic rule
+    (`player-labels.ts`: `mainButtonLabel`, `stateText`), so Stryker mutates them whole. `docs/design.md` (the ended
+    bar) and `docs/spec.md` (US7: "End of track", the end of a track played in a playlist, playing again after the
+    end; the bar's description). Tests: `player.store.spec.ts`, `player-bar.component.spec.ts`,
+    `player-labels.spec.ts`.
   - The architecture test lets Playback's UI use only `Library\Application\Query\*`, `CurrentUser` and `PlaylistId`
     (what `PlayController` uses), no longer all of Library.
   - The Behat setup moved out of the When step into `"Track A" is in my source playlist` (feature and spec).
@@ -79,6 +88,12 @@ commands) are in the login's scopes since slice 2 (`SpotifyIdentityProvider::SCO
   context reference without a source is `InvalidValue`, not a silently bare play. The controller always sets both or
   neither.
 
+- **The bar at the end of a track** (Chris, 2026-12-16): after the end the app does not know what Spotify plays (a
+  track played in a playlist goes on with her next track, one on its own stops), so the bar is greyed with the track
+  still shown, never claims playing or stopped, and its play button plays the track again from the start, in the same
+  playlist. The same for every end of a track, playlist or suggestion. Focus back does not turn an ended bar into
+  "Stopped": it would claim what the app does not know.
+
 ## Deviations from Gate 3
 
 - The architecture test allowed only Account's UI layer to use another context; Gate 3's `PlayController` (in
@@ -86,7 +101,8 @@ commands) are in the login's scopes since slice 2 (`SpotifyIdentityProvider::SCO
   (`Library`'s queries, `CurrentUser`, `PlaylistId`), and `docs/architecture.md` says so. `PlayController` reads the user with `Library`'s `CurrentUser`,
   as the other readers of `Library`'s queries do.
 - New: `SpotifyApi::put`, `CommandBody::optionalUuid`, `FakePlayer::playedIn()`, `SpotifyRefused::$reason`,
-  `SpotifyJson::errorReason`.
+  `SpotifyJson::errorReason`, the player state `ended` and `player-labels.ts` (Chris's decision on the end of a
+  track, after Gate 3).
 - The device retry applies to play only (*Decisions*); Gate 3's test plan listed "pause and seek paths" without saying
   whether they retry.
 
@@ -111,8 +127,6 @@ commands) are in the login's scopes since slice 2 (`SpotifyIdentityProvider::SCO
   `NO_ACTIVE_DEVICE`, it is a `500` with the reason in the log. Refresh on return makes this rare.
 - **A `403` on play** (no Premium, `PREMIUM_REQUIRED`) or on seek is `SpotifyRefused`: `500`, the player bar's
   general message with the request id; the reason is in the log. A clear message for `PREMIUM_REQUIRED` is for later.
-- **End of a track played in a playlist.** The bar stops at the track's end while Spotify goes on with the next track
-  of the playlist; spec US7's "End of track" still says Spotify stops. Asked of Chris by the orchestrator.
 - **A Web API `401`** is still `SpotifyRefused` (`500`) until slice 7.
 
 ## Proof
@@ -128,4 +142,7 @@ cleared first): PHPStan max, no errors; PHPUnit 725 tests, 7208 assertions; CRAP
 Mermaid 21 diagrams in 41 files parse. `make e2e` on dbb5454: 2 of 2 passed. The e2e play flow does not assert the
 `playlistId` it sends; that the rows send it is proven by `set-page.player.spec.ts`.
 
-Reported, not failing: none.
+After the review fixes 1–6: the full run on 600a083 found one escaped mutant (`status >= 400` in `SpotifyCallLog`,
+killed by a test in 03d5d22); the full run on 03d5d22 was green (PHPUnit 738 tests, 7234 assertions; CRAP all 609
+methods below 10; Infection 272 killed, MSI 100%; Behat 15 scenarios, 67 steps; Vitest 389 tests; Stryker 100%;
+`make e2e` 2 of 2). Chris's decision on the end of a track came after that run.
