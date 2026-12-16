@@ -88,6 +88,9 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
   instead of killing it, and the read goes on with the next step at once. With it `SystemSleeper` waits out a busy
   source whole when a signal arrives, and the worker's `stop_grace_period` goes from 90 s to 120 s (a step plus a wait
   or two). [Follow-up log](slices/followup-pcntl.md).
+- 2026-12-16 (Chris): the preview's sample gets one fixed playlist with greyed rows, so slice 8 can be seen and tried
+  there: `Perjantaitanssit 26.9.2025` in `fixtures/library-sample/extra-playlists.json`, added by the seed next to the
+  import (`ExtraPlaylists`; the Exportify importer is as it was). Slice 8 log, *Known gaps*.
 
 ## Assumptions and open questions
 - Asked Chris (2026-12-16, slice 5): is the restart icon on the ended player bar clear enough, or should it show
