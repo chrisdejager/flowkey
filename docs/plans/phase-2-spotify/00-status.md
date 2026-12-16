@@ -9,15 +9,14 @@ Mode: autopilot (since 2026-12-15). Slices on the session branch `claude/modest-
 needs Chris's go-ahead in a cloud session).
 
 ## Resume here
-Closing review done (2026-12-16, approve with minor findings; Chris's answers in *Decisions*); its fixes in progress
-by one slice-builder. Gates 1–4 approved. Slices 1–8 done, each reviewed with its review fixes in (slice 8: full run green on `a1149d1`),
-plus the pcntl follow-up and the preview's greyed-rows playlist (full run green on `4a8ddbf`; not reviewed apart, the
-closing review covers it). No open questions. Next: closing the phase:
-1. A review of the whole phase diff (`git diff a11194a..HEAD`, from Gate 4's approval) against Gates 1–3 and
-   AGENTS.md, by one reviewer (Opus, effort high); its fixes by one slice-builder in a worktree.
-2. The manual `quality` workflow with `full=true` (Actions → quality → Run workflow), or the same run locally.
-3. `docs/architecture.md` checked as the phase's current architecture.
-4. Before `main` leaves the fakes Chris sets up the Spotify dashboard and `flowkey--main.env` (`docs/deploy.md`).
+Gates 1–4 approved. Slices 1–8 done, plus the pcntl follow-up and the preview's greyed-rows playlist. Closing review
+done (2026-12-16, approve with minor findings; Chris's answers in *Decisions*) and its fixes in
+([log](slices/closing-review.md); `make quality` and `make e2e` green on `2f8a0d0`); `docs/architecture.md` now
+describes the phase's architecture. Left to close the phase:
+1. The full mutation run (`make infection-all`, `make fe-mutation-all`; what `quality` with `full=true` adds).
+2. Before `main` leaves the fakes, Chris: the Spotify dashboard and `flowkey--main.env` (`docs/deploy.md`), and a
+   choice on basic auth. compose-deploy has one htpasswd per repo, so `main` cannot drop it alone yet: add
+   per-environment auth to compose-deploy, or keep basic auth in front of the Spotify login on `main`.
 
 Work goes in one git worktree on a local branch (`docs/debugging.md`, *A slice in a git worktree*); the orchestrator
 fast-forwards the session branch to it. In this cloud session `pecl` answers `426` through the proxy, so a local build
@@ -108,4 +107,4 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
   playlist's card head keeps "N tracks" counting every entry, the number Spotify shows.
 
 ## Assumptions and open questions
-- None open.
+- Open (Chris): basic auth on `main` — per-environment auth in compose-deploy, or keep it in front of the Spotify login (see *Resume here*).
