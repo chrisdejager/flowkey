@@ -5,7 +5,7 @@ export interface PlaylistSummary {
   readonly id: string;
   readonly name: string;
   readonly trackCount: number;
-  /** She owns it or collaborates on it, so Flowkey may insert and remove. */
+  /** She owns it or collaborates on it and it holds only tracks, so Flowkey may insert and remove. */
   readonly editable: boolean;
 }
 
@@ -14,7 +14,10 @@ export interface PlaylistDetail {
   readonly id: string;
   readonly name: string;
   readonly snapshotId: string;
+  /** Flowkey may insert and remove (as in PlaylistSummary). */
   readonly editable: boolean;
+  /** It holds a local file or an episode, so Flowkey does not change it (the reason it is not editable). */
+  readonly holdsOtherEntries: boolean;
   readonly items: readonly PlaylistItem[];
 }
 

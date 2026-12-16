@@ -75,6 +75,49 @@ describe('SetStore, refresh', () => {
     expect(store.refreshError()).toBeNull();
   });
 
+  it('shows what Spotify has when the tracks changed under the same snapshot (Spotify caches it for a minute)', async () => {
+    await refreshed(['Kinetic Bloom', 'Warm Field', 'Copper Wire'], 's1');
+
+    expect(store.playlist()?.items.map((i) => i.title)).toEqual(['Kinetic Bloom', 'Warm Field', 'Copper Wire']);
+  });
+
+  it('shows what Spotify has when a track was replaced or added under the same snapshot', async () => {
+    await refreshed(['Warm Field', 'Copper Wire', 'Iron Lattice'], 's1');
+    expect(store.playlist()?.items.map((i) => i.title)).toEqual(['Warm Field', 'Copper Wire', 'Iron Lattice']);
+
+    await refreshed(['Warm Field', 'Copper Wire', 'Iron Lattice', 'Kinetic Bloom'], 's1');
+    expect(store.playlist()?.items.map((i) => i.title)).toEqual(['Warm Field', 'Copper Wire', 'Iron Lattice', 'Kinetic Bloom']);
+  });
+
+  it('shows the same tracks from another source as changed', async () => {
+    const refreshing = store.refresh();
+    http.expectOne({ method: 'POST', url: '/api/commands/refresh-source-playlist' }).flush(null, NO_CONTENT);
+    await settled();
+    const same = set(['Warm Field', 'Copper Wire', 'Kinetic Bloom'], 's1');
+    http.expectOne({ method: 'GET', url: '/api/playlists/p-1' }).flush({ ...same, items: same.items.map((i) => ({ ...i, source: 'spotify' })) });
+    await refreshing;
+
+    expect(store.playlist()?.items.map((i) => i.source)).toEqual(['spotify', 'spotify', 'spotify']);
+  });
+
+  it('shows a playlist that can no longer be changed, and why', async () => {
+    const refreshing = store.refresh();
+    http.expectOne({ method: 'POST', url: '/api/commands/refresh-source-playlist' }).flush(null, NO_CONTENT);
+    await settled();
+    http.expectOne({ method: 'GET', url: '/api/playlists/p-1' }).flush({ ...set(['Warm Field', 'Copper Wire', 'Kinetic Bloom'], 's1'), editable: false });
+    await refreshing;
+    expect(store.playlist()?.editable).toBe(false);
+
+    const again = store.refresh();
+    http.expectOne({ method: 'POST', url: '/api/commands/refresh-source-playlist' }).flush(null, NO_CONTENT);
+    await settled();
+    http
+      .expectOne({ method: 'GET', url: '/api/playlists/p-1' })
+      .flush({ ...set(['Warm Field', 'Copper Wire', 'Kinetic Bloom'], 's1'), editable: false, holdsOtherEntries: true });
+    await again;
+    expect(store.playlist()?.holdsOtherEntries).toBe(true);
+  });
+
   it('changes nothing on screen when the snapshot is the same: the selection and its suggestions stay', async () => {
     await selected(1);
     const shown = store.playlist();

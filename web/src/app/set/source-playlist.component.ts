@@ -120,6 +120,10 @@ export class SourcePlaylistComponent {
         return 'Spotify refused the change. The playlist now shows what Spotify has.';
       case 'playlist_changed':
         return 'The playlist changed in Spotify. It now shows what Spotify has; try again.';
+      case 'playlist_holds_other_entries':
+        return 'This playlist holds a local file or an episode, so Flowkey does not change it. Change it in Spotify.';
+      case 'source_unavailable':
+        return 'Spotify is busy. Try again in a moment.';
       default:
         return 'Could not change the playlist.';
     }

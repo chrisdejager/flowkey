@@ -25,8 +25,8 @@ export function item(
   };
 }
 
-export function playlist(items: readonly PlaylistItem[], editable = true): PlaylistDetail {
-  return { id: 'p-1', name: 'Perjantaitanssit 21.11.2026', snapshotId: 's1', editable, items };
+export function playlist(items: readonly PlaylistItem[], editable = true, holdsOtherEntries = false): PlaylistDetail {
+  return { id: 'p-1', name: 'Perjantaitanssit 21.11.2026', snapshotId: 's1', editable, holdsOtherEntries, items };
 }
 
 export function suggestion(

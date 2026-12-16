@@ -79,6 +79,7 @@ describe('SetPageComponent, mode Playlists', () => {
     name: 'Perjantaitanssit 12.9.2025',
     snapshotId: 'e1',
     editable: true,
+    holdsOtherEntries: false,
     items: [
       ...Array.from({ length: 7 }, (_, at) => item(at, `Opener ${at}`)),
       { ...item(7, 'Ochre Morning', '4A', 91.88), foundYear: null },

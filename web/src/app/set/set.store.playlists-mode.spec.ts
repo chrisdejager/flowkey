@@ -54,6 +54,7 @@ describe('SetStore, mode Playlists', () => {
     name: 'Perjantaitanssit 12.9.2025',
     snapshotId: 'e1',
     editable: true,
+    holdsOtherEntries: false,
     items: [item(7, 'Ember Path'), item(8, 'Copper Wire'), item(9, 'Basalt Choir'), item(10, 'Iron Lattice')],
   });
 

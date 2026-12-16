@@ -322,8 +322,8 @@ export class SetStore {
 
   /**
    * Asks the API to bring the source playlist in line with Spotify, then reads it. The API reloads from Spotify only
-   * when the snapshot id changed; here nothing on screen changes either when the playlist we read has the snapshot id
-   * we show. Otherwise the selected track stays selected at its new position, or the selection goes with the track.
+   * when the snapshot id or the tracks changed; here nothing on screen changes either when the playlist we read is the
+   * version we show (sameVersion). Otherwise the selected track stays selected at its new position, or the selection goes with the track.
    */
   async refresh(): Promise<void> {
     await this.syncing(async (shown) => {
@@ -359,7 +359,7 @@ export class SetStore {
     if (this.changingState() || this.playlistState() !== before) {
       return;
     }
-    if (!force && fresh.snapshotId === before.snapshotId) {
+    if (!force && sameVersion(fresh, before)) {
       return;
     }
     const was = before.items.find((item) => item.position === this.selectedState());
@@ -512,4 +512,18 @@ export class SetStore {
     const position = this.selectedState();
     return this.playlistState()?.items.find((item) => item.position === position) ?? null;
   }
+}
+
+/**
+ * The same version of a playlist as far as a refresh goes: its snapshot id, its tracks in order and whether she may change it. The snapshot id
+ * alone does not tell: Spotify hands out a cached one for up to a minute after a change.
+ */
+function sameVersion(a: PlaylistDetail, b: PlaylistDetail): boolean {
+  return (
+    a.snapshotId === b.snapshotId &&
+    a.editable === b.editable &&
+    a.holdsOtherEntries === b.holdsOtherEntries &&
+    a.items.length === b.items.length &&
+    a.items.every((item, i) => item.source === b.items[i]?.source && item.reference === b.items[i]?.reference)
+  );
 }

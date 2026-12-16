@@ -51,10 +51,10 @@ describe('SetPageComponent', () => {
     await fixture.whenStable();
   }
 
-  async function open(editable = true): Promise<void> {
+  async function open(editable = true, holdsOtherEntries = false): Promise<void> {
     http
       .expectOne({ method: 'GET', url: '/api/playlists/p-1' })
-      .flush(playlist([item(0, 'Ochre Morning', '4A', 91.88), item(1, 'Lantern Steps', null, null), item(5, 'Copper Wire', '8A', 112.11)], editable));
+      .flush(playlist([item(0, 'Ochre Morning', '4A', 91.88), item(1, 'Lantern Steps', null, null), item(5, 'Copper Wire', '8A', 112.11)], editable, holdsOtherEntries));
     await settle();
   }
 
@@ -93,6 +93,12 @@ describe('SetPageComponent', () => {
     await open(false);
 
     expect(text('h1')).toBe('Perjantaitanssit 21.11.2026 read-only');
+  });
+
+  it('says why a playlist with a local file or an episode is read-only', async () => {
+    await open(false, true);
+
+    expect(text('h1')).toBe('Perjantaitanssit 21.11.2026 read-only: it holds a local file or an episode');
   });
 
   it('selecting a track shows its card and its suggestions in the order of the API', async () => {
@@ -280,6 +286,28 @@ describe('SetPageComponent', () => {
     http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Ochre Morning', '4A', 91.88), item(5, 'Copper Wire', '8A', 112.11)]));
     await settle();
     expect(text('app-source-playlist [role=alert]')).toBe('Could not change the playlist.');
+  });
+
+  it('a busy Spotify and a playlist with a local file each say so', async () => {
+    await candidate();
+    slots()[1]?.click();
+    await fixture.whenStable();
+    http.expectOne('/api/commands/insert-track').flush({ error: 'source_unavailable', requestId: 'r-11' }, { status: 503, statusText: 'Service Unavailable' });
+    await settle();
+    http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Ochre Morning', '4A', 91.88), item(5, 'Copper Wire', '8A', 112.11)]));
+    await settle();
+    expect(text('app-source-playlist [role=alert]')).toBe('Spotify is busy. Try again in a moment. Request id: r-11');
+
+    slots()[1]?.click();
+    await fixture.whenStable();
+    http.expectOne('/api/commands/insert-track').flush({ error: 'playlist_holds_other_entries', requestId: 'r-12' }, { status: 409, statusText: 'Conflict' });
+    await settle();
+    http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Ochre Morning', '4A', 91.88), item(5, 'Copper Wire', '8A', 112.11)], false, true));
+    await settle();
+    expect(text('app-source-playlist [role=alert]')).toBe(
+      'This playlist holds a local file or an episode, so Flowkey does not change it. Change it in Spotify. Request id: r-12',
+    );
+    expect(slots()).toEqual([]);
   });
 
   const removeButtons = (): HTMLButtonElement[] => Array.from(root().querySelectorAll<HTMLButtonElement>('app-source-playlist button.remove'));

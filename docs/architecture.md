@@ -420,7 +420,8 @@ read.
 The player bar is frontend-only state: after `play` the client counts the progress itself, freezes on `blur` and
 `visibilitychange`, and on focus resets the bar and sends `refresh-source-playlist`. It never asks the source what is
 playing. `refresh-source-playlist` answers `204` whether or not the playlist changed (`404 unknown_playlist`); the web then
-reads `GET /api/playlists/{id}` and changes nothing on screen when the snapshot id is the one it shows. `refresh-index` answers
+reads `GET /api/playlists/{id}` and changes nothing on screen when it is the version it shows: the same snapshot id,
+tracks and editable flag (`sameVersion` in `SetStore`; the snapshot id alone can be a minute old on Spotify). `refresh-index` answers
 `204` once the read is queued; the header asks `GET /api/sync` every 2 s until it is done, showing the playlists read of
 all meanwhile (`IndexStore.read`), then reads `GET /api/index` (`{tracks, withKeyAndBpm}`). When the app loads,
 `IndexStore.load()` asks `GET /api/sync` too and follows a read that is queued or running the same way, so after a
