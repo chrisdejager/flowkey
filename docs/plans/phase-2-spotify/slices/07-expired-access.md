@@ -124,4 +124,15 @@ on the 8 changed PHP files (`QueueLibraryRead`, `QueueLibraryReadHandler`, `Read
 comment only, no mutants); screens: `reading-page.component.ts` 3 of 3 killed on its changed lines; Mermaid 21
 diagrams in 43 files parse. `make e2e` on cbcf999: 2 of 2 passed (no new flow, as Gate 3's test plan says).
 
+First full run after the review fixes, on f8bb3f1: Infection red, one escaped mutant (`>= 300` → `> 300` in
+`SpotifyApi`): the rewrite of the 401 tests had cut `another_refusal_is_refused_with_its_status` out of
+`SpotifyApiTest`. Restored in f31ad4b.
+
+Final full run on commit f31ad4b (after the review fixes), `make quality INFECTION_BASE=f63f5e6`, caches cleared
+first: PHPStan max, no errors; PHPUnit 767 tests, 7391 assertions; CRAP all 616 methods below 10; Infection on the 11
+changed PHP files (the 8 above plus `AccessTokens`, `LoginNoLongerAccepted`, `NotLoggedIn`): 319 mutants killed, MSI
+100%; Behat 15 scenarios, 67 steps passed; lint clean; Vitest 413 tests in 32 files; Stryker logic `index.store.ts`
+69 of 69 (68 killed, 1 timeout) and `login-required.ts` 5 of 5 killed, score 100%; screens: `reading-page.component.ts`
+3 of 3 killed on its changed lines; Mermaid 21 diagrams in 43 files parse. `make e2e` on f31ad4b: 2 of 2 passed.
+
 Reported, not failing: none.
