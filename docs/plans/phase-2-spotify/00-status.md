@@ -9,7 +9,8 @@ Mode: autopilot (since 2026-12-15). Slices on the session branch `claude/modest-
 needs Chris's go-ahead in a cloud session).
 
 ## Resume here
-Gates 1–4 approved. Slices 1–8 done, each reviewed with its review fixes in (slice 8: full run green on `a1149d1`),
+Closing review done (2026-12-16, approve with minor findings; Chris's answers in *Decisions*); its fixes in progress
+by one slice-builder. Gates 1–4 approved. Slices 1–8 done, each reviewed with its review fixes in (slice 8: full run green on `a1149d1`),
 plus the pcntl follow-up and the preview's greyed-rows playlist (full run green on `4a8ddbf`; not reviewed apart, the
 closing review covers it). No open questions. Next: closing the phase:
 1. A review of the whole phase diff (`git diff a11194a..HEAD`, from Gate 4's approval) against Gates 1–3 and
@@ -100,6 +101,11 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - 2026-12-16 (Chris): the restart icon on the ended player bar stays as it is (label and title "Play again from the
   start", no visible text); tokens that can no longer be opened (a lost encryption key) stay a plain `NotLoggedIn`
   (slice 7 log).
+
+- 2026-12-16 (Chris, closing review): basic auth off on `main` (the Spotify login and the tester list are the way
+  in), still on every preview (fakes, no login gate); the test-data banner says it is a sample library and that
+  `flowkey.chrisdejager.nl` runs on her Spotify; `spike/` is removed (findings stay in `spike.md`); the source
+  playlist's card head keeps "N tracks" counting every entry, the number Spotify shows.
 
 ## Assumptions and open questions
 - None open.
