@@ -1,22 +1,25 @@
 # Architecture
 
-The current state of Flowkey: phase 1 (interaction, offline) as built, plus the slices of phase 2 (Spotify) built so
-far: slice 1 adds the login, the `Account` context and the library read by a worker, all on fakes. Brought over from
-`plans/phase-1-interaction/02-architecture.md`, which phase 1 kept current slice by slice; that plan file is now
-frozen and this page is updated by every slice from phase 2 on. Phase 2 is designed in
-`plans/phase-2-spotify/02-architecture.md`. *Decisions* below are phase 1's, with why, and what phase 2 changed.
+The current state of Flowkey: phase 1 (interaction, offline) and phase 2 (Spotify) as built. Phase 2's slices 1–8 and
+the pcntl follow-up added the login with Spotify and the `Account` context, her library read in steps by a worker with
+progress, insert and remove in her Spotify playlists, playing in her Spotify app, the suggestions notice while nothing
+has key/BPM, expired and revoked access, and other entries as greyed rows. `main` runs on Spotify once its settings
+file is on the server (`docs/deploy.md`); everything else runs on fakes. Brought over from
+`plans/phase-1-interaction/02-architecture.md` at the start of phase 2; that plan file is frozen and this page is
+updated by every slice. Phase 2 is designed in `plans/phase-2-spotify/02-architecture.md`. *Decisions* below are phase
+1's and phase 2's, with why.
 
 ## Fit
 
 Four containers in docker compose: web, api, the worker that reads her library, and the database. On the VPS, where
-she tries Flowkey as a branch preview, the host nginx of branch-previews sits in front (decision 11). The API talks to
-four ports; `FLOWKEY_SOURCE` picks the adapters: `spotify` on `main`, `fake` everywhere else (previews, local stacks,
-tests).
+she uses `main` and every pull request gets a preview, the host nginx of compose-deploy sits in front (phase 1
+decision 11). The API talks to four ports; `FLOWKEY_SOURCE` picks the adapters: `spotify` on `main`, `fake` everywhere
+else (previews, local stacks, tests).
 
 ```mermaid
 flowchart LR
     dj([DJ in her browser])
-    edge[host nginx on the VPS<br/>branch-previews: HTTPS + basic auth]
+    edge[host nginx on the VPS<br/>compose-deploy: HTTPS + basic auth]
     subgraph compose[docker compose, on the VPS and locally]
         web[web<br/>Angular 22]
         api[api<br/>nginx + PHP-FPM, Symfony 8.1]
@@ -38,7 +41,7 @@ flowchart LR
     spotify[(Spotify Web API<br/>and accounts service)]
 
     dj -- HTTPS --> edge
-    edge -- unix socket per preview --> api
+    edge -- unix socket per instance --> api
     api -- serves the built app --> web
     api --> db
     api -- queues ReadLibrary in messenger_messages --> db
@@ -57,13 +60,19 @@ flowchart LR
     fixtures --> feat
 ```
 
-- On the VPS, every branch is a preview made by branch-previews (`https://flowkey--<branch>.<preview host>`); `main`
-  is the one she tries. Its host nginx terminates HTTPS, asks for basic auth (an htpasswd in
-  `/srv/preview-config/flowkey/`) and passes each preview to the stack's nginx over a unix socket. In the stack,
-  that nginx serves the built `web/` and passes `/api` to PHP-FPM (`docker/nginx/prod.conf`). Locally, the Angular dev
-  server serves `web/` and proxies `/api`; no basic auth.
-- Deploy: CI (`prod-images.yml`) builds the prod images on every push, tagged with the commit, and the branch-previews
-  workflow tells the server to pull them and run `compose.preview.yml`; nothing is built on the server. At start the
+- On the VPS, compose-deploy runs `main` as an **environment** at `https://flowkey.chrisdejager.nl` (what she uses,
+  dumped before every deploy, never removed by cleanup) and every pull request as a **preview** at
+  `https://flowkey--<branch>-preview.chrisdejager.nl`, removed when the pull request is closed; a branch without one
+  gets nothing. Its host nginx terminates HTTPS and passes each instance to the stack's nginx over a unix socket. In
+  the stack, that nginx serves the built `web/` and passes `/api` to PHP-FPM (`docker/nginx/prod.conf`). Locally, the
+  Angular dev server serves `web/` and proxies `/api`; no basic auth.
+- Basic auth: the previews run on fakes with no login gate (the fake login lets anyone in as "Test DJ"), so they keep
+  it; on `main` the Spotify login and Spotify's tester list are the way in, so it is meant to be off there (Chris,
+  2026-12-16). compose-deploy has one `htpasswd` per repo for every preview and environment, so today it covers `main`
+  too; leaving it off on `main` alone needs per-environment auth in compose-deploy (`docs/deploy.md`, *Basic auth*).
+- Deploy: CI (`prod-images.yml`) builds the prod images on a push to `main` and on every push to a pull request,
+  tagged with the commit, and compose-deploy's workflow tells the server to pull them and run `compose.deploy.yml`
+  (`compose-deploy deploy flowkey <branch> <sha>` over ssh); nothing is built on the server. At start the
   php container migrates and, on fakes, seeds the fake source from the fixtures the first time only; it reads no
   library itself, as there is no user before the first login. The worker runs the same image. The fake source's
   state lives in a named volume, so it survives a redeploy; removing the preview resets it. `docs/deploy.md`.
@@ -115,7 +124,7 @@ flowchart LR
   `401` applied nothing. A refused refresh or a second `401` is `LoginNoLongerAccepted`, a `NotLoggedIn` (`401
   not_logged_in`, in the worker `login_required`): Spotify no longer accepts her login, as when she removed Flowkey's
   access in her account.
-  Any other refusal is `SpotifyRefused` with its status and reason (`SpotifyJson::errorReason`, also in the call log). No call ever asks what plays. `main` has no key/BPM provider, so the fill step is skipped (door 4 of phase 2).
+  Any other refusal is `SpotifyRefused` with its status and reason (`SpotifyJson::errorReason`, also in the call log). No call ever asks what plays. `main` has no key/BPM provider, so the fill step is skipped (door 10).
 - Changes are checked against the source first: Spotify ignores the snapshot id on a write (spike 2), so right before
   an insert or remove `PlaylistIndexSync::ensureCurrent` reads the playlist's items and compares them, in order, with
   the index; when they differ it reloads the playlist and answers `409 playlist_changed`. The check and the write
@@ -162,14 +171,16 @@ flowchart TB
     ui --> account
     source -- implements MusicSource --> library
     source -- implements Player --> playback
-    source -- implements IdentityProvider --> account
+    source -- "implements IdentityProvider,<br/>asks AccessTokens for an AccessToken" --> account
     provider -- implements AudioFeatureProvider --> library
     library --> shared
     playback --> shared
     account --> shared
 ```
 
-Dependencies point to the core: adapters implement ports that `Library`, `Playback` and `Account` own. The three do
+Dependencies point to the core: adapters implement ports that `Library`, `Playback` and `Account` own. The Spotify
+adapter also asks `Account`'s `AccessTokens` for the acting user's `AccessToken`, which `Account` refreshes through
+`IdentityProvider` when it has expired. The three do
 not depend on each other, only their UI layers compose (the architecture test checks it). The security layer (`Account\UI\Security`) sets the acting
 user from the session on every request (`ActingUserSubscriber`); the worker sets it per run (`ReadLibraryHandler`).
 After a login, `CallbackAuthenticator` dispatches `Library`'s `QueueLibraryRead`: UI code may use any context's
@@ -205,7 +216,7 @@ the protection against cross-site requests, as a cross-site form cannot send JSO
 | `POST /api/commands/create-label` | `{labelId, name}`, the id made by the client so a retry is a no-op |
 | `POST /api/commands/link-label-playlist` / `unlink-label-playlist` | `{labelId, playlistId}` |
 | `POST /api/commands/correct-bpm` | `{recordingId, factor}`: her BPM correction (slice 14, spec US10), factor 0.5 or 2, 1 takes it away; idempotent. Items and suggestions carry `recordingId` and `bpmFactor`, their `bpm` corrected |
-| `POST /api/commands/play` | `{source, reference, positionMs, playlistId?}`: with `playlistId` (one of her playlists that holds the track, else `404 unknown_playlist`) the track plays as part of that playlist, so the playlist and her transitions go on after it; without, on its own (a suggestion). `409 no_active_device` when there is none |
+| `POST /api/commands/play` | `{source, reference, positionMs, playlistId?}`: with `playlistId` (one of her playlists, else `404 unknown_playlist`) the track plays as part of that playlist, so the playlist and her transitions go on after it; without, on its own (a suggestion). `409 no_active_device` when there is none |
 | `POST /api/commands/pause` / `seek` | `{}` / `{positionMs}` |
 
 Items are addressed by position, not by recording, because a playlist can hold the same track twice. That position is
@@ -394,7 +405,8 @@ Query outlines:
 Indexes beyond the keys: `source_reference(recording_id)`, `recording(isrc)`, `playlist(user_id, source,
 external_id)` unique, `playlist_item(source, external_id)`, `audio_features(camelot_key, bpm)`, `source_account(source,
 external_id)` unique, `sync_run(user_id) WHERE state IN ('queued', 'running')` unique (`sync_run_active`: a second
-queue is a no-op, `INSERT … ON CONFLICT DO NOTHING`). A queued or running read whose `updated_at` is more than 10 minutes
+queue is a no-op, `INSERT … ON CONFLICT DO NOTHING`), `sync_run(user_id, queued_at)` (`sync_run_user_queued`: her
+latest read). A queued or running read whose `updated_at` is more than 10 minutes
 old has stalled (its worker died and its message is gone: longer than a step and than the transport's 5-minute
 `redeliver_timeout`); the next request to queue one marks it `failed` with `error = stalled` and queues a new one in the
 same transaction.
@@ -535,20 +547,23 @@ other `NotLoggedIn` (nobody acting) is a programming error and fails as `source_
 - Monolog JSON to stderr; a Messenger middleware logs each command: name, payload, duration, outcome (`queued` when
   it went to the worker's transport). The worker logs `library_read.step` per step (read id, user, playlists done of
   all, Liked songs), `library_read.done` (read id, user, trigger, playlists, seconds), `library_read.failed` or
-  `library_read.login_required`, and
-  `index.source_busy` per wait; `make worker-logs` follows it.
+  `library_read.login_required`, `library_read.gone` (info: the read was deleted while its step was queued, as the
+  purge of fake data does), and `index.source_busy` per wait; `make worker-logs` follows it.
 - The fake adapters log every call at `info` (`fake_source.insert`, `fake_player.play`), so a session shows what
   Spotify would have received. The Spotify adapter logs every call as `spotify.call` (method, path with ids and query,
   status, `duration_ms`); never a token, title or name.
-- Xdebug in trigger mode, on by default in dev. `docs/debugging.md` is written in slice 1.
+- Xdebug in trigger mode, on by default in dev; how to debug is in `docs/debugging.md`.
 - A problem is reproduced locally from the fixtures: `make fixtures` resets the fake source to the fixture state. On
-  the VPS, `preview logs flowkey <branch>` with the request id from the error message finds the request.
+  the VPS, `compose-deploy logs flowkey <branch>` (`main` for hers) with the request id from the error message finds
+  the request.
 
 ## External
 
-At runtime only the host nginx of branch-previews on the VPS; the basic auth lives in an htpasswd file on the server
-(a hash, never the password itself), outside the repo. CI needs the repository variables `PREVIEW_SSH_HOST` and
-`PREVIEW_SSH_KNOWN_HOSTS` and the secret `PREVIEW_SSH_KEY` (a key that can only run `preview`), `docs/deploy.md`. No third-party API
+At runtime the host nginx of compose-deploy on the VPS; the basic auth lives in an htpasswd file on the server
+(`/var/apps/deploy-config/flowkey/htpasswd`, a hash, never the password itself), outside the repo. CI needs the
+repository variables `PREVIEW_SSH_HOST` and `PREVIEW_SSH_KNOWN_HOSTS` and the secret `PREVIEW_SSH_KEY` (a key that may
+only run `compose-deploy ssh`), `docs/deploy.md`. The Spotify app in Spotify's developer dashboard holds the redirect
+URI of `main` and the tester list (Development Mode: at most 5), `docs/external/README.md`. No third-party API
 at runtime but Spotify on `main`: the accounts service (`accounts.spotify.com`, the login with PKCE and the token
 refresh) and the Web API (`api.spotify.com/v1`), through the scoped HTTP clients `spotify.accounts` and `spotify.api`;
 the test container's HTTP transport refuses every request, so no test reaches them. On the VPS only `main` has its own
@@ -583,6 +598,21 @@ The Spotify adapter for `Playback` (phase 2) maps Spotify's `404 NO_ACTIVE_DEVIC
    changes work on positions. An item row has its own id and a position that is unique per playlist (a deferred
    constraint, so an insert can shift the positions after it in one transaction). Protects: remove one occurrence;
    insert relative to the selected item.
+
+Phase 2's (Gate 2):
+
+7. **User identity.** A user has our own UUID (`app_user`); her Spotify user id lives only in `source_account (source,
+   external_id)`, as a recording's ids live in `source_reference`. Protects: other sources later, and a user who logs
+   in again after a disconnect getting the same labels. Cheapest form: one table, one row per user now.
+8. **Tokens sealed with a key id.** Every sealed token starts with the id of the key that sealed it
+   (`TOKEN_ENCRYPTION_KEYS`, `TOKEN_ENCRYPTION_CURRENT_KEY_ID`), so a key can be rotated without losing logins.
+   Protects: rotating a leaked key. Cheapest form: one key now.
+9. **Library reads as runs in the database** (`sync_run`, the `LibraryRead` aggregate), not as a process the web
+   waits on: the run holds the progress and the one-read-per-user rule; the message only names it. Protects: the
+   nightly read of phase 3 (the same queue, another trigger) and going on after a crash or a deploy mid-read.
+10. **No "not found" without a provider.** `audio_features` rows with `status = not_found` are never asked again (door
+    4). `main` has no key/BPM provider in phase 2, so the fill step is skipped, not run against an empty provider,
+    which would store her whole library as not found. Protects: phase 3 filling every recording.
 
 Two-way doors, deliberately light: the HTTP API (only our own web client uses it), the Angular state, the fake
 adapters, the fixture format, the host nginx config and the deploy.
@@ -628,3 +658,47 @@ adapters, the fixture format, the host nginx config and the deploy.
     Changed in slice 10 (Chris, 2026-11-28): instead of `compose.vps.yaml`, a host server block and `make deploy` by
     hand, every branch is a preview made by his branch-previews tool, from images CI builds per commit. The host nginx
     still does HTTPS and basic auth; a push to `main` deploys what she tries.
+    Changed since (2026-12-03 and 2026-12-08): only pull requests get a preview, to save Actions minutes; `main` is an
+    environment at `flowkey.chrisdejager.nl`, dumped before every deploy; branch-previews became compose-deploy, with
+    `compose.deploy.yml` (`docs/deploy.md`). Basic auth (Chris, 2026-12-16): off on `main`, where the Spotify login and
+    Spotify's tester list are the way in; on every preview, which runs on fakes with no login gate. compose-deploy
+    sets it per repo only, so until it can do so per environment the htpasswd covers `main` too.
+
+## Decisions (phase 2)
+
+From `plans/phase-2-spotify/02-architecture.md`, `03-program-design.md` and its `00-status.md`, *Decisions*.
+
+1. **The backend does the OAuth exchange and keeps the tokens** (Authorization Code with PKCE, no client secret); the
+   browser only has our session cookie. The background read needs her tokens, and tokens in local storage are
+   readable by any script on the page.
+2. **Previews and local stacks stay on fakes**, with the test-data banner; only `main` runs on Spotify. Spotify sends a
+   login back only to a registered redirect URI, and preview hosts change per branch. Alternative: a login relay on
+   `main`, more to build and secure.
+3. **Symfony Security**: one firewall over `/api`, a custom authenticator for the callback, remember-me for a year
+   (a signed cookie, so a deploy does not log her out), logout on `POST`. Against cross-site requests the session
+   cookie is `SameSite=Lax` and every `POST` must be JSON. Alternative: our own cookie and middleware, the same code
+   without the framework's tests.
+4. **Messenger async for `ReadLibrary` only** (Chris, 2026-12-15): a Doctrine transport and a `worker` container;
+   every other command stays synchronous, as she checks the result in Spotify right away. Reads start within seconds
+   of her asking, and `messenger:consume` brings the loop, signals and restarts. No Messenger retries: a failed run
+   is marked, and "Refresh" goes on from the index. Alternatives: an own worker, cron, a process started from PHP-FPM.
+5. **The check before every change**: right before an insert or remove the playlist's items are read and compared
+   with the index, as Spotify ignores the snapshot id (spike 2). One read (0.2–0.4 s) per change; trusting the index
+   could remove the wrong track after a change she made in Spotify.
+6. **Play in the playlist's context** (`context_uri` + `offset.uri`) for a track played from a playlist, so her
+   transitions play and the playlist goes on (spike 4); a suggestion plays as a bare track.
+7. **The device retry**: on `404 NO_ACTIVE_DEVICE` play asks for her devices once and retries on the first one that
+   is not restricted; else `409 no_active_device`. An open but idle Spotify app is the common case; one extra call,
+   only after a refusal, is no polling.
+8. **Logout keeps the tokens and data**: deleting them is the "disconnect with deletion" of a later phase. Logout
+   ends every session and remember-me cookie of hers (`app_user.logged_out_at`).
+9. **One worker**, one message at a time: a step can outlast the transport's `redeliver_timeout` (waits for a busy
+   Spotify), and a second worker would read the same run twice; two users never read at once, which keeps under the
+   app-wide rate limit. More workers need a longer `redeliver_timeout` or a lock per run.
+10. **Env keys instead of the secrets vault** (Chris, 2026-12-15): `TOKEN_ENCRYPTION_KEYS` and
+    `TOKEN_ENCRYPTION_CURRENT_KEY_ID` go straight into `flowkey--main.env` on the server, like `main`'s other values.
+    The key stays outside the database and the repo and rotatable by key id, with one place for `main`'s settings
+    instead of a vault and its decryption key.
+11. **pcntl in the php image** (Chris, 2026-12-16): `messenger:consume` then finishes the step it is on at a stop, so a
+    deploy pauses a read for seconds instead of the 5-minute `redeliver_timeout`; a busy-wait is waited out whole
+    and the worker's `stop_grace_period` is 120 s.
