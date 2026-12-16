@@ -37,11 +37,42 @@ final class LibraryReadsTest extends DatabaseTestCase
     {
         $this->queue('first_login');
         $this->queue('refresh');
-        $this->connection()->executeStatement("UPDATE sync_run SET state = 'running', started_at = now()");
+        $this->connection()->executeStatement("UPDATE sync_run SET state = 'running', started_at = date_trunc('second', now())");
         $this->queue('refresh');
 
         self::assertSame([['trigger' => 'first_login', 'state' => 'running']], $this->reads());
         self::assertSame(1, Worker::queued(self::getContainer()));
+    }
+
+    #[Test]
+    public function a_read_that_has_not_moved_for_ten_minutes_is_taken_over_by_the_next_request(): void
+    {
+        $this->queue('first_login');
+        $this->connection()->executeStatement("UPDATE sync_run SET state = 'running', started_at = date_trunc('second', now()), updated_at = date_trunc('second', now()) - interval '9 minutes'");
+        $this->queue('refresh');
+        self::assertSame([['trigger' => 'first_login', 'state' => 'running']], $this->reads(), 'still moving');
+
+        $this->connection()->executeStatement("UPDATE sync_run SET updated_at = date_trunc('second', now()) - interval '11 minutes'");
+        $this->entityManager()->clear(); // a new request
+        $this->queue('refresh');
+
+        self::assertSame([['trigger' => 'first_login', 'state' => 'failed'], ['trigger' => 'refresh', 'state' => 'queued']], $this->reads());
+        self::assertSame(['stalled'], $this->connection()->fetchFirstColumn("SELECT error FROM sync_run WHERE state = 'failed'"));
+        self::assertSame(2, Worker::queued(self::getContainer()));
+    }
+
+    #[Test]
+    public function the_message_of_a_read_taken_over_does_nothing_and_the_new_read_reads_the_library(): void
+    {
+        $this->givenASource();
+        $this->queue('first_login');
+        $this->connection()->executeStatement("UPDATE sync_run SET updated_at = date_trunc('second', now()) - interval '11 minutes'");
+        $this->queue('refresh');
+
+        Worker::run(self::getContainer());
+
+        self::assertSame([['trigger' => 'first_login', 'state' => 'failed'], ['trigger' => 'refresh', 'state' => 'done']], $this->reads());
+        self::assertSame(['The set'], $this->connection()->fetchFirstColumn('SELECT name FROM playlist'));
     }
 
     #[Test]

@@ -37,10 +37,10 @@ final class MeTest extends ApiTestCase
     {
         $connection = $this->service(Connection::class);
         $connection->executeStatement(<<<'SQL'
-            INSERT INTO sync_run (id, user_id, trigger, state, queued_at, finished_at, error) VALUES
-                ('019ab0c0-4444-7000-8000-000000000001', :user, 'first_login', 'failed', now(), now(), 'source_error'),
-                ('019ab0c0-4444-7000-8000-000000000002', :user, 'refresh', 'done', now(), now(), null),
-                ('019ab0c0-4444-7000-8000-000000000003', :user, 'refresh', 'running', now(), null, null)
+            INSERT INTO sync_run (id, user_id, trigger, state, queued_at, updated_at, finished_at, error) VALUES
+                ('019ab0c0-4444-7000-8000-000000000001', :user, 'first_login', 'failed', now(), now(), now(), 'source_error'),
+                ('019ab0c0-4444-7000-8000-000000000002', :user, 'refresh', 'done', now(), now(), now(), null),
+                ('019ab0c0-4444-7000-8000-000000000003', :user, 'refresh', 'running', now(), now(), null, null)
             SQL, ['user' => TestUser::ID]);
 
         $this->client->request('GET', '/api/me');
@@ -52,8 +52,8 @@ final class MeTest extends ApiTestCase
     public function a_failed_read_is_no_read(): void
     {
         $this->service(Connection::class)->executeStatement(<<<'SQL'
-            INSERT INTO sync_run (id, user_id, trigger, state, queued_at, finished_at, error)
-            VALUES ('019ab0c0-4444-7000-8000-000000000001', :user, 'first_login', 'failed', now(), now(), 'source_error')
+            INSERT INTO sync_run (id, user_id, trigger, state, queued_at, updated_at, finished_at, error)
+            VALUES ('019ab0c0-4444-7000-8000-000000000001', :user, 'first_login', 'failed', now(), now(), now(), 'source_error')
             SQL, ['user' => TestUser::ID]);
 
         $this->client->request('GET', '/api/me');

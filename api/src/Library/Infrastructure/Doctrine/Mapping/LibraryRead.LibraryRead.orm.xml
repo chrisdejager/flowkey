@@ -13,5 +13,9 @@
         <field name="startedAt" column="started_at" type="datetimetz_immutable" nullable="true"/>
         <field name="finishedAt" column="finished_at" type="datetimetz_immutable" nullable="true"/>
         <field name="error" type="text" nullable="true"/>
+        <field name="playlistsTotal" column="playlists_total" type="integer" nullable="true"/>
+        <field name="playlistsDone" column="playlists_done" type="integer"/>
+        <field name="likedSongsDone" column="liked_songs_done" type="boolean"/>
+        <field name="updatedAt" column="updated_at" type="datetimetz_immutable"/>
     </entity>
 </doctrine-mapping>

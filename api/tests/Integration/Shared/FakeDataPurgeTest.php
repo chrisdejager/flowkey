@@ -76,7 +76,7 @@ final class FakeDataPurgeTest extends DatabaseTestCase
             SELECT user_id::uuid, source, external_id, '\\x00', '\\x00', now()
             FROM (VALUES (:fake, 'fake', 'fake-dj'), (:real, 'spotify', 'chris'), (:real, 'fake', 'chris-on-fakes')) AS a (user_id, source, external_id)",
             ['fake' => self::FAKE_DJ, 'real' => self::REAL_DJ]);
-        $db->executeStatement("INSERT INTO sync_run (id, user_id, trigger, state, queued_at, finished_at) VALUES ('019ab0c0-8888-7000-8000-000000000001', :user, 'first_login', 'done', now(), now())",
+        $db->executeStatement("INSERT INTO sync_run (id, user_id, trigger, state, queued_at, updated_at, finished_at) VALUES ('019ab0c0-8888-7000-8000-000000000001', :user, 'first_login', 'done', now(), now(), now())",
             ['user' => self::FAKE_DJ]);
 
         foreach ([self::FAKE_ONLY, self::ALSO_ELSEWHERE] as $recording) {

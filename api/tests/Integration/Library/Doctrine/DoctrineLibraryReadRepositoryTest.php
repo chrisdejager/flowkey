@@ -11,6 +11,7 @@ use App\Library\Domain\LibraryRead\ReadTrigger;
 use App\Library\Domain\LibraryRead\UnknownLibraryRead;
 use App\Library\Infrastructure\Doctrine\DoctrineLibraryReadRepository;
 use App\Tests\Integration\DatabaseTestCase;
+use App\Shared\Domain\UserId;
 use App\Tests\Support\TestUser;
 use Doctrine\Persistence\ManagerRegistry;
 use PHPUnit\Framework\Attributes\Test;
@@ -42,6 +43,56 @@ final class DoctrineLibraryReadRepositoryTest extends DatabaseTestCase
         self::assertSame(ReadTrigger::Refresh, $found->trigger());
         self::assertSame(ReadState::Queued, $found->state());
         self::assertEquals(new \DateTimeImmutable('2026-12-15T10:00:00Z'), $found->queuedAt());
+        self::assertEquals(new \DateTimeImmutable('2026-12-15T10:00:00Z'), $found->updatedAt());
+        self::assertNull($found->playlistsTotal());
+        self::assertSame(0, $found->playlistsDone());
+        self::assertFalse($found->likedSongsDone());
+    }
+
+    #[Test]
+    public function the_progress_is_saved(): void
+    {
+        $queued = $this->queued();
+        $this->repository->add($queued);
+        $read = $this->repository->get($queued->id());
+        $read->started(new \DateTimeImmutable('2026-12-15T10:00:01Z'));
+        $read->listed(1503, new \DateTimeImmutable('2026-12-15T10:00:05Z'));
+        $read->playlistsRead(612, new \DateTimeImmutable('2026-12-15T10:04:00Z'));
+        $read->likedSongsRead(new \DateTimeImmutable('2026-12-15T10:04:01Z'));
+        $this->repository->save($read);
+        $this->entityManager()->clear();
+
+        $found = $this->repository->get($read->id());
+
+        self::assertSame(1503, $found->playlistsTotal());
+        self::assertSame(612, $found->playlistsDone());
+        self::assertTrue($found->likedSongsDone());
+        self::assertEquals(new \DateTimeImmutable('2026-12-15T10:04:01Z'), $found->updatedAt());
+    }
+
+    #[Test]
+    public function the_active_read_is_the_queued_or_running_one_of_the_user(): void
+    {
+        self::assertNull($this->repository->active(TestUser::id()));
+        $queued = $this->queued();
+        $this->repository->add($queued);
+        $done = $this->repository->get($queued->id());
+        $done->started(new \DateTimeImmutable('2026-12-15T10:00:01Z'));
+        $done->done(new \DateTimeImmutable('2026-12-15T10:00:02Z'));
+        $this->repository->save($done);
+        self::assertNull($this->repository->active(TestUser::id()), 'a done read is not active');
+
+        $queued = $this->queued();
+        $this->repository->add($queued);
+        $running = $this->repository->active(TestUser::id());
+        self::assertNotNull($running, 'queued');
+        self::assertSame($queued->id()->toString(), $running->id()->toString());
+        $running->started(new \DateTimeImmutable('2026-12-15T10:00:03Z'));
+        $this->repository->save($running);
+        $this->entityManager()->clear();
+
+        self::assertSame($queued->id()->toString(), $this->repository->active(TestUser::id())?->id()->toString(), 'running');
+        self::assertNull($this->repository->active(UserId::fromString('019ab0c0-1111-7000-8000-0000000000ff')), 'another user');
     }
 
     #[Test]

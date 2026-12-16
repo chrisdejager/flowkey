@@ -241,6 +241,10 @@ erDiagram
         timestamptz started_at "nullable"
         timestamptz finished_at "set when done or failed"
         text error "set when failed"
+        int playlists_total "nullable until a step listed them"
+        int playlists_done "never above the total"
+        bool liked_songs_done
+        timestamptz updated_at "when it last moved"
     }
     playlist {
         uuid id PK
@@ -329,7 +333,10 @@ Query outlines:
 Indexes beyond the keys: `source_reference(recording_id)`, `recording(isrc)`, `playlist(user_id, source,
 external_id)` unique, `playlist_item(source, external_id)`, `audio_features(camelot_key, bpm)`, `source_account(source,
 external_id)` unique, `sync_run(user_id) WHERE state IN ('queued', 'running')` unique (`sync_run_active`: a second
-queue is a no-op, `INSERT … ON CONFLICT DO NOTHING`).
+queue is a no-op, `INSERT … ON CONFLICT DO NOTHING`). A queued or running read whose `updated_at` is more than 10 minutes
+old has stalled (its worker died and its message is gone: longer than a step and than the transport's 5-minute
+`redeliver_timeout`); the next request to queue one marks it `failed` with `error = stalled` and queues a new one in the
+same transaction.
 
 `messenger_messages` is Messenger's own table for the Doctrine transport (migration `Version20261215000002`,
 `auto_setup` off); the worker reads queue `library_reads` from it. A `sync_run` row is the `LibraryRead` aggregate.

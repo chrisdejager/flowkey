@@ -11,7 +11,13 @@ use App\Library\Domain\LibraryRead\ReadTrigger;
 use App\Shared\Application\CommandBus;
 use App\Shared\Domain\UserId;
 use Psr\Clock\ClockInterface;
+use Psr\Log\LoggerInterface;
 
+/**
+ * Queues a read of her library and its first step for the worker, unless one is queued or running: then it is a
+ * no-op, except when that read has stalled (LibraryRead::hasStalled: its worker died and its message is gone). Such a
+ * read is marked failed (stalled) and a new one queued in its place; the new read carries on where the index stopped.
+ */
 final readonly class QueueLibraryReadHandler
 {
     public function __construct(
@@ -19,6 +25,7 @@ final readonly class QueueLibraryReadHandler
         private CommandBus $bus,
         private Transaction $transaction,
         private ClockInterface $clock,
+        private LoggerInterface $logger,
     ) {
     }
 
@@ -34,9 +41,32 @@ final readonly class QueueLibraryReadHandler
         // step, never a step without its run.
         $this->transaction->run(function () use ($user, $trigger): void {
             $read = LibraryRead::queued($this->reads->nextId(), $user, $trigger, $this->clock->now());
-            if ($this->reads->add($read)) {
+            $added = $this->reads->add($read);
+            if (!$added && $this->tookOverStalled($user)) {
+                // Another request may have taken it over first; then its read is the one on its way.
+                $added = $this->reads->add($read);
+            }
+            if ($added) {
                 $this->bus->dispatch(new ReadLibrary($read->id()->toString()));
             }
         });
+    }
+
+    /** Whether the user's active read had stalled and is now failed, which makes room for a new one. */
+    private function tookOverStalled(UserId $user): bool
+    {
+        $active = $this->reads->active($user);
+        if (null === $active || !$active->hasStalled($this->clock->now())) {
+            return false;
+        }
+        $active->failed('stalled', $this->clock->now());
+        $this->reads->save($active);
+        $this->logger->warning('library_read.taken_over', [
+            'read' => $active->id()->toString(),
+            'user' => $user->toString(),
+            'updated_at' => $active->updatedAt()->format(\DATE_ATOM),
+        ]);
+
+        return true;
     }
 }

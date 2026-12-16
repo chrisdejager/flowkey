@@ -16,6 +16,13 @@ interface LibraryReadRepository
     /** Stores a new read, unless another read of the user is queued or running: false then, and nothing is stored. */
     public function add(LibraryRead $read): bool;
 
+    /**
+     * The user's read that is queued or running, if any.
+     *
+     * @phpstan-impure
+     */
+    public function active(UserId $user): ?LibraryRead;
+
     /** Whether a read of the user is done: her library has been read at least once. */
     public function hasFinishedOnce(UserId $user): bool;
 

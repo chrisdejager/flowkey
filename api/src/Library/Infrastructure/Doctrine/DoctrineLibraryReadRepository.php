@@ -39,7 +39,8 @@ final readonly class DoctrineLibraryReadRepository implements LibraryReadReposit
     public function add(LibraryRead $read): bool
     {
         $inserted = $this->entityManager()->getConnection()->executeStatement(<<<'SQL'
-            INSERT INTO sync_run (id, user_id, trigger, state, queued_at) VALUES (:id, :user, :trigger, :state, :queued)
+            INSERT INTO sync_run (id, user_id, trigger, state, queued_at, updated_at)
+            VALUES (:id, :user, :trigger, :state, :queued, :updated)
             ON CONFLICT DO NOTHING
             SQL, [
             'id' => $read->id()->toString(),
@@ -47,9 +48,23 @@ final readonly class DoctrineLibraryReadRepository implements LibraryReadReposit
             'trigger' => $read->trigger()->value,
             'state' => $read->state()->value,
             'queued' => $read->queuedAt(),
-        ], ['queued' => Types::DATETIMETZ_IMMUTABLE]);
+            'updated' => $read->updatedAt(),
+        ], ['queued' => Types::DATETIMETZ_IMMUTABLE, 'updated' => Types::DATETIMETZ_IMMUTABLE]);
 
         return 1 === $inserted;
+    }
+
+    /** @phpstan-impure */
+    public function active(UserId $user): ?LibraryRead
+    {
+        $active = $this->entityManager()->createQuery(\sprintf(
+            'SELECT r FROM %s r WHERE r.userId = :user AND r.state IN (:active)', LibraryRead::class,
+        ))->setParameter('user', $user->toString())
+            ->setParameter('active', [ReadState::Queued->value, ReadState::Running->value])
+            ->getOneOrNullResult();
+        \assert(null === $active || $active instanceof LibraryRead);
+
+        return $active;
     }
 
     public function hasFinishedOnce(UserId $user): bool

@@ -8,15 +8,28 @@ use App\Shared\Domain\UserId;
 
 /**
  * One read of her whole library from the source (a row of sync_run): queued by her first login or by "Refresh", read
- * by the worker, then done or failed. At most one per user is queued or running (the index sync_run_active).
+ * by the worker in steps, then done or failed. At most one per user is queued or running (the index sync_run_active).
+ * It keeps its progress (playlists read of all, Liked songs) and when it last moved: a read that has not moved for
+ * STALLS_AFTER_SECONDS has stalled (its worker died and its message is gone), and the next request takes it over.
  */
 final class LibraryRead
 {
+    /**
+     * Longer than a step (about a minute, with at most three waits for a busy source per call) and than the transport's
+     * redeliver_timeout (5 minutes), so a read the worker will still take up again is never taken over.
+     */
+    public const int STALLS_AFTER_SECONDS = 600;
+
     private ReadState $state = ReadState::Queued;
     private ?\DateTimeImmutable $startedAt = null;
     private ?\DateTimeImmutable $finishedAt = null;
-    /** A code (login_required, source_error), never content from the source. */
+    /** A code (source_error, source_busy, stalled), never content from the source. */
     private ?string $error = null;
+    /** Null until the first step has listed her playlists. */
+    private ?int $playlistsTotal = null;
+    private int $playlistsDone = 0;
+    private bool $likedSongsDone = false;
+    private \DateTimeImmutable $updatedAt;
 
     private function __construct(
         private readonly LibraryReadId $id,
@@ -24,6 +37,7 @@ final class LibraryRead
         private readonly ReadTrigger $trigger,
         private readonly \DateTimeImmutable $queuedAt,
     ) {
+        $this->updatedAt = $queuedAt;
     }
 
     public static function queued(LibraryReadId $id, UserId $user, ReadTrigger $trigger, \DateTimeImmutable $now): self
@@ -31,7 +45,7 @@ final class LibraryRead
         return new self($id, $user, $trigger, $now);
     }
 
-    /** The worker begins (or, after a redelivery, takes up again) the read. */
+    /** The worker begins the read, or goes on with it in a next step (or after a redelivery). */
     public function started(\DateTimeImmutable $now): void
     {
         $this->refuseWhenFinished();
@@ -39,6 +53,34 @@ final class LibraryRead
             $this->state = ReadState::Running;
             $this->startedAt = $now;
         }
+        $this->updatedAt = $now;
+    }
+
+    /** A step listed her playlists: every step does, so the total follows a playlist she added or deleted meanwhile. */
+    public function listed(int $playlists, \DateTimeImmutable $now): void
+    {
+        $this->refuseWhenFinished();
+        $this->playlistsTotal = $playlists;
+        $this->playlistsDone = min($this->playlistsDone, $playlists);
+        $this->updatedAt = $now;
+    }
+
+    /**
+     * The first $count playlists of the listing are read. A next step walks the playlists read before again (they are
+     * skipped, as their snapshot is current), so the count only moves forward, and never past the total.
+     */
+    public function playlistsRead(int $count, \DateTimeImmutable $now): void
+    {
+        $this->refuseWhenFinished();
+        $this->playlistsDone = min(max($this->playlistsDone, $count), $this->playlistsTotal ?? 0);
+        $this->updatedAt = $now;
+    }
+
+    public function likedSongsRead(\DateTimeImmutable $now): void
+    {
+        $this->refuseWhenFinished();
+        $this->likedSongsDone = true;
+        $this->updatedAt = $now;
     }
 
     public function done(\DateTimeImmutable $now): void
@@ -49,6 +91,7 @@ final class LibraryRead
         }
         $this->state = ReadState::Done;
         $this->finishedAt = $now;
+        $this->updatedAt = $now;
     }
 
     public function failed(string $code, \DateTimeImmutable $now): void
@@ -57,11 +100,18 @@ final class LibraryRead
         $this->state = ReadState::Failed;
         $this->error = $code;
         $this->finishedAt = $now;
+        $this->updatedAt = $now;
     }
 
     public function isFinished(): bool
     {
         return null !== $this->finishedAt;
+    }
+
+    /** Queued or running, but not moved for longer than STALLS_AFTER_SECONDS. */
+    public function hasStalled(\DateTimeImmutable $now): bool
+    {
+        return !$this->isFinished() && $now->getTimestamp() - $this->updatedAt->getTimestamp() > self::STALLS_AFTER_SECONDS;
     }
 
     public function id(): LibraryReadId
@@ -102,6 +152,26 @@ final class LibraryRead
     public function error(): ?string
     {
         return $this->error;
+    }
+
+    public function playlistsTotal(): ?int
+    {
+        return $this->playlistsTotal;
+    }
+
+    public function playlistsDone(): int
+    {
+        return $this->playlistsDone;
+    }
+
+    public function likedSongsDone(): bool
+    {
+        return $this->likedSongsDone;
+    }
+
+    public function updatedAt(): \DateTimeImmutable
+    {
+        return $this->updatedAt;
     }
 
     private function refuseWhenFinished(): void
