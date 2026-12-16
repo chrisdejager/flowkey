@@ -159,10 +159,11 @@ playlist twice". Every test runs on fakes or `MockHttpClient`; no test calls Spo
 
 ## Proof
 
-Full run on commit 25871a7, `make quality INFECTION_BASE=53b5329` (test caches and Stryker's incremental reports
-cleared first): PHPStan max, no errors; PHPUnit 698 tests, 7111 assertions; CRAP all 592 methods below 10; Infection
-577 mutants killed, MSI 100%, covered MSI 100%; Behat 15 scenarios, 65 steps passed; lint clean; Vitest 386 tests in
-31 files; Stryker logic `set.store.ts` 428 of 428 killed, screens 6 of 6 killed; Mermaid 21 diagrams in 40 files
-parse. `make e2e` on 25871a7: 2 of 2 passed.
+Full run after the review fixes on commit 5879df6, `make quality INFECTION_BASE=53b5329` (test caches and Stryker's
+incremental reports cleared first): PHPStan max, no errors; PHPUnit 704 tests, 7147 assertions; CRAP all 596 methods
+below 10; Infection 658 mutants killed, MSI 100%, covered MSI 100%; Behat 15 scenarios, 65 steps passed; lint clean;
+Vitest 386 tests in 31 files; Stryker logic `set.store.ts` 428 of 428 killed, screens 6 of 6 killed; Mermaid 21
+diagrams in 40 files parse. `make e2e` on 5879df6: 2 of 2 passed. (Before the review: the same gates green on
+25871a7.)
 
 Reported, not failing: none.
