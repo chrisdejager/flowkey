@@ -443,7 +443,7 @@ all meanwhile (`IndexStore.read`), then reads `GET /api/index` (`{tracks, withKe
 `IndexStore.load()` asks `GET /api/sync` too and follows a read that is queued or running the same way, so after a
 reload the header still shows how far her refresh is. While that status says none of her tracks has a key and BPM
 (`withKeyAndBpm = 0`, her real library until phase 3 brings a provider), `IndexStore.noKeyOrBpm` is true: mode
-Suggestions shows a notice instead of matches and `SetStore` asks for no suggestions; once a refresh brings key and
+Suggestions shows a notice instead of the selected track's matches and `SetStore` asks for no suggestions; once a refresh brings key and
 BPM, it selects the track again and loads them. A single track without key or BPM keeps its own message.
 
 **Login and the first read** (on fakes; with Spotify `GET /api/auth/login` sends her to Spotify's authorize page,

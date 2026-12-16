@@ -74,8 +74,8 @@ the track, and its play button plays it again from the start (Chris, 2026-12-16)
 **Mode Suggestions** shows matches from the pool (see Matching rules). On top: a multi-select label filter and the
 sort order: newest found (default), newest release or closest BPM. Each match shows title, artist, key, BPM, labels,
 the year it was found and the release year. While none of the tracks in her library has a key and BPM (her real
-library until key and BPM arrive in phase 3), nothing can match: mode Suggestions shows "Suggestions by key and BPM are
-coming" instead, and key and BPM show "–" everywhere, the player bar included.
+library until key and BPM arrive in phase 3), nothing can match: for the selected track mode Suggestions shows "Suggestions by key and
+BPM are coming" instead, and key and BPM show "–" everywhere, the player bar included.
 
 **Mode Playlists:**
 

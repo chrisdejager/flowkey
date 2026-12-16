@@ -151,25 +151,39 @@ describe('SetPageComponent', () => {
     expect(text('app-suggestions .summary')).toBe('No key or BPM known for this track, so no suggestions.');
   });
 
-  it('while none of her tracks has a key and BPM, says suggestions are coming instead, and asks for none', async () => {
+  async function indexStatus(withKeyAndBpm: number): Promise<void> {
     const loading = TestBed.inject(IndexStore).load();
-    http.expectOne('/api/index').flush({ tracks: 3, withKeyAndBpm: 0 });
+    http.expectOne('/api/index').flush({ tracks: 3, withKeyAndBpm });
     await settle();
     http.expectOne('/api/sync').flush({ state: 'done', finishedAt: '2026-12-15T10:00:00Z', error: null });
     await loading;
-    await open();
-    const notice =
-      'Suggestions by key and BPM are coming. Your tracks have no key and BPM yet; the next update adds them. Until then, Playlists shows every earlier set this track was in.';
+  }
 
-    // As she reads it: the text as the page has it, so a lost space between the parts shows.
-    expect(root().querySelector('app-suggestions [role=note]')?.textContent.replace(/\s+/g, ' ').trim()).toBe(notice);
+  it('while none of her tracks has a key and BPM, says suggestions are coming for the selected track, and asks for none', async () => {
+    await indexStatus(0);
+    await open();
+
+    expect(text('app-selected-track')).toBe('Select a track in the source playlist to see its matches.');
+    expect(text('app-suggestions')).toBe('');
     rows()[1]?.click();
     await settle();
 
     expect(text('app-selected-track')).toBe('Selected · #2 Lantern Steps Nordvik Collective Key – BPM –');
-    expect(text('app-suggestions')).toBe(notice);
+    // As she reads it: the text as the page has it, so a lost space between the parts shows.
+    expect(root().querySelector('app-suggestions [role=note]')?.textContent.replace(/\s+/g, ' ').trim()).toBe(
+      'Suggestions by key and BPM are coming. Your tracks have no key and BPM yet; the next update adds them. Until then, Playlists shows every earlier set this track was in.',
+    );
     expect(root().querySelector('app-suggestions .controls')).toBeNull();
     http.expectNone('/api/playlists/p-1/items/1/suggestions');
+  });
+
+  it('with some of her tracks having a key and BPM, shows the suggestions as before and no notice', async () => {
+    await indexStatus(2);
+    await open();
+    await select(2, suggestions([suggestion('Iron Lattice', '9A', 117.02, 2025)]));
+
+    expect(text('app-suggestions .summary')).toBe('Key 8A · 7A · 9A · 8B — BPM 102–122 — 1 match');
+    expect(root().querySelector('app-suggestions [role=note]')).toBeNull();
   });
 
   it('shows the request id when the suggestions fail', async () => {

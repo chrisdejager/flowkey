@@ -12,15 +12,15 @@ import { TrackOptionsComponent } from './track-options.component';
 /**
  * Mode Suggestions: the matches of the selected track, with the multi-select label filter and the sort choice on top.
  * A click on a match makes it the candidate without playing it; its play button plays it and makes it the candidate too.
- * While none of her tracks has a key and BPM (`IndexStore.noKeyOrBpm`) nothing can match: a notice says so instead,
- * with or without a selected track, and `SetStore` asks for no suggestions.
+ * While none of her tracks has a key and BPM (`IndexStore.noKeyOrBpm`) nothing can match: for a selected track a notice
+ * says so instead, and `SetStore` asks for no suggestions. Before a selection the column stays empty, as always.
  */
 @Component({
   selector: 'app-suggestions',
   imports: [BpmComponent, LabelChipsComponent, PlayButtonComponent, TrackOptionsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (index.noKeyOrBpm()) {
+    @if (index.noKeyOrBpm() && store.selectedItem() !== null) {
       <p class="card notice" role="note">
         <!-- The space leads the span's text: Angular drops a text node of spaces only, between the two elements. -->
         <strong>Suggestions by key and BPM are coming.</strong><span class="muted"> Your tracks have no key and BPM yet; the next update adds them. Until then, Playlists shows every earlier set this track was in.</span>

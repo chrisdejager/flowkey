@@ -19,21 +19,29 @@ worktree `../flowkey-slice` on `slice/06-suggestions-notice` (`docs/debugging.md
   matches: a `.card` `<p role="note">`, "**Suggestions by key and BPM are coming.**" and, muted, "Your tracks have no
   key and BPM yet; the next update adds them. Until then, Playlists shows every earlier set this track was in." Key
   and BPM already show "–" wherever they are unknown (source playlist, selected track, mode Playlists, `app-bpm`).
-  Test: `set-page.component.spec.ts` (the notice before and after selecting a track, the selected track's "–", no
-  filter or sort, no request). The screenshot showed "coming.Your": Angular drops the whitespace-only text node between
+  Tests: `set-page.component.spec.ts` (no notice before a selection, only the selected track card's hint; the notice
+  after selecting a track, its "–", no filter or sort, no request; and with a loaded status of 2 of 3 the suggestions
+  load as before and no notice shows: Gate 3's "otherwise as before"). The screenshot showed "coming.Your": Angular drops the whitespace-only text node between
   `<strong>` and `<span>`, and the test read the text nodes joined by spaces; the test now reads `textContent` (it
   failed), and the space leads the span's text.
-- [x] 6d. Docs: `docs/spec.md` (mode Suggestions), `docs/design.md` (`.notice` in `SuggestionsComponent`),
-  `docs/architecture.md` (`IndexStore.noKeyOrBpm` next to `GET /api/index`).
+- [x] 6d. Review fixes: the notice only for a selected track (6c; before, it also showed without one, under the
+  hint "Select a track in the source playlist to see its matches.": the hint promised matches and the notice spoke of
+  "this track"); the player bar shows "–" for an unknown key and BPM ("Nordvik Collective · – · – BPM", as the mockup),
+  `player-bar.component.ts` without its `info()` helper, the phase 1 test in `player-bar.component.spec.ts` now expects
+  the dashes.
+- [x] 6e. Docs: `docs/spec.md` (mode Suggestions), `docs/design.md` (`.notice` in `SuggestionsComponent`),
+  `docs/architecture.md` (`IndexStore.noKeyOrBpm` next to `GET /api/index`); the player bar's "–" in `docs/design.md`
+  and `docs/spec.md`.
 
-Screenshot (deviceScaleFactor 2) of mode Suggestions with the notice: the preview on fakes, with `/api/index` and the
+Screenshot (deviceScaleFactor 2) of mode Suggestions with the notice for a selected track and the player bar playing
+a track with "–": the preview on fakes, with `/api/index` and the
 playlist answer rewritten in the browser to no key and BPM (a scratch Playwright script in the e2e container, not
 kept).
 
 ## Decisions
 
-- The notice shows in mode Suggestions whether or not a track is selected, as the slice line says ("mode Suggestions
-  shows …"); before a selection the column used to be empty.
+- The notice shows for a selected track only, as in the mockup (review fix); before a selection the column stays
+  empty under the selected track card's hint, as before.
 - The notice replaces the label filter and the sort too, as in the mockup: with nothing to match they would do
   nothing.
 
@@ -45,17 +53,17 @@ kept).
   page (the component needs the page's `SetStore`), so the test is in `set-page.component.spec.ts`, plus the store
   specs above.
 
+## Deviation from phase 1
+
+- The player bar showed only the artists for a track without key and BPM (phase 1, slice 8); it now shows
+  "artists · – · – BPM", as the approved mockup `set-without-key.html` does and Gate 1 says ("the tracks show '–' for
+  key and BPM", no component named). On her real library every track is like that until phase 3.
+
 ## Assumptions
 
 - The notice text is the mockup's (`set-without-key.html`).
 - While the status is not loaded yet, a selection asks for suggestions as before; once the status says 0 the notice
   replaces them. In practice the header loads the status when the app starts, long before she selects a track.
-
-## Known gaps
-
-- The player bar leaves an unknown key and BPM out ("Nordvik Collective", phase 1 behaviour, tested in
-  `player-bar.component.spec.ts`), where the mockup shows "Nordvik Collective · – · – BPM". Left as it is: the slice
-  line covers `SuggestionsComponent` and the lists; a question for Chris.
 
 ## Proof
 
@@ -63,7 +71,7 @@ Fast checks while building: the affected Vitest specs (`index.store`, `set.store
 `set-page.component`), `ng build`, `ng lint`, `make fe-mutation INFECTION_BASE=067e80a` (`index.store.ts` 63 killed +
 1 timeout, `set.store.ts` 431 killed; no mutants on the changed lines of `suggestions.component.ts`).
 
-Full run on commit f456ed3, `make quality INFECTION_BASE=067e80a` (PHPUnit cache and Stryker's incremental reports
+First full run on commit f456ed3, before the review fixes, `make quality INFECTION_BASE=067e80a` (PHPUnit cache and Stryker's incremental reports
 cleared first): PHPStan max, no errors; PHPUnit 738 tests, 7234 assertions; CRAP all 609 methods below 10; Infection:
 no changed PHP files, nothing to mutate; Behat 15 scenarios, 67 steps passed; lint clean; Vitest 408 tests in 32
 files; Stryker logic `index.store.ts` 64 of 64 (63 killed, 1 timeout) and `set.store.ts` 431 of 431 killed, score
