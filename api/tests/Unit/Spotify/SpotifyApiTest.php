@@ -183,6 +183,20 @@ final class SpotifyApiTest extends TestCase
     }
 
     #[Test]
+    public function the_first_refusal_status_logs_its_reason_too(): void
+    {
+        $log = new TestHandler();
+        $api = SpotifyTesting::api([SpotifyTesting::json(['error' => ['status' => 400, 'message' => 'Invalid track uri', 'reason' => 'UNKNOWN']], 400)], $log);
+
+        try {
+            $api->put('me/player/play', [], ['uris' => ['spotify:track:x']]);
+            self::fail('A refusal should be SpotifyRefused.');
+        } catch (SpotifyRefused) {
+        }
+        self::assertSame('UNKNOWN', $log->getRecords()[0]->context['reason'] ?? null);
+    }
+
+    #[Test]
     public function a_success_just_below_the_refusals_is_read(): void
     {
         self::assertSame([], SpotifyTesting::api([SpotifyTesting::json(['items' => []], 299)])->get('me/playlists')['items']);
