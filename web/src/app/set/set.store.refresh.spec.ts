@@ -81,12 +81,21 @@ describe('SetStore, refresh', () => {
     expect(store.playlist()?.items.map((i) => i.title)).toEqual(['Kinetic Bloom', 'Warm Field', 'Copper Wire']);
   });
 
-  it('shows what Spotify has when a track was replaced or added under the same snapshot', async () => {
+  it('shows what Spotify has when a track was replaced, added or removed under the same snapshot', async () => {
     await refreshed(['Warm Field', 'Copper Wire', 'Iron Lattice'], 's1');
     expect(store.playlist()?.items.map((i) => i.title)).toEqual(['Warm Field', 'Copper Wire', 'Iron Lattice']);
 
     await refreshed(['Warm Field', 'Copper Wire', 'Iron Lattice', 'Kinetic Bloom'], 's1');
     expect(store.playlist()?.items.map((i) => i.title)).toEqual(['Warm Field', 'Copper Wire', 'Iron Lattice', 'Kinetic Bloom']);
+
+    await refreshed(['Warm Field', 'Copper Wire', 'Iron Lattice'], 's1');
+    expect(store.playlist()?.items.map((i) => i.title)).toEqual(['Warm Field', 'Copper Wire', 'Iron Lattice']);
+  });
+
+  it('takes over a new snapshot of the same tracks, so the next change is made for it', async () => {
+    await refreshed(['Warm Field', 'Copper Wire', 'Kinetic Bloom'], 's2');
+
+    expect(store.playlist()?.snapshotId).toBe('s2');
   });
 
   it('shows the same tracks from another source as changed', async () => {

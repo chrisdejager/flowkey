@@ -519,11 +519,6 @@ export class SetStore {
  * alone does not tell: Spotify hands out a cached one for up to a minute after a change.
  */
 function sameVersion(a: PlaylistDetail, b: PlaylistDetail): boolean {
-  return (
-    a.snapshotId === b.snapshotId &&
-    a.editable === b.editable &&
-    a.holdsOtherEntries === b.holdsOtherEntries &&
-    a.items.length === b.items.length &&
-    a.items.every((item, i) => item.source === b.items[i]?.source && item.reference === b.items[i]?.reference)
-  );
+  const tracks = (playlist: PlaylistDetail): string => JSON.stringify(playlist.items.map((item) => [item.source, item.reference]));
+  return a.snapshotId === b.snapshotId && a.editable === b.editable && a.holdsOtherEntries === b.holdsOtherEntries && tracks(a) === tracks(b);
 }
