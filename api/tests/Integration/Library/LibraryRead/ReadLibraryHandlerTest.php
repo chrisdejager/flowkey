@@ -31,6 +31,7 @@ use App\Library\Infrastructure\Fake\FakeSourceState;
 use App\Library\Infrastructure\Fake\InMemoryFakeSourceStore;
 use App\Shared\Application\ActingUser;
 use App\Shared\Application\CommandBus;
+use App\Shared\Application\LoginNoLongerAccepted;
 use App\Shared\Application\NotLoggedIn;
 use App\Shared\Application\SourceBusy;
 use App\Shared\Infrastructure\DbalTransaction;
@@ -158,7 +159,7 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
     #[Test]
     public function a_source_that_no_longer_accepts_her_login_fails_the_read_as_login_required(): void
     {
-        $refused = $this->sourceThat(items: static fn () => throw new NotLoggedIn('Spotify no longer accepts her access token: she has to log in again.'));
+        $refused = $this->sourceThat(items: static fn () => throw new LoginNoLongerAccepted('Spotify refused her access token again after its refresh: she has to log in again.'));
 
         // No exception for Messenger: her login is no failure of the worker, the next login queues a new read.
         $this->step($this->handler(source: $refused));
@@ -167,6 +168,26 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
         self::assertSame(0, $this->queued());
         self::assertSame([['read' => $this->readId, 'user' => TestUser::ID, 'trigger' => 'first_login']], $this->logged('library_read.login_required'));
         self::assertSame([], $this->logged('library_read.failed'));
+        $this->assertNobodyActs();
+    }
+
+    #[Test]
+    public function nobody_acting_in_a_step_is_a_failure_of_the_worker_not_her_login(): void
+    {
+        // A programming error (the step forgot to act as the read's user), so Messenger has to record it.
+        $nobody = $this->sourceThat(items: static fn () => throw new NotLoggedIn());
+
+        try {
+            $this->step($this->handler(source: $nobody));
+            self::fail('Nobody acting should fail the step.');
+        } catch (NotLoggedIn $failure) {
+            self::assertNotInstanceOf(LoginNoLongerAccepted::class, $failure);
+        }
+
+        self::assertSame(['failed', 'source_error'], $this->connection()->fetchFirstColumn("SELECT state FROM sync_run UNION ALL SELECT error FROM sync_run"));
+        self::assertSame([['read' => $this->readId, 'user' => TestUser::ID, 'trigger' => 'first_login', 'exception' => NotLoggedIn::class]],
+            $this->logged('library_read.failed'));
+        self::assertSame([], $this->logged('library_read.login_required'));
         $this->assertNobodyActs();
     }
 

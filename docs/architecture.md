@@ -499,7 +499,8 @@ sequenceDiagram
 A failed read is marked `failed` with `error = source_busy` (the source stayed busy after three waits) or
 `source_error` and logged; the message is not retried (`max_retries: 0`), "Try again" or "Refresh" queues a new one,
 which skips the playlists already read. A read the source stops because it no longer accepts her login
-(`NotLoggedIn`) is marked `failed` with `error = login_required`, without an error for Messenger.
+(`LoginNoLongerAccepted`) is marked `failed` with `error = login_required`, without an error for Messenger; any
+other `NotLoggedIn` (nobody acting) is a programming error and fails as `source_error`.
 
 ## Debugging & observability
 

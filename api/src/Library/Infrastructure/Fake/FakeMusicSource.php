@@ -15,7 +15,7 @@ use App\Library\Domain\ReleaseDate;
 use App\Library\Domain\SnapshotId;
 use App\Library\Domain\Source;
 use App\Library\Domain\TrackReference;
-use App\Shared\Application\NotLoggedIn;
+use App\Shared\Application\LoginNoLongerAccepted;
 use App\Shared\Application\SourceBusy;
 use Psr\Log\LoggerInterface;
 
@@ -48,7 +48,7 @@ final class FakeMusicSource implements MusicSource
         $this->busyNext = true;
     }
 
-    /** Tests: the next call, whichever it is, throws NotLoggedIn, as Spotify's 401 or a refused refresh does. */
+    /** Tests: the next call, whichever it is, throws LoginNoLongerAccepted, as Spotify's refused refresh does. */
     public function refuseLoginNext(): void
     {
         $this->refuseLoginNext = true;
@@ -160,7 +160,7 @@ final class FakeMusicSource implements MusicSource
             $this->refuseLoginNext = false;
             $this->logger->info('fake_source.login_refused');
 
-            throw new NotLoggedIn('The fake source no longer accepts her login, as asked (refuseLoginNext).');
+            throw new LoginNoLongerAccepted('The fake source no longer accepts her login, as asked (refuseLoginNext).');
         }
         if ($this->busyNext) {
             $this->busyNext = false;

@@ -19,7 +19,7 @@ use App\Library\Infrastructure\Fake\FakePlaylist;
 use App\Library\Infrastructure\Fake\FakeSourceState;
 use App\Library\Infrastructure\Fake\FakeTrack;
 use App\Library\Infrastructure\Fake\InMemoryFakeSourceStore;
-use App\Shared\Application\NotLoggedIn;
+use App\Shared\Application\LoginNoLongerAccepted;
 use App\Shared\Application\SourceBusy;
 use App\Tests\Support\FakeSource;
 use Monolog\Handler\TestHandler;
@@ -304,7 +304,7 @@ final class FakeMusicSourceTest extends TestCase
         try {
             $call($this->source);
             self::fail('The call should refuse her login.');
-        } catch (NotLoggedIn $refused) {
+        } catch (LoginNoLongerAccepted $refused) {
             self::assertSame('The fake source no longer accepts her login, as asked (refuseLoginNext).', $refused->getMessage());
         }
         self::assertSame($state, $this->store->load());
