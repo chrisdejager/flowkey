@@ -1,0 +1,81 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Integration\Library\Dbal;
+
+use App\Library\Domain\PlaylistId;
+use App\Library\Infrastructure\Dbal\DbalPlaylistLock;
+use App\Tests\Integration\DatabaseTestCase;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Exception\DriverException;
+use PHPUnit\Framework\Attributes\Test;
+
+final class DbalPlaylistLockTest extends DatabaseTestCase
+{
+    private const string PLAYLIST = '0193a0f0-0000-7000-8000-00000000a001';
+    private const string OTHER_PLAYLIST = '0193a0f0-0000-7000-8000-00000000a002';
+
+    private Connection $other;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->other = DriverManager::getConnection($this->connection()->getParams());
+        $this->other->executeStatement("SET lock_timeout = '50ms'");
+    }
+
+    protected function tearDown(): void
+    {
+        $this->other->close();
+        parent::tearDown();
+    }
+
+    #[Test]
+    public function a_second_connection_waits_for_the_playlist_while_the_work_runs_and_gets_it_after(): void
+    {
+        $lock = new DbalPlaylistLock($this->connection());
+
+        $answer = $lock->holding(PlaylistId::fromString(self::PLAYLIST), function (): string {
+            self::assertFalse($this->takenByTheOther(self::PLAYLIST));
+            self::assertTrue($this->takenByTheOther(self::OTHER_PLAYLIST), 'another playlist is not held');
+
+            return 'done';
+        });
+
+        self::assertSame('done', $answer);
+        self::assertTrue($this->takenByTheOther(self::PLAYLIST));
+    }
+
+    #[Test]
+    public function the_playlist_is_let_go_when_the_work_fails(): void
+    {
+        $lock = new DbalPlaylistLock($this->connection());
+
+        $failure = null;
+        try {
+            $lock->holding(PlaylistId::fromString(self::PLAYLIST), static function (): void {
+                throw new \RuntimeException('failed');
+            });
+        } catch (\RuntimeException $e) {
+            $failure = $e->getMessage();
+        }
+
+        self::assertSame('failed', $failure, 'The failure comes through.');
+        self::assertTrue($this->takenByTheOther(self::PLAYLIST));
+    }
+
+    /** Whether the other connection gets the playlist within its lock timeout; it lets go of it right away. */
+    private function takenByTheOther(string $playlist): bool
+    {
+        $lock = new DbalPlaylistLock($this->other);
+        try {
+            return $lock->holding(PlaylistId::fromString($playlist), static fn (): bool => true);
+        } catch (DriverException $e) {
+            self::assertStringContainsString('Lock not available', $e->getMessage());
+
+            return false;
+        }
+    }
+}

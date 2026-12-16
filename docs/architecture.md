@@ -102,7 +102,8 @@ flowchart LR
   provider, so the fill step is skipped (door 4 of phase 2).
 - Changes are checked against the source first: Spotify ignores the snapshot id on a write (spike 2), so right before
   an insert or remove `PlaylistIndexSync::ensureCurrent` reads the playlist's items and compares them, in order, with
-  the index; when they differ it reloads the playlist and answers `409 playlist_changed`. Refresh on return
+  the index; when they differ it reloads the playlist and answers `409 playlist_changed`. The check and the write
+  hold the playlist's lock (`PlaylistLock`), so two changes to one playlist never pass the check together. Refresh on return
   (`syncOne`) compares the items too, not only the snapshot id, which Spotify caches for up to a minute after a change.
   A playlist that holds other entries (`playlist.holds_other_entries`) is not changed from Flowkey: the index leaves
   them out, so its positions behind the first one are lower than Spotify's (`409 playlist_holds_other_entries`; the
@@ -382,6 +383,7 @@ sequenceDiagram
     Web->>Api: POST /api/commands/insert-track {playlistId, snapshotId, position, source, reference}
     Api->>Bus: dispatch(InsertTrack)
     Bus->>Handler: InsertTrack
+    Note over Handler: holds the playlist's lock (PlaylistLock) until the answer
     Handler->>Repo: get(playlistId)
     Repo-->>Handler: Playlist with items and snapshot id
     Handler->>Handler: Playlist.assertCanInsert(position, reference, expected snapshot)
@@ -411,7 +413,11 @@ sequenceDiagram
 ```
 
 The source is changed first and the index second: if saving fails after the source changed, the next refresh sees
-other items and reloads. The expected snapshot id makes a double click fail with `409` instead of inserting twice. The
+other items and reloads. A change holds its playlist's lock (`PlaylistLock`: a PostgreSQL advisory lock on the
+playlist id, held by the connection) from loading the playlist to saving it, so a second change to the same playlist (a
+double click, another tab, a retry) waits, then checks against the playlist as the first left it: its expected snapshot
+id answers `409 playlist_changed` instead of changing Spotify twice. The lock is no transaction, because what the
+change writes meanwhile (a reload, refreshed tokens) must stay when it fails. The
 check before the write costs one read of the items (0.2–0.4 s on Spotify); a change she makes in Spotify between that
 read and the write is not seen, accepted for one DJ on her own set. A reload of one playlist (`syncOne`) reads its
 snapshot id and items only, not her whole list of playlists: its name and editable flag follow at the next library
