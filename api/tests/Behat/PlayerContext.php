@@ -11,6 +11,7 @@ use App\Playback\Domain\PlaylistContext;
 use App\Playback\Infrastructure\Fake\FakePlayer;
 use App\Tests\Support\Database;
 use App\Tests\Support\FakeSource;
+use Behat\Hook\BeforeScenario;
 use Behat\Step\Given;
 use Behat\Step\Then;
 use Behat\Step\When;
@@ -30,6 +31,8 @@ final class PlayerContext implements Context
 
     private int $status = 0;
     private string $error = '';
+    /** Our id of the source playlist the scenario opened. */
+    private ?string $playlistId = null;
 
     public function __construct(private FakePlayer $player, private TestApi $api, private FakeSourceStore $source, private Connection $connection)
     {
@@ -47,8 +50,14 @@ final class PlayerContext implements Context
         $this->player->setActiveDevice(false);
     }
 
-    #[When('I click play on ":title" in the source playlist')]
-    public function iClickPlayInTheSourcePlaylist(string $title): void
+    #[BeforeScenario]
+    public function noSourcePlaylist(): void
+    {
+        $this->playlistId = null;
+    }
+
+    #[Given('":title" is in my source playlist')]
+    public function isInMySourcePlaylist(string $title): void
     {
         Database::empty($this->connection);
         $items = FakeSource::items(['Opener', $title, 'Closer']);
@@ -59,8 +68,14 @@ final class PlayerContext implements Context
         $this->api->readLibrary();
         $id = $this->connection->fetchOne('SELECT id FROM playlist WHERE external_id = :id', ['id' => self::SET]);
         Assert::assertIsString($id);
+        $this->playlistId = $id;
+    }
 
-        $this->play($title, ['playlistId' => $id]);
+    #[When('I click play on ":title" in the source playlist')]
+    public function iClickPlayInTheSourcePlaylist(string $title): void
+    {
+        Assert::assertNotNull($this->playlistId, 'a source playlist is open');
+        $this->play($title, ['playlistId' => $this->playlistId]);
     }
 
     #[When('I click play on ":title"')]

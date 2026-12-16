@@ -271,6 +271,7 @@ fits, with the sound going through my usual setup.
 ```gherkin
 Scenario: Play a track from the source playlist
   Given Spotify is active on my laptop
+  And "Track A" is in my source playlist
   When I click play on "Track A" in the source playlist
   Then "Track A" plays in Spotify on my laptop
   And it plays as part of the source playlist, so my transitions follow
