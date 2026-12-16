@@ -13,7 +13,9 @@ Gates 1–4 approved. Slices 1–8 done, plus the pcntl follow-up and the previe
 done (2026-12-16, approve with minor findings; Chris's answers in *Decisions*) and its fixes in
 ([log](slices/closing-review.md); `make quality` and `make e2e` green on `2f8a0d0`); `docs/architecture.md` now
 describes the phase's architecture. Left to close the phase:
-1. The full mutation run (`make infection-all`, `make fe-mutation-all`; what `quality` with `full=true` adds).
+1. Done 2026-12-16: the full mutation run (`make infection-all`, `make fe-mutation-all`, what `quality` with
+   `full=true` adds), locally. Backend 100% MSI on `18e4074` (one mutant in `SystemSleeper` was caught only half the
+   time, its test now calls twenty times; Infection gets 512M); frontend logic 100%, screens 98.8% (reported only).
 2. Before `main` leaves the fakes, Chris: the Spotify dashboard and `flowkey--main.env` (`docs/deploy.md`), and a
    choice on basic auth. compose-deploy has one htpasswd per repo, so `main` cannot drop it alone yet: add
    per-environment auth to compose-deploy, or keep basic auth in front of the Spotify login on `main`.
