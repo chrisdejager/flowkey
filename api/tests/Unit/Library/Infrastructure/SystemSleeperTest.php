@@ -49,6 +49,10 @@ final class SystemSleeperTest extends TestCase
         self::assertGreaterThanOrEqual(2.0, $this->secondsSince($started));
     }
 
+    /**
+     * time_sleep_until() for "now" warns only when the clock has moved on by the time it runs (about half the calls),
+     * so one call would catch sleeping on zero only by chance; twenty miss it about once in a million runs.
+     */
     #[Test]
     public function no_wait_returns_at_once_without_a_warning(): void
     {
@@ -61,7 +65,10 @@ final class SystemSleeperTest extends TestCase
         $started = hrtime(true);
 
         try {
-            new SystemSleeper()->sleep(0);
+            $sleeper = new SystemSleeper();
+            for ($call = 0; $call < 20; ++$call) {
+                $sleeper->sleep(0);
+            }
         } finally {
             restore_error_handler();
         }

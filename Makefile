@@ -99,8 +99,9 @@ INFECTION_BASE ?= HEAD
 
 # Infection reuses the coverage of make coverage instead of running PHPUnit itself. Make builds a prerequisite once
 # per run, so make quality runs PHPUnit with coverage once for crap and infection. --ignore-msi-with-no-mutations: a
-# change with nothing to mutate (an interface) is not a 0% MSI failure.
-INFECTION := docker compose exec php vendor/bin/infection --threads=max --no-progress \
+# change with nothing to mutate (an interface) is not a 0% MSI failure. 512M: with every mutant of api/src
+# (make infection-all) its clean-up of var/infection/tmp ran out of PHP's default 128M after the report.
+INFECTION := docker compose exec php php -d memory_limit=512M vendor/bin/infection --threads=max --no-progress \
 	--coverage=var/coverage --skip-initial-tests --ignore-msi-with-no-mutations
 
 # The changed files are found with git on the host: the php container has no git and only sees api/. Changed = added
