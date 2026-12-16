@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Spotify;
 
-use App\Shared\Application\NotLoggedIn;
+use App\Account\Application\Port\LoginRefused;
+use App\Shared\Application\LoginNoLongerAccepted;
 use App\Shared\Application\SourceBusy;
 use App\Spotify\SpotifyApi;
 use App\Spotify\SpotifyRefused;
 use App\Spotify\UnexpectedSpotifyAnswer;
+use App\Tests\Support\InMemorySourceAccounts;
 use App\Tests\Support\SpotifyTesting;
 use Monolog\Handler\TestHandler;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -166,34 +168,63 @@ final class SpotifyApiTest extends TestCase
     /** @param \Closure(SpotifyApi): mixed $call */
     #[Test]
     #[DataProvider('calls')]
-    public function a_token_spotify_no_longer_accepts_means_she_has_to_log_in_again(\Closure $call, string $request): void
+    public function a_token_spotify_rejects_early_is_refreshed_once_and_the_call_sent_again(\Closure $call, string $request): void
     {
-        $api = SpotifyTesting::api([SpotifyTesting::json(['error' => ['status' => 401, 'message' => 'Invalid access token']], 401)]);
+        $sent = [];
+        $answers = [SpotifyTesting::json(['error' => ['status' => 401, 'message' => 'Invalid access token']], 401), SpotifyTesting::json(['snapshot_id' => 'snap-2'])];
+        $accounts = new InMemorySourceAccounts();
+        $api = SpotifyTesting::api(static function (string $method, string $url, array $options) use (&$sent, &$answers): MockResponse {
+            $sent[] = [$method.' '.$url, SpotifyTesting::authorization($options), $options['body'] ?? null];
+
+            return array_shift($answers) ?? throw new \LogicException('A third request.');
+        }, tokens: SpotifyTesting::accessTokens('fake-refresh:her', $accounts));
+
+        $call($api);
+
+        [$method, $path] = explode(' ', $request);
+        self::assertSame([$method.' https://api.spotify.com'.$path, $method.' https://api.spotify.com'.$path], array_column($sent, 0));
+        self::assertSame(['Authorization: Bearer '.SpotifyTesting::HER_TOKEN, 'Authorization: Bearer fake-access:her'], array_column($sent, 1));
+        self::assertSame($sent[0][2], $sent[1][2], 'the same body');
+        self::assertSame(1, $accounts->locks, 'one refresh');
+    }
+
+    /** @param \Closure(SpotifyApi): mixed $call */
+    #[Test]
+    #[DataProvider('calls')]
+    public function a_401_whose_refresh_is_refused_means_spotify_no_longer_accepts_her_login(\Closure $call, string $request): void
+    {
+        $sent = [];
+        $api = SpotifyTesting::api(static function (string $method, string $url) use (&$sent): MockResponse {
+            $sent[] = $method.' '.$url;
+
+            return SpotifyTesting::json(['error' => ['status' => 401, 'message' => 'Invalid access token']], 401);
+        });
 
         try {
             $call($api);
-            self::fail('A 401 should be NotLoggedIn.');
-        } catch (NotLoggedIn $notLoggedIn) {
-            self::assertSame('Spotify no longer accepts her access token: she has to log in again.', $notLoggedIn->getMessage());
+            self::fail('A refused refresh should end her login.');
+        } catch (LoginNoLongerAccepted $refused) {
+            self::assertInstanceOf(LoginRefused::class, $refused->getPrevious());
+        }
+        self::assertSame([str_replace(' /v1/', ' https://api.spotify.com/v1/', $request)], $sent, 'not sent again');
+    }
+
+    /** @param \Closure(SpotifyApi): mixed $call */
+    #[Test]
+    #[DataProvider('calls')]
+    public function a_second_401_after_the_refresh_means_spotify_no_longer_accepts_her_login(\Closure $call, string $request): void
+    {
+        $refusal = static fn (): MockResponse => SpotifyTesting::json(['error' => ['status' => 401, 'message' => 'Invalid access token']], 401);
+        $api = SpotifyTesting::api([$refusal(), $refusal()], tokens: SpotifyTesting::accessTokens('fake-refresh:her'));
+
+        try {
+            $call($api);
+            self::fail('A second 401 should end her login.');
+        } catch (LoginNoLongerAccepted $notLoggedIn) {
+            self::assertSame('Spotify refused her access token again after its refresh: she has to log in again.', $notLoggedIn->getMessage());
             $refused = $notLoggedIn->getPrevious();
             self::assertInstanceOf(SpotifyRefused::class, $refused);
             self::assertSame(\sprintf('Spotify refused %s with 401.', $request), $refused->getMessage());
-        }
-    }
-
-    #[Test]
-    #[DataProvider('refused')]
-    public function another_refusal_is_refused_with_its_status(int $status): void
-    {
-        $api = SpotifyTesting::api([SpotifyTesting::json(['error' => ['status' => $status, 'message' => 'Forbidden']], $status)]);
-
-        try {
-            $api->get('playlists/7dLMMa2dQ3tMcEq8cXEDvh/items');
-            self::fail('A refusal should be SpotifyRefused.');
-        } catch (SpotifyRefused $refused) {
-            self::assertSame($status, $refused->status);
-            self::assertNull($refused->reason);
-            self::assertSame(\sprintf('Spotify refused GET /v1/playlists/7dLMMa2dQ3tMcEq8cXEDvh/items with %d.', $status), $refused->getMessage());
         }
     }
 

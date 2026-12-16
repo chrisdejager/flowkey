@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Account\Application;
 
 use App\Account\Application\AccessTokens;
+use App\Account\Application\Port\LoginRefused;
 use App\Account\Domain\AccessToken;
 use App\Account\Domain\RefreshToken;
 use App\Account\Domain\SourceAccount;
@@ -12,6 +13,7 @@ use App\Account\Domain\Tokens;
 use App\Account\Domain\TokensNotReadable;
 use App\Account\Infrastructure\Fake\FakeIdentityProvider;
 use App\Shared\Application\ActingUser;
+use App\Shared\Application\LoginNoLongerAccepted;
 use App\Shared\Application\NotLoggedIn;
 use App\Shared\Domain\UserId;
 use App\Tests\Support\InlineTransaction;
@@ -102,9 +104,89 @@ final class AccessTokensTest extends TestCase
         try {
             $this->tokens('2026-12-15T10:30:00+00:00')->current();
             self::fail('A refused refresh should end her login.');
-        } catch (NotLoggedIn $e) {
+        } catch (LoginNoLongerAccepted $e) {
             self::assertStringContainsString('refresh', $e->getMessage());
             self::assertSame('stored', $this->accounts->saved['fake/her']->tokens()->access->value);
+        }
+    }
+
+    #[Test]
+    public function a_token_the_source_refused_before_its_expiry_is_refreshed_under_the_lock_and_saved(): void
+    {
+        $this->hers('fake-refresh:her', '2026-12-15T11:00:00+00:00');
+
+        $token = $this->tokens('2026-12-15T10:30:00+00:00')->refreshedAfter(new AccessToken('stored'));
+
+        self::assertSame('fake-access:her', $token->value);
+        self::assertSame(1, $this->accounts->locks);
+        self::assertSame(1, $this->transaction->runs);
+        self::assertSame('fake-access:her', $this->accounts->saved['fake/her']->tokens()->access->value);
+    }
+
+    #[Test]
+    public function a_refused_token_another_process_replaced_meanwhile_is_not_refreshed_again(): void
+    {
+        $this->hers('fake-refresh:her', '2026-12-15T11:00:00+00:00');
+
+        $token = $this->tokens('2026-12-15T10:30:00+00:00')->refreshedAfter(new AccessToken('an-older-one'));
+
+        self::assertSame('stored', $token->value);
+        self::assertSame(1, $this->accounts->locks);
+        self::assertSame('fake-refresh:her', $this->accounts->saved['fake/her']->refreshToken()->value, 'not refreshed');
+    }
+
+    #[Test]
+    public function a_refused_refresh_after_a_refused_token_means_the_source_no_longer_accepts_her_login(): void
+    {
+        $this->hers('revoked', '2026-12-15T11:00:00+00:00');
+
+        try {
+            $this->tokens('2026-12-15T10:30:00+00:00')->refreshedAfter(new AccessToken('stored'));
+            self::fail('A refused refresh should end her login.');
+        } catch (LoginNoLongerAccepted $e) {
+            self::assertInstanceOf(LoginRefused::class, $e->getPrevious());
+            self::assertSame('stored', $this->accounts->saved['fake/her']->tokens()->access->value);
+        }
+    }
+
+    #[Test]
+    public function a_refresh_after_a_refused_token_is_refused_inside_an_open_transaction_too(): void
+    {
+        $this->hers('fake-refresh:her', '2026-12-15T11:00:00+00:00');
+        $this->transaction->open = true;
+
+        $this->expectException(\LogicException::class);
+
+        $this->tokens('2026-12-15T10:30:00+00:00')->refreshedAfter(new AccessToken('stored'));
+    }
+
+    #[Test]
+    public function a_refresh_after_a_refused_token_without_an_account_is_not_logged_in(): void
+    {
+        try {
+            $this->tokens('2026-12-15T10:30:00+00:00')->refreshedAfter(new AccessToken('stored'));
+            self::fail('No account should be no login.');
+        } catch (NotLoggedIn $e) {
+            self::assertNotInstanceOf(LoginNoLongerAccepted::class, $e);
+        }
+    }
+
+    #[Test]
+    public function tokens_that_cannot_be_opened_at_a_refresh_after_a_refused_token_mean_she_is_not_logged_in(): void
+    {
+        $accounts = new class extends InMemorySourceAccounts {
+            public function lockedFor(UserId $user, string $source): ?SourceAccount
+            {
+                throw new TokensNotReadable('sealed with a key that is gone');
+            }
+        };
+
+        try {
+            new AccessTokens($this->acting, $accounts, new FakeIdentityProvider(), $this->transaction, new MockClock('2026-12-15T10:30:00+00:00'))
+                ->refreshedAfter(new AccessToken('stored'));
+            self::fail('Tokens that cannot be opened should end her login.');
+        } catch (NotLoggedIn $e) {
+            self::assertInstanceOf(TokensNotReadable::class, $e->getPrevious());
         }
     }
 

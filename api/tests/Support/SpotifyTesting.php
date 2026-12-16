@@ -42,9 +42,10 @@ final class SpotifyTesting
     }
 
     /** @param list<MockResponse>|\Closure $responses */
-    public static function api(array|\Closure $responses, TestHandler $log = new TestHandler(), MockClock $clock = new MockClock('2026-12-15T10:00:00+00:00')): SpotifyApi
+    public static function api(array|\Closure $responses, TestHandler $log = new TestHandler(), MockClock $clock = new MockClock('2026-12-15T10:00:00+00:00'),
+        ?AccessTokens $tokens = null): SpotifyApi
     {
-        return new SpotifyApi(new MockHttpClient($responses, self::API), self::accessTokens(), new SpotifyCallLog(new Logger('test', [$log]), $clock));
+        return new SpotifyApi(new MockHttpClient($responses, self::API), $tokens ?? self::accessTokens(), new SpotifyCallLog(new Logger('test', [$log]), $clock));
     }
 
     /** @param array<array-key, mixed> $options a request's options as MockHttpClient hands them to a callback */
@@ -69,11 +70,11 @@ final class SpotifyTesting
         return $form;
     }
 
-    public static function accessTokens(): AccessTokens
+    /** Her valid HER_TOKEN; the fake identity provider refuses to refresh it unless $refresh is one of its own (fake-refresh:…). */
+    public static function accessTokens(string $refresh = 'her-refresh', InMemorySourceAccounts $accounts = new InMemorySourceAccounts()): AccessTokens
     {
-        $accounts = new InMemorySourceAccounts();
         $accounts->save(SourceAccount::opened(TestUser::id(), FakeIdentityProvider::SOURCE, 'her', 'Her',
-            new Tokens(new AccessToken(self::HER_TOKEN), new RefreshToken('her-refresh'), new \DateTimeImmutable('2026-12-15T11:00:00+00:00'))));
+            new Tokens(new AccessToken(self::HER_TOKEN), new RefreshToken($refresh), new \DateTimeImmutable('2026-12-15T11:00:00+00:00'))));
         $acting = new ActingUser();
         $acting->actAs(TestUser::id());
 

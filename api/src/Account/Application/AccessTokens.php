@@ -11,8 +11,10 @@ use App\Account\Domain\SourceAccount;
 use App\Account\Domain\SourceAccountRepository;
 use App\Account\Domain\TokensNotReadable;
 use App\Shared\Application\ActingUser;
+use App\Shared\Application\LoginNoLongerAccepted;
 use App\Shared\Application\NotLoggedIn;
 use App\Shared\Application\Transaction;
+use App\Shared\Domain\UserId;
 use Psr\Clock\ClockInterface;
 
 /**
@@ -35,35 +37,55 @@ final readonly class AccessTokens
      * Outside a transaction only: a refresh commits on its own, so a rollback of other work never takes a new refresh
      * token with it (the source may have retired the old one), and the row lock is held for the refresh alone.
      *
-     * @throws NotLoggedIn when nobody is acting, she has no account at the source or her stored tokens cannot be opened,
-     *                     or the source refuses the refresh
+     * @throws NotLoggedIn when nobody is acting, she has no account at the source or her stored tokens cannot be opened;
+     *                     LoginNoLongerAccepted when the source refuses the refresh
      */
     public function current(): AccessToken
+    {
+        return $this->withAccount(fn (UserId $user, string $source): AccessToken => $this->valid($this->accounts->forUser($user, $source))
+            ?? $this->transaction->run(fn (): AccessToken => $this->refreshed($this->accounts->lockedFor($user, $source))));
+    }
+
+    /**
+     * A new access token after the source refused $refused before it expired (Spotify can reject a token early): the
+     * same refresh as current()'s, under the lock, unless another process has replaced the refused token meanwhile.
+     *
+     * @throws NotLoggedIn as current()
+     */
+    public function refreshedAfter(AccessToken $refused): AccessToken
+    {
+        return $this->withAccount(fn (UserId $user, string $source): AccessToken => $this->transaction->run(
+            fn (): AccessToken => $this->refreshed($this->accounts->lockedFor($user, $source), $refused),
+        ));
+    }
+
+    /** @param \Closure(UserId, string): AccessToken $token */
+    private function withAccount(\Closure $token): AccessToken
     {
         if ($this->transaction->isOpen()) {
             throw new \LogicException('Ask for her access token outside a transaction: read the source before writing.');
         }
-        $user = $this->acting->id();
-        $source = $this->identity->source();
         try {
-            return $this->valid($this->accounts->forUser($user, $source))
-                ?? $this->transaction->run(fn (): AccessToken => $this->refreshed($this->accounts->lockedFor($user, $source)));
+            return $token($this->acting->id(), $this->identity->source());
         } catch (TokensNotReadable $lost) {
             throw new NotLoggedIn('Her stored tokens cannot be opened: she has to log in again.', $lost);
         }
     }
 
-    private function refreshed(?SourceAccount $account): AccessToken
+    private function refreshed(?SourceAccount $account, ?AccessToken $refused = null): AccessToken
     {
         // Another process may have refreshed it while this one waited for the lock.
         $valid = $this->valid($account);
-        if (null !== $valid || null === $account) {
-            return $valid ?? throw new NotLoggedIn('She has no account at the source this environment logs in with.');
+        if (null !== $valid && $valid->value !== $refused?->value) {
+            return $valid;
+        }
+        if (null === $account) {
+            throw new NotLoggedIn('She has no account at the source this environment logs in with.');
         }
         try {
             $tokens = $this->identity->refresh($account->refreshToken());
-        } catch (LoginRefused $refused) {
-            throw new NotLoggedIn('The source refused the refresh of her access token: she has to log in again.', $refused);
+        } catch (LoginRefused $refusal) {
+            throw new LoginNoLongerAccepted('The source refused the refresh of her access token: she has to log in again.', $refusal);
         }
         $account->refreshed($tokens);
         $this->accounts->save($account);

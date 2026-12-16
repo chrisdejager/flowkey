@@ -50,9 +50,10 @@ sequenceDiagram
   becomes `SourceBusy` (its message names the call and status; `503 source_unavailable` in a web request), a `403` on a
   playlist's items is "items not known"
   (the playlist is indexed without them), a player command refused with reason `NO_ACTIVE_DEVICE` is "no active
-  device", a `403` on pause is "already paused" (done), a `401` is `NotLoggedIn` (Spotify no longer accepts her token:
-  `401 not_logged_in` in a web request, `login_required` in a read), any other refusal `SpotifyRefused` with its
-  status and reason. `compose-deploy logs flowkey main | grep spotify.call` shows what Flowkey asked
+  device", a `403` on pause is "already paused" (done), a `401` refreshes her token once and sends the call again (two
+  `spotify.call` lines for it), and a refused refresh or a second `401` is `LoginNoLongerAccepted` (Spotify no longer
+  accepts her login: `401 not_logged_in` in a web request, `login_required` in a read), any other refusal
+  `SpotifyRefused` with its status and reason. `compose-deploy logs flowkey main | grep spotify.call` shows what Flowkey asked
   Spotify and how long each answer took. A play that woke her idle app shows as three lines: `PUT /v1/me/player/play`
   `404` `NO_ACTIVE_DEVICE`, `GET /v1/me/player/devices`, `PUT /v1/me/player/play?device_id=…` `204`.
 - Library reads run in the `worker` container (`messenger:consume library_reads`), not in php: `make worker-logs`
