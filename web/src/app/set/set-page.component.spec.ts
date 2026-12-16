@@ -95,10 +95,10 @@ describe('SetPageComponent', () => {
     expect(text('h1')).toBe('Perjantaitanssit 21.11.2026 read-only');
   });
 
-  it('says why a playlist with a local file or an episode is read-only', async () => {
+  it('says why a playlist with a local file, an episode or a track Spotify removed is read-only', async () => {
     await open(false, true);
 
-    expect(text('h1')).toBe('Perjantaitanssit 21.11.2026 read-only: it holds a local file or an episode');
+    expect(text('h1')).toBe('Perjantaitanssit 21.11.2026 read-only: it holds a local file, an episode or a track Spotify removed');
   });
 
   it('selecting a track shows its card and its suggestions in the order of the API', async () => {
@@ -305,7 +305,7 @@ describe('SetPageComponent', () => {
     http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Ochre Morning', '4A', 91.88), item(5, 'Copper Wire', '8A', 112.11)], false, true));
     await settle();
     expect(text('app-source-playlist [role=alert]')).toBe(
-      'This playlist holds a local file or an episode, so Flowkey does not change it. Change it in Spotify. Request id: r-12',
+      'This playlist holds a local file, an episode or a track Spotify removed, so Flowkey does not change it. Change it in Spotify. Request id: r-12',
     );
     expect(slots()).toEqual([]);
   });

@@ -180,7 +180,7 @@ final class Playlist
     }
 
     /**
-     * The source holds entries that are no track of it (Spotify: a local file, an episode, a track it took away). The
+     * The source holds entries that are no track of it (Spotify: a local file, an episode, a track it removed). The
      * index leaves them out, so behind the first of them its positions are lower than the source's, and a change by
      * position would hit another track there: such a playlist is not changed from Flowkey (Chris, 2026-12-16).
      */

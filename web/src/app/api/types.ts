@@ -16,7 +16,10 @@ export interface PlaylistDetail {
   readonly snapshotId: string;
   /** Flowkey may insert and remove (as in PlaylistSummary). */
   readonly editable: boolean;
-  /** It holds a local file or an episode, so Flowkey does not change it (the reason it is not editable). */
+  /**
+   * She could change it, but it holds a local file, an episode or a track Spotify removed, so Flowkey does not: the
+   * reason it is not editable. False for a followed playlist, which is read-only anyway.
+   */
   readonly holdsOtherEntries: boolean;
   readonly items: readonly PlaylistItem[];
 }

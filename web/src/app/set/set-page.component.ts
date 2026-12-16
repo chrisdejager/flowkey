@@ -26,7 +26,7 @@ import { SuggestionsComponent } from './suggestions.component';
       <h1>
         {{ playlist.name }}
         @if (playlist.holdsOtherEntries) {
-          <span class="read-only muted">read-only: it holds a local file or an episode</span>
+          <span class="read-only muted">read-only: it holds a local file, an episode or a track Spotify removed</span>
         } @else if (!playlist.editable) {
           <span class="read-only muted">read-only</span>
         }

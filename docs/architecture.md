@@ -278,7 +278,7 @@ erDiagram
         bool editable "she owns or collaborates"
         bool items_known "false for followed playlists"
         int track_count "every entry in the source, other entries too"
-        bool holds_other_entries "a local file or an episode: not changed"
+        bool holds_other_entries "a local file, episode or removed track: not changed"
         int version "optimistic lock"
     }
     playlist_item {

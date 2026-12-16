@@ -20,7 +20,7 @@ interface MusicSource
 
     /**
      * The playlist's tracks in order, with their added at, and how many entries the source holds that are no track of
-     * it (a local file, an episode), left out of the tracks.
+     * it (a local file, an episode, a track the source removed, an empty entry), left out of the tracks.
      *
      * @throws ItemsNotReadable for a playlist she follows whose items the source keeps closed
      */

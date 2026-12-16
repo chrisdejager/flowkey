@@ -9,7 +9,9 @@ final readonly class PlaylistDetail
 {
     /**
      * @param bool                 $editable          Flowkey may insert and remove (PlaylistSummary::$editable)
-     * @param bool                 $holdsOtherEntries it holds a local file or an episode, why it is not editable
+     * @param bool                 $holdsOtherEntries she could change it, but it holds an entry that is no track of its
+     *                                                source (a local file, an episode, a track Spotify removed): why
+     *                                                it is not editable; false for a followed playlist, read-only anyway
      * @param list<PlaylistItemView> $items           in position order
      */
     public function __construct(public string $id, public string $name, public string $snapshotId, public bool $editable,

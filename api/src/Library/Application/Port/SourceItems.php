@@ -8,8 +8,8 @@ use App\Library\Domain\InvalidValue;
 
 /**
  * A playlist's items as a MusicSource hands them out: its tracks in order, and how many of its entries are no track of
- * that source (Spotify: a local file, an episode, a track Spotify took away). The index leaves those out, so behind
- * the first of them the index's positions are lower than the source's (see Playlist::holdsOtherEntries).
+ * that source (Spotify: a local file, an episode, a track Spotify removed, an empty entry). The index leaves those out,
+ * so behind the first of them the index's positions are lower than the source's (see Playlist::holdsOtherEntries).
  */
 final readonly class SourceItems
 {

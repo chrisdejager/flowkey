@@ -24,7 +24,7 @@ final readonly class DbalPlaylistDetailQuery implements PlaylistDetailQuery
         $editableSql = PlaylistEditable::COLUMN;
         /** @var array{id: string, name: string, snapshot_id: string, editable: bool, holds_other_entries: bool}|false $playlist */
         $playlist = $this->connection->fetchAssociative(
-            "SELECT id, name, snapshot_id, {$editableSql} AS editable, holds_other_entries FROM playlist WHERE id = :id AND user_id = :user",
+            "SELECT id, name, snapshot_id, {$editableSql} AS editable, editable AND holds_other_entries AS holds_other_entries FROM playlist WHERE id = :id AND user_id = :user",
             ['id' => $id->toString(), 'user' => $user->toString()],
         );
         if (false === $playlist) {

@@ -10,6 +10,7 @@ use App\Library\Infrastructure\Fake\FakeSourceState;
 use App\Library\Infrastructure\Fake\FakeSourceStore;
 use App\Tests\Api\ApiTestCase;
 use App\Tests\Support\FakeSource;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 /** GET /api/playlists/{id}: the source playlist with every item. */
@@ -39,11 +40,20 @@ final class GetPlaylistTest extends ApiTestCase
         self::assertSame(range(0, 6), array_column($playlist['items'], 'position'));
     }
 
+    /** @return iterable<string, array{bool, bool}> */
+    public static function playlistsWithALocalFile(): iterable
+    {
+        yield 'hers: the local file is why it is not editable' => [true, true];
+        // A followed playlist is read-only anyway; the local file is not the reason.
+        yield 'followed' => [false, false];
+    }
+
     #[Test]
-    public function a_playlist_with_a_local_file_shows_its_tracks_and_is_not_editable(): void
+    #[DataProvider('playlistsWithALocalFile')]
+    public function a_playlist_with_a_local_file_shows_its_tracks_and_is_not_editable(bool $hers, bool $holdsOtherEntries): void
     {
         $this->service(FakeSourceStore::class)->save(new FakeSourceState(
-            [new FakePlaylist('with_intro', 'With intro', true, 's1', [new FakeItem('Intro.mp3', localFile: true), new FakeItem('t1')])],
+            [new FakePlaylist('with_intro', 'With intro', $hers, 's1', [new FakeItem('Intro.mp3', localFile: true), new FakeItem('t1')])],
             [FakeSource::track('t1', title: 'Warm Field')],
         ));
         $this->readLibrary();
@@ -52,7 +62,7 @@ final class GetPlaylistTest extends ApiTestCase
 
         self::assertResponseIsSuccessful();
         $playlist = $this->json();
-        self::assertSame(['editable' => false, 'holdsOtherEntries' => true], array_intersect_key($playlist, ['editable' => 0, 'holdsOtherEntries' => 0]));
+        self::assertSame(['editable' => false, 'holdsOtherEntries' => $holdsOtherEntries], array_intersect_key($playlist, ['editable' => 0, 'holdsOtherEntries' => 0]));
         self::assertSame([[0, 'Warm Field']], array_map(static fn (mixed $item): array => \is_array($item) ? [$item['position'], $item['title']] : [],
             (array) $playlist['items']));
     }
