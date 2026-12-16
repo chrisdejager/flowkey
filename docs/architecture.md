@@ -31,6 +31,7 @@ flowchart LR
     end
     subgraph spotifyAdapters[Spotify adapters, FLOWKEY_SOURCE=spotify on main]
         spotifySource[SpotifyMusicSource<br/>reads her library,<br/>inserts and removes]
+        spotifyPlayer[SpotifyPlayer<br/>remote control of her app]
         spotifyIdp[SpotifyIdentityProvider<br/>PKCE login, token refresh]
     end
     fixtures[/fixtures/<br/>from her Exportify export/]
@@ -49,7 +50,7 @@ flowchart LR
     worker -- MusicSource --> src
     worker -- AudioFeatureProvider --> feat
     api -- AudioFeatureProvider --> feat
-    api -- MusicSource, IdentityProvider --> spotifyAdapters
+    api -- MusicSource, Player, IdentityProvider --> spotifyAdapters
     worker -- MusicSource --> spotifySource
     spotifyAdapters -- HTTPS, her token --> spotify
     dj -. "login: to accounts.spotify.com and back" .-> spotify
@@ -98,8 +99,13 @@ flowchart LR
   entries are left out and counted as the playlist's *other entries*, `SourceItems::$otherEntries`). It inserts one track with `POST
   /playlists/{id}/items {uris, position}` and removes one with `DELETE /playlists/{id}/items {positions: [i]}` (a
   top-level position only: by uri Spotify removes every copy), keeping the snapshot id the write answers; a `400`,
-  `403` or `404` on a write is `ChangeRefused`. It has no player yet (slice 5 of phase 2), and `main` has no key/BPM
-  provider, so the fill step is skipped (door 4 of phase 2).
+  `403` or `404` on a write is `ChangeRefused`. `SpotifyPlayer` sends the player commands (`PUT /me/player/play`,
+  `pause`, `seek`; `SpotifyApi::put` reads no answer): a track played in a playlist goes as that playlist's
+  `context_uri` with the track as `offset.uri`, so the playlist and her transitions go on after it; a suggestion goes by
+  its `uris`. On a `404` (no active device: also her Spotify app when it is open but has not played since it started)
+  play asks `GET /me/player/devices` once and retries on the first device that is not restricted, with its
+  `device_id`; none, or a second `404`, is `NoActiveDevice` (`409 no_active_device`). Pause and seek do not retry. No
+  call ever asks what plays. `main` has no key/BPM provider, so the fill step is skipped (door 4 of phase 2).
 - Changes are checked against the source first: Spotify ignores the snapshot id on a write (spike 2), so right before
   an insert or remove `PlaylistIndexSync::ensureCurrent` reads the playlist's items and compares them, in order, with
   the index; when they differ it reloads the playlist and answers `409 playlist_changed`. The check and the write
@@ -116,7 +122,7 @@ flowchart LR
 | `Library` | core | Recordings, key/BPM, her playlists and Liked songs as indexed, labels, found on, matching, playlist changes, the index sync |
 | `Playback` | supporting | The one-way remote control: play at a position, pause, seek |
 | `Account` | supporting | Users and their source account (source, external id, display name, tokens sealed at rest by `TokenCipher`), login (`LogIn`), a valid access token for the acting user (`AccessTokens`) and the security glue |
-| Source adapters | generic | One per music source behind `MusicSource`, `Player` and `IdentityProvider`, chosen by `FLOWKEY_SOURCE` (`SourceAdapters`): `Fake`, and `Spotify` (`App\Spotify`: music source and identity provider; the player in slice 5) |
+| Source adapters | generic | One per music source behind `MusicSource`, `Player` and `IdentityProvider`, chosen by `FLOWKEY_SOURCE` (`SourceAdapters`): `Fake`, and `Spotify` (`App\Spotify`: music source, player and identity provider) |
 | Key/BPM providers | generic | Behind `AudioFeatureProvider`: `Fake` now, the provider chain in phase 3. Without a provider the fill step is skipped |
 | `Shared` | technical | Request id, logging, `CommandBus`, error-code mapping, `UserId` and the acting user (who a request or a worker run is for). No domain |
 

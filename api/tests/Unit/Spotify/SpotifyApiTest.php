@@ -178,4 +178,57 @@ final class SpotifyApiTest extends TestCase
 
         SpotifyTesting::api([new MockResponse('<html>')])->get('me');
     }
+
+    #[Test]
+    public function a_put_sends_its_query_and_json_and_reads_no_answer(): void
+    {
+        $requests = [];
+        $api = SpotifyTesting::api(static function (string $method, string $url, array $options) use (&$requests): MockResponse {
+            $requests[] = [$method, $url, $options['body'] ?? null, SpotifyTesting::authorization($options)];
+
+            return new MockResponse('', ['http_code' => 204]);
+        });
+
+        $api->put('me/player/play', ['device_id' => 'd1'], ['uris' => ['spotify:track:t1']]);
+
+        self::assertSame([['PUT', 'https://api.spotify.com/v1/me/player/play?device_id=d1', '{"uris":["spotify:track:t1"]}',
+            'Authorization: Bearer '.SpotifyTesting::HER_TOKEN]], $requests);
+    }
+
+    #[Test]
+    public function a_put_without_json_sends_an_empty_body_with_its_length(): void
+    {
+        $sent = [];
+        $api = SpotifyTesting::api(static function (string $method, string $url, array $options) use (&$sent): MockResponse {
+            $headers = $options['normalized_headers'] ?? [];
+            $sent = [$url, $options['body'] ?? null, \is_array($headers) ? $headers['content-length'] ?? null : null];
+
+            return new MockResponse('', ['http_code' => 204]);
+        });
+
+        $api->put('me/player/seek', ['position_ms' => 90000]);
+
+        self::assertSame(['https://api.spotify.com/v1/me/player/seek?position_ms=90000', '', ['Content-Length: 0']], $sent);
+    }
+
+    #[Test]
+    public function a_refused_put_is_refused_with_its_status(): void
+    {
+        $api = SpotifyTesting::api([SpotifyTesting::json(['error' => ['status' => 404, 'reason' => 'NO_ACTIVE_DEVICE']], 404)]);
+
+        try {
+            $api->put('me/player/pause');
+            self::fail('A refusal should be SpotifyRefused.');
+        } catch (SpotifyRefused $refused) {
+            self::assertSame('Spotify refused PUT /v1/me/player/pause with 404.', $refused->getMessage());
+        }
+    }
+
+    #[Test]
+    public function a_busy_put_is_source_busy(): void
+    {
+        $this->expectException(SourceBusy::class);
+
+        SpotifyTesting::api([SpotifyTesting::json([], 503)])->put('me/player/pause');
+    }
 }

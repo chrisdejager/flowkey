@@ -317,8 +317,13 @@ Scenario: Focus back
   Then the player bar is reset and stopped
   And the app sends no request to Spotify
 
+Scenario: Spotify open but idle
+  Given Spotify is open on my laptop but has played nothing since it started
+  When I click play on "Track A" in the source playlist
+  Then "Track A" plays in Spotify on my laptop
+
 Scenario: No active Spotify device
-  Given there is no active Spotify device
+  Given Spotify is not open on any of my devices
   When I click play on "Track D"
   Then I see a message to open Spotify
   And a link that opens "Track D" in Spotify
@@ -524,7 +529,7 @@ usable in the meantime with the tracks that already have key and BPM, and shows 
 | Spotify API | Audio features are closed to new apps; key/BPM always come from other providers. |
 | Playlist contents | Since February 2026 the API only returns the items of playlists she owns or collaborates on; followed playlists give metadata only. |
 | Spotify development mode | The app is registered with a Premium account; at most 5 test users. |
-| Playback | One-way remote control through the Web API player endpoints; the sound comes from her Spotify app. Needs Premium and an active Spotify device. The app never polls player state. If she pauses Spotify on another device while the app has focus, the player bar is wrong until her next action in the app; accepted. |
+| Playback | One-way remote control through the Web API player endpoints; the sound comes from her Spotify app. Needs Premium and an open Spotify app on one of her devices: when none is active (an app that is open but has played nothing since it started), the app asks Spotify once for her devices and plays on the first that takes commands. A track played from a playlist (the source playlist or an opened one) plays as part of that playlist, so the next track and her transition follow; a suggestion plays on its own. The app never polls player state. If she pauses Spotify on another device while the app has focus, the player bar is wrong until her next action in the app; accepted. |
 | Changes made in Spotify | Spotify has no webhooks; the app compares the playlist's snapshot id and its tracks in order when focus returns, on the refresh button, and right before every insert or remove: Spotify caches the snapshot id for up to a minute after a change and ignores it on a write. A playlist changed in Spotify meanwhile is reloaded and the change refused ("try again"). |
 | Insert and remove | Only in playlists she owns or collaborates on; every change goes to Spotify immediately. A playlist that holds a local file, an episode or a track Spotify removed is read and shown but not changed from the app, for now (Chris, 2026-12-16). Targeted changes only (insert one track at a position, remove one track), checked against Spotify's current tracks first; never replace the whole list, so the mix transitions of the other tracks stay. Removing by URI removes every occurrence: a duplicate track needs handling. |
 | Multiple users | v1 has one user; the data model separates global recording data from user data. |

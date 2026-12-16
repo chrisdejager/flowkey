@@ -6,9 +6,11 @@ namespace App\Tests\Integration\Shared;
 
 use App\Account\Infrastructure\Fake\FakeIdentityProvider;
 use App\Library\Infrastructure\Fake\FakeMusicSource;
+use App\Playback\Infrastructure\Fake\FakePlayer;
 use App\Shared\Infrastructure\SourceAdapters;
 use App\Spotify\SpotifyIdentityProvider;
 use App\Spotify\SpotifyMusicSource;
+use App\Spotify\SpotifyPlayer;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -41,6 +43,7 @@ final class SourceAdaptersWiringTest extends KernelTestCase
         $adapters = $this->adapters();
 
         self::assertInstanceOf(SpotifyMusicSource::class, $adapters->musicSource());
+        self::assertInstanceOf(SpotifyPlayer::class, $adapters->player());
         $identity = $adapters->identityProvider();
         self::assertInstanceOf(SpotifyIdentityProvider::class, $identity);
         self::assertStringContainsString('client_id=the-client-id&response_type=code&redirect_uri=https%3A%2F%2Fflowkey.example%2Fapi%2Fauth%2Fcallback', $identity->authorizeUrl('s', 'c'));
@@ -54,6 +57,7 @@ final class SourceAdaptersWiringTest extends KernelTestCase
         $adapters = $this->adapters();
 
         self::assertInstanceOf(FakeMusicSource::class, $adapters->musicSource());
+        self::assertInstanceOf(FakePlayer::class, $adapters->player());
         self::assertInstanceOf(FakeIdentityProvider::class, $adapters->identityProvider());
         self::assertNotNull($adapters->audioFeatureProvider());
     }

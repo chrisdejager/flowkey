@@ -9,7 +9,7 @@ Feature: US7 — Play and control
     And it plays as part of the source playlist, so my transitions follow
 
   Scenario: No active Spotify device
-    Given there is no active Spotify device
+    Given Spotify is not open on any of my devices
     When I click play on "Track D"
     Then I see a message to open Spotify
     And Spotify played nothing

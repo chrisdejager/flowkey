@@ -41,7 +41,7 @@ final class PlayerContext implements Context
         $this->player->setActiveDevice(true);
     }
 
-    #[Given('there is no active Spotify device')]
+    #[Given('Spotify is not open on any of my devices')]
     public function noActiveDevice(): void
     {
         $this->player->setActiveDevice(false);

@@ -7,6 +7,7 @@ namespace App\Spotify;
 use App\Account\Application\AccessTokens;
 use App\Shared\Application\SourceBusy;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
+use Symfony\Contracts\HttpClient\ResponseInterface;
 
 /**
  * Spotify's Web API on behalf of the acting user: her access token as the bearer (AccessTokens refreshes it when it
@@ -50,6 +51,21 @@ final readonly class SpotifyApi
     public function send(string $method, string $path, array $json): array
     {
         return $this->call($method, $path, ['json' => $json]);
+    }
+
+    /**
+     * A player command (SpotifyPlayer): Spotify answers it with 204 and no body, so nothing is read. Without $json the
+     * body is empty with its length stated: Spotify has answered 411 Length Required to a PUT without one.
+     *
+     * @param array<string, mixed>      $query
+     * @param array<string, mixed>|null $json
+     *
+     * @throws SourceBusy
+     * @throws SpotifyRefused
+     */
+    public function put(string $path, array $query = [], ?array $json = null): void
+    {
+        $this->respond('PUT', $path, ['query' => $query] + (null === $json ? ['body' => '', 'headers' => ['Content-Length' => '0']] : ['json' => $json]));
     }
 
     /**
@@ -104,6 +120,12 @@ final readonly class SpotifyApi
      */
     private function call(string $method, string $path, array $options): array
     {
+        return SpotifyJson::decode($this->respond($method, $path, $options)->getContent());
+    }
+
+    /** @param array<string, mixed> $options */
+    private function respond(string $method, string $path, array $options): ResponseInterface
+    {
         $startedAt = $this->log->start();
         $response = $this->spotifyApi->request($method, $path, $options + ['auth_bearer' => $this->tokens->current()->value]);
         $status = $this->log->answered($method, $response, $startedAt);
@@ -112,6 +134,6 @@ final readonly class SpotifyApi
             throw new SpotifyRefused($status, $method, SpotifyCallLog::path($response));
         }
 
-        return SpotifyJson::decode($response->getContent());
+        return $response;
     }
 }

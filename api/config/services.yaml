@@ -31,6 +31,7 @@ services:
                 fake.identity_provider: '@App\Account\Infrastructure\Fake\FakeIdentityProvider'
                 fake.audio_feature_provider: '@App\Library\Infrastructure\Fake\FakeAudioFeatureProvider'
                 spotify.music_source: '@App\Spotify\SpotifyMusicSource'
+                spotify.player: '@App\Spotify\SpotifyPlayer'
                 spotify.identity_provider: '@App\Spotify\SpotifyIdentityProvider'
     App\Library\Application\Port\MusicSource:
         factory: ['@App\Shared\Infrastructure\SourceAdapters', 'musicSource']
