@@ -122,7 +122,9 @@ describe('SetPageComponent', () => {
     ]);
     const greyed = Array.from(root().querySelectorAll('app-source-playlist li.other'));
     expect(greyed.map((row) => row.querySelectorAll('button, app-play-button, app-track-options').length)).toEqual([0, 0, 0]);
-    expect(greyed[2]?.getAttribute('title')).toBe('Spotify no longer has this track: Flowkey cannot play or change it.');
+    // One accessible text, the visually hidden sentence: no title saying it again.
+    expect(greyed.map((row) => row.hasAttribute('title'))).toEqual([false, false, false]);
+    expect(greyed[2]?.querySelector('.visually-hidden')?.textContent).toBe('Spotify no longer has this track: Flowkey cannot play or change it.');
     expect(root().querySelectorAll('app-source-playlist li.item:not(.other) app-play-button')).toHaveLength(2);
 
     rows()[1]?.click();

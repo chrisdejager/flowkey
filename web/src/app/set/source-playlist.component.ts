@@ -50,7 +50,7 @@ import { TrackOptionsComponent } from './track-options.component';
         @for (row of all; track row.sourcePosition) {
           @if (row.kind === 'other') {
             @let other = text(row.entry);
-            <li class="item other" [attr.title]="other.reason">
+            <li class="item other">
               <span class="lead"></span>
               <div class="row">
                 <span class="number muted">{{ row.sourcePosition + 1 }}</span>
@@ -120,9 +120,9 @@ import { TrackOptionsComponent } from './track-options.component';
     }
     .item:hover { background: var(--surface-hover); }
     .item.selected { background: var(--accent-bg); box-shadow: inset 3px 0 0 var(--accent); }
-    .item.other { filter: grayscale(1); opacity: 0.55; cursor: default; }
     .item.other:hover { background: none; }
     .item.other .row { cursor: default; }
+    .item.other .title { color: var(--text-muted); font-weight: 400; }
     .track { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
     .name { min-width: 0; }
     .title { font-size: var(--text-base); font-weight: 500; display: block; }

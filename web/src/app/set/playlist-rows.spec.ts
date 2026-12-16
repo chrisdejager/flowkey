@@ -44,13 +44,26 @@ describe('otherEntryText', () => {
     });
   });
 
-  it('falls back to the kind when Spotify gives no name or maker', () => {
+  it('falls back to the kind as the title when Spotify gives no name, and does not say the kind twice', () => {
     expect(otherEntryText({ sourcePosition: 0, kind: 'local_file', name: null, by: null })).toEqual({
       title: 'Local file',
-      detail: 'Local file',
+      detail: '',
       reason: 'A local file: Flowkey cannot play or change it.',
     });
-    expect(otherEntryText({ sourcePosition: 0, kind: 'episode', name: null, by: null }).title).toBe('Episode');
+    expect(otherEntryText({ sourcePosition: 0, kind: 'episode', name: null, by: 'The Slow Show' })).toEqual({
+      title: 'Episode',
+      detail: 'The Slow Show',
+      reason: 'An episode: Flowkey cannot play or change it.',
+    });
+  });
+
+  it('leaves out an empty name or maker, so no separator dangles', () => {
+    expect(otherEntryText({ sourcePosition: 0, kind: 'local_file', name: 'Drum Circle', by: '' }).detail).toBe('Local file');
+    expect(otherEntryText({ sourcePosition: 0, kind: 'local_file', name: '', by: 'Someone' })).toEqual({
+      title: 'Local file',
+      detail: 'Someone',
+      reason: 'A local file: Flowkey cannot play or change it.',
+    });
   });
 
   it('shows an empty entry as an unavailable track, with nothing under it', () => {

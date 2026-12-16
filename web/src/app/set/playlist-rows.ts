@@ -21,18 +21,22 @@ export interface OtherEntryText {
   readonly reason: string;
 }
 
-const kinds: Readonly<Record<OtherEntry['kind'], { readonly title: string; readonly label: string | null; readonly reason: string }>> = {
-  local_file: { title: 'Local file', label: 'Local file', reason: 'A local file: Flowkey cannot play or change it.' },
-  episode: { title: 'Episode', label: 'Episode', reason: 'An episode: Flowkey cannot play or change it.' },
-  unavailable: { title: 'Unavailable track', label: null, reason: 'Spotify no longer has this track: Flowkey cannot play or change it.' },
+const kinds: Readonly<Record<OtherEntry['kind'], { readonly title: string; readonly reason: string }>> = {
+  local_file: { title: 'Local file', reason: 'A local file: Flowkey cannot play or change it.' },
+  episode: { title: 'Episode', reason: 'An episode: Flowkey cannot play or change it.' },
+  unavailable: { title: 'Unavailable track', reason: 'Spotify no longer has this track: Flowkey cannot play or change it.' },
 };
 
-/** A local file or an episode shows its name (its kind when it has none), an empty entry "Unavailable track". Pure. */
+/**
+ * A local file or an episode shows its name with its kind under it, or else its kind as the title (said once); an
+ * empty entry "Unavailable track". An empty name or maker counts as none. Pure.
+ */
 export function otherEntryText(entry: OtherEntry): OtherEntryText {
   const kind = kinds[entry.kind];
+  const name = entry.name === '' ? null : entry.name;
   return {
-    title: entry.name ?? kind.title,
-    detail: [entry.by, kind.label].filter((part) => part !== null).join(' · '),
+    title: name ?? kind.title,
+    detail: [entry.by, name === null ? null : kind.title].filter((part): part is string => part !== null && part !== '').join(' · '),
     reason: kind.reason,
   };
 }

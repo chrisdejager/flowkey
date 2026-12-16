@@ -223,11 +223,11 @@ describe('SetPageComponent, mode Playlists', () => {
     ]);
     const greyed = root().querySelector('app-playlists-mode tr.other');
     expect(greyed?.querySelectorAll('button, app-play-button, app-track-options')).toHaveLength(0);
-    expect(greyed?.getAttribute('title')).toBe('Spotify no longer has this track: Flowkey cannot play or change it.');
+    expect(greyed?.hasAttribute('title')).toBe(false);
     expect(text('app-playlists-mode .link')).toBe('Show all (15)');
 
     await click(root().querySelector('app-playlists-mode .link'));
-    expect(text('app-playlists-mode tbody tr:first-child')).toBe('1 Local file Local file A local file: Flowkey cannot play or change it.');
+    expect(text('app-playlists-mode tbody tr:first-child')).toBe('1 Local file A local file: Flowkey cannot play or change it.');
     expect(text('app-playlists-mode tbody tr:last-child')).toBe('15 Breathwork 12 Episode An episode: Flowkey cannot play or change it.');
   });
 

@@ -63,7 +63,7 @@ import { TrackOptionsComponent } from './track-options.component';
                         @for (row of shown; track row.sourcePosition) {
                           @if (row.kind === 'other') {
                             @let other = text(row.entry);
-                            <tr class="other" [attr.title]="other.reason">
+                            <tr class="other">
                               <td class="play"></td>
                               <td class="number muted">{{ row.sourcePosition + 1 }}</td>
                               <td class="track">
@@ -145,8 +145,9 @@ import { TrackOptionsComponent } from './track-options.component';
     tr:hover app-track-options, tr:has(:focus-visible) app-track-options { visibility: visible; }
     tr.selected { background: var(--accent-bg); box-shadow: inset 3px 0 0 var(--accent); }
     tr.candidate { background: var(--surface-hover); box-shadow: inset 3px 0 0 var(--candidate); }
-    tr.other { filter: grayscale(1); opacity: 0.55; cursor: default; }
+    tr.other { cursor: default; }
     tbody tr.other:hover { background: none; }
+    tr.other .title { color: var(--text-muted); font-weight: 400; }
     .link { display: block; font: inherit; font-size: var(--text-md); color: var(--accent); background: transparent; border: 0; min-height: 44px; padding: 0 14px; cursor: pointer; }
   `,
 })
