@@ -58,3 +58,16 @@ kept).
   line covers `SuggestionsComponent` and the lists; a question for Chris.
 
 ## Proof
+
+Fast checks while building: the affected Vitest specs (`index.store`, `set.store`, `set.store.refresh`,
+`set-page.component`), `ng build`, `ng lint`, `make fe-mutation INFECTION_BASE=067e80a` (`index.store.ts` 63 killed +
+1 timeout, `set.store.ts` 431 killed; no mutants on the changed lines of `suggestions.component.ts`).
+
+Full run on commit f456ed3, `make quality INFECTION_BASE=067e80a` (PHPUnit cache and Stryker's incremental reports
+cleared first): PHPStan max, no errors; PHPUnit 738 tests, 7234 assertions; CRAP all 609 methods below 10; Infection:
+no changed PHP files, nothing to mutate; Behat 15 scenarios, 67 steps passed; lint clean; Vitest 408 tests in 32
+files; Stryker logic `index.store.ts` 64 of 64 (63 killed, 1 timeout) and `set.store.ts` 431 of 431 killed, score
+100%; screens: no mutants on the changed lines; Mermaid 21 diagrams in 42 files parse. `make e2e` on f456ed3: 2 of 2
+passed (no new flow: the fake library has key and BPM, so the notice never shows there).
+
+Reported, not failing: none.
