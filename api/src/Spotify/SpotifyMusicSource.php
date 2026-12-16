@@ -53,7 +53,8 @@ final readonly class SpotifyMusicSource implements MusicSource
     public function items(PlaylistReference $playlist): SourceItems
     {
         try {
-            return $this->entries(self::itemsPath($playlist), self::ITEMS_PER_PAGE, SpotifyTrackMapper::PLAYLIST_ENTRY);
+            // Episodes asked for as such, so they come with their show; Spotify's next links carry this on.
+            return $this->entries(self::itemsPath($playlist), ['limit' => self::ITEMS_PER_PAGE, 'additional_types' => 'track,episode'], SpotifyTrackMapper::PLAYLIST_ENTRY);
         } catch (SpotifyRefused $refused) {
             throw 403 === $refused->status ? new ItemsNotReadable($refused->getMessage(), previous: $refused) : $refused;
         }
@@ -61,7 +62,7 @@ final readonly class SpotifyMusicSource implements MusicSource
 
     public function likedSongs(): array
     {
-        return $this->entries('me/tracks', self::SAVED_TRACKS_PER_PAGE, SpotifyTrackMapper::SAVED_TRACK)->tracks;
+        return $this->entries('me/tracks', ['limit' => self::SAVED_TRACKS_PER_PAGE], SpotifyTrackMapper::SAVED_TRACK)->tracks;
     }
 
     public function snapshotOf(PlaylistReference $playlist): SnapshotId
@@ -105,16 +106,18 @@ final readonly class SpotifyMusicSource implements MusicSource
 
     /**
      * The Spotify tracks among the entries, in order; local files, episodes, tracks Spotify took away and empty
-     * entries counted apart, since each still takes a position.
+     * entries apart at their positions, since each still takes one.
+     *
+     * @param array<string, int|string> $query
      */
-    private function entries(string $path, int $perPage, string $key): SourceItems
+    private function entries(string $path, array $query, string $key): SourceItems
     {
         $tracks = [];
-        $otherEntries = 0;
-        foreach ($this->api->entries($path, ['limit' => $perPage]) as $entry) {
+        $otherEntries = [];
+        foreach ($this->api->entries($path, $query) as $entry) {
             $track = null === $entry ? null : SpotifyTrackMapper::sourceTrack($entry, $key);
             if (null === $track) {
-                ++$otherEntries;
+                $otherEntries[] = SpotifyTrackMapper::otherEntry($entry, new Position(\count($tracks) + \count($otherEntries)));
             } else {
                 $tracks[] = $track;
             }

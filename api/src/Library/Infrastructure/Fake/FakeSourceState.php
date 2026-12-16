@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Library\Infrastructure\Fake;
 
+use App\Library\Application\Port\OtherEntryKind;
+
 /**
  * Everything the fake source holds, in the shape it is stored in (JsonFileFakeSourceStore): her playlists, her Liked
  * songs and the details of every track in them. Seeded from the fixtures by ExportifyImporter.
@@ -62,9 +64,9 @@ final readonly class FakeSourceState
 
     /**
      * @return array{
-     *     playlists: list<array{id: string, name: string, editable: bool, snapshot: string, items: list<array{track: string, addedAt: string|null, localFile: bool}>}>,
+     *     playlists: list<array{id: string, name: string, editable: bool, snapshot: string, items: list<array{track: string, addedAt: string|null, other: string|null, by: string|null}>}>,
      *     tracks: list<array{id: string, title: string, artists: list<string>, durationMs: int, isrc: string|null, released: string|null, key: string|null, bpm: float|null}>,
-     *     likedSongs: list<array{track: string, addedAt: string|null, localFile: bool}>
+     *     likedSongs: list<array{track: string, addedAt: string|null, other: string|null, by: string|null}>
      * }
      */
     public function toArray(): array
@@ -119,17 +121,28 @@ final readonly class FakeSourceState
         );
     }
 
-    /** @return array{track: string, addedAt: string|null, localFile: bool} */
+    /** @return array{track: string, addedAt: string|null, other: string|null, by: string|null} */
     private static function itemToArray(FakeItem $item): array
     {
-        return ['track' => $item->track, 'addedAt' => $item->addedAt, 'localFile' => $item->localFile];
+        return ['track' => $item->track, 'addedAt' => $item->addedAt, 'other' => $item->other?->value, 'by' => $item->by];
     }
 
     private static function itemFromArray(mixed $item): FakeItem
     {
-        // A state saved before local files existed has no localFile.
-        return new FakeItem(self::string($item, 'track'), self::nullableString($item, 'addedAt'),
-            \is_array($item) && \array_key_exists('localFile', $item) && self::bool($item, 'localFile'));
+        return new FakeItem(self::string($item, 'track'), self::nullableString($item, 'addedAt'), self::other($item),
+            \is_array($item) && \array_key_exists('by', $item) ? self::nullableString($item, 'by') : null);
+    }
+
+    /** A state saved before other entries had a kind marks a local file with `localFile`, and one before that has neither. */
+    private static function other(mixed $item): ?OtherEntryKind
+    {
+        if (\is_array($item) && \array_key_exists('other', $item)) {
+            $other = self::nullableString($item, 'other');
+
+            return null === $other ? null : (OtherEntryKind::tryFrom($other) ?? throw self::corrupt(\sprintf('other is not a kind of entry: %s', $other)));
+        }
+
+        return \is_array($item) && \array_key_exists('localFile', $item) && self::bool($item, 'localFile') ? OtherEntryKind::LocalFile : null;
     }
 
     private static function field(mixed $data, string $key): mixed

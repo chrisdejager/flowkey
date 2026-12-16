@@ -96,7 +96,9 @@ flowchart LR
   collaborative), their items from `/playlists/{id}/items` only (a `403` is `ItemsNotReadable`: the playlist is indexed
   with its items not known), Liked songs and snapshot ids; `SpotifyTrackMapper` turns an entry into a `SourceTrack`
   (`item` in a playlist, `track` in Liked songs; local files, episodes, tracks Spotify took away and empty (`null`)
-  entries are left out and counted as the playlist's *other entries*, `SourceItems::$otherEntries`). It inserts one track with `POST
+  entries are left out). In a playlist each of those is an *other entry* at its position (`SourceItems::$otherEntries`,
+  `SpotifyTrackMapper::otherEntry`): a local file with its name and artists, an episode with its name and show (asked
+  for with `additional_types=track,episode`), else unavailable. It inserts one track with `POST
   /playlists/{id}/items {uris, position}` and removes one with `DELETE /playlists/{id}/items {positions: [i]}` (a
   top-level position only: by uri Spotify removes every copy), keeping the snapshot id the write answers; a `400`,
   `403` or `404` on a write is `ChangeRefused`. `SpotifyPlayer` sends the player commands (`PUT /me/player/play`,

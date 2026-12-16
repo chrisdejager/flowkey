@@ -210,7 +210,7 @@ final readonly class PlaylistIndexSync
             return null === $items && !$playlist->itemsKnown();
         }
 
-        return $playlist->holdsOtherEntries() === $items->otherEntries > 0
+        return $playlist->holdsOtherEntries() === ([] !== $items->otherEntries)
             && array_map(static fn (PlaylistItem $item): string => $item->track()->key(), $playlist->items())
                 === array_map(static fn (SourceTrack $track): string => $track->reference->key(), $items->tracks);
     }
@@ -246,7 +246,7 @@ final readonly class PlaylistIndexSync
             $playlistItems = null === $items ? [] : $this->items($items->tracks, $earliest);
             $itemsKnown = $found->itemsKnown && null !== $items;
             $trackCount = null === $items ? $found->trackCount : $items->entryCount();
-            $holdsOtherEntries = $itemsKnown && $items->otherEntries > 0;
+            $holdsOtherEntries = $itemsKnown && [] !== $items->otherEntries;
             $this->foundOn->recordEarliest($user, $earliest->byRecording());
             if (null === $indexed) {
                 $this->playlists->save(Playlist::fromSource($this->playlists->nextId(), $user, $found->reference, $found->name,

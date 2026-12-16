@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Library\Infrastructure\Fake;
 
 use App\Library\Application\Port\ChangeRefused;
+use App\Library\Application\Port\OtherEntry;
+use App\Library\Application\Port\OtherEntryKind;
 use App\Library\Application\Port\SourcePlaylist;
 use App\Library\Application\Port\SourceTrack;
 use App\Library\Domain\PlaylistReference;
@@ -74,25 +76,28 @@ final class FakeMusicSourceTest extends TestCase
             new SourceTrack(new TrackReference(Source::Fake, 't1'), 'Warm Field', ['Ilse Dun'], 301000, 'ZZFK2510002',
                 ReleaseDate::fromSourceString('2025-02'), null),
         ], $items->tracks);
-        self::assertSame(0, $items->otherEntries);
+        self::assertSame([], $items->otherEntries);
         $this->assertLogged('fake_source.items', ['playlist' => 'flowing_2025', 'count' => 3, 'other_entries' => 0]);
     }
 
     #[Test]
-    public function a_local_file_holds_a_position_but_is_no_track_of_the_source(): void
+    public function an_other_entry_holds_a_position_but_is_no_track_of_the_source(): void
     {
         $this->store->save(new FakeSourceState(
-            [new FakePlaylist('set', 'Set', true, 's1', [new FakeItem('t1'), new FakeItem('Intro.mp3', localFile: true), new FakeItem('t2')])],
+            [new FakePlaylist('set', 'Set', true, 's1', [new FakeItem('t1'), FakeItem::localFile('Intro.mp3'), new FakeItem('t2'),
+                FakeItem::episode('Breathwork 12', 'The Slow Show'), FakeItem::unavailable()])],
             $this->store->load()->tracks,
-            [new FakeItem('Liked.mp3', localFile: true), new FakeItem('t2')],
+            [FakeItem::localFile('Liked.mp3'), new FakeItem('t2')],
         ));
         $set = new PlaylistReference(Source::Fake, 'set');
 
         $items = $this->source->items($set);
 
         self::assertSame(['t1', 't2'], array_map(static fn (SourceTrack $track): string => $track->reference->externalId, $items->tracks));
-        self::assertSame(1, $items->otherEntries);
-        $this->assertLogged('fake_source.items', ['playlist' => 'set', 'count' => 2, 'other_entries' => 1]);
+        self::assertEquals([new OtherEntry(new Position(1), OtherEntryKind::LocalFile, 'Intro.mp3', null),
+            new OtherEntry(new Position(3), OtherEntryKind::Episode, 'Breathwork 12', 'The Slow Show'),
+            new OtherEntry(new Position(4), OtherEntryKind::Unavailable, null, null)], $items->otherEntries);
+        $this->assertLogged('fake_source.items', ['playlist' => 'set', 'count' => 2, 'other_entries' => 3]);
         self::assertSame(['t2'], array_map(static fn (SourceTrack $track): string => $track->reference->externalId, $this->source->likedSongs()));
         try {
             $this->source->remove($set, new Position(1), new TrackReference(Source::Fake, 'Intro.mp3'), new SnapshotId('s1'));
@@ -101,7 +106,7 @@ final class FakeMusicSourceTest extends TestCase
             self::assertSame('Playlist set holds Intro.mp3 at position 1, not Intro.mp3.', $refused->getMessage());
         }
         $this->source->remove($set, new Position(2), new TrackReference(Source::Fake, 't2'), new SnapshotId('s1'));
-        self::assertSame(['t1', 'Intro.mp3'], array_map(static fn (FakeItem $item): string => $item->track, $this->store->load()->playlist('set')->items),
+        self::assertSame(['t1', 'Intro.mp3', 'Breathwork 12', ''], array_map(static fn (FakeItem $item): string => $item->track, $this->store->load()->playlist('set')->items),
             'positions count the local file, as Spotify\'s do');
     }
 

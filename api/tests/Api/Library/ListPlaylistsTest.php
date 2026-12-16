@@ -24,7 +24,7 @@ final class ListPlaylistsTest extends ApiTestCase
             new FakePlaylist('stilte_2026', 'Stilte 2026', true, 'snap-1', FakeSource::items(['t1', 't2', 't3'])),
             new FakePlaylist('afterglow', 'afterglow favourites', false, 'snap-2', FakeSource::items(['t4'])),
             new FakePlaylist('flowing_2025', 'Flowing 2025', true, 'snap-3', []),
-            new FakePlaylist('with_intro', 'With intro', true, 'snap-4', [new FakeItem('Intro.mp3', localFile: true), new FakeItem('t1')]),
+            new FakePlaylist('with_intro', 'With intro', true, 'snap-4', [FakeItem::localFile('Intro.mp3'), new FakeItem('t1')]),
         ], array_map(FakeSource::track(...), ['t1', 't2', 't3', 't4'])));
         $this->readLibrary();
 

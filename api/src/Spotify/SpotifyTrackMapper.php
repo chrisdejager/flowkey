@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Spotify;
 
+use App\Library\Application\Port\OtherEntry;
+use App\Library\Application\Port\OtherEntryKind;
 use App\Library\Application\Port\SourceTrack;
 use App\Library\Domain\InvalidValue;
+use App\Library\Domain\Position;
 use App\Library\Domain\ReleaseDate;
 use App\Library\Domain\Source;
 use App\Library\Domain\TrackReference;
@@ -13,7 +16,7 @@ use App\Library\Domain\TrackReference;
 /**
  * Spotify's track JSON → a SourceTrack. A playlist entry holds its track under `item`, a saved track (Liked songs)
  * under `track` (spike, February 2026). Only Spotify tracks become one: a local file has no Spotify id, an episode
- * is no recording, and a track Spotify took away comes as null.
+ * is no recording, and a track Spotify took away comes as null. In a playlist those become an OtherEntry.
  */
 final class SpotifyTrackMapper
 {
@@ -27,7 +30,7 @@ final class SpotifyTrackMapper
     public static function sourceTrack(array $entry, string $key): ?SourceTrack
     {
         $track = SpotifyJson::optionalObjectIn($entry, $key);
-        if (null === $track || SpotifyJson::bool($entry, 'is_local') || 'track' !== ($track['type'] ?? 'track')) {
+        if (null === $track || SpotifyJson::bool($entry, 'is_local') || self::isEpisode($track)) {
             return null;
         }
         $id = SpotifyJson::optionalString($track, 'id');
@@ -45,6 +48,42 @@ final class SpotifyTrackMapper
             self::released(SpotifyJson::optionalObjectIn($track, 'album') ?? []),
             null === $addedAt ? null : new \DateTimeImmutable($addedAt),
         );
+    }
+
+    /**
+     * A playlist entry that is no Spotify track (sourceTrack gave none), at its position in the playlist: a local file
+     * with its name and artists, an episode with its name and show, or else unavailable (a track Spotify took away, an
+     * empty entry, a track without an id).
+     *
+     * @param array<string, mixed>|null $entry
+     */
+    public static function otherEntry(?array $entry, Position $at): OtherEntry
+    {
+        $item = null === $entry ? null : SpotifyJson::optionalObjectIn($entry, self::PLAYLIST_ENTRY);
+        if (null === $item) {
+            return new OtherEntry($at, OtherEntryKind::Unavailable, null, null);
+        }
+        if (SpotifyJson::bool($entry, 'is_local')) {
+            $artists = array_map(static fn (array $artist): string => SpotifyJson::text($artist, 'name'), SpotifyJson::objectsIn($item, 'artists'));
+
+            return new OtherEntry($at, OtherEntryKind::LocalFile, SpotifyJson::optionalString($item, 'name'), [] === $artists ? null : implode(', ', $artists));
+        }
+        if (self::isEpisode($item)) {
+            return new OtherEntry($at, OtherEntryKind::Episode, SpotifyJson::optionalString($item, 'name'),
+                SpotifyJson::optionalString(SpotifyJson::optionalObjectIn($item, 'show') ?? [], 'name'));
+        }
+
+        return new OtherEntry($at, OtherEntryKind::Unavailable, null, null);
+    }
+
+    /**
+     * Asked for (`additional_types`), Spotify hands out an episode as one; otherwise as a track marked `episode`.
+     *
+     * @param array<string, mixed> $item
+     */
+    private static function isEpisode(array $item): bool
+    {
+        return 'episode' === ($item['type'] ?? 'track') || SpotifyJson::bool($item, 'episode');
     }
 
     /**

@@ -23,8 +23,11 @@ final class FakeSourceStateTest extends TestCase
             [
                 'playlists' => [
                     ['id' => 'flowing_2025', 'name' => 'Flowing 2025', 'editable' => true, 'snapshot' => 's1', 'items' => [
-                        ['track' => 't1', 'addedAt' => '2025-03-21T20:25:09+00:00', 'localFile' => false], ['track' => 't2', 'addedAt' => null, 'localFile' => false],
-                        ['track' => 'Intro.mp3', 'addedAt' => null, 'localFile' => true],
+                        ['track' => 't1', 'addedAt' => '2025-03-21T20:25:09+00:00', 'other' => null, 'by' => null],
+                        ['track' => 't2', 'addedAt' => null, 'other' => null, 'by' => null],
+                        ['track' => 'Intro.mp3', 'addedAt' => null, 'other' => 'local_file', 'by' => 'Someone'],
+                        ['track' => 'Breathwork 12', 'addedAt' => null, 'other' => 'episode', 'by' => 'The Slow Show'],
+                        ['track' => '', 'addedAt' => null, 'other' => 'unavailable', 'by' => null],
                     ]],
                     ['id' => 'afterglow', 'name' => 'Afterglow', 'editable' => false, 'snapshot' => 's2', 'items' => []],
                 ],
@@ -34,7 +37,7 @@ final class FakeSourceStateTest extends TestCase
                     ['id' => 't2', 'title' => 'Unknown Signal', 'artists' => ['Bram Oost', 'Lune'], 'durationMs' => 1, 'isrc' => null,
                         'released' => null, 'key' => null, 'bpm' => null],
                 ],
-                'likedSongs' => [['track' => 't1', 'addedAt' => '2025-03-20T10:00:00+00:00', 'localFile' => false]],
+                'likedSongs' => [['track' => 't1', 'addedAt' => '2025-03-20T10:00:00+00:00', 'other' => null, 'by' => null]],
             ],
             $state->toArray(),
         );
@@ -42,12 +45,13 @@ final class FakeSourceStateTest extends TestCase
     }
 
     #[Test]
-    public function an_item_saved_before_local_files_existed_is_a_track(): void
+    public function an_item_saved_before_other_entries_had_a_kind_is_a_track_or_a_local_file(): void
     {
         $data = self::state()->toArray();
-        unset($data['playlists'][0]['items'][2]['localFile']);
+        $data['playlists'][0]['items'] = [['track' => 't1', 'addedAt' => null], ['track' => 't2', 'addedAt' => null, 'localFile' => false],
+            ['track' => 'Intro.mp3', 'addedAt' => null, 'localFile' => true]];
 
-        self::assertFalse(FakeSourceState::fromArray($data)->playlists[0]->items[2]->localFile);
+        self::assertEquals([new FakeItem('t1'), new FakeItem('t2'), FakeItem::localFile('Intro.mp3')], FakeSourceState::fromArray($data)->playlists[0]->items);
     }
 
     #[Test]
@@ -94,7 +98,12 @@ final class FakeSourceStateTest extends TestCase
         yield 'editable not a boolean' => [$with(['playlists' => [['editable' => 'true']]]), 'editable is not a boolean'];
         yield 'items a string' => [$with(['playlists' => [['items' => 't1']]]), 'items is not a list'];
         yield 'item track not a string' => [$with(['playlists' => [['items' => [['track' => 2]]]]]), 'track is not a string'];
-        yield 'local file not a boolean' => [$with(['playlists' => [['items' => [['localFile' => 'yes']]]]]), 'localFile is not a boolean'];
+        $legacy = $valid;
+        $legacy['playlists'][0]['items'][0] = ['track' => 't1', 'addedAt' => null, 'localFile' => 'yes'];
+        yield 'local file not a boolean' => [$legacy, 'localFile is not a boolean'];
+        yield 'other entry of another kind' => [$with(['playlists' => [['items' => [['other' => 'video']]]]]), 'other is not a kind of entry: video'];
+        yield 'other entry not a string' => [$with(['playlists' => [['items' => [['other' => 1]]]]]), 'other is not a string or null'];
+        yield 'by not a string' => [$with(['playlists' => [['items' => [['by' => 1]]]]]), 'by is not a string or null'];
         yield 'added at not a string' => [$with(['likedSongs' => [['addedAt' => 1]]]), 'addedAt is not a string or null'];
         yield 'no tracks' => [array_diff_key($valid, ['tracks' => 0]), 'tracks is missing'];
         yield 'no liked songs' => [array_diff_key($valid, ['likedSongs' => 0]), 'likedSongs is missing'];
@@ -121,7 +130,7 @@ final class FakeSourceStateTest extends TestCase
         return new FakeSourceState(
             [
                 new FakePlaylist('flowing_2025', 'Flowing 2025', true, 's1', [new FakeItem('t1', '2025-03-21T20:25:09+00:00'), new FakeItem('t2'),
-                    new FakeItem('Intro.mp3', localFile: true)]),
+                    FakeItem::localFile('Intro.mp3', 'Someone'), FakeItem::episode('Breathwork 12', 'The Slow Show'), FakeItem::unavailable()]),
                 new FakePlaylist('afterglow', 'Afterglow', false, 's2', []),
             ],
             [

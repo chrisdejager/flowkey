@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Spotify;
 
+use App\Library\Application\Port\OtherEntryKind;
+use App\Library\Domain\Position;
 use App\Library\Domain\ReleasePrecision;
 use App\Library\Domain\Source;
 use App\Spotify\SpotifyTrackMapper;
@@ -82,6 +84,7 @@ final class SpotifyTrackMapperTest extends TestCase
         yield 'a local file with an id' => [['is_local' => true, 'item' => self::track()]];
         yield 'a track without an id' => [['item' => ['id' => null] + self::track()]];
         yield 'an episode' => [['item' => ['type' => 'episode'] + self::track()]];
+        yield 'an episode Spotify hands out as a track' => [['item' => ['episode' => true, 'uri' => 'spotify:episode:e1'] + self::track()]];
         yield 'a track Spotify took away' => [['item' => null]];
     }
 
@@ -91,6 +94,33 @@ final class SpotifyTrackMapperTest extends TestCase
     public function only_spotify_tracks_become_one(array $entry): void
     {
         self::assertNull(SpotifyTrackMapper::sourceTrack($entry, SpotifyTrackMapper::PLAYLIST_ENTRY));
+    }
+
+    /** @return iterable<string, array{array<string, mixed>|null, OtherEntryKind, string|null, string|null}> */
+    public static function otherEntries(): iterable
+    {
+        $local = ['is_local' => true, 'item' => ['id' => null, 'uri' => 'spotify:local:Someone:Home:Drum+Circle:240'] + self::track()];
+        yield 'a local file' => [['item' => ['name' => 'Drum Circle', 'artists' => [['id' => null, 'name' => 'Someone']]] + $local['item']] + $local,
+            OtherEntryKind::LocalFile, 'Drum Circle', 'Someone'];
+        yield 'a local file by two' => [$local, OtherEntryKind::LocalFile, 'Slow Morning River', 'Ana Sol, The Breath Band'];
+        yield 'a local file without a name or artists' => [['item' => ['name' => '', 'artists' => []] + $local['item']] + $local, OtherEntryKind::LocalFile, null, null];
+        yield 'an episode' => [['is_local' => false, 'item' => ['type' => 'episode', 'id' => 'e1', 'name' => 'Breathwork 12', 'show' => ['name' => 'The Slow Show']]],
+            OtherEntryKind::Episode, 'Breathwork 12', 'The Slow Show'];
+        yield 'an episode without a show' => [['item' => ['type' => 'episode', 'id' => 'e1', 'name' => 'Breathwork 12']], OtherEntryKind::Episode, 'Breathwork 12', null];
+        yield 'an episode Spotify hands out as a track' => [['item' => ['episode' => true, 'name' => 'Breathwork 12'] + self::track()], OtherEntryKind::Episode, 'Breathwork 12', null];
+        yield 'a track Spotify took away' => [['is_local' => false, 'item' => null], OtherEntryKind::Unavailable, null, null];
+        yield 'an empty entry' => [null, OtherEntryKind::Unavailable, null, null];
+        yield 'a track without an id' => [['item' => ['id' => null] + self::track()], OtherEntryKind::Unavailable, null, null];
+    }
+
+    /** @param array<string, mixed>|null $entry */
+    #[Test]
+    #[DataProvider('otherEntries')]
+    public function an_entry_that_is_no_track_becomes_an_other_entry_with_its_name(?array $entry, OtherEntryKind $kind, ?string $name, ?string $by): void
+    {
+        $other = SpotifyTrackMapper::otherEntry($entry, new Position(4));
+
+        self::assertSame([4, $kind, $name, $by], [$other->position->value, $other->kind, $other->name, $other->by]);
     }
 
     #[Test]

@@ -117,7 +117,7 @@ final class InsertTrackTest extends ApiTestCase
     {
         $this->service(FakeSourceStore::class)->change(static function (FakeSourceState $state): FakeSourceState {
             $set = $state->playlist(self::SET_ID);
-            $items = [new FakeItem('Intro.mp3', localFile: true), ...$set->items];
+            $items = [FakeItem::localFile('Intro.mp3'), ...$set->items];
 
             return $state->withPlaylist(new FakePlaylist($set->id, $set->name, $set->editable, FakePlaylist::snapshotOf($items), $items));
         });

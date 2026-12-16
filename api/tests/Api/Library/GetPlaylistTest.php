@@ -53,7 +53,7 @@ final class GetPlaylistTest extends ApiTestCase
     public function a_playlist_with_a_local_file_shows_its_tracks_and_is_not_editable(bool $hers, bool $holdsOtherEntries): void
     {
         $this->service(FakeSourceStore::class)->save(new FakeSourceState(
-            [new FakePlaylist('with_intro', 'With intro', $hers, 's1', [new FakeItem('Intro.mp3', localFile: true), new FakeItem('t1')])],
+            [new FakePlaylist('with_intro', 'With intro', $hers, 's1', [FakeItem::localFile('Intro.mp3'), new FakeItem('t1')])],
             [FakeSource::track('t1', title: 'Warm Field')],
         ));
         $this->readLibrary();

@@ -313,7 +313,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
     {
         $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1', FakeSource::items(['a']))], [FakeSource::track('a')]));
         $this->sync->syncAll($this->user);
-        $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1', [new FakeItem('Intro.mp3', localFile: true), new FakeItem('a')])],
+        $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1', [FakeItem::localFile('Intro.mp3'), new FakeItem('a')])],
             $this->source->load()->tracks));
 
         $this->sync->syncOne($this->indexed('set'));
@@ -354,7 +354,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
     {
         $this->source->save(new FakeSourceState(
             [
-                new FakePlaylist('set', 'Set', true, 's1', [new FakeItem('a'), new FakeItem('Intro.mp3', localFile: true), new FakeItem('b')]),
+                new FakePlaylist('set', 'Set', true, 's1', [new FakeItem('a'), FakeItem::localFile('Intro.mp3'), new FakeItem('b')]),
                 new FakePlaylist('plain', 'Plain', true, 's1', FakeSource::items(['a'])),
             ],
             [FakeSource::track('a'), FakeSource::track('b')],
@@ -388,7 +388,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
         yield 'another order' => [[new FakeItem('b'), new FakeItem('a')]];
         yield 'a track less' => [[new FakeItem('a')]];
         yield 'a track more' => [[new FakeItem('a'), new FakeItem('b'), new FakeItem('a')]];
-        yield 'a local file more' => [[new FakeItem('a'), new FakeItem('b'), new FakeItem('Intro.mp3', localFile: true)]];
+        yield 'a local file more' => [[new FakeItem('a'), new FakeItem('b'), FakeItem::localFile('Intro.mp3')]];
     }
 
     /** @param list<FakeItem> $items */
@@ -408,7 +408,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
             self::assertSame(\sprintf('Playlist %s changed in the source; the index was reloaded.', $playlist->id()->toString()), $changed->getMessage());
         }
 
-        $tracks = array_values(array_filter($items, static fn (FakeItem $item): bool => !$item->localFile));
+        $tracks = array_values(array_filter($items, static fn (FakeItem $item): bool => null === $item->other));
         self::assertSame(array_map(static fn (FakeItem $item): string => $item->track, $tracks),
             $this->connection()->fetchFirstColumn('SELECT external_id FROM playlist_item ORDER BY position'));
         self::assertSame([[\count($items) > \count($tracks), \count($items)]], $this->connection()->fetchAllNumeric('SELECT holds_other_entries, track_count FROM playlist'));

@@ -6,6 +6,7 @@ namespace App\Library\Infrastructure\Fake;
 
 use App\Library\Application\Port\ChangeRefused;
 use App\Library\Application\Port\MusicSource;
+use App\Library\Application\Port\OtherEntry;
 use App\Library\Application\Port\SourceItems;
 use App\Library\Application\Port\SourcePlaylist;
 use App\Library\Application\Port\SourceTrack;
@@ -77,11 +78,16 @@ final class FakeMusicSource implements MusicSource
         self::assertOwn($playlist);
         $state = $this->store->load();
         $entries = $state->playlist($playlist->externalId)->items;
-        $tracks = $this->tracks($state, $entries);
-        $items = new SourceItems($tracks, \count($entries) - \count($tracks));
+        $otherEntries = [];
+        foreach ($entries as $position => $entry) {
+            if (null !== $entry->other) {
+                $otherEntries[] = new OtherEntry(new Position($position), $entry->other, '' === $entry->track ? null : $entry->track, $entry->by);
+            }
+        }
+        $items = new SourceItems($this->tracks($state, $entries), $otherEntries);
 
         $this->logger->info('fake_source.items', ['playlist' => $playlist->externalId, 'count' => \count($items->tracks),
-            'other_entries' => $items->otherEntries]);
+            'other_entries' => \count($items->otherEntries)]);
 
         return $items;
     }
@@ -179,7 +185,7 @@ final class FakeMusicSource implements MusicSource
         }
         $item = $playlist->items[$at->value] ?? throw new ChangeRefused(
             \sprintf('Playlist %s has %d items, no item at position %d.', $playlist->id, \count($playlist->items), $at->value));
-        if (Source::Fake !== $track->source || $item->localFile || $item->track !== $track->externalId) {
+        if (Source::Fake !== $track->source || null !== $item->other || $item->track !== $track->externalId) {
             throw new ChangeRefused(\sprintf('Playlist %s holds %s at position %d, not %s.', $playlist->id, $item->track, $at->value, $track->externalId));
         }
     }
@@ -218,7 +224,7 @@ final class FakeMusicSource implements MusicSource
     /**
      * @param list<FakeItem> $items
      *
-     * @return list<SourceTrack> local files left out
+     * @return list<SourceTrack> other entries left out
      */
     private function tracks(FakeSourceState $state, array $items): array
     {
@@ -234,6 +240,6 @@ final class FakeMusicSource implements MusicSource
                 null === $track->released ? null : ReleaseDate::fromSourceString($track->released),
                 null === $item->addedAt ? null : new \DateTimeImmutable($item->addedAt),
             );
-        }, array_values(array_filter($items, static fn (FakeItem $item): bool => !$item->localFile)));
+        }, array_values(array_filter($items, static fn (FakeItem $item): bool => null === $item->other)));
     }
 }

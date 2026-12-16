@@ -6,6 +6,8 @@ namespace App\Tests\Unit\Spotify;
 
 use App\Library\Application\Port\ChangeRefused;
 use App\Library\Application\Port\ItemsNotReadable;
+use App\Library\Application\Port\OtherEntry;
+use App\Library\Application\Port\OtherEntryKind;
 use App\Shared\Application\NotLoggedIn;
 use App\Shared\Application\SourceBusy;
 use App\Library\Domain\PlaylistReference;
@@ -65,19 +67,19 @@ final class SpotifyMusicSourceTest extends TestCase
     }
 
     #[Test]
-    public function the_items_come_from_items_over_every_page_with_local_files_counted_apart(): void
+    public function the_items_come_from_items_over_every_page_with_local_files_apart_at_their_positions(): void
     {
         $source = $this->source(['items-1', 'items-2']);
 
         $items = $source->items(new PlaylistReference(Source::Spotify, self::PLAYLIST));
         $tracks = $items->tracks;
 
-        self::assertSame(['https://api.spotify.com/v1/playlists/3cEYpjA9oz9GiPac4AsH4n/items?limit=100',
+        self::assertSame(['https://api.spotify.com/v1/playlists/3cEYpjA9oz9GiPac4AsH4n/items?limit=100&additional_types=track%2Cepisode',
             'https://api.spotify.com/v1/playlists/3cEYpjA9oz9GiPac4AsH4n/items?offset=100&limit=100'], $this->urls);
         self::assertSame(['4uLU6hMCjMI75M1A2tKUQC', '6habFhsOp2NvshLv26DqMb'], array_map(static fn ($t): string => $t->reference->externalId, $tracks));
         self::assertEquals(new \DateTimeImmutable('2026-11-21T08:30:00Z'), $tracks[1]->addedAt);
         self::assertSame(['The Breath Band', 'Mira Vale'], $tracks[1]->artists);
-        self::assertSame(1, $items->otherEntries);
+        self::assertEquals([new OtherEntry(new Position(1), OtherEntryKind::LocalFile, 'Drum Circle', 'Someone')], $items->otherEntries);
     }
 
     #[Test]
@@ -90,7 +92,8 @@ final class SpotifyMusicSourceTest extends TestCase
         $items = $source->items(new PlaylistReference(Source::Spotify, self::PLAYLIST));
 
         self::assertSame([], $items->tracks);
-        self::assertSame(3, $items->otherEntries);
+        self::assertSame([[0, OtherEntryKind::Episode], [1, OtherEntryKind::Unavailable], [2, OtherEntryKind::Unavailable]],
+            array_map(static fn (OtherEntry $entry): array => [$entry->position->value, $entry->kind], $items->otherEntries));
     }
 
     #[Test]
@@ -99,7 +102,7 @@ final class SpotifyMusicSourceTest extends TestCase
         $source = $this->source([SpotifyTesting::json(['error' => ['status' => 403, 'message' => 'Forbidden']], 403)]);
 
         $this->expectException(ItemsNotReadable::class);
-        $this->expectExceptionMessage('Spotify refused GET /v1/playlists/7dLMMa2dQ3tMcEq8cXEDvh/items?limit=100 with 403.');
+        $this->expectExceptionMessage('Spotify refused GET /v1/playlists/7dLMMa2dQ3tMcEq8cXEDvh/items?limit=100&additional_types=track%2Cepisode with 403.');
 
         $source->items(new PlaylistReference(Source::Spotify, '7dLMMa2dQ3tMcEq8cXEDvh'));
     }

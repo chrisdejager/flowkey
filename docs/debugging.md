@@ -121,8 +121,9 @@ normal requests and test runs pay nothing.
   "refresh-source|RefreshSourcePlaylist|fake_source|playlist_reloaded"`: every refresh logs `fake_source.items` (the
   items are compared too, as Spotify's snapshot id can be a minute old); one that reloads logs
   `index.playlist_reloaded` with `snapshot_changed` and `items_changed`. An insert or remove into a playlist changed
-  meanwhile logs the same reload and `command failed` with `PlaylistChanged`. A local file in the fake source is an
-  item with `"localFile": true` in `state.json`: the playlist is then read-only in the app.
+  meanwhile logs the same reload and `command failed` with `PlaylistChanged`. An other entry in the fake source is an
+  item with `"other": "local_file"`, `"episode"` or `"unavailable"` in `state.json` (`track` holds its name, `by` its
+  artists or show): the playlist is then read-only in the app.
 - The index is plain PostgreSQL: `make psql` (dev database `flowkey`; the tests use `flowkey_test`, rebuilt by
   `make db-test-reset`).
   Why a track gets no suggestions: its key/BPM status is in `audio_features` (`not_found`, or a null `bpm`), found on in
