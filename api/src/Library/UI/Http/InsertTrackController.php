@@ -12,7 +12,10 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
-/** Insert one track at a position: 204, or 409 playlist_changed / playlist_not_editable / change_refused. */
+/**
+ * Insert one track at a position: 204, or 409 playlist_changed / playlist_not_editable / playlist_holds_other_entries /
+ * change_refused, or 503 source_unavailable.
+ */
 #[Route('/api/commands/insert-track', name: 'insert_track', methods: ['POST'])]
 final readonly class InsertTrackController
 {

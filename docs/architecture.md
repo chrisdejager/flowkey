@@ -30,7 +30,7 @@ flowchart LR
         idp[FakeIdentityProvider<br/>logs in Test DJ]
     end
     subgraph spotifyAdapters[Spotify adapters, FLOWKEY_SOURCE=spotify on main]
-        spotifySource[SpotifyMusicSource<br/>reads her library]
+        spotifySource[SpotifyMusicSource<br/>reads her library,<br/>inserts and removes]
         spotifyIdp[SpotifyIdentityProvider<br/>PKCE login, token refresh]
     end
     fixtures[/fixtures/<br/>from her Exportify export/]
@@ -174,7 +174,7 @@ the protection against cross-site requests, as a cross-site form cannot send JSO
 | `GET /api/me` | `{name, testData, library: reading\|ready}`: who is logged in, whether this runs on fakes (the banner), whether her first read is done |
 | `GET /api/sync` | Her latest library read `{state: queued\|running\|done\|failed, playlistsDone, playlistsTotal, likedSongs, finishedAt, error}` (`playlistsTotal` null until a step listed them; `error` `source_error`, `source_busy` or `stalled`); a read that has stalled shows as `failed` / `stalled`, so the screens offer "Try again". `404` before the first. The reading screen and "Refresh" ask every 2 s while one is on its way |
 | `GET /api/playlists` | Her playlists to open as source playlist (name, track count, editable) |
-| `GET /api/playlists/{id}` | One playlist with every item: position, title, artists, key, BPM, duration, labels, found year, source reference, snapshot id. Serves the source playlist and an opened playlist in mode Playlists |
+| `GET /api/playlists/{id}` | One playlist with its snapshot id, `editable` (Flowkey may insert and remove) and `holdsOtherEntries` (hers, but read-only for a local file, an episode or a track Spotify removed), and every item: position, title, artists, key, BPM, duration, labels, found year, source reference. Serves the source playlist and an opened playlist in mode Playlists |
 | `GET /api/playlists/{id}/items/{position}/suggestions?labels=…&sort=found\|release\|bpm` | Matches for the track at that position (Matching rules), each with its duration; a bad `labels` or `sort` answers `400 invalid_query` |
 | `GET /api/playlists/{id}/items/{position}/playlists` | The other playlists containing that track: name, first position, track count, alphabetical |
 | `GET /api/labels` | Labels with their linked playlists |

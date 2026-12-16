@@ -352,7 +352,10 @@ export class SetStore {
     }
   }
 
-  /** Reads the playlist again. Unless `force` (labels can change under the same snapshot id), the same snapshot id changes nothing. */
+  /**
+   * Reads the playlist again. Unless `force` (labels can change under the same version), the same version changes
+   * nothing: the same snapshot id, tracks and editable flags (`sameVersion`).
+   */
   private async reload(before: PlaylistDetail, force: boolean): Promise<void> {
     const fresh = await this.api.playlist(before.id);
     // A change that ran meanwhile has put a newer playlist on screen (or is about to): this answer is older, and its selection mapping would be wrong.
