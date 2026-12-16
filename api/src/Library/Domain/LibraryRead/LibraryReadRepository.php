@@ -23,6 +23,9 @@ interface LibraryReadRepository
      */
     public function active(UserId $user): ?LibraryRead;
 
+    /** The user's read queued last, whatever its state; null before her first. */
+    public function latest(UserId $user): ?LibraryRead;
+
     /** Whether a read of the user is done: her library has been read at least once. */
     public function hasFinishedOnce(UserId $user): bool;
 

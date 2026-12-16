@@ -14,6 +14,7 @@ use Psr\Clock\ClockInterface;
 use App\Library\Application\Command\ReadLibrary;
 use App\Library\Application\Command\ReadLibraryHandler;
 use App\Library\Infrastructure\Fake\FakeItem;
+use App\Library\Infrastructure\Fake\FakeMusicSource;
 use App\Library\Infrastructure\Fake\FakePlaylist;
 use App\Library\Infrastructure\Fake\FakeSourceState;
 use App\Library\Infrastructure\Fake\FakeSourceStore;
@@ -128,6 +129,45 @@ final class LibraryReadsTest extends DatabaseTestCase
 
         self::assertSame(1, Worker::queued(self::getContainer()));
         self::assertSame([['trigger' => 'first_login', 'state' => 'done'], ['trigger' => 'refresh', 'state' => 'queued']], $this->reads());
+    }
+
+    #[Test]
+    public function after_a_read_stopped_for_her_login_the_next_login_reads_again_what_she_asked_for(): void
+    {
+        $this->givenASource();
+        $this->queue('first_login');
+        Worker::run(self::getContainer());
+        $this->queue('refresh');
+        $this->service(FakeMusicSource::class)->refuseLoginNext();
+        self::assertSame(1, Worker::run(self::getContainer()), 'stopped without an error for Messenger');
+
+        $this->queue('first_login');
+        self::assertSame(1, Worker::queued(self::getContainer()));
+        Worker::run(self::getContainer());
+        $this->queue('first_login');
+
+        self::assertSame(0, Worker::queued(self::getContainer()), 'once read again, a login reads nothing');
+        self::assertSame([['trigger' => 'first_login', 'state' => 'done'], ['trigger' => 'refresh', 'state' => 'failed'], ['trigger' => 'refresh', 'state' => 'done']],
+            $this->reads());
+    }
+
+    #[Test]
+    public function a_read_failed_otherwise_waits_for_refresh_not_for_a_login(): void
+    {
+        $this->givenASource();
+        $this->queue('first_login');
+        Worker::run(self::getContainer());
+        $this->service(FakeSourceStore::class)->save(new FakeSourceState([], [], [new FakeItem('gone', null)]));
+        $this->queue('refresh');
+        try {
+            Worker::run(self::getContainer());
+            self::fail('The read should fail on a Liked song the source does not know.');
+        } catch (\RuntimeException) {
+        }
+
+        $this->queue('first_login');
+
+        self::assertSame(0, Worker::queued(self::getContainer()));
     }
 
     #[Test]

@@ -116,6 +116,10 @@ Scenario: First login
   And the initial indexing starts in the background
 ```
 
+When Spotify no longer accepts her login (she removed Flowkey's access in her Spotify account, or the login has
+expired), the next screen that asks Spotify sends her to the login screen. Her labels and BPM corrections are kept;
+a library read that stopped for it starts again when she logs in.
+
 ### US2 — Define labels
 
 As a DJ I want to define my own labels and link playlists to them, so the app shows how I classify each track — for

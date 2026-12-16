@@ -14,8 +14,8 @@ use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 
 /**
- * Queues a read of her library and its first step for the worker, unless one is queued or running: then it is a
- * no-op, except when that read has stalled (LibraryRead::hasStalled: its worker died and its message is gone). Such a
+ * Queues a read of her library and its first step for the worker, unless one is queued or running (or it is a login
+ * that has nothing to read: readAtLogin): then it is a no-op, except when that read has stalled (LibraryRead::hasStalled: its worker died and its message is gone). Such a
  * read is marked failed (stalled) and a new one queued in its place; the new read carries on where the index stopped.
  */
 final readonly class QueueLibraryReadHandler
@@ -33,8 +33,11 @@ final readonly class QueueLibraryReadHandler
     {
         $user = UserId::fromString($command->userId);
         $trigger = ReadTrigger::from($command->trigger);
-        if (ReadTrigger::FirstLogin === $trigger && $this->reads->hasFinishedOnce($user)) {
-            return;
+        if (ReadTrigger::FirstLogin === $trigger) {
+            $trigger = $this->readAtLogin($user);
+            if (null === $trigger) {
+                return;
+            }
         }
 
         // The run and its message (an insert into messenger_messages) commit together: never a run without a worker
@@ -50,6 +53,20 @@ final readonly class QueueLibraryReadHandler
                 $this->bus->dispatch(new ReadLibrary($read->id()->toString()));
             }
         });
+    }
+
+    /**
+     * What a login reads: her library until it has been read once; after that only a read the source stopped because
+     * it no longer accepted her login, again with what started it (her "Refresh"), so it goes on where the index stopped.
+     */
+    private function readAtLogin(UserId $user): ?ReadTrigger
+    {
+        if (!$this->reads->hasFinishedOnce($user)) {
+            return ReadTrigger::FirstLogin;
+        }
+        $latest = $this->reads->latest($user);
+
+        return true === $latest?->waitsForLogin() ? $latest->trigger() : null;
     }
 
     /** Whether the user's active read had stalled and is now failed, which makes room for a new one. */

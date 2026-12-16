@@ -56,7 +56,7 @@ sequenceDiagram
   Spotify and how long each answer took. A play that woke her idle app shows as three lines: `PUT /v1/me/player/play`
   `404` `NO_ACTIVE_DEVICE`, `GET /v1/me/player/devices`, `PUT /v1/me/player/play?device_id=…` `204`.
 - Library reads run in the `worker` container (`messenger:consume library_reads`), not in php: `make worker-logs`
-  follows it. A read is queued by the first login or "Refresh" (`command queued` with `outcome: queued` in php's log),
+  follows it. A read is queued by the first login, "Refresh", or the login after a read stopped with `login_required` (`command queued` with `outcome: queued` in php's log),
   then the worker reads it in steps of about a minute, each a `ReadLibrary` message of its own (`command handled`, and
   `command queued` for the next step). Per step it logs `library_read.step` (`read`, `user`, `playlists_done`,
   `playlists_total`, `liked_songs`), at the end `library_read.done` (`read`, `user`, `trigger`, `playlists`, `seconds`)

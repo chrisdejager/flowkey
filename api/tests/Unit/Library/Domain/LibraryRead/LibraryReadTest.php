@@ -177,6 +177,23 @@ final class LibraryReadTest extends TestCase
     }
 
     #[Test]
+    public function only_a_read_failed_as_login_required_waits_for_her_login(): void
+    {
+        $stopped = self::running();
+        $stopped->failed(LibraryRead::LOGIN_REQUIRED, new \DateTimeImmutable('2026-12-15T10:02:00Z'));
+        $failed = self::running();
+        $failed->failed('source_error', new \DateTimeImmutable('2026-12-15T10:02:00Z'));
+        $done = self::running();
+        $done->done(new \DateTimeImmutable('2026-12-15T10:02:00Z'));
+
+        self::assertSame('login_required', $stopped->error());
+        self::assertTrue($stopped->waitsForLogin());
+        self::assertFalse($failed->waitsForLogin());
+        self::assertFalse($done->waitsForLogin());
+        self::assertFalse(self::running()->waitsForLogin());
+    }
+
+    #[Test]
     public function a_finished_read_refuses_to_start_again(): void
     {
         $read = self::queued();

@@ -135,6 +135,31 @@ final class DoctrineLibraryReadRepositoryTest extends DatabaseTestCase
     }
 
     #[Test]
+    public function the_latest_read_is_the_last_queued_of_the_user(): void
+    {
+        self::assertNull($this->repository->latest(TestUser::id()));
+        $first = $this->queued();
+        $this->repository->add($first);
+        $failed = $this->repository->get($first->id());
+        $failed->failed('source_error', new \DateTimeImmutable('2026-12-15T10:02:00Z'));
+        $this->repository->save($failed);
+        $second = LibraryRead::queued($this->repository->nextId(), TestUser::id(), ReadTrigger::Refresh, new \DateTimeImmutable('2026-12-15T11:00:00Z'));
+        $this->repository->add($second);
+        $this->entityManager()->clear();
+
+        self::assertSame($second->id()->toString(), $this->repository->latest(TestUser::id())?->id()->toString());
+        // queued_at keeps whole seconds: within one, the id (time-ordered, UUIDv7) tells which came last. Stored here
+        // against the id order, so the row stored last is not the answer by chance.
+        $this->finish($second);
+        $later = $this->queuedWithin('2026-12-15T12:00:00.600Z', '019ab0c0-4444-7000-8000-0000000000c2');
+        $this->finish($later);
+        $this->queuedWithin('2026-12-15T12:00:00.300Z', '019ab0c0-4444-7000-8000-0000000000c1');
+        $this->entityManager()->clear();
+        self::assertSame($later->id()->toString(), $this->repository->latest(TestUser::id())?->id()->toString(), 'the same second');
+        self::assertNull($this->repository->latest(UserId::fromString('019ab0c0-1111-7000-8000-0000000000ff')), 'another user');
+    }
+
+    #[Test]
     public function an_unknown_read_is_refused(): void
     {
         $this->expectException(UnknownLibraryRead::class);
@@ -161,6 +186,21 @@ final class DoctrineLibraryReadRepositoryTest extends DatabaseTestCase
     public function next_ids_differ(): void
     {
         self::assertNotSame($this->repository->nextId()->toString(), $this->repository->nextId()->toString());
+    }
+
+    private function queuedWithin(string $at, string $id): LibraryRead
+    {
+        $read = LibraryRead::queued(LibraryReadId::fromString($id), TestUser::id(), ReadTrigger::Refresh, new \DateTimeImmutable($at));
+        self::assertTrue($this->repository->add($read));
+
+        return $read;
+    }
+
+    private function finish(LibraryRead $read): void
+    {
+        $finished = $this->repository->get($read->id());
+        $finished->failed('login_required', $read->queuedAt());
+        $this->repository->save($finished);
     }
 
     private function queued(): LibraryRead

@@ -6,7 +6,8 @@ namespace App\Library\Application\Command;
 
 /**
  * Queue a read of her whole library for the worker (ReadLibrary), unless one is queued or running. With trigger
- * first_login only while her library was never read: a later login reads nothing.
+ * first_login (a login) only while her library was never read, or when her latest read stopped because the source no
+ * longer accepted her login; any other login reads nothing.
  */
 final readonly class QueueLibraryRead
 {

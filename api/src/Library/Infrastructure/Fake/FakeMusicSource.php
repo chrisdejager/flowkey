@@ -15,6 +15,7 @@ use App\Library\Domain\ReleaseDate;
 use App\Library\Domain\SnapshotId;
 use App\Library\Domain\Source;
 use App\Library\Domain\TrackReference;
+use App\Shared\Application\NotLoggedIn;
 use App\Shared\Application\SourceBusy;
 use Psr\Log\LoggerInterface;
 
@@ -22,12 +23,14 @@ use Psr\Log\LoggerInterface;
  * The music source of phase 1: a real adapter of the port, on a FakeSourceStore. Every call is logged at info
  * (fake_source.*), so a session's log shows what Spotify would have received. A change refuses what Spotify would
  * refuse (a playlist she cannot edit, a position past the end, an unknown track), and the next change when a test
- * asked for it (refuseNextChange). A test can make it busy for one call (busyNext), as Spotify is when rate limited.
+ * asked for it (refuseNextChange). A test can make it busy for one call (busyNext), as Spotify is when rate limited, or
+ * refuse her login for one call (refuseLoginNext), as Spotify does once she removed Flowkey's access.
  */
 final class FakeMusicSource implements MusicSource
 {
     private bool $refuseNext = false;
     private bool $busyNext = false;
+    private bool $refuseLoginNext = false;
 
     public function __construct(private readonly FakeSourceStore $store, private readonly LoggerInterface $logger)
     {
@@ -45,9 +48,15 @@ final class FakeMusicSource implements MusicSource
         $this->busyNext = true;
     }
 
+    /** Tests: the next call, whichever it is, throws NotLoggedIn, as Spotify's 401 or a refused refresh does. */
+    public function refuseLoginNext(): void
+    {
+        $this->refuseLoginNext = true;
+    }
+
     public function playlists(): array
     {
-        $this->answerOrBeBusy();
+        $this->failWhenAsked();
         $playlists = array_map(static fn (FakePlaylist $playlist): SourcePlaylist => new SourcePlaylist(
             new PlaylistReference(Source::Fake, $playlist->id),
             $playlist->name,
@@ -64,7 +73,7 @@ final class FakeMusicSource implements MusicSource
 
     public function items(PlaylistReference $playlist): SourceItems
     {
-        $this->answerOrBeBusy();
+        $this->failWhenAsked();
         self::assertOwn($playlist);
         $state = $this->store->load();
         $entries = $state->playlist($playlist->externalId)->items;
@@ -79,7 +88,7 @@ final class FakeMusicSource implements MusicSource
 
     public function likedSongs(): array
     {
-        $this->answerOrBeBusy();
+        $this->failWhenAsked();
         $state = $this->store->load();
         $likedSongs = $this->tracks($state, $state->likedSongs);
 
@@ -90,7 +99,7 @@ final class FakeMusicSource implements MusicSource
 
     public function snapshotOf(PlaylistReference $playlist): SnapshotId
     {
-        $this->answerOrBeBusy();
+        $this->failWhenAsked();
         self::assertOwn($playlist);
 
         return new SnapshotId($this->store->load()->playlist($playlist->externalId)->snapshot);
@@ -98,7 +107,7 @@ final class FakeMusicSource implements MusicSource
 
     public function insert(PlaylistReference $playlist, Position $at, TrackReference $track): SnapshotId
     {
-        $this->answerOrBeBusy();
+        $this->failWhenAsked();
         self::assertOwn($playlist);
         try {
             $state = $this->store->change(function (FakeSourceState $state) use ($playlist, $at, $track): FakeSourceState {
@@ -122,7 +131,7 @@ final class FakeMusicSource implements MusicSource
 
     public function remove(PlaylistReference $playlist, Position $at, TrackReference $track, SnapshotId $expected): SnapshotId
     {
-        $this->answerOrBeBusy();
+        $this->failWhenAsked();
         self::assertOwn($playlist);
         try {
             $state = $this->store->change(function (FakeSourceState $state) use ($playlist, $at, $track, $expected): FakeSourceState {
@@ -145,8 +154,14 @@ final class FakeMusicSource implements MusicSource
     }
 
     /** @throws SourceBusy once after busyNext */
-    private function answerOrBeBusy(): void
+    private function failWhenAsked(): void
     {
+        if ($this->refuseLoginNext) {
+            $this->refuseLoginNext = false;
+            $this->logger->info('fake_source.login_refused');
+
+            throw new NotLoggedIn('The fake source no longer accepts her login, as asked (refuseLoginNext).');
+        }
         if ($this->busyNext) {
             $this->busyNext = false;
             $this->logger->info('fake_source.busy');

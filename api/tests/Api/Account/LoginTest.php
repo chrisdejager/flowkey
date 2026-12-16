@@ -5,7 +5,12 @@ declare(strict_types=1);
 namespace App\Tests\Api\Account;
 
 use App\Account\Infrastructure\Fake\FakeIdentityProvider;
+use App\Library\Infrastructure\Fake\FakeMusicSource;
+use App\Library\Infrastructure\Fake\FakePlaylist;
+use App\Library\Infrastructure\Fake\FakeSourceState;
+use App\Library\Infrastructure\Fake\FakeSourceStore;
 use App\Tests\Api\ApiTestCase;
+use App\Tests\Support\FakeSource;
 use App\Tests\Support\Worker;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\Test;
@@ -73,6 +78,42 @@ final class LoginTest extends ApiTestCase
         self::assertSame(1, $connection->fetchOne('SELECT count(*) FROM source_account'));
         self::assertSame(['done'], $connection->fetchFirstColumn('SELECT state FROM sync_run'));
         self::assertSame(0, Worker::queued(static::getContainer()));
+    }
+
+    #[Test]
+    public function when_the_source_no_longer_accepts_her_login_she_logs_in_again_reads_again_and_keeps_her_labels(): void
+    {
+        $this->service(FakeSourceStore::class)->save(new FakeSourceState(
+            [new FakePlaylist('set', 'The set', true, 'snap-1', FakeSource::items(['t1']))], [FakeSource::track('t1')], [],
+        ));
+        $this->logInThroughTheSource();
+        Worker::run(static::getContainer());
+        $this->client->jsonRequest('POST', '/api/commands/create-label', ['labelId' => '019ab0c0-2222-7000-8000-000000000001', 'name' => 'Flowing']);
+        self::assertResponseStatusCodeSame(204);
+        $set = $this->service(Connection::class)->fetchOne("SELECT id FROM playlist WHERE name = 'The set'");
+
+        // She removed Flowkey's access in her Spotify account: a request that asks the source goes to the login screen ...
+        $this->service(FakeMusicSource::class)->refuseLoginNext();
+        $this->client->jsonRequest('POST', '/api/commands/refresh-source-playlist', ['playlistId' => $set]);
+        self::assertResponseStatusCodeSame(401);
+        self::assertSame('not_logged_in', $this->json()['error']);
+        // ... and a read the source stops ends as login_required.
+        $this->client->jsonRequest('POST', '/api/commands/refresh-index');
+        $this->service(FakeMusicSource::class)->refuseLoginNext();
+        Worker::run(static::getContainer());
+        $this->client->request('GET', '/api/sync');
+        self::assertSame(['failed', 'login_required'], [$this->json()['state'], $this->json()['error']]);
+
+        $this->logInThroughTheSource();
+
+        self::assertResponseRedirects('/');
+        self::assertSame(1, Worker::queued(static::getContainer()), 'the next login reads again');
+        Worker::run(static::getContainer());
+        $this->client->request('GET', '/api/sync');
+        self::assertSame('done', $this->json()['state']);
+        self::assertSame(['first_login', 'refresh', 'refresh'], $this->service(Connection::class)->fetchFirstColumn('SELECT trigger FROM sync_run ORDER BY queued_at, id'));
+        $this->client->request('GET', '/api/labels');
+        self::assertSame(['Flowing'], array_column($this->json(), 'name'));
     }
 
     #[Test]

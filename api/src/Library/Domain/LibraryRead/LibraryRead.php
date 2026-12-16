@@ -114,6 +114,12 @@ final class LibraryRead
         return null !== $this->finishedAt;
     }
 
+    /** Stopped because the source no longer accepts her login: her next login reads again (QueueLibraryReadHandler). */
+    public function waitsForLogin(): bool
+    {
+        return self::LOGIN_REQUIRED === $this->error;
+    }
+
     /** Queued or running, but not moved for longer than STALLS_AFTER_SECONDS. */
     public function hasStalled(\DateTimeImmutable $now): bool
     {

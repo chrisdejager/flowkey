@@ -67,6 +67,18 @@ final readonly class DoctrineLibraryReadRepository implements LibraryReadReposit
         return $active;
     }
 
+    public function latest(UserId $user): ?LibraryRead
+    {
+        $latest = $this->entityManager()->createQuery(\sprintf(
+            'SELECT r FROM %s r WHERE r.userId = :user ORDER BY r.queuedAt DESC, r.id DESC', LibraryRead::class,
+        ))->setParameter('user', $user->toString())
+            ->setMaxResults(1)
+            ->getOneOrNullResult();
+        \assert(null === $latest || $latest instanceof LibraryRead);
+
+        return $latest;
+    }
+
     public function hasFinishedOnce(UserId $user): bool
     {
         return true === $this->entityManager()->getConnection()->fetchOne(
