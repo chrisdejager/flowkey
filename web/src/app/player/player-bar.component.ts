@@ -53,7 +53,7 @@ const SKIP_MS = 10_000;
           <div class="now">
             @if (track) {
               <div class="title">{{ track.title }}</div>
-              <div class="muted sub">{{ info(track) }}@if (track.bpm !== null) { · <app-bpm [bpm]="track.bpm" [factor]="track.bpmFactor" /> BPM}</div>
+              <div class="muted sub">{{ track.artists.join(', ') }} · {{ track.key ?? '–' }} · <app-bpm [bpm]="track.bpm" [factor]="track.bpmFactor" /> BPM</div>
             } @else {
               <div class="title">Nothing playing</div>
               <div class="muted sub">Play a track from a list.</div>
@@ -101,11 +101,6 @@ export class PlayerBarComponent {
   protected readonly stateText = computed(() => stateText(this.player.state()));
   /** The progress and ±10 s work while the track plays or is paused. */
   protected readonly movable = computed(() => (this.player.state() === 'playing' || this.player.state() === 'paused') && !this.player.busy());
-
-  /** Artists and key; the BPM follows in the template, with its marker when she corrected it. */
-  protected info(track: PlayTrack): string {
-    return [track.artists.join(', '), track.key].filter((part) => part !== null).join(' · ');
-  }
 
   protected spotifyUrl(track: PlayTrack): string {
     return `https://open.spotify.com/track/${encodeURIComponent(track.reference)}`;

@@ -129,10 +129,10 @@ describe('PlayerBarComponent', () => {
     expect(root().querySelector('.now app-bpm .marker')?.getAttribute('aria-label')).toBe('corrected ×2 from 112');
   });
 
-  it('leaves out the key and the BPM it does not know', async () => {
+  it('shows "–" for the key and the BPM it does not know, as every list does', async () => {
     void store.play({ ...trackD, key: null, bpm: null }, 0);
     await answer('/api/commands/play', { source: 'fake', reference: 'ref d/1', positionMs: 0 });
-    expect(text('.now .sub')).toBe('Mika Holm, Lune');
+    expect(text('.now .sub')).toBe('Mika Holm, Lune · – · – BPM');
   });
 
   it('counts the progress locally: 30 seconds after the start it shows 0:30 and sent nothing', async () => {
