@@ -47,15 +47,30 @@ commands) are in the login's scopes since slice 2 (`SpotifyIdentityProvider::SCO
   play endpoint, the UI layers that compose), `docs/design.md` (the play button's `playlistId`), `docs/debugging.md`
   (`fake_player.play` with its playlist, a player `404`, the three log lines of a woken app), `docs/deploy.md` (`main`
   plays now).
+- [x] 5e. Review fixes.
+  - A `403` on pause is done: Spotify is paused already (she paused it outside Flowkey while the bar played), and
+    before, every pause click answered `500` with the bar stuck on "playing". It cannot be a missing Premium, since
+    play would have been refused first. A `403` on play or seek stays a refusal. Test: `SpotifyPlayerTest`.
+  - Spotify's reason is read: `SpotifyRefused::$reason` from the body's `error.reason` (`SpotifyJson::errorReason`,
+    never throws), and `reason` in the `spotify.call` log line of a refusal that names one. Only `NO_ACTIVE_DEVICE`
+    is `NoActiveDevice` and starts the device retry; any other `404` stays a refusal with its reason. Spotify's Web
+    API reference lists the player's error reasons (`NO_ACTIVE_DEVICE`, `PREMIUM_REQUIRED`, `UNKNOWN`, …); the
+    spikes did not record one. Tests: `SpotifyPlayerTest`, `SpotifyApiTest`, `SpotifyJsonTest`.
+  - `PlayerStore`'s comment and the end-of-track test no longer say that Spotify stops at the end of the track: a
+    track played in a playlist goes on with the next one, which the bar does not follow. Behaviour unchanged.
+  - The architecture test lets Playback's UI use only `Library\Application\Query\*`, `CurrentUser` and `PlaylistId`
+    (what `PlayController` uses), no longer all of Library.
+  - The Behat setup moved out of the When step into `"Track A" is in my source playlist` (feature and spec).
 
 ## Decisions
 
 - **Only play wakes a device.** Decision 8 is about an open but idle app at the start of a session; play is the
   command that starts something there. A `404` on pause or seek means nothing plays, and a seek or pause sent to an
   idle device with its `device_id` would at best do nothing; the phase 1 message ("open Spotify") fits better.
-- **Any `404` of a player command is "no active device"**, without reading Spotify's `reason`: the player endpoints
-  answer `404` when no device is active, and `SpotifyRefused` carries no body. A `404` for another reason would show
-  the "open Spotify" message (*Known gaps*).
+- **Only the reason `NO_ACTIVE_DEVICE` is "no active device"** (review fix; Gate 2 decision 8 names it), not every
+  `404`: a refusal for another reason keeps its status and reason in the exception and the log.
+- **A `403` on pause counts as done** (review fix): the paused state holds, so pause stays idempotent when Spotify was
+  paused outside Flowkey.
 - **The device to wake skips restricted devices and devices without an id**: Spotify's device object says a
   restricted one accepts no Web API commands (its id may then be `null`); retrying on it would fail for certain.
 - **`Content-Length: 0` on a PUT without JSON** (pause, seek): Spotify has answered `411 Length Required` to a PUT
@@ -67,10 +82,11 @@ commands) are in the login's scopes since slice 2 (`SpotifyIdentityProvider::SCO
 ## Deviations from Gate 3
 
 - The architecture test allowed only Account's UI layer to use another context; Gate 3's `PlayController` (in
-  `Playback\UI`) reads `Library`'s `PlaylistsQuery`, so the test now allows Playback's UI layer too, and
-  `docs/architecture.md` says the UI layers compose. `PlayController` reads the user with `Library`'s `CurrentUser`,
+  `Playback\UI`) reads `Library`'s `PlaylistsQuery`, so the test now allows Playback's UI layer exactly that much
+  (`Library`'s queries, `CurrentUser`, `PlaylistId`), and `docs/architecture.md` says so. `PlayController` reads the user with `Library`'s `CurrentUser`,
   as the other readers of `Library`'s queries do.
-- New: `SpotifyApi::put`, `CommandBody::optionalUuid`, `FakePlayer::playedIn()`.
+- New: `SpotifyApi::put`, `CommandBody::optionalUuid`, `FakePlayer::playedIn()`, `SpotifyRefused::$reason`,
+  `SpotifyJson::errorReason`.
 - The device retry applies to play only (*Decisions*); Gate 3's test plan listed "pause and seek paths" without saying
   whether they retry.
 
@@ -83,17 +99,20 @@ commands) are in the login's scopes since slice 2 (`SpotifyIdentityProvider::SCO
 
 ## Known gaps
 
-- **Which device wakes** is Spotify's order of her devices: with Spotify open but idle on her laptop and her phone,
-  the track can start on the phone. Decision 8 says the first device; preferring a computer would be a guess.
-- **A track played from a playlist that holds it twice** starts at its first copy (`offset.uri`), so the transitions
-  after the first copy play. `offset.position` would be exact, but positions in the index differ from Spotify's in a
-  playlist with other entries (slice 4), and a stale index would play a neighbour.
+- **Device order.** Which device wakes is Spotify's order of her devices: with Spotify open but idle on her laptop and
+  her phone, the track can start on the phone. Decision 8 says the first device. The playback spike preferred an
+  active device, then a `Computer`; that would be a small later change if it matters to her.
+- **Duplicate tracks (`offset.uri`).** A track played from a playlist that holds it twice starts at its first copy,
+  so the transitions after the first copy play. A later option: send `offset.position` for a playlist without other
+  entries (there the index's positions are Spotify's; with other entries they differ, slice 4), keeping `offset.uri`
+  for the rest.
 - **A track no longer in the Spotify playlist** (she removed it there, the index has not seen it yet): Spotify's
-  answer to an `offset.uri` outside the context is not known from the spikes; a `404` would show the "open Spotify"
-  message. Refresh on return makes this rare.
-- **A `403` on a player command** (no Premium, or a command Spotify does not allow at that moment, e.g. pause while
-  Spotify is already paused after she paused it elsewhere) is `SpotifyRefused`: `500`, the player bar's general
-  message with the request id. The one-way remote control accepts that the bar can be wrong (spec, constraints).
+  answer to an `offset.uri` outside the context is not known from the spikes; unless its reason is
+  `NO_ACTIVE_DEVICE`, it is a `500` with the reason in the log. Refresh on return makes this rare.
+- **A `403` on play** (no Premium, `PREMIUM_REQUIRED`) or on seek is `SpotifyRefused`: `500`, the player bar's
+  general message with the request id; the reason is in the log. A clear message for `PREMIUM_REQUIRED` is for later.
+- **End of a track played in a playlist.** The bar stops at the track's end while Spotify goes on with the next track
+  of the playlist; spec US7's "End of track" still says Spotify stops. Asked of Chris by the orchestrator.
 - **A Web API `401`** is still `SpotifyRefused` (`500`) until slice 7.
 
 ## Proof
@@ -106,7 +125,7 @@ Full run on commit dbb5454, `make quality INFECTION_BASE=31bd7a1` (PHPUnit cache
 cleared first): PHPStan max, no errors; PHPUnit 725 tests, 7208 assertions; CRAP all 608 methods below 10; Infection
 166 mutants killed, MSI 100%, covered MSI 100%; Behat 15 scenarios, 66 steps passed; lint clean; Vitest 389 tests in
 31 files; Stryker logic `player.store.ts` 135 of 135 killed, screens `play-button.component.ts` 2 of 2 killed;
-Mermaid 21 diagrams in 41 files parse. `make e2e` on dbb5454: 2 of 2 passed (the play flow now sends the source
-playlist's id).
+Mermaid 21 diagrams in 41 files parse. `make e2e` on dbb5454: 2 of 2 passed. The e2e play flow does not assert the
+`playlistId` it sends; that the rows send it is proven by `set-page.player.spec.ts`.
 
 Reported, not failing: none.
