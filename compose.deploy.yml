@@ -51,9 +51,11 @@ services:
         condition: service_healthy
 
   # Reads her library in the background (ReadLibrary from the table messenger_messages): the first read after her
-  # first login, and "Refresh". The same image; it starts once php is healthy, so the migrations have run. A deploy
-  # stops it with SIGTERM: messenger:consume finishes the read it is on first, within stop_grace_period; a read cut
-  # off anyway is handed to the next worker after 5 minutes (redeliver_timeout) and carries on where the index stopped.
+  # first login, and "Refresh". The same image; it starts once php is healthy, so the migrations have run. A read goes
+  # in steps of about a minute, each its own message. A deploy stops the worker (the image has no pcntl, so
+  # messenger:consume does not stop on SIGTERM: Docker kills it after stop_grace_period); the step it was on is handed
+  # to the next worker after 5 minutes (redeliver_timeout) and carries on where the index stopped, so a deploy only
+  # pauses a read.
   worker:
     image: ghcr.io/chrisdejager/flowkey-prod-php:${DEPLOY_SHA:-local}
     entrypoint: ["docker-php-entrypoint"]

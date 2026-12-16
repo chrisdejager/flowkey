@@ -58,6 +58,7 @@ final class RefreshIndexTest extends ApiTestCase
         $this->client->request('GET', '/api/sync');
         $read = $this->json();
         self::assertSame('done', $read['state']);
+        self::assertSame([1, 1, true], [$read['playlistsDone'], $read['playlistsTotal'], $read['likedSongs']]);
         self::assertIsString($read['finishedAt']);
         self::assertMatchesRegularExpression('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/', $read['finishedAt']);
         $this->client->request('GET', '/api/index');
@@ -71,7 +72,8 @@ final class RefreshIndexTest extends ApiTestCase
 
         $this->client->jsonRequest('POST', '/api/commands/refresh-index');
         $this->client->request('GET', '/api/sync');
-        self::assertSame(['state' => 'queued', 'finishedAt' => null, 'error' => null], $this->json());
+        self::assertSame(['state' => 'queued', 'playlistsDone' => 0, 'playlistsTotal' => null, 'likedSongs' => false, 'finishedAt' => null,
+            'error' => null], $this->json());
         $this->client->jsonRequest('POST', '/api/commands/refresh-index');
 
         self::assertResponseStatusCodeSame(204);

@@ -8,14 +8,21 @@ use App\Library\Application\Sync\PlaylistIndexSync;
 use App\Library\Domain\LibraryRead\LibraryReadId;
 use App\Library\Domain\LibraryRead\LibraryReadRepository;
 use App\Shared\Application\ActingUser;
+use App\Shared\Application\CommandBus;
+use App\Shared\Application\SourceBusy;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 
 /**
- * Reads the whole library of the run's user (sync 1) and marks the run done. Any failure marks it failed and goes on
- * to Messenger, which logs it and does not retry (max_retries 0): the next "Refresh" queues a new read, and the sync
- * skips what is current. A message for a finished run (a redelivery) does nothing. CommandLoggingMiddleware logs the
- * duration of every run.
+ * One step of a read of the run's user's library: reads for about $stepSeconds (PlaylistIndexSync::readStep, which
+ * writes the progress as it goes), then queues the next step, or marks the read done once her playlists and Liked
+ * songs are all read. Short steps keep a deploy's wait short: the worker stops between two steps, and a step cut off
+ * is handed to the next worker (redeliver_timeout) and goes on where the index stopped.
+ *
+ * A failing step marks the read failed (source_busy when the source stayed busy, else source_error) and goes on to
+ * Messenger, which logs it and does not retry (max_retries 0): "Refresh" queues a new read, and the sync skips what
+ * is current. A step for a finished read (a redelivery) does nothing; a read that is finished while its step runs (a
+ * request took it over as stalled) lets the step end quietly. CommandLoggingMiddleware logs every step's duration.
  */
 final readonly class ReadLibraryHandler
 {
@@ -23,8 +30,10 @@ final readonly class ReadLibraryHandler
         private LibraryReadRepository $reads,
         private PlaylistIndexSync $sync,
         private ActingUser $acting,
+        private CommandBus $bus,
         private ClockInterface $clock,
         private LoggerInterface $logger,
+        private int $stepSeconds = 60,
     ) {
     }
 
@@ -35,32 +44,60 @@ final readonly class ReadLibraryHandler
         if ($read->isFinished()) {
             return;
         }
-        $context = ['read' => $id->toString(), 'user' => $read->userId()->toString(), 'trigger' => $read->trigger()->value];
+        $context = ['read' => $id->toString(), 'user' => $read->userId()->toString()];
         $this->acting->actAs($read->userId());
 
         try {
             $read->started($this->clock->now());
             $this->reads->save($read);
-            $report = $this->sync->syncAll($read->userId());
+            $until = $this->clock->now()->modify(\sprintf('+%d seconds', $this->stepSeconds));
+            $finished = $this->sync->readStep($read->userId(), new LibraryReadProgress($this->reads, $id, $this->clock), $until);
+            $this->endStep($id, $finished, $context);
         } catch (\Throwable $failure) {
-            // Loaded again: the sync clears the unit of work after every playlist, so the instance above is stale.
-            $read = $this->reads->get($id);
-            $read->failed('source_error', $this->clock->now());
-            $this->reads->save($read);
-            $this->logger->error('library_read.failed', $context + ['exception' => $failure::class]);
-
-            throw $failure;
+            $this->fail($id, $failure, $context);
         } finally {
             $this->acting->forget();
         }
+    }
 
+    /** @param array{read: string, user: string} $context */
+    private function endStep(LibraryReadId $id, bool $finished, array $context): void
+    {
+        // Loaded again: the sync clears the unit of work after every playlist, so the instance above is stale.
         $read = $this->reads->get($id);
+        if (!$finished) {
+            $this->bus->dispatch(new ReadLibrary($id->toString()));
+            $this->logger->info('library_read.step', $context + [
+                'playlists_done' => $read->playlistsDone(),
+                'playlists_total' => $read->playlistsTotal(),
+                'liked_songs' => $read->likedSongsDone(),
+            ]);
+
+            return;
+        }
         $read->done($this->clock->now());
         $this->reads->save($read);
+        $startedAt = $read->startedAt() ?? $read->queuedAt();
         $this->logger->info('library_read.done', $context + [
-            'playlists' => $report->added + $report->changed + $report->unchanged,
-            'changed' => $report->added + $report->changed,
-            'liked_songs' => $report->likedSongs,
+            'trigger' => $read->trigger()->value,
+            'playlists' => $read->playlistsTotal(),
+            'seconds' => $this->clock->now()->getTimestamp() - $startedAt->getTimestamp(),
         ]);
+    }
+
+    /** @param array{read: string, user: string} $context */
+    private function fail(LibraryReadId $id, \Throwable $failure, array $context): void
+    {
+        $read = $this->reads->get($id);
+        if ($read->isFinished()) {
+            $this->logger->info('library_read.taken_over', $context);
+
+            return;
+        }
+        $read->failed($failure instanceof SourceBusy ? 'source_busy' : 'source_error', $this->clock->now());
+        $this->reads->save($read);
+        $this->logger->error('library_read.failed', $context + ['trigger' => $read->trigger()->value, 'exception' => $failure::class]);
+
+        throw $failure;
     }
 }

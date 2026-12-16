@@ -6,25 +6,40 @@ namespace App\Library\Infrastructure\Dbal\Query;
 
 use App\Library\Application\Query\LibraryReadQuery;
 use App\Library\Application\Query\LibraryReadView;
+use App\Library\Domain\LibraryRead\LibraryRead;
 use App\Library\Domain\LibraryRead\ReadState;
 use App\Shared\Domain\UserId;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Types\Types;
+use Psr\Clock\ClockInterface;
 
 final readonly class DbalLibraryReadQuery implements LibraryReadQuery
 {
-    public function __construct(private Connection $connection)
+    public function __construct(private Connection $connection, private ClockInterface $clock)
     {
     }
 
     public function latest(UserId $user): ?LibraryReadView
     {
-        /** @var array{state: 'queued'|'running'|'done'|'failed', finished_at: string|null, error: string|null}|false $row */
+        /**
+         * @var array{state: 'queued'|'running'|'done'|'failed', playlists_done: int, playlists_total: int|null,
+         *     liked_songs_done: bool, finished_at: string|null, error: string|null}|false $row
+         */
         $row = $this->connection->fetchAssociative(<<<'SQL'
-            SELECT state, to_char(finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS finished_at, error
-            FROM sync_run WHERE user_id = :user ORDER BY queued_at DESC, id DESC LIMIT 1
-            SQL, ['user' => $user->toString()]);
+            SELECT CASE WHEN stalled THEN 'failed' ELSE state END AS state, playlists_done, playlists_total, liked_songs_done,
+                to_char(finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS finished_at,
+                CASE WHEN stalled THEN 'stalled' ELSE error END AS error
+            FROM (
+                SELECT *, state IN ('queued', 'running') AND updated_at < :stalled_before AS stalled
+                FROM sync_run WHERE user_id = :user ORDER BY queued_at DESC, id DESC LIMIT 1
+            ) latest
+            SQL, [
+            'user' => $user->toString(),
+            'stalled_before' => $this->clock->now()->modify(\sprintf('-%d seconds', LibraryRead::STALLS_AFTER_SECONDS)),
+        ], ['stalled_before' => Types::DATETIMETZ_IMMUTABLE]);
 
-        return false === $row ? null : new LibraryReadView($row['state'], $row['finished_at'], $row['error']);
+        return false === $row ? null : new LibraryReadView($row['state'], $row['playlists_done'], $row['playlists_total'],
+            $row['liked_songs_done'], $row['finished_at'], $row['error']);
     }
 
     public function hasFinishedOnce(UserId $user): bool

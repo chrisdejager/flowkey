@@ -39,9 +39,11 @@ use App\Library\Infrastructure\Fake\InMemoryFakeSourceStore;
 use App\Tests\Support\TestUser;
 use App\Tests\Integration\DatabaseTestCase;
 use App\Tests\Support\FakeSource;
+use App\Tests\Support\RecordingSleeper;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use PHPUnit\Framework\Attributes\Test;
+use Symfony\Component\Clock\MockClock;
 
 /** Sync 1 against the real test database, on the fake source in memory. */
 final class PlaylistIndexSyncTest extends DatabaseTestCase
@@ -517,6 +519,8 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
             new DbalTransaction($connection),
             new DoctrineUnitOfWork($this->entityManager()),
             new Logger('sync', [$this->syncLog]),
+            new MockClock(),
+            new RecordingSleeper(),
         );
     }
 

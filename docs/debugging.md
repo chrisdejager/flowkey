@@ -51,17 +51,26 @@ sequenceDiagram
   flowkey main | grep spotify.call` shows what Flowkey asked Spotify and how long each answer took.
 - Library reads run in the `worker` container (`messenger:consume library_reads`), not in php: `make worker-logs`
   follows it. A read is queued by the first login or "Refresh" (`command queued` with `outcome: queued` in php's log),
-  then the worker logs `command handled` for `ReadLibrary` and one line per read: `library_read.done` (`read`, `user`,
-  `trigger`, `playlists`, `changed`, `liked_songs`) or `library_read.failed` (`read`, `user`, `trigger`, `exception`). The run itself is a
-  `sync_run` row (`make psql`, then `select * from sync_run order by queued_at desc limit 5`); a failed one says
-  `source_error` and is not retried, "Refresh" queues a new one. The dev worker handles one message and restarts
-  (`--limit=1`), so it always runs the code as it is now.
+  then the worker reads it in steps of about a minute, each a `ReadLibrary` message of its own (`command handled`, and
+  `command queued` for the next step). Per step it logs `library_read.step` (`read`, `user`, `playlists_done`,
+  `playlists_total`, `liked_songs`), at the end `library_read.done` (`read`, `user`, `trigger`, `playlists`, `seconds`)
+  or `library_read.failed` (`read`, `user`, `trigger`, `exception`). The run itself is a `sync_run` row with its
+  progress (`make psql`, then `select state, playlists_done, playlists_total, liked_songs_done, updated_at, error from
+  sync_run order by queued_at desc limit 5`); `GET /api/sync` shows the same. A failed one says `source_busy` (Spotify
+  still rate-limited after three waits) or `source_error` and is not retried; "Refresh" queues a new one, which skips
+  what was read. A read whose `updated_at` is more than 10 minutes old has stalled (its worker died and the message is
+  gone): `GET /api/sync` shows it `failed` / `stalled`, and the next "Refresh" or "Try again" marks it so
+  (`library_read.taken_over`, a warning in php's log) and queues a new one. A step that was running when its read was
+  taken over ends quietly (`library_read.taken_over` in the worker's log). The dev worker handles one message and
+  restarts (`--limit=1`), so it always runs the code as it is now, one step at a time.
+- A busy source inside a read is waited out: `index.source_busy` (`retry_after`, `wait` 1 to 3) before each wait,
+  never longer than 60 s at once. On `main` the `spotify.call` line before it has status `429`.
 - The index sync logs its progress at info, so a long refresh is visibly not hung: `index.playlist_synced` per playlist
   that was added or changed (context `n`, `total`, `playlist` (its id in the source, never its name), `outcome`, `ms`;
-  an unchanged playlist logs it at debug),
+  an unchanged playlist logs it at debug: every step walks past the playlists read before),
   `index.liked_songs_synced` and `index.audio_features_filled` (`count`, `ms`).
   `docker compose logs -f worker | grep index\.` follows a refresh; the last `n` shows where a stopped run got to, and the
-  next run continues there (a playlist is committed whole). Full library from empty: about 75 s.
+  next step or run continues there (a playlist is committed whole). Full library from empty: about 75 s, two steps.
 - `FAKE_PLAYER_ACTIVE_DEVICE=false` (in `api/.env.local`, then `make down && make up` or just reload: dev reads it per
   request) makes the fake player refuse every command like Spotify without a device: `409 no_active_device`.
 - A refusal the API answers (`409 playlist_changed`, `change_refused`, `400 invalid_command`, …) is one info line,

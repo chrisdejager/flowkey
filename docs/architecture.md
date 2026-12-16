@@ -70,7 +70,14 @@ flowchart LR
   state lives in a named volume, so it survives a redeploy; removing the preview resets it. `docs/deploy.md`.
 - The library read (all her playlists and Liked songs into the index) runs in the `worker` container: the first login
   and "Refresh" queue a `ReadLibrary` message on Messenger's Doctrine transport (table `messenger_messages`, queue
-  `library_reads`), the worker consumes it. No scheduler container yet: the nightly read is phase 3.
+  `library_reads`), the worker consumes it. A read goes in steps of about a minute (`PlaylistIndexSync::readStep`):
+  each step lists her playlists, walks past the ones that are current, reads the changed ones until its deadline,
+  writes the progress to the run after each playlist, and queues the next `ReadLibrary` for the same run; the last
+  step reads her Liked songs and marks the run done. A deploy so waits for one step at most, and a step cut off is
+  handed to the next worker after the transport's `redeliver_timeout` (5 minutes) and goes on where the index stopped:
+  a deploy only pauses a read. A busy source (`SourceBusy`, Spotify's `429`) is waited out inside the step through the
+  `Sleeper` port: its `Retry-After`, at most three times per call and never more than 60 s at once, then the run fails
+  `source_busy`. No scheduler container yet: the nightly read is phase 3.
 - Login: every `/api` route but `/api/auth/*` needs a session (Symfony Security, one firewall, remember-me for a
   year; both cookies `Secure` when `FLOWKEY_COOKIE_SECURE` is true, on `main`). On `main`, "Log in with Spotify" goes
   to Spotify's authorize page (Authorization Code with PKCE, no client secret) and back to `/api/auth/callback`; on
@@ -150,7 +157,7 @@ the protection against cross-site requests, as a cross-site form cannot send JSO
 | `GET /api/auth/callback?code&state` | `CallbackAuthenticator`: checks `state`, `LogIn` (exchange, profile, user and source account), logs in with remember-me, queues the first library read unless one is done, `302 /`. A refusal goes `302 /login?error=not_allowed` (not an allowed tester) or `?error=login_failed` |
 | `POST /api/auth/logout` | Ends the session and the remember-me cookie; `204`. Records `app_user.logged_out_at`, which is in the remember-me signature and in `SecurityUser::isEqualTo`, so every other cookie and session of hers from before ends too |
 | `GET /api/me` | `{name, testData, library: reading\|ready}`: who is logged in, whether this runs on fakes (the banner), whether her first read is done |
-| `GET /api/sync` | Her latest library read `{state: queued\|running\|done\|failed, finishedAt, error}`; `404` before the first. The reading screen and "Refresh" ask every 2 s while one is on its way |
+| `GET /api/sync` | Her latest library read `{state: queued\|running\|done\|failed, playlistsDone, playlistsTotal, likedSongs, finishedAt, error}` (`playlistsTotal` null until a step listed them; `error` `source_error`, `source_busy` or `stalled`); a read that has stalled shows as `failed` / `stalled`, so the screens offer "Try again". `404` before the first. The reading screen and "Refresh" ask every 2 s while one is on its way |
 | `GET /api/playlists` | Her playlists to open as source playlist (name, track count, editable) |
 | `GET /api/playlists/{id}` | One playlist with every item: position, title, artists, key, BPM, duration, labels, found year, source reference, snapshot id. Serves the source playlist and an opened playlist in mode Playlists |
 | `GET /api/playlists/{id}/items/{position}/suggestions?labels=…&sort=found\|release\|bpm` | Matches for the track at that position (Matching rules), each with its duration; a bad `labels` or `sort` answers `400 invalid_query` |
@@ -420,9 +427,14 @@ sequenceDiagram
     Auth->>DJ: 302 / with session and remember-me cookie
     Web->>Auth: GET /api/me
     Auth-->>Web: library reading
-    Web->>DJ: /reading, a spinner
-    Worker->>DB: ReadLibrary(runId), acting user = hers, run running
-    Worker->>Worker: PlaylistIndexSync.syncAll (playlists, Liked songs, fill)
+    Web->>DJ: /reading, playlists read of all and a progress bar
+    loop a step of about a minute, until her library is read
+        Worker->>DB: ReadLibrary(runId), acting user = hers, run running
+        Worker->>Worker: PlaylistIndexSync.readStep (list, changed playlists until the deadline)
+        Worker->>DB: playlists_done after each playlist
+        Worker->>DB: the next ReadLibrary(runId)
+    end
+    Worker->>Worker: last step: Liked songs, fill
     Worker->>DB: run done
     loop every 2 s while reading
         Web->>Auth: GET /api/sync
@@ -430,15 +442,17 @@ sequenceDiagram
     Web->>DJ: the picker
 ```
 
-A failed read is marked `failed` with `error = source_error` and logged; the message is not retried
-(`max_retries: 0`), "Try again" or "Refresh" queues a new one.
+A failed read is marked `failed` with `error = source_busy` (the source stayed busy after three waits) or
+`source_error` and logged; the message is not retried (`max_retries: 0`), "Try again" or "Refresh" queues a new one,
+which skips the playlists already read.
 
 ## Debugging & observability
 
 - Request id (`X-Request-Id`, taken from the request or generated) in every response, error body and log line.
 - Monolog JSON to stderr; a Messenger middleware logs each command: name, payload, duration, outcome (`queued` when
-  it went to the worker's transport). The worker logs `library_read.done` (read id, user, trigger, counts) or
-  `library_read.failed`; `make worker-logs` follows it.
+  it went to the worker's transport). The worker logs `library_read.step` per step (read id, user, playlists done of
+  all, Liked songs), `library_read.done` (read id, user, trigger, playlists, seconds) or `library_read.failed`, and
+  `index.source_busy` per wait; `make worker-logs` follows it.
 - The fake adapters log every call at `info` (`fake_source.insert`, `fake_player.play`), so a session shows what
   Spotify would have received. The Spotify adapter logs every call as `spotify.call` (method, path with ids and query,
   status, `duration_ms`); never a token, title or name.
