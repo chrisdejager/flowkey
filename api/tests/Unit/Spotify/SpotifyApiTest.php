@@ -229,6 +229,22 @@ final class SpotifyApiTest extends TestCase
     }
 
     #[Test]
+    #[DataProvider('refused')]
+    public function another_refusal_is_refused_with_its_status(int $status): void
+    {
+        $api = SpotifyTesting::api([SpotifyTesting::json(['error' => ['status' => $status, 'message' => 'Forbidden']], $status)]);
+
+        try {
+            $api->get('playlists/7dLMMa2dQ3tMcEq8cXEDvh/items');
+            self::fail('A refusal should be SpotifyRefused.');
+        } catch (SpotifyRefused $refused) {
+            self::assertSame($status, $refused->status);
+            self::assertNull($refused->reason);
+            self::assertSame(\sprintf('Spotify refused GET /v1/playlists/7dLMMa2dQ3tMcEq8cXEDvh/items with %d.', $status), $refused->getMessage());
+        }
+    }
+
+    #[Test]
     public function a_refusal_carries_spotifys_reason_and_its_log_line_too(): void
     {
         $log = new TestHandler();
