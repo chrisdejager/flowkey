@@ -41,15 +41,17 @@ sequenceDiagram
 - The fake adapters log every call at info (`fake_source.playlists`, `fake_source.items`, `fake_source.liked_songs`,
   `fake_source.insert` and `fake_source.remove` with position, track and new snapshot, `fake_source.refused` with the reason,
   `fake_source.busy` when a test made it answer as a rate-limited Spotify;
-  `fake_player.play` with source, reference and position, `fake_player.pause`, `fake_player.seek`, `fake_player.refused`
+  `fake_player.play` with source, reference, position and the playlist it plays in (`null` on its own), `fake_player.pause`, `fake_player.seek`, `fake_player.refused`
   with the command when there is no active device), so a session's log shows what Spotify would have received.
   `docker compose logs php | grep fake_player` shows exactly the commands the player bar sent: none on blur or focus.
 - On Spotify (`main`) the adapter logs every call instead, as `spotify.call` with `method`, `path` (ids and query, e.g.
   `/v1/playlists/<id>/items?limit=100`), `status` and `duration_ms`; never a token, title or name. A `429` or `5xx`
   becomes `SourceBusy` (its message names the call and status; `503 source_unavailable` in a web request), a `403` on a
   playlist's items is "items not known"
-  (the playlist is indexed without them), any other refusal `SpotifyRefused` with its status. `compose-deploy logs
-  flowkey main | grep spotify.call` shows what Flowkey asked Spotify and how long each answer took.
+  (the playlist is indexed without them), a `404` on a player command is "no active device", any other refusal
+  `SpotifyRefused` with its status. `compose-deploy logs flowkey main | grep spotify.call` shows what Flowkey asked
+  Spotify and how long each answer took. A play that woke her idle app shows as three lines: `PUT /v1/me/player/play`
+  `404`, `GET /v1/me/player/devices`, `PUT /v1/me/player/play?device_id=…` `204`.
 - Library reads run in the `worker` container (`messenger:consume library_reads`), not in php: `make worker-logs`
   follows it. A read is queued by the first login or "Refresh" (`command queued` with `outcome: queued` in php's log),
   then the worker reads it in steps of about a minute, each a `ReadLibrary` message of its own (`command handled`, and

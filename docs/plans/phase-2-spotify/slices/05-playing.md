@@ -1,0 +1,103 @@
+# Slice 5 — Playing in her Spotify app
+
+Log of the steps, decisions and proofs. The checklist lives in `../00-status.md`; plan in `../04-slices.md`, entry 5.
+Spec: US7 (control Spotify from the app) on Spotify, with the transitions of the playlist a track is played from
+(architecture decisions 7 and 8). Every test runs on fakes or `MockHttpClient`; no test calls Spotify. Built in the git
+worktree `../flowkey-slice` on `slice/05-playing` (`docs/debugging.md`, *A slice in a git worktree*).
+
+The scopes the player needs (`user-read-playback-state` for the device list, `user-modify-playback-state` for the
+commands) are in the login's scopes since slice 2 (`SpotifyIdentityProvider::SCOPES`): nobody logs in again.
+
+- [x] 5a. Playing in a playlist. `POST /api/commands/play` takes an optional `playlistId` (`CommandBody::optionalUuid`:
+  left out or `null` is none, anything else must be a UUID). `PlayController` looks the playlist up with the new
+  `PlaylistsQuery::reference(user, id)` (`DbalPlaylistsQuery`: her playlists only, else `UnknownPlaylist`, `404
+  unknown_playlist`) and hands its source and external id to `Play` (`contextSource`, `contextReference`).
+  `PlayHandler` makes them a `PlaylistContext` (new in `Playback\Domain`: source and id, neither empty) and
+  `Player::play(track, at, ?in)` gets it. `FakePlayer` logs it (`fake_player.play` with `playlist`) and keeps it for
+  tests (`playedIn()`). The architecture test now lets Playback's UI layer read Library, as Gate 3's
+  `PlayController` does; Playback's domain, application and infrastructure still know nothing of Library. Tests:
+  `PlayTest` (the context of a sample playlist, `404` for an id not in her index, `400` for a `playlistId` that is
+  no UUID, none without one), `UserSeparationTest` (the other user's playlist id: `404`), `DbalPlaylistsQueryTest`
+  (her playlist's reference; another user's is unknown), `FakePlayerTest`, `PositionMsTest` (the context's
+  invariants), `DomainIsPlainPhpTest`, the Behat scenario "Play a track from the source playlist" (now also "it plays
+  as part of the source playlist, so my transitions follow").
+- [x] 5b. `SpotifyPlayer`. `play` sends `PUT /me/player/play` with `{context_uri: "spotify:playlist:<id>", offset:
+  {uri: "spotify:track:<id>"}, position_ms}` in a playlist, `{uris: ["spotify:track:<id>"], position_ms}` on its own;
+  `pause` sends `PUT /me/player/pause`, `seek` `PUT /me/player/seek?position_ms=<ms>`. A `404` is `NoActiveDevice`;
+  on play it first asks `GET /me/player/devices` once and retries with `device_id` of the first device that has an id
+  and is not restricted (a restricted device accepts no Web API commands); none, or a second `404`, is
+  `NoActiveDevice` (`409 no_active_device`, the phase 1 message). Any other refusal stays `SpotifyRefused`, a `429` or
+  `5xx` is `SourceBusy` (`503 source_unavailable`). The new `SpotifyApi::put(path, query, ?json)` shares the call path
+  of `get` and `send` (bearer, call log, busy check, refusal) but reads no answer (Spotify answers `204` without a
+  body), and sends an empty body with `Content-Length: 0` when there is no JSON. Wired as `spotify.player` in
+  `SourceAdapters`. Tests: `SpotifyPlayerTest` (exact URL and JSON of play in a playlist and on its own; the device
+  retry past an id-less and a restricted device to the first usable one, with the same body; no usable device: two
+  calls and `NoActiveDevice`; a second `404` after the retry; pause and seek URLs and no body; their `404` without a
+  device lookup; a `403` stays a refusal; a `429` is `SourceBusy`), `SpotifyApiTest` (put: query, JSON, bearer; an
+  empty body with its length; a refusal; a `503`), `SourceAdaptersWiringTest` (the player per source).
+- [x] 5c. The web. `PlayTrack` and `PlayCommand` get an optional `playlistId`. `PlayButtonComponent` takes the row's
+  `playlistId` and plays `{...track, playlistId}`; `SourcePlaylistComponent` and `PlaylistsModeComponent` hand it the
+  playlist they show, the suggestions none. `PlayerStore.play` sends `playlistId` only when the track has one and keeps
+  it with the track in the bar, so play after a pause (the play/pause button) plays in the playlist again. Tests:
+  `player.store.spec.ts` (with a playlist, also on resume; without, no `playlistId` key), `play-button.component.spec.ts`,
+  `set-page.player.spec.ts` (source playlist `p-1`, opened playlist `p-2`, a suggestion none).
+- [x] 5d. Docs: `docs/spec.md` (US7: the track plays as part of the source playlist, a track of an opened playlist,
+  a suggestion on its own, an open but idle app; "Spotify is not open on any of my devices" for the message; the
+  playback constraint), `docs/architecture.md` (the adapters diagram and the Spotify paragraph with the player, the
+  play endpoint, the UI layers that compose), `docs/design.md` (the play button's `playlistId`), `docs/debugging.md`
+  (`fake_player.play` with its playlist, a player `404`, the three log lines of a woken app), `docs/deploy.md` (`main`
+  plays now).
+
+## Decisions
+
+- **Only play wakes a device.** Decision 8 is about an open but idle app at the start of a session; play is the
+  command that starts something there. A `404` on pause or seek means nothing plays, and a seek or pause sent to an
+  idle device with its `device_id` would at best do nothing; the phase 1 message ("open Spotify") fits better.
+- **Any `404` of a player command is "no active device"**, without reading Spotify's `reason`: the player endpoints
+  answer `404` when no device is active, and `SpotifyRefused` carries no body. A `404` for another reason would show
+  the "open Spotify" message (*Known gaps*).
+- **The device to wake skips restricted devices and devices without an id**: Spotify's device object says a
+  restricted one accepts no Web API commands (its id may then be `null`); retrying on it would fail for certain.
+- **`Content-Length: 0` on a PUT without JSON** (pause, seek): Spotify has answered `411 Length Required` to a PUT
+  without a length, and Symfony's HTTP client does not state one for an empty body.
+- **Half a context is refused**: `PlayHandler` makes a `PlaylistContext` whenever `contextReference` is set, so a
+  context reference without a source is `InvalidValue`, not a silently bare play. The controller always sets both or
+  neither.
+
+## Deviations from Gate 3
+
+- The architecture test allowed only Account's UI layer to use another context; Gate 3's `PlayController` (in
+  `Playback\UI`) reads `Library`'s `PlaylistsQuery`, so the test now allows Playback's UI layer too, and
+  `docs/architecture.md` says the UI layers compose. `PlayController` reads the user with `Library`'s `CurrentUser`,
+  as the other readers of `Library`'s queries do.
+- New: `SpotifyApi::put`, `CommandBody::optionalUuid`, `FakePlayer::playedIn()`.
+- The device retry applies to play only (*Decisions*); Gate 3's test plan listed "pause and seek paths" without saying
+  whether they retry.
+
+## Assumptions
+
+- The spec's new Gherkin (a track of an opened playlist, a suggestion on its own, an open but idle app, "Spotify is
+  not open on any of my devices") is my wording of the slice plan's line. Only the source playlist scenario is in
+  Behat: the idle app is adapter behaviour (`SpotifyPlayerTest`), and the opened playlist goes the same way through
+  the API (`PlayTest`, `set-page.player.spec.ts`).
+
+## Known gaps
+
+- **Which device wakes** is Spotify's order of her devices: with Spotify open but idle on her laptop and her phone,
+  the track can start on the phone. Decision 8 says the first device; preferring a computer would be a guess.
+- **A track played from a playlist that holds it twice** starts at its first copy (`offset.uri`), so the transitions
+  after the first copy play. `offset.position` would be exact, but positions in the index differ from Spotify's in a
+  playlist with other entries (slice 4), and a stale index would play a neighbour.
+- **A track no longer in the Spotify playlist** (she removed it there, the index has not seen it yet): Spotify's
+  answer to an `offset.uri` outside the context is not known from the spikes; a `404` would show the "open Spotify"
+  message. Refresh on return makes this rare.
+- **A `403` on a player command** (no Premium, or a command Spotify does not allow at that moment, e.g. pause while
+  Spotify is already paused after she paused it elsewhere) is `SpotifyRefused`: `500`, the player bar's general
+  message with the request id. The one-way remote control accepts that the bar can be wrong (spec, constraints).
+- **A Web API `401`** is still `SpotifyRefused` (`500`) until slice 7.
+
+## Proof
+
+Fast checks while building: the narrowest PHPUnit filters, the US7 Behat feature, PHPStan max, `ng lint`, `ng build`,
+the affected Vitest specs, `make infection INFECTION_BASE=31bd7a1` on 85c7992 (166 mutants killed, MSI 100%) and
+`make fe-mutation INFECTION_BASE=31bd7a1` on the web changes (`player.store.ts` 135 of 135 killed).
