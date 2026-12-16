@@ -204,21 +204,37 @@ describe('PlayerBarComponent', () => {
     expect(text('.prog .time:first-child')).toBe('2:46');
   });
 
-  it('shows the track as stopped at its end, and plays it again from the start', async () => {
+  it('greys out at the end of the track, still showing it, and offers to play it again from the start', async () => {
     await startTrack();
     await tickFor(221_000);
 
+    expect(root().querySelector('footer')!.classList.contains('ended')).toBe(true);
     expect(text('.title')).toBe('Track D');
-    expect(text('.state')).toBe('Stopped');
-    expect(text('.prog .time:first-child')).toBe('0:00');
+    expect(text('.state')).toBe('Played to its end');
+    expect(text('.prog .time:first-child')).toBe('3:41');
     expect(range().disabled).toBe(true);
     expect(button('Back 10 seconds').disabled).toBe(true);
     expect(button('Forward 10 seconds').disabled).toBe(true);
+    expect(root().querySelector('button[aria-label="Play"]')).toBeNull();
+    const again = button('Play again from the start');
+    expect(again.disabled).toBe(false);
+    expect(again.querySelector('svg.restart')).not.toBeNull();
     http.verify();
 
-    button('Play').click();
+    again.click();
     await answer('/api/commands/play', { source: 'fake', reference: 'ref d/1', positionMs: 0 });
+    expect(root().querySelector('footer')!.classList.contains('ended')).toBe(false);
     expect(text('.state')).toBe('');
+    expect(button('Pause')).not.toBeNull();
+  });
+
+  it('shows the plain play icon, not the restart one, while paused', async () => {
+    await startTrack();
+    button('Pause').click();
+    await answer('/api/commands/pause', {});
+
+    expect(button('Play').querySelector('svg.restart')).toBeNull();
+    expect(root().querySelector('footer')!.classList.contains('ended')).toBe(false);
   });
 
   it('turns grey and freezes when the app loses focus, with its controls off and no request', async () => {

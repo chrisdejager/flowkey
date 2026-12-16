@@ -67,7 +67,9 @@ remove button, and the list has its own refresh button.
 A player bar spans the bottom: title and artist, play/pause, −10 and +10 seconds, a progress bar she can click or
 drag, and the time in minutes and seconds. The bar is a one-way remote control: the sound comes from her Spotify app;
 the app only sends commands and counts the progress itself. When the app loses focus the player turns grey and
-freezes; when focus returns it is reset and stopped.
+freezes; when focus returns it is reset and stopped (an ended bar stays ended). When the track runs out on the bar's clock the app no longer
+knows what Spotify plays (a track played in a playlist goes on with the next one), so the bar turns grey, still shows
+the track, and its play button plays it again from the start (Chris, 2026-12-16).
 
 **Mode Suggestions** shows matches from the pool (see Matching rules). On top: a multi-select label filter and the
 sort order: newest found (default), newest release or closest BPM. Each match shows title, artist, key, BPM, labels,
@@ -303,9 +305,22 @@ Scenario: Skip forward
 
 Scenario: End of track
   Given "Track D" is playing
-  When "Track D" reaches its end
-  Then Spotify stops
-  And the player bar shows "Track D" as stopped
+  When "Track D" reaches its end in the player bar
+  Then the player bar turns grey and still shows "Track D"
+  And it says neither that Spotify plays nor that it stopped
+  And its play button shows "Play again from the start"
+  And the app has sent no request to Spotify
+
+Scenario: End of a track played in a playlist
+  Given "Track A" is playing as part of the source playlist
+  When "Track A" reaches its end in the player bar
+  Then Spotify goes on with the next track of the source playlist
+  And the player bar turns grey and still shows "Track A", as at the end of any track
+
+Scenario: Play again after the end
+  Given the player bar turned grey at the end of "Track A", played in the source playlist
+  When I click "Play again from the start"
+  Then "Track A" plays in Spotify from 0:00, as part of the source playlist
 
 Scenario: Focus lost
   Given "Track D" is playing
