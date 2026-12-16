@@ -73,9 +73,10 @@ flowchart LR
   `library_reads`), the worker consumes it. A read goes in steps of about a minute (`PlaylistIndexSync::readStep`):
   each step lists her playlists, walks past the ones that are current, reads the changed ones until its deadline,
   writes the progress to the run after each playlist, and queues the next `ReadLibrary` for the same run; the last
-  step reads her Liked songs and marks the run done. A deploy so waits for one step at most, and a step cut off is
-  handed to the next worker after the transport's `redeliver_timeout` (5 minutes) and goes on where the index stopped:
-  a deploy only pauses a read. A busy source (`SourceBusy`, Spotify's `429`) is waited out inside the step through the
+  step reads her Liked songs and marks the run done. A deploy stops the worker (the image has no `pcntl`, so it does
+  not stop on SIGTERM and Docker kills it after `stop_grace_period`); the step cut off is handed to the next worker
+  after the transport's `redeliver_timeout` (5 minutes) and goes on where the index stopped, a playlist being committed
+  whole: a deploy only pauses a read. A busy source (`SourceBusy`, Spotify's `429`) is waited out inside the step through the
   `Sleeper` port: its `Retry-After`, at most three times per call and never more than 60 s at once, then the run fails
   `source_busy`. No scheduler container yet: the nightly read is phase 3.
 - Login: every `/api` route but `/api/auth/*` needs a session (Symfony Security, one firewall, remember-me for a
