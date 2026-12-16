@@ -164,7 +164,8 @@ Dependencies point to the core: adapters implement ports that `Library`, `Playba
 not depend on each other, only their UI layers compose (the architecture test checks it). The security layer (`Account\UI\Security`) sets the acting
 user from the session on every request (`ActingUserSubscriber`); the worker sets it per run (`ReadLibraryHandler`).
 After a login, `CallbackAuthenticator` dispatches `Library`'s `QueueLibraryRead`: UI code may use any context's
-commands and queries (`PlayController` reads a playlist's source reference from `Library`).
+commands. Playback's UI reads only `Library`'s queries (`PlayController` reads a playlist's source reference with
+`PlaylistsQuery`, with `CurrentUser` and `PlaylistId`).
 
 ## Endpoints
 

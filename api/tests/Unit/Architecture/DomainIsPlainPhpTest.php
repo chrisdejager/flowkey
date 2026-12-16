@@ -11,7 +11,7 @@ use PHPUnit\Framework\TestCase;
  * The rules of AGENTS.md that the code structure must keep: domain and application code are plain PHP (framework at
  * the edges only), and the contexts Library, Playback and Account do not depend on each other (architecture, decision
  * 1). Only UI layers compose: Account's (the login queues a library read, /api/me tells whether her library is read)
- * and Playback's (playing in a playlist looks up the playlist's source reference in Library).
+ * and Playback's, narrowly (playing in a playlist looks up the playlist's source reference with Library's queries).
  */
 final class DomainIsPlainPhpTest extends TestCase
 {
@@ -41,6 +41,15 @@ final class DomainIsPlainPhpTest extends TestCase
         self::assertNotEmpty($playback);
         foreach ($playback as $file) {
             self::assertSame([], self::namesStartingWith($file, ['App\\Library\\']), $file);
+        }
+
+        // Playback's UI reads Library's queries to play in a playlist (PlayController), and nothing else of Library.
+        $ui = self::files('Playback/UI');
+        self::assertNotEmpty($ui);
+        foreach ($ui as $file) {
+            $used = array_filter(self::namesStartingWith($file, ['App\\Library\\']), static fn (string $name): bool => !str_starts_with($name, 'App\\Library\\Application\\Query\\')
+                && !\in_array($name, ['App\\Library\\Application\\Port\\CurrentUser', 'App\\Library\\Domain\\PlaylistId'], true));
+            self::assertSame([], array_values($used), $file);
         }
     }
 
