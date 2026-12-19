@@ -1,9 +1,10 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { limitedText } from '../api/source-busy';
 import { PlayButtonComponent } from '../player/play-button.component';
 import { BpmComponent } from '../bpm/bpm.component';
 import { LabelChipsComponent } from './label-chips.component';
 import { otherEntryText, playlistRows } from './playlist-rows';
-import { SetStore } from './set.store';
+import { ChangeFailure, SetStore } from './set.store';
 import { TrackOptionsComponent } from './track-options.component';
 
 /**
@@ -23,7 +24,11 @@ import { TrackOptionsComponent } from './track-options.component';
         <button type="button" class="btn icon" aria-label="Refresh source playlist" [disabled]="store.refreshing()" (click)="store.refresh()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button></div>
       @if (store.refreshError(); as failure) {
         <p class="alert" role="alert">
-          Could not refresh the playlist.
+          @if (failure.retryAt; as retryAt) {
+            {{ limited(retryAt) }}
+          } @else {
+            Could not refresh the playlist.
+          }
           @if (failure.requestId; as requestId) {
             Request id: {{ requestId }}
           }
@@ -31,7 +36,7 @@ import { TrackOptionsComponent } from './track-options.component';
       }
       @if (store.changeError(); as failure) {
         <p class="alert" role="alert">
-          {{ message(failure.code) }}
+          {{ message(failure) }}
           @if (failure.requestId; as requestId) {
             Request id: {{ requestId }}
           }
@@ -135,9 +140,14 @@ export class SourcePlaylistComponent {
   /** Its items and other entries in Spotify's order: what the list shows, numbered as in Spotify. */
   protected readonly rowsOf = playlistRows;
   protected readonly text = otherEntryText;
+  protected readonly limited = limitedText;
 
-  protected message(code: string | null): string {
-    switch (code) {
+  /** Spotify limiting Flowkey until a named moment says so; otherwise the text of the code. */
+  protected message(failure: ChangeFailure): string {
+    if (failure.retryAt !== null) {
+      return limitedText(failure.retryAt);
+    }
+    switch (failure.code) {
       case 'change_refused':
         return 'Spotify refused the change. The playlist now shows what Spotify has.';
       case 'playlist_changed':

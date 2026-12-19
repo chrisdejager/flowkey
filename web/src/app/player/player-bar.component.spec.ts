@@ -303,6 +303,16 @@ describe('PlayerBarComponent', () => {
     expect(root().querySelector('.alert a')).toBeNull();
   });
 
+  it('says until when Spotify limits Flowkey, with the request id', async () => {
+    const retryAt = new Date();
+    retryAt.setHours(23, 59, 0, 0);
+    void store.play(trackD);
+    http.expectOne('/api/commands/play').flush({ error: 'source_unavailable', requestId: 'req-8', retryAt: retryAt.toISOString() }, { status: 503, statusText: 'Service Unavailable' });
+    await settle();
+
+    expect(text('.alert')).toBe('Spotify is limiting Flowkey right now; try again after 23:59. Request id: req-8');
+  });
+
   it('shows a failure without a request id', async () => {
     void store.play(trackD);
     http.expectOne('/api/commands/play').error(new ProgressEvent('error'));

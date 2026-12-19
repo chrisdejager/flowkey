@@ -31,6 +31,7 @@ final class FakeMusicSource implements MusicSource
 {
     private bool $refuseNext = false;
     private bool $busyNext = false;
+    private ?\DateTimeImmutable $busyUntil = null;
     private bool $refuseLoginNext = false;
 
     public function __construct(private readonly FakeSourceStore $store, private readonly LoggerInterface $logger)
@@ -43,10 +44,14 @@ final class FakeMusicSource implements MusicSource
         $this->refuseNext = true;
     }
 
-    /** Tests: the next call, whichever it is, throws SourceBusy, as Spotify's 429 does. */
-    public function busyNext(): void
+    /**
+     * Tests: the next call, whichever it is, throws SourceBusy, as Spotify's 429 does; with $until, as a 429 whose
+     * Retry-After names that moment (SourceBusy::$retryAt).
+     */
+    public function busyNext(?\DateTimeImmutable $until = null): void
     {
         $this->busyNext = true;
+        $this->busyUntil = $until;
     }
 
     /** Tests: the next call, whichever it is, throws LoginNoLongerAccepted, as Spotify's refused refresh does. */
@@ -172,7 +177,9 @@ final class FakeMusicSource implements MusicSource
             $this->busyNext = false;
             $this->logger->info('fake_source.busy');
 
-            throw new SourceBusy(1, 'The fake source is busy, as asked (busyNext).');
+            $until = $this->busyUntil;
+
+            throw new SourceBusy(null === $until ? 1 : max(1, $until->getTimestamp() - time()), 'The fake source is busy, as asked (busyNext).', retryAt: $until);
         }
     }
 

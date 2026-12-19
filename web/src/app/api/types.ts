@@ -195,6 +195,8 @@ export interface LabelPlaylistLink {
 export interface ApiError {
   readonly error: string;
   readonly requestId: string;
+  /** With `source_unavailable`, when the source named it: the moment Spotify limits Flowkey until (ISO 8601, UTC). */
+  readonly retryAt?: string;
 }
 
 /** POST /api/commands/refresh-source-playlist. */

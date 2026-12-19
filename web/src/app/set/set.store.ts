@@ -2,6 +2,7 @@ import { rememberPlaylist } from '../playlists/playlist-search';
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FlowkeyApi } from '../api/flowkey-api';
 import { errorCodeOf, requestIdOf } from '../api/request-id';
+import { retryAtOf } from '../api/source-busy';
 import { IndexStore } from '../index/index.store';
 import { FocusService } from '../player/focus.service';
 import { PlayerStore } from '../player/player.store';
@@ -12,8 +13,13 @@ export interface Failure {
   readonly requestId: string | null;
 }
 
+/** A failed call that needed Spotify (a refresh, a change): `retryAt` when Spotify limits Flowkey until that moment. */
+export interface SourceFailure extends Failure {
+  readonly retryAt: Date | null;
+}
+
 /** A failed change (insert or remove): the API's error code (playlist_changed, change_refused, …) and the request id. */
-export interface ChangeFailure extends Failure {
+export interface ChangeFailure extends SourceFailure {
   readonly code: string | null;
 }
 
@@ -51,7 +57,7 @@ export class SetStore {
   private readonly labelFilterState = signal<readonly string[]>([]);
   private readonly sortState = signal<SuggestionSort>('found');
   private readonly refreshingState = signal(false);
-  private readonly refreshFailure = signal<Failure | null>(null);
+  private readonly refreshFailure = signal<SourceFailure | null>(null);
   private readonly correctingState = signal(false);
   private readonly correctionFailure = signal<Failure | null>(null);
   /** The suggestions being loaded or shown: the latest load's answer counts, an older one is dropped; null when no track is selected. */
@@ -303,7 +309,7 @@ export class SetStore {
         this.playlistState.set(fresh);
       }
     } catch (failure: unknown) {
-      this.refreshFailure.set({ requestId: requestIdOf(failure) }); // the list stays, as after a failed refresh
+      this.refreshFailure.set({ requestId: requestIdOf(failure), retryAt: null }); // the list stays, as after a failed refresh
     }
   }
 
@@ -346,7 +352,7 @@ export class SetStore {
     try {
       await work(playlist);
     } catch (failure: unknown) {
-      this.refreshFailure.set({ requestId: requestIdOf(failure) });
+      this.refreshFailure.set({ requestId: requestIdOf(failure), retryAt: retryAtOf(failure) });
     } finally {
       this.refreshingState.set(false);
     }
@@ -396,7 +402,7 @@ export class SetStore {
       this.changingState.set(false);
       await then();
     } catch (failure: unknown) {
-      this.changeFailure.set({ code: errorCodeOf(failure), requestId: requestIdOf(failure) });
+      this.changeFailure.set({ code: errorCodeOf(failure), requestId: requestIdOf(failure), retryAt: retryAtOf(failure) });
       await this.open(playlistId);
       this.changingState.set(false);
     }

@@ -262,7 +262,7 @@ describe('SetStore, BPM correction', () => {
     http.expectOne('/api/playlists/p-1').flush({ error: 'internal_error', requestId: 'req-9' }, { status: 500, statusText: 'Server Error' });
     await correcting;
 
-    expect(store.refreshError()).toEqual({ requestId: 'req-9' });
+    expect(store.refreshError()).toEqual({ requestId: 'req-9', retryAt: null });
     expect(store.correctionError()).toBeNull();
     expect(store.playlist()?.items.map((i) => i.bpm)).toEqual([112.11, 56.06]); // the list stays
     expect(store.correcting()).toBe(false);

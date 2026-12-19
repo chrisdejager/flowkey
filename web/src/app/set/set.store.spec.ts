@@ -314,10 +314,22 @@ describe('SetStore', () => {
     http.expectOne('/api/playlists/p-1').flush({ ...playlist([item(0, 'Copper Wire')]), snapshotId: 's3' });
     await inserting;
 
-    expect(store.changeError()).toEqual({ code: 'change_refused', requestId: 'r-5' });
+    expect(store.changeError()).toEqual({ code: 'change_refused', requestId: 'r-5', retryAt: null });
     expect(store.playlist()?.snapshotId).toBe('s3');
     expect(store.changing()).toBe(false);
     expect(store.candidate()?.title).toBe('Basalt Choir');
+  });
+
+  it('a change Spotify limits keeps the moment it names', async () => {
+    await withACandidate();
+
+    const inserting = store.insert('below');
+    http.expectOne('/api/commands/insert-track').flush({ error: 'source_unavailable', requestId: 'r-6', retryAt: '2026-12-19T13:30:00+00:00' }, { status: 503, statusText: 'Service Unavailable' });
+    await settled();
+    http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Warm Field'), item(1, 'Copper Wire')]));
+    await inserting;
+
+    expect(store.changeError()).toEqual({ code: 'source_unavailable', requestId: 'r-6', retryAt: new Date('2026-12-19T13:30:00Z') });
   });
 
   it('a failure without a code keeps the request id and the next insert clears it', async () => {
@@ -328,7 +340,7 @@ describe('SetStore', () => {
     await settled();
     http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Warm Field'), item(1, 'Copper Wire')]));
     await failing;
-    expect(store.changeError()).toEqual({ code: null, requestId: null });
+    expect(store.changeError()).toEqual({ code: null, requestId: null, retryAt: null });
 
     void store.insert('below');
     expect(store.changeError()).toBeNull();
@@ -475,7 +487,7 @@ describe('SetStore', () => {
     http.expectOne('/api/playlists/p-1').flush({ ...playlist([item(0, 'Warm Field')]), snapshotId: 's3' });
     await removing;
 
-    expect(store.changeError()).toEqual({ code: 'change_refused', requestId: 'r-9' });
+    expect(store.changeError()).toEqual({ code: 'change_refused', requestId: 'r-9', retryAt: null });
     expect(store.playlist()?.snapshotId).toBe('s3');
     expect(store.changing()).toBe(false);
     expect(store.selected()).toBe(1);

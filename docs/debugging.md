@@ -46,8 +46,10 @@ sequenceDiagram
   `docker compose logs php | grep fake_player` shows exactly the commands the player bar sent: none on blur or focus.
 - On Spotify (`main`) the adapter logs every call instead, as `spotify.call` with `method`, `path` (ids and query, e.g.
   `/v1/playlists/<id>/items?limit=100`), `status`, `duration_ms` and, on a refusal whose body names one, Spotify's
-  `reason` (`NO_ACTIVE_DEVICE`, `PREMIUM_REQUIRED`, …); never a token, title or name. A `429` or `5xx`
-  becomes `SourceBusy` (its message names the call and status; `503 source_unavailable` in a web request), a `403` on a
+  `reason` (`NO_ACTIVE_DEVICE`, `PREMIUM_REQUIRED`, `QUOTA_EXCEEDED`, …), and on a `429` or `5xx` the seconds of its
+  `Retry-After` as `retry_after` when it sends one; never a token, title or name. A `429` or `5xx`
+  becomes `SourceBusy` (its message names the call and status; `503 source_unavailable` in a web request, with
+  `retryAt` when Spotify named a wait), a `403` on a
   playlist's items is "items not known"
   (the playlist is indexed without them), a player command refused with reason `NO_ACTIVE_DEVICE` is "no active
   device", a `403` on pause is "already paused" (done), a `401` refreshes her token once and sends the call again (two
@@ -80,6 +82,23 @@ sequenceDiagram
   channel, which the dev log leaves out. An exit code 137 means Docker killed it after `stop_grace_period`.
 - A busy source inside a read is waited out: `index.source_busy` (`retry_after`, `wait` 1 to 3) before each wait,
   never longer than 60 s at once. On `main` the `spotify.call` line before it has status `429`.
+- **Spotify blocks Flowkey.** Spotify's rate limit is per app, not per user: a `429` with a `Retry-After` blocks every
+  user, and the worker and php alike. A block looks like this in the log (php's or the worker's, whichever met it):
+
+  ```text
+  spotify.call {"method":"GET","path":"/v1/me/playlists?limit=50","status":429,"duration_ms":81,"reason":"QUOTA_EXCEEDED","retry_after":3600}
+  spotify.blocked {"until":"2026-12-19T13:14:56+00:00","retry_after":3600}
+  ```
+
+  Until that moment no call goes to Spotify, from either container: each one Flowkey would send logs
+  `spotify.call_skipped` (`call`, `blocked_until`) and is `SourceBusy` at once (a web request answers `503
+  source_unavailable` with `retryAt`, which the web shows as "Spotify is limiting Flowkey right now; try again after
+  HH:MM." in her time; a read fails with `source_busy`). So `grep -E 'spotify\.(blocked|call_skipped)'` shows when a
+  block began, until when it holds, and that nothing was sent meanwhile; the first `spotify.call` after `until` shows
+  whether Spotify lets Flowkey in again. The block itself is one row in `cache_items` (the cache pool
+  `spotify.block_cache`): `make psql`, then `select item_id, to_timestamp(item_time + item_lifetime) as blocked_until
+  from cache_items`. To end a block early (only when it is known to be over, e.g. after a test on a preview): `delete
+  from cache_items`.
 - The index sync logs its progress at info, so a long refresh is visibly not hung: `index.playlist_synced` per playlist
   that was added or changed (context `n`, `total`, `playlist` (its id in the source, never its name), `outcome`, `ms`;
   an unchanged playlist logs it at debug: every step walks past the playlists read before),

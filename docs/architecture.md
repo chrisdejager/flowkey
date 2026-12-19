@@ -102,7 +102,13 @@ flowchart LR
   out of the contexts): `SpotifyApi` calls the Web API with her access token from `AccessTokens` (refreshed under the
   account's row lock when it has expired), follows the `next` links of a list (only ones under
   `https://api.spotify.com/v1/`, so her token goes nowhere else), and turns a `429`, a `5xx` or a call that does not
-  get through into `SourceBusy` (`Shared\Application`, `503 source_unavailable`) with Spotify's `Retry-After`. `SpotifyMusicSource` reads her playlists (editable when hers or
+  get through into `SourceBusy` (`Shared\Application`, `503 source_unavailable`) with Spotify's `Retry-After`; with one,
+  `SourceBusy::$retryAt` names the moment and the 503 carries it as `retryAt` (ISO 8601, UTC). Spotify's rate limit is
+  per app, so a `429` with a `Retry-After` is a block for every user and process: `SpotifyBlock` keeps "blocked until"
+  in the cache pool `spotify.block_cache` (Symfony's `doctrine_dbal` adapter, table `cache_items`, shared by `php` and
+  `worker`), and until then `SpotifyApi` sends no call at all (`SourceBusy` with the seconds left and `retryAt`), so
+  Flowkey's own calls never make a block longer. The web shows "Spotify is limiting Flowkey right now; try again after
+  HH:MM." with it. `SpotifyMusicSource` reads her playlists (editable when hers or
   collaborative), their items from `/playlists/{id}/items` only (a `403` is `ItemsNotReadable`: the playlist is indexed
   with its items not known), Liked songs and snapshot ids; `SpotifyTrackMapper` turns an entry into a `SourceTrack`
   (`item` in a playlist, `track` in Liked songs; local files, episodes, tracks Spotify took away and empty (`null`)
@@ -412,7 +418,9 @@ old has stalled (its worker died and its message is gone: longer than a step and
 same transaction.
 
 `messenger_messages` is Messenger's own table for the Doctrine transport (migration `Version20261215000002`,
-`auto_setup` off); the worker reads queue `library_reads` from it. A `sync_run` row is the `LibraryRead` aggregate.
+`auto_setup` off); the worker reads queue `library_reads` from it. `cache_items` is the table of Symfony's `doctrine_dbal` cache
+adapter (migration `Version20261219000001`, the adapter's own columns), for the pool `spotify.block_cache`: one row
+while Spotify blocks Flowkey (`SpotifyBlock`), gone when the block has passed. A `sync_run` row is the `LibraryRead` aggregate.
 
 ## Flow
 
@@ -551,7 +559,9 @@ other `NotLoggedIn` (nobody acting) is a programming error and fails as `source_
   purge of fake data does), and `index.source_busy` per wait; `make worker-logs` follows it.
 - The fake adapters log every call at `info` (`fake_source.insert`, `fake_player.play`), so a session shows what
   Spotify would have received. The Spotify adapter logs every call as `spotify.call` (method, path with ids and query,
-  status, `duration_ms`); never a token, title or name.
+  status, `duration_ms`, on a `429` or `5xx` Spotify's `retry_after` in seconds); never a token, title or name. A block
+  logs `spotify.blocked` (`until`, `retry_after`) once, and each call it holds back `spotify.call_skipped` (`call`,
+  `blocked_until`).
 - Xdebug in trigger mode, on by default in dev; how to debug is in `docs/debugging.md`.
 - A problem is reproduced locally from the fixtures: `make fixtures` resets the fake source to the fixture state. On
   the VPS, `compose-deploy logs flowkey <branch>` (`main` for hers) with the request id from the error message finds
@@ -640,7 +650,7 @@ adapters, the fixture format, the host nginx config and the deploy.
    transport, consumed by the `worker` container; every other command stays synchronous.
 7. Errors: one exception → status + code map in `Library\UI` and `Playback\UI`: `playlist_changed` (409),
    `playlist_not_editable` (409), `playlist_holds_other_entries` (409), `change_refused` (409), `no_active_device` (409), `unknown_label` (404),
-   `label_name_taken` (409), `invalid_label_name` (400); `invalid_command` (400) for a command body of the wrong shape, `invalid_query` (400) for a bad query string, `not_logged_in` (401), `source_unavailable` (503) when the music source is busy or cannot be reached, and `unsupported_media_type` (415) for a POST that is not JSON (`Shared\UI`);
+   `label_name_taken` (409), `invalid_label_name` (400); `invalid_command` (400) for a command body of the wrong shape, `invalid_query` (400) for a bad query string, `not_logged_in` (401), `source_unavailable` (503) when the music source is busy or cannot be reached (with `retryAt` when it named the moment, phase 2 follow-up), and `unsupported_media_type` (415) for a POST that is not JSON (`Shared\UI`);
    `unknown_playlist` (404) and `no_item_at_position` (404) for a playlist or position that is not there.
 8. No authentication in phase 1; a fixed seeded user behind `CurrentUser`. Phase 2 replaces it with the Spotify
    login. Changed in phase 2 slice 1: Symfony Security with a custom authenticator for the callback, remember-me for a

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Shared\UI;
 
+use App\Shared\Application\SourceBusy;
 use App\Shared\Infrastructure\RequestId\RequestIdSubscriber;
 use App\Shared\UI\ApiExceptionSubscriber;
 use App\Shared\UI\ErrorCodeMap;
@@ -36,7 +37,7 @@ final class ApiExceptionSubscriberTest extends TestCase
         $library = new class implements ErrorCodeMap {
             public function map(): array
             {
-                return [\DomainException::class => [409, 'playlist_changed']];
+                return [\DomainException::class => [409, 'playlist_changed'], SourceBusy::class => [503, 'source_unavailable']];
             }
         };
         $this->log = new TestHandler();
@@ -98,6 +99,27 @@ final class ApiExceptionSubscriberTest extends TestCase
             self::assertSame($status, $event->getResponse()?->getStatusCode());
             self::assertSame(\sprintf('{"error":"%s","requestId":"abc-123"}', $code), $event->getResponse()->getContent());
         }
+    }
+
+    #[Test]
+    public function a_busy_source_that_named_its_moment_says_it_in_utc(): void
+    {
+        $event = $this->event('/api/commands/insert-track', new SourceBusy(3600, retryAt: new \DateTimeImmutable('2026-12-19T14:30:00.750000+01:00')));
+
+        $this->subscriber->onRefusal($event);
+
+        self::assertSame(503, $event->getResponse()?->getStatusCode());
+        self::assertSame('{"error":"source_unavailable","requestId":"abc-123","retryAt":"2026-12-19T13:30:00+00:00"}', $event->getResponse()->getContent());
+    }
+
+    #[Test]
+    public function a_busy_source_that_named_no_moment_answers_without_one(): void
+    {
+        $event = $this->event('/api/commands/insert-track', new SourceBusy(1));
+
+        $this->subscriber->onRefusal($event);
+
+        self::assertSame('{"error":"source_unavailable","requestId":"abc-123"}', $event->getResponse()?->getContent());
     }
 
     #[Test]

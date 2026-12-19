@@ -118,7 +118,7 @@ final readonly class SpotifyIdentityProvider implements IdentityProvider
         $startedAt = $this->log->start();
         $response = $this->spotifyAccounts->request('POST', 'api/token', ['body' => $form]);
         $status = $this->log->answered('POST', $response, $startedAt);
-        SpotifyBusy::check($status, $response, 'the '.$form['grant_type']);
+        SpotifyBusy::check($status, $response, 'the '.$form['grant_type'], $this->clock->now());
         if (200 !== $status) {
             // invalid_grant: the code was used or expired, or the refresh token was revoked.
             throw new LoginRefused(\sprintf('Spotify refused the %s: %s.', $form['grant_type'], self::error($response) ?? $status));
