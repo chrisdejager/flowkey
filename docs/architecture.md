@@ -85,7 +85,9 @@ flowchart LR
   with its row locked (`LibraryReadRepository::getLocked`: a run a request took over meanwhile refuses the page); the
   last page sets
   `playlists_total`. Then the steps walk the kept listing from `playlists_done` on, past the playlists that are
-  current, read the changed ones until the deadline, write the progress to the run after each playlist, and queue the
+  current, read the changed ones until the deadline, give every playlist of the listing its place in it, the
+  unchanged ones too (`playlist.source_position` through `LibraryOrderStore`: the picker's order, her library's; a
+  playlist no longer listed keeps its last place), write the progress to the run after each playlist, and queue the
   next `ReadLibrary` for the same run; the last step reads her Liked songs and marks the run done. A run that ends
   (done, failed, or taken over as stalled) keeps no listing: `DoctrineLibraryReadRepository::save` deletes it in the
   run's own transaction, and the
@@ -233,7 +235,7 @@ the protection against cross-site requests, as a cross-site form cannot send JSO
 | `POST /api/auth/logout` | Ends the session and the remember-me cookie; `204`. Records `app_user.logged_out_at`, which is in the remember-me signature and in `SecurityUser::isEqualTo`, so every other cookie and session of hers from before ends too |
 | `GET /api/me` | `{name, testData}`: who is logged in, whether this runs on fakes (the banner) |
 | `GET /api/sync` | Her latest library read `{state: queued\|running\|waiting\|done\|failed, playlistsDone, playlistsTotal, playlistsListed, likedSongs, finishedAt, error, resumesAt}` (`playlistsTotal` null until the listing of her playlists is whole, `playlistsListed` how many it holds so far; `error` `source_error`, `source_busy`, `stalled` or `login_required`; `resumesAt`, ISO 8601 in UTC, when a `waiting` read goes on); a read that has stalled shows as `failed` / `stalled`, so the header offers "Try again". `404` before the first. The header asks every 2 s while one is queued or running, and while it waits once a minute or at `resumesAt` when that is sooner (`readPollMs`); it says "Listing your playlists: N" while it lists, "Reading N of M playlists" after, and "Spotify asks Flowkey to wait; reading goes on at HH:MM." while it waits |
-| `GET /api/playlists?q=&offset=&limit=` | `{items, total}`: a page of her playlists (name, track count, editable), by name (case-insensitive, then name and id), those whose name holds `q` (case-insensitive, taken literally; none for all), from `offset` (default 0), `limit` 1–100 (default 20); `total` counts all that match. `?ids=a,b` (at most 20) gives those instead, in that order, leaving out what is not hers (the picker's recently opened ones). A bad value answers `400 invalid_query`. Plain SQL (`DbalPlaylistsQuery`); the index holds a playlist only once it is read with its items. Serves the picker and a label's link choice |
+| `GET /api/playlists?q=&offset=&limit=` | `{items, total}`: a page of her playlists (name, track count, editable), in her library's order (`source_position`, her place in the latest read's listing; playlists no read placed yet last, by name ignoring case, then name and id), those whose name holds `q` (case-insensitive, taken literally; none for all), from `offset` (default 0), `limit` 1–100 (default 20); `total` counts all that match. A `q` that is no UTF-8 or holds a NUL byte answers `400 invalid_query`. `?ids=a,b` (at most 20) gives those instead, in that order, leaving out what is not hers (the picker's recently opened ones). A bad value answers `400 invalid_query`. Plain SQL (`DbalPlaylistsQuery`); the index holds a playlist only once it is read with its items. Serves the picker and a label's link choice |
 | `GET /api/playlists/{id}` | One playlist with its snapshot id, `editable` (Flowkey may insert and remove) and `holdsOtherEntries` (hers, but read-only for a local file, an episode or a track Spotify removed), every item (position, its `sourcePosition` in Spotify, title, artists, key, BPM, duration, labels, found year, source reference) and its `otherEntries` (`sourcePosition`, `kind` `local_file`/`episode`/`unavailable`, `name`, `by`), shown as greyed rows between the items. Serves the source playlist and an opened playlist in mode Playlists |
 | `GET /api/playlists/{id}/items/{position}/suggestions?labels=…&sort=found\|release\|bpm` | Matches for the track at that position (Matching rules), each with its duration; a bad `labels` or `sort` answers `400 invalid_query` |
 | `GET /api/playlists/{id}/items/{position}/playlists` | The other playlists containing that track: name, first position (and its `sourcePosition`), track count, alphabetical |
@@ -357,6 +359,7 @@ erDiagram
         bool items_known "false for followed playlists"
         int track_count "every entry in the source, other entries too"
         bool holds_other_entries "a local file, episode or removed track: not changed"
+        int source_position "place in her library (latest listing), null until a read places it"
         int version "optimistic lock"
     }
     playlist_item {
@@ -586,7 +589,7 @@ sequenceDiagram
         Note over Worker,DB: once the listing is whole, the same step goes on reading
         Worker->>DB: the kept listing from playlists_done on
         Worker->>Worker: PlaylistIndexSync.readStep: changed playlists until the deadline
-        Worker->>DB: playlists_done after each playlist
+        Worker->>DB: each playlist's source_position + playlists_done after each playlist
         alt Spotify asks to wait longer than a minute (Retry-After)
             Worker->>DB: run waiting until resumes_at + the next ReadLibrary(runId) delayed until then (one transaction)
         else

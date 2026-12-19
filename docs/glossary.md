@@ -9,7 +9,7 @@ Domain terms as used in code and conversation. Keep in sync with the code.
 | Source reference | The id of a recording in one source (a Spotify track id). |
 | Playlist | An ordered list of source references in one source. |
 | Source playlist | The playlist the DJ has open and builds in. |
-| Picker | "Open a playlist" (`/`): her playlists that are read (the index holds a playlist only once it is read with its items), by name, the first 20 and "More" for the next, searched on the name by the server; without a query the recently opened ones first. While a library read runs it fills as the read goes on. |
+| Picker | "Open a playlist" (`/`): her playlists that are read (the index holds a playlist only once it is read with its items), in her library's order (as Spotify lists them, from the latest read), the first 20 and "More" for the next, searched on the name by the server; without a query the recently opened ones first. While a library read runs it fills as the read goes on. |
 | Selected track | The track in the source playlist the active mode is about. |
 | Candidate | The one track in Suggestions or an opened playlist the DJ is considering. |
 | Insert slot | A dashed row above or below the selected track that inserts the candidate there. |

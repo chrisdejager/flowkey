@@ -24,13 +24,14 @@ final readonly class DbalPlaylistsQuery implements PlaylistsQuery
 
     public function page(UserId $user, string $search, int $offset, int $limit): PlaylistPage
     {
-        // position() takes the search literally, where LIKE would read % and _ as wildcards.
+        // Her library's order (source_position), playlists no read placed yet last by name. position() takes the search
+        // literally, where LIKE would read % and _ as wildcards.
         $where = 'user_id = :user AND position(lower(:search) IN lower(name)) > 0';
         $parameters = ['user' => $user->toString(), 'search' => $search];
         /** @var list<array{id: string, name: string, track_count: int, editable: bool}> $rows */
         $rows = $this->connection->fetchAllAssociative(
             'SELECT id, name, track_count, '.PlaylistEditable::COLUMN.' AS editable FROM playlist WHERE '.$where
-            .' ORDER BY lower(name), name, id LIMIT :limit OFFSET :offset',
+            .' ORDER BY source_position NULLS LAST, lower(name), name, id LIMIT :limit OFFSET :offset',
             [...$parameters, 'limit' => $limit, 'offset' => $offset],
             ['limit' => ParameterType::INTEGER, 'offset' => ParameterType::INTEGER],
         );

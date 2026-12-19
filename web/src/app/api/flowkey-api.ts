@@ -30,7 +30,7 @@ export const PLAYLIST_PAGE_SIZE = 20;
 export class FlowkeyApi {
   private readonly http = inject(HttpClient);
 
-  /** A page of her playlists whose name holds the query (all for ''), by name, from the offset on. */
+  /** A page of her playlists whose name holds the query (all for ''), in her library's order, from the offset on. */
   playlists(query: string, offset: number, limit: number = PLAYLIST_PAGE_SIZE): Promise<PlaylistPage> {
     return firstValueFrom(this.http.get<PlaylistPage>('/api/playlists', { params: { q: query, offset, limit } }));
   }

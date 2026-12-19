@@ -28,7 +28,8 @@ use Psr\Log\LogLevel;
 /**
  * Sync 1 brings the index in line with the source: the playlists whose snapshot changed (with their items), her Liked
  * songs, found on, then key/BPM for the recordings that have none. A read lists her playlists once, page by page, and
- * reads the playlists of that listing (what changes in the source meanwhile, the next read sees). The worker reads in
+ * reads the playlists of that listing (what changes in the source meanwhile, the next read sees), each taking its place
+ * in that listing, the unchanged ones too (LibraryOrderStore). The worker reads in
  * steps (readStep), keeping the listing with the read, so a read of a big library reports its progress and a deploy
  * waits for one step at most; syncAll reads it in one go, its listing in memory. Sync 2
  * (syncOne) does the same for one playlist in her request, comparing its items too; ensureCurrent checks a playlist
@@ -51,6 +52,7 @@ final readonly class PlaylistIndexSync
         private LikedSongStore $likedSongs,
         private FoundOnStore $foundOn,
         private OtherEntryStore $otherEntries,
+        private LibraryOrderStore $libraryOrder,
         private AudioFeatureFill $audioFeatures,
         private Transaction $transaction,
         private UnitOfWork $unitOfWork,
@@ -109,6 +111,7 @@ final readonly class PlaylistIndexSync
             }
             $started = hrtime(true);
             $outcome = $this->playlist($user, $playlist);
+            $this->libraryOrder->place($user, $playlist->reference, $n);
             ++$outcomes[$outcome];
             if ('unchanged' !== $outcome) {
                 ++$moved;

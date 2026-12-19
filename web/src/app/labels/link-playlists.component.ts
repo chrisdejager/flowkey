@@ -97,8 +97,8 @@ export class LinkPlaylistsComponent {
   /** Her picks by id, in the order she picked them. */
   private readonly picked = signal<ReadonlyMap<string, PlaylistSummary>>(new Map());
 
-  /** The hits shown: none without a query; while the next query is on its way, those of the one before. */
-  protected readonly hits = computed(() => (this.trimmed() === '' ? [] : this.pages.items()));
+  /** The hits shown, only with a query: while the next query is on its way, those of the one before. */
+  protected readonly hits = this.pages.items;
   /** Her picks, minus what got linked since: the chips. */
   protected readonly chosenPlaylists = computed(() => [...this.picked().values()].filter((playlist) => !this.linkedIds().has(playlist.id)));
   protected readonly chosen = computed<ReadonlySet<string>>(() => new Set(this.chosenPlaylists().map((playlist) => playlist.id)));

@@ -3,8 +3,9 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { LibraryReadStatus, PlaylistPage, PlaylistSummary } from '../api/types';
+import { LibraryReadStatus, Me, PlaylistPage, PlaylistSummary } from '../api/types';
 import { IndexStore } from '../index/index.store';
+import { SessionStore } from '../session/session.store';
 import { REFILL_MS } from './playlist-pages';
 import { PlaylistPickerComponent } from './playlist-picker.component';
 import { rememberPlaylist } from './playlist-search';
@@ -231,13 +232,29 @@ describe('PlaylistPickerComponent', () => {
     expect(items()).toHaveLength(4);
   });
 
-  it('says how to get playlists when there are none', async () => {
+  async function logIn(me: Me): Promise<void> {
+    const loading = TestBed.inject(SessionStore).load();
+    http.expectOne('/api/me').flush(me);
+    await loading;
+  }
+
+  it('says how to load the sample when the test data holds no playlists', async () => {
+    await logIn({ name: 'Test DJ', testData: true });
     await open();
     await answer({ items: [], total: 0 });
 
     expect(items()).toEqual([]);
     expect(field()).toBeNull();
     expect(text()).toBe('Open a playlist | No playlists yet. Run make fixtures to load the sample.');
+  });
+
+  it('says her playlists show once her library is read when she has none', async () => {
+    await logIn({ name: 'Ilse', testData: false });
+    await open();
+    await answer({ items: [], total: 0 });
+
+    expect(field()).toBeNull();
+    expect(text()).toBe('Open a playlist | Your playlists show here once your library is read.');
   });
 
   it('shows the request id of a failed load from the error body', async () => {

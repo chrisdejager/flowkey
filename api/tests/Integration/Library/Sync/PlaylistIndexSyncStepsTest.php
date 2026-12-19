@@ -18,6 +18,7 @@ use App\Library\Domain\TrackReference;
 use App\Library\Infrastructure\Dbal\DbalAudioFeatureStore;
 use App\Library\Infrastructure\Dbal\DbalFoundOnStore;
 use App\Library\Infrastructure\Dbal\DbalOtherEntryStore;
+use App\Library\Infrastructure\Dbal\DbalLibraryOrderStore;
 use App\Library\Infrastructure\Dbal\DbalLikedSongStore;
 use App\Library\Infrastructure\Dbal\DbalRecordingStore;
 use App\Library\Infrastructure\Doctrine\DoctrinePlaylistRepository;
@@ -344,6 +345,7 @@ final class PlaylistIndexSyncStepsTest extends DatabaseTestCase
             new DbalLikedSongStore($connection),
             new DbalFoundOnStore($connection),
             new DbalOtherEntryStore($connection),
+            new DbalLibraryOrderStore($connection),
             new AudioFeatureFill(new FakeAudioFeatureProvider($this->source), new DbalAudioFeatureStore($connection), 2),
             new DbalTransaction($connection),
             new DoctrineUnitOfWork($this->entityManager()),

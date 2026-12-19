@@ -15,12 +15,12 @@ use PHPUnit\Framework\Attributes\Test;
 
 /**
  * GET /api/playlists: the playlists of the logged-in user, as indexed from the source by a library read, a page at a
- * time: `{ items, total }`, by name, searched on the name with `q`.
+ * time: `{ items, total }`, in her library's order (the source's listing), searched on the name with `q`.
  */
 final class ListPlaylistsTest extends ApiTestCase
 {
     #[Test]
-    public function lists_the_indexed_playlists_by_name_with_track_count_and_editable(): void
+    public function lists_the_indexed_playlists_in_her_library_s_order_with_track_count_and_editable(): void
     {
         $this->service(FakeSourceStore::class)->save(new FakeSourceState([
             new FakePlaylist('stilte_2026', 'Stilte 2026', true, 'snap-1', FakeSource::items(['t1', 't2', 't3'])),
@@ -38,9 +38,9 @@ final class ListPlaylistsTest extends ApiTestCase
         self::assertIsArray($playlists);
         self::assertSame(
             [
+                ['name' => 'Stilte 2026', 'trackCount' => 3, 'editable' => true],
                 ['name' => 'afterglow favourites', 'trackCount' => 1, 'editable' => false],
                 ['name' => 'Flowing 2025', 'trackCount' => 0, 'editable' => true],
-                ['name' => 'Stilte 2026', 'trackCount' => 3, 'editable' => true],
                 ['name' => 'With intro', 'trackCount' => 2, 'editable' => false],
             ],
             array_map(static fn (mixed $playlist): array => array_diff_key((array) $playlist, ['id' => true]), $playlists),
@@ -68,14 +68,14 @@ final class ListPlaylistsTest extends ApiTestCase
 
         $this->client->request('GET', '/api/playlists');
         self::assertSame(23, $this->json()['total']);
-        self::assertSame(array_map(self::setName(...), range(1, 20)), $this->names());
+        self::assertSame(array_map(self::setName(...), range(23, 4, -1)), $this->names());
 
         $this->client->request('GET', '/api/playlists?offset=20&limit=20');
         self::assertSame(23, $this->json()['total']);
-        self::assertSame(['Set 21', 'Set 22', 'Set 23'], $this->names());
+        self::assertSame(['Set 03', 'Set 02', 'Set 01'], $this->names());
 
         $this->client->request('GET', '/api/playlists?offset=1&limit=2');
-        self::assertSame(['Set 02', 'Set 03'], $this->names());
+        self::assertSame(['Set 22', 'Set 21'], $this->names());
     }
 
     #[Test]
@@ -87,7 +87,7 @@ final class ListPlaylistsTest extends ApiTestCase
 
         self::assertResponseIsSuccessful();
         self::assertSame(4, $this->json()['total']);
-        self::assertSame(['Set 21', 'Set 22', 'Set 23'], $this->names());
+        self::assertSame(['Set 22', 'Set 21', 'Set 20'], $this->names());
     }
 
     #[Test]
@@ -115,6 +115,8 @@ final class ListPlaylistsTest extends ApiTestCase
         yield 'id that is no id' => ['?ids=stilte'];
         yield 'empty ids' => ['?ids='];
         yield 'trailing comma' => ['?ids=019ab0c0-1111-7000-8000-000000000001,'];
+        yield 'search that is no UTF-8' => ['?q=%FF'];
+        yield 'search with a NUL byte' => ['?q=sti%00lte'];
         yield 'more than 20 ids' => ['?ids='.implode(',', array_fill(0, 21, '019ab0c0-1111-7000-8000-000000000001'))];
     }
 

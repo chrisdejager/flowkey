@@ -16,9 +16,9 @@ use Symfony\Component\Routing\Attribute\Route;
 
 /**
  * Her playlists to open as source playlist or to link to a label (name, track count, editable), a page at a time:
- * `{ items, total }`. `q` searches the name (case-insensitive), `offset` (default 0) and `limit` (1–100, default 20)
- * choose the page. `ids` (a comma-separated list of at most 20 playlist ids) asks for those instead, in that order: the
- * picker's recently opened ones. Anything else answers 400 invalid_query.
+ * `{ items, total }`, in her library's order. `q` searches the name (case-insensitive), `offset` (default 0) and `limit`
+ * (1–100, default 20) choose the page. `ids` (a comma-separated list of at most 20 playlist ids) asks for those instead,
+ * in that order: the picker's recently opened ones. Anything else answers 400 invalid_query.
  */
 #[Route('/api/playlists', name: 'list_playlists', methods: ['GET'])]
 final readonly class ListPlaylistsController
@@ -41,7 +41,7 @@ final readonly class ListPlaylistsController
 
         return new JsonResponse($this->playlists->page(
             $this->user->id(),
-            $request->query->getString('q'),
+            $this->search($request->query->getString('q')),
             $this->number($request, 'offset', 0, 0, \PHP_INT_MAX),
             $this->number($request, 'limit', self::DEFAULT_LIMIT, 1, self::MAX_LIMIT),
         ));
@@ -59,6 +59,14 @@ final readonly class ListPlaylistsController
         } catch (InvalidValue $invalid) {
             throw new InvalidQuery('ids is a comma-separated list of playlist ids.', previous: $invalid);
         }
+    }
+
+    /** Text to look for in the names: valid UTF-8 without a NUL byte, which the database refuses or cuts at. */
+    private function search(string $search): string
+    {
+        return mb_check_encoding($search, 'UTF-8') && !str_contains($search, "\0")
+            ? $search
+            : throw new InvalidQuery('q is text (UTF-8) without a NUL byte.');
     }
 
     private function number(Request $request, string $name, int $default, int $min, int $max): int

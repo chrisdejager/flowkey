@@ -4,6 +4,7 @@ import { Router, RouterLink } from '@angular/router';
 import { FlowkeyApi } from '../api/flowkey-api';
 import { PlaylistSummary } from '../api/types';
 import { IndexStore } from '../index/index.store';
+import { SessionStore } from '../session/session.store';
 import { PlaylistPages } from './playlist-pages';
 import { PlaylistSearchComponent } from './playlist-search.component';
 import { recentPlaylistIds } from './playlist-search';
@@ -37,8 +38,10 @@ import { recentPlaylistIds } from './playlist-search';
     } @else if (none()) {
       @if (index.refreshing()) {
         <p class="pad muted">Your playlists show here as they are read.</p>
-      } @else {
+      } @else if (session.me()?.testData) {
         <p class="pad muted">No playlists yet. Run <code>make fixtures</code> to load the sample.</p>
+      } @else {
+        <p class="pad muted">Your playlists show here once your library is read.</p>
       }
     } @else {
       <div class="search"><app-playlist-search [(query)]="query" [autofocus]="true" (submitted)="openFirst()" /></div>
@@ -99,6 +102,7 @@ import { recentPlaylistIds } from './playlist-search';
 export class PlaylistPickerComponent {
   protected readonly pages = inject(PlaylistPages);
   protected readonly index = inject(IndexStore);
+  protected readonly session = inject(SessionStore);
   private readonly api = inject(FlowkeyApi);
   private readonly router = inject(Router);
 

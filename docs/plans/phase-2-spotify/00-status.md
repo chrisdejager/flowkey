@@ -152,6 +152,9 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
   playlist's card head keeps "N tracks" counting every entry, the number Spotify shows.
 - 2026-12-19 (Chris): follow-up slices F2–F4 go together on branch `phase-2-spotify/large-libraries`, one pull request
   to `main` after F4; PR 31 (F1) stays on its own.
+- 2026-12-19 (Chris, F4 review): the picker (its list and its search hits) follows her library's order, Spotify's
+  listing, as she works most with her recent sets; each read keeps every listed playlist's place
+  (`playlist.source_position`), a playlist no longer listed keeps its last place.
 
 ## Assumptions and open questions
 - Open (Chris): basic auth for the previews only — per-environment auth in compose-deploy, or previews stay public (*Resume here*, 3).

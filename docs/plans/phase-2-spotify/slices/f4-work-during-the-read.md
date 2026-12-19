@@ -11,12 +11,19 @@ on `phase-2-spotify/large-libraries`, after F1–F3.
 Backend (`api/`):
 
 - **`GET /api/playlists?q=&offset=&limit=`** → `{ items, total }` (`ListPlaylistsController`): a page of her playlists
-  (name, track count, editable, as before), in the order of before (by `lower(name)`, then `name`, then `id`), those
-  whose name holds `q` (case-insensitive; `position(lower(q) IN lower(name))`, so `%` and `_` are taken literally),
+  (name, track count, editable, as before), in her library's order (review: `source_position`, then for playlists no
+  read placed yet `lower(name)`, `name`, `id`), those whose name holds `q` (case-insensitive; `position(lower(q) IN lower(name))`, so `%` and `_` are taken literally),
   from `offset` (default 0), `limit` 1–100 (default 20); `total` counts all that match. `?ids=a,b,…` (at most 20) gives
   those playlists instead, in that order, leaving out an id that is not hers: the picker's recently opened ones. A bad
-  value answers `400 invalid_query`. Plain SQL in `DbalPlaylistsQuery` (`page`, `byIds`; `forUser` is gone), the page
+  value answers `400 invalid_query`, also a `q` that is no UTF-8 or holds a NUL byte (review: the database refused the
+  one with a 500 and cut the search at the other). Plain SQL in `DbalPlaylistsQuery` (`page`, `byIds`; `forUser` is gone), the page
   type `PlaylistPage` in `Library\Application\Query`.
+- **Her library's order** (review, Chris 2026-12-19): migration `Version20261219000004` adds `playlist.source_position`;
+  `PlaylistIndexSync` gives every playlist of a read's listing its place (`LibraryOrderStore::place`, plain SQL in
+  `DbalLibraryOrderStore`), the unchanged ones too, right after it walks past or reads one and before the progress
+  moves on, so a step that stops in between places it again. Outside the `Playlist` aggregate: placing every playlist
+  on every read would otherwise load and version each one. The fake's listing order (the fixtures' manifest, then the
+  extra playlists) gives the place.
 - **The index holds only fully read playlists** (checked, nothing to change): `PlaylistIndexSync::index` writes a
   playlist with its items, recordings and found-on in one transaction, so during a first read the picker sees only
   playlists read whole, and during a refresh a changed playlist is the old version until its new one commits.
@@ -60,11 +67,13 @@ Frontend (`web/`):
   shown. The mark is `refreshes/playlistsDone` of the read the header follows, so the list fills as playlists are read
   and once more when the read ends. Without a query the recently opened ones come first ("Recently opened", fetched
   with `?ids=`), then "All playlists". While a read runs: "The list fills as your library is read."; with no playlist
-  read yet, "Your playlists show here as they are read." instead of the search field. A failed load is an alert above
+  read yet, "Your playlists show here as they are read." instead of the search field; with none and no read on its
+  way, "Your playlists show here once your library is read.", and only on test data the `make fixtures` hint (review). A failed load is an alert above
   the list (the list stays).
 - **Linking playlists to a label** (`LinkPlaylistsComponent`): searched on the server through its own `PlaylistPages`,
   the first 20 hits and "More"; "Select all" takes the hits shown; her picks are kept with their names (chips in the
-  order she picked them, and linked in that order). `LabelsStore` no longer loads all her playlists.
+  order she picked them, and linked in that order). `LabelsStore` no longer loads all her playlists. The hits shown
+  are `PlaylistPages.items` as they are (review: the template shows them only with a query).
 - **Header polling** (`IndexStore`, `readPollMs`): every 2 s while a read is queued or runs; while it waits, at the
   moment it goes on when that is within a minute (never sooner than 2 s), else once a minute; a `resumesAt` it cannot
   read counts as a minute. Stops when done or failed, as before.
@@ -116,8 +125,9 @@ polling, the bare login screen), `docs/glossary.md` (*Picker*, *Library read*), 
 - `GET /api/playlists` also takes `ids` (the recently opened ones), and a label's link choice is paged too ("More"):
   the plan names only the picker's paging.
 - `GET /api/me` loses `library`, and `CallPacer` moves from `App\Spotify` to `Shared\Infrastructure` (not in the plan).
-- The plan's *Product* 2 ("all playlists, in Spotify's order") is not the picker's order: the brief said to keep the
-  current order (by name), and the index keeps no Spotify position. Open question below.
+- The plan's *Product* 2 ("all playlists, in Spotify's order"): first built by name as the brief said; after the review
+  (Chris's answer) the picker follows her library's order, which needed `playlist.source_position` (a migration the
+  plan did not name).
 
 ## Known gaps
 
@@ -125,12 +135,16 @@ polling, the bare login screen), `docs/glossary.md` (*Picker*, *Library read*), 
   out) or, if one was deleted meanwhile, skip one until the next first page.
 - The search sends a request per keystroke (no debounce); fine for one DJ.
 - The mockup `mockups/first-sync.html` still shows the waiting screen: it is the Gate 1 record, not changed.
+- "More" clicked while a refill of the first page is on its way is dropped: she clicks again.
+- After a failed first page for a query, typing the same query again does not retry (a changed query does).
+- In the link choice the previous query's hits stay clickable for the milliseconds until the new answer comes.
+- A playlist she removed from her library keeps its last place (and stays in the index) until the index learns to drop
+  it; it can share that place with another one, then the name decides.
 
-## Open question
+## Open question → decided
 
-- The plan's *Product* 2 says "all playlists, in Spotify's order"; the picker keeps its order by name (the brief:
-  keep the current order). Spotify's order would need the listing's place kept per playlist in the index. Chris to
-  decide whether the picker should follow Spotify's order.
+- The picker's order (open at the first report): Chris, 2026-12-19: her library's order, Spotify's listing, for the
+  list and its search hits. Built in the review commit.
 
 ## Proof
 
@@ -151,3 +165,9 @@ search), `labels.store.spec.ts`; Playwright `first-login.spec.ts`.
 Fast checks during the slice: PHPUnit 962 green, Behat 15 scenarios, PHPStan max clean, CRAP all below 10, Infection
 100% MSI on the changed files (241 mutants), Vitest green, ng build and lint clean, Stryker logic 100%, `make e2e` 3
 passed. The full run on the final commit is in the report to the orchestrator.
+
+Review commit, test first: `PlaylistIndexSyncTest` (every read places each listed playlist, the unchanged ones too; one
+no longer listed keeps its place), `DbalLibraryOrderStoreTest`, `DbalPlaylistsQueryTest` (her library's order, the
+unplaced ones last by name, search hits in that order), `ListPlaylistsTest` (source order; `q=%FF` and a NUL byte
+answer 400), `playlist-picker.component.spec.ts` (the `make fixtures` hint only on test data, the neutral text
+otherwise).

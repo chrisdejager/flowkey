@@ -9,7 +9,7 @@ export interface PlaylistSummary {
   readonly editable: boolean;
 }
 
-/** GET /api/playlists: a page of her playlists (by name, those that match `q`), and how many match in all. */
+/** GET /api/playlists: a page of her playlists (in her library's order, those that match `q`), and how many match in all. */
 export interface PlaylistPage {
   readonly items: readonly PlaylistSummary[];
   readonly total: number;

@@ -23,6 +23,7 @@ use App\Library\Infrastructure\Dbal\DbalAudioFeatureStore;
 use App\Library\Infrastructure\Dbal\DbalLibraryReadListing;
 use App\Library\Infrastructure\Dbal\DbalFoundOnStore;
 use App\Library\Infrastructure\Dbal\DbalOtherEntryStore;
+use App\Library\Infrastructure\Dbal\DbalLibraryOrderStore;
 use App\Library\Infrastructure\Dbal\DbalLikedSongStore;
 use App\Library\Infrastructure\Dbal\DbalRecordingStore;
 use App\Library\Infrastructure\Doctrine\DoctrinePlaylistRepository;
@@ -402,6 +403,7 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
             new DbalLikedSongStore($connection),
             new DbalFoundOnStore($connection),
             new DbalOtherEntryStore($connection),
+            new DbalLibraryOrderStore($connection),
             new AudioFeatureFill($provider ?? new FakeAudioFeatureProvider($this->source), new DbalAudioFeatureStore($connection), 50),
             new DbalTransaction($connection),
             new DoctrineUnitOfWork($this->entityManager()),

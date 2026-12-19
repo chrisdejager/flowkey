@@ -12,7 +12,7 @@ use App\Shared\Domain\UserId;
 interface PlaylistsQuery
 {
     /**
-     * A page of the user's indexed playlists, by name (case-insensitive), from $offset on: those whose name holds
+     * A page of the user's indexed playlists, in her library's order, from $offset on: those whose name holds
      * $search (case-insensitive; '' for all). The index holds a playlist only once it is read with its items.
      */
     public function page(UserId $user, string $search, int $offset, int $limit): PlaylistPage;
