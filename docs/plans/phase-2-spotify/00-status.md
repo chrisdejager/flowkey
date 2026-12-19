@@ -25,6 +25,25 @@ describes the phase's architecture. Left to close the phase:
    fix `docs/deploy.md` (*Basic auth*, step 4), `docs/architecture.md` (basic-auth bullet), the header of
    `compose.deploy.yml` and `docs/external/README.md`: they still say the htpasswd exists and covers `main`.
 
+4. Chris's points after the merge (2026-12-19), not started; order: the read failure first, then the list, then
+   open source and the demo together (both need a made-up sample library):
+   - **Read failure**: reading her library fails (fine at first, not on the refresh after it; her girlfriend's
+     ~10,000 playlists fail fast); the frontend shows a general error. Chris pastes the worker's logs from `main`.
+     Suspects: every step lists all playlists again (200 calls per step at 10,000, so Spotify answers 429), or one
+     playlist Spotify returns in an unexpected shape (`UnexpectedSpotifyAnswer`, `source_error`).
+   - **Playlist list**: always the first 20 with "More", also while searching.
+   - **Open source**: no business model, so open source. Needs: a licence (MIT or AGPL), `fixtures/library-sample`
+     replaced (an export of her real playlists, also in the history: her consent, or made-up data and a clean history),
+     a README for others (each self-hoster brings their own Spotify app: Development Mode allows 5 users), a secrets
+     scan of the history.
+   - **Demo**: a public demo on the VPS, on fakes with made-up data, of the latest version; `flowkey.chrisdejager.nl`
+     stays for invitees. Open: domain, `main` or the latest release, a nightly reset.
+   - **Player sync on focus**: when the window gets focus back, read once what Spotify plays and update the bar (no
+     polling; changes the "one-way remote control" rule in AGENTS.md). Open: a track not in the library (proposal: its
+     title and artist from Spotify, "Not in your library"), and whether a known playlist opens.
+   - **Error tracking**: Sentry later (SaaS, EU), for errors in Symfony and Angular with the request id; centralised
+     logs (Loki) only if needed, per server.
+
 Work goes in one git worktree on a local branch (`docs/debugging.md`, *A slice in a git worktree*); the orchestrator
 fast-forwards the session branch to it. In this cloud session `pecl` answers `426` through the proxy, so a local build
 of the php dev image needs the workaround in the [follow-up log](slices/followup-pcntl.md); CI builds it as it is.
