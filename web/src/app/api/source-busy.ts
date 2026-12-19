@@ -33,11 +33,14 @@ export function limitedText(retryAt: Date, now: Date = new Date()): string {
  * answer yet).
  */
 export function waitingText(read: LibraryReadStatus | null, now: Date = new Date()): string | null {
-  const resumesAt = read?.state === 'waiting' && read.resumesAt !== null ? momentOf(read.resumesAt) : null;
+  if (read?.state !== 'waiting' || read.resumesAt === null) {
+    return null;
+  }
+  const resumesAt = momentOf(read.resumesAt);
   if (resumesAt === null) {
     return null;
   }
-  const why = read?.waitReason === 'budget' ? 'Daily Spotify budget used' : 'Spotify asks Flowkey to wait';
+  const why = read.waitReason === 'budget' ? 'Daily Spotify budget used' : 'Spotify asks Flowkey to wait';
   return `${why}; reading goes on at ${momentText(resumesAt, now)}.`;
 }
 
