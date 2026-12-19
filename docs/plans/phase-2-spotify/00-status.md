@@ -16,9 +16,14 @@ describes the phase's architecture. Left to close the phase:
 1. Done 2026-12-16: the full mutation run (`make infection-all`, `make fe-mutation-all`, what `quality` with
    `full=true` adds), locally. Backend 100% MSI on `18e4074` (one mutant in `SystemSleeper` was caught only half the
    time, its test now calls twenty times; Infection gets 512M); frontend logic 100%, screens 98.8% (reported only).
-2. Before `main` leaves the fakes, Chris: the Spotify dashboard and `flowkey--main.env` (`docs/deploy.md`), and a
-   choice on basic auth. compose-deploy has one htpasswd per repo, so `main` cannot drop it alone yet: add
-   per-environment auth to compose-deploy, or keep basic auth in front of the Spotify login on `main`.
+2. PR 30 merged into `main` on 2026-12-19. Before `main` runs on Spotify, Chris: the Spotify dashboard and
+   `flowkey--main.env` (`docs/deploy.md`, *Spotify, before `main` leaves the fakes*), then a redeploy of `main`.
+3. Basic auth (checked 2026-12-19): no htpasswd on the server, so `main` **and** every preview are public (200, no
+   prompt). Chris wants it on the previews and off on `main`, but compose-deploy installs its one htpasswd per repo
+   into every instance (`bin/compose-deploy` ~274, `docs/reference.md`: "every preview and environment"). Open:
+   per-environment auth in compose-deploy (its repo, `chrisdejager/compose-deploy`), or previews stay public. Then
+   fix `docs/deploy.md` (*Basic auth*, step 4), `docs/architecture.md` (basic-auth bullet), the header of
+   `compose.deploy.yml` and `docs/external/README.md`: they still say the htpasswd exists and covers `main`.
 
 Work goes in one git worktree on a local branch (`docs/debugging.md`, *A slice in a git worktree*); the orchestrator
 fast-forwards the session branch to it. In this cloud session `pecl` answers `426` through the proxy, so a local build
@@ -109,4 +114,4 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
   playlist's card head keeps "N tracks" counting every entry, the number Spotify shows.
 
 ## Assumptions and open questions
-- Open (Chris): basic auth on `main` — per-environment auth in compose-deploy, or keep it in front of the Spotify login (see *Resume here*).
+- Open (Chris): basic auth for the previews only — per-environment auth in compose-deploy, or previews stay public (*Resume here*, 3).
