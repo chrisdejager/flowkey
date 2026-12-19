@@ -27,7 +27,8 @@ describes the phase's architecture. Left to close the phase:
 
 4. Chris's points after the merge (2026-12-19), not started; order: the read failure first, then the list, then
    open source and the demo together (both need a made-up sample library):
-   - **Read failure**: reading her library fails (fine at first, not on the refresh after it; her girlfriend's
+   - **Read failure** (cause found in the logs: Spotify blocks the whole app, `429 QUOTA_EXCEEDED`; plan for Chris's
+     approval: [05-followup-large-libraries.md](05-followup-large-libraries.md)): reading her library fails (fine at first, not on the refresh after it; her girlfriend's
      ~10,000 playlists fail fast); the frontend shows a general error. Chris pastes the worker's logs from `main`.
      Suspects: every step lists all playlists again (200 calls per step at 10,000, so Spotify answers 429), or one
      playlist Spotify returns in an unexpected shape (`UnexpectedSpotifyAnswer`, `source_error`).
