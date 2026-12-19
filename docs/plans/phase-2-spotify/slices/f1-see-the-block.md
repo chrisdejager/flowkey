@@ -14,24 +14,27 @@ Backend (`api/`):
   when it sends them; not on a success or another refusal, and not when the header is a date (Spotify sends seconds).
   `SpotifyBusy::retryAfter()` reads the header for both the log and `SourceBusy`. The identity provider's token calls
   go through the same log, so a rate-limited refresh logs it too.
-- **`SpotifyBlock`** (`App\Spotify`), a collaborator of `SpotifyApi`: after every answer, a `429` with a `Retry-After`
-  of at least a second stores "blocked until" (now + seconds) in the cache pool `spotify.block_cache`
+- **`SpotifyBlock`** (`App\Spotify`), a collaborator of `SpotifyApi`: after every answer, a `429` stores "blocked
+  until" (now + its `Retry-After`, or 30 s when it names none; rounded up to a whole second) in the cache pool
+  `spotify.block_cache`
   (`config/packages/cache.yaml`, Symfony's `doctrine_dbal` adapter on the app's own connection: shared by `php` and
   `worker`, no new service, no new dependency). Before every call (`get`, `send`, `put`, every page of a list)
   `SpotifyApi` asks it first: during a block the call is `SourceBusy` with the seconds left (rounded up) and `retryAt`,
   without a request and without refreshing her token, so Flowkey's own calls never make a block longer. A shorter block
-  never ends a longer one (php and worker can meet 429s at once). The item expires at the block's end. Logs:
-  `spotify.blocked` (`until`, `retry_after`) when a block is stored, `spotify.call_skipped` (`call`, `blocked_until`)
-  per call held back.
+  does not end a longer one (php and worker can meet 429s at once). The item expires at the block's end: the adapter
+  then no longer hands it out, but its row stays in `cache_items` until the next block replaces it. Logs:
+  `spotify.blocked` (`until`, `seconds`, `default`) when a block is stored, `spotify.call_skipped` (`call`,
+  `blocked_until`) per call held back.
 - **Table `cache_items`**: migration `Version20261219000001`, the columns of the adapter's own `createTable()` on
   PostgreSQL. A migration and not the adapter's table creation on first write: the project changes its schema only
   through migrations (as for `messenger_messages`, `auto_setup` off). Tests empty it with the rest
   (`tests/Support/Database.php`), so no block leaks from one test to the next; unit tests use an `ArrayAdapter` on the
   test's `MockClock`.
-- **`SourceBusy::$retryAt`** (nullable): the moment the source named. `SpotifyBusy::check` sets it when Spotify sent
-  a `Retry-After` (now + the wait), `SpotifyBlock` to the block's end. The 503 body (`ApiExceptionSubscriber`, the
-  `Shared\UI` refusal path; the status map `SharedErrorCodes` is unchanged) gets `retryAt` in ISO 8601, UTC
-  (`2026-12-19T13:30:00+00:00`) when it is known, nothing otherwise.
+- **`SourceBusy::$retryAt`** (nullable): the moment the source named. `SpotifyBusy::check` sets it for every `429` (its
+  wait, or the 30 s default) and for a `5xx` with a `Retry-After`, rounded up to a whole second; `SpotifyBlock` sets it
+  to the block's end. The 503 body (`ApiExceptionSubscriber`, the `Shared\UI` refusal path; the status map
+  `SharedErrorCodes` is unchanged) gets `retryAt` in ISO 8601, UTC (`2026-12-19T13:30:00+00:00`), also rounded up to
+  the second, when it is known, nothing otherwise.
 - **`FakeMusicSource::busyNext(?until)`**: with a moment, the next call is `SourceBusy` with that `retryAt`, as a 429
   with a `Retry-After`. Only for the API test of `retryAt`; the fake's preview "busy mode" stays with F2.
 
@@ -50,14 +53,22 @@ what a block looks like in the log, how to see its end in `cache_items`, how to 
 ## Decisions
 
 - **Only a 429 blocks.** A `5xx` with a `Retry-After` is Spotify failing, not a per-app limit; it gives `retryAt` on
-  its own `SourceBusy` but blocks nothing. A 429 without a `Retry-After` (or with `0`) blocks nothing: there is no
-  moment to wait for.
-- **`retryAt` only when Spotify named it.** A 5xx without the header, or an unreachable Spotify, keeps the old 503
+  its own `SourceBusy` but blocks nothing.
+- **A 429 that names no wait blocks for 30 s** (no `Retry-After`, `0`, or a date form; orchestrator's decision after
+  the review): Spotify's rate limit is a rolling 30-second window, and Flowkey must never keep calling on a bare 429 as
+  `main` did. Its `SourceBusy` waits 30 s too (a read's busy-wait sleeps it out instead of hitting the block after 1 s),
+  with that `retryAt`. `spotify.call` still logs only what Spotify sent (no `retry_after`); `spotify.blocked` says
+  `"default": true`.
+- **`retryAt` only when there is a moment.** A 5xx without the header, or an unreachable Spotify, keeps the old 503
   without `retryAt` (its `retryAfterSeconds` of 1 is a guess, not a moment to show her).
+- **Moments are rounded up to a whole second** where they are stored (`SpotifyBlock`) and where they are named (the
+  503), so the log, the cache and the 503 agree, and a retry at the second named never meets the block (review: the
+  block ending at 14:30:00.6 while the 503 said 14:30:00).
 - **The time is rounded up to the minute** (14:30:20 → "14:31"), so the time she reads is never early; **the date is
   added when the moment is not today** ("14:30 on 20 Dec"): a daily quota (the plan's *Open* question) would otherwise
   say a time that has already passed today.
-- **The block is checked before her token is read**, so a block also holds back a token refresh it would need.
+- **The block is checked before her token is read**, so a block also holds back a token refresh it would need
+  (`SpotifyApiTest::a_block_holds_back_the_refresh_of_an_expired_token_too`).
 
 ## Deviations from the plan
 
@@ -71,6 +82,10 @@ what a block looks like in the log, how to see its end in `cache_items`, how to 
 
 ## Known gaps
 
+- `SpotifyBlock` reads the stored moment and then saves the new one, not atomically: two 429s at the same moment in php
+  and the worker with different waits can let the shorter overwrite the longer. The harm is at most one call too early
+  (which meets a 429 again and stores the longer block). Noted, not fixed (review, 2026-12-19).
+
 - `SpotifyIdentityProvider` talks to Spotify outside `SpotifyApi`: the token exchange and refresh go to the accounts
   service (a separate service, so not checked against the block), and the profile at login is one `GET /v1/me` that
   neither checks nor stores a block. A login during a block therefore sends that one call (and fails as before, "could
@@ -78,18 +93,16 @@ what a block looks like in the log, how to see its end in `cache_items`, how to 
 
 ## Proof
 
-Test first throughout. New and changed tests: `SpotifyBlockTest` (block, remaining seconds, end, shared pool, a
-shorter block, expiry, answers that block nothing), `SpotifyApiTest` (`retry_after` per status, `retryAt` per status,
-no request during a block from another instance on the same pool, calls go again at its end, the skipped-call log),
-`SpotifyBlockStorageTest` (integration: the row in `cache_items`, seen after a kernel reboot, emptied by the test
-reset), `ApiExceptionSubscriberTest` and `InsertTrackTest` (`retryAt` in the 503, UTC; none without it),
-`FakeMusicSourceTest`; Vitest `source-busy.spec.ts`, the stores' and the components' specs (set page change and
-refresh, player bar).
+Test first throughout. New and changed tests: `SpotifyBlockTest` (block, rounding up to a whole second, remaining
+seconds, end, shared pool, a shorter block, expiry, the 30 s default for a 429 without a wait, answers that block
+nothing), `SpotifyApiTest` (`retry_after` per status, `retryAt` per status and rounded up, no request during a block
+from another instance on the same pool, no refresh of an expired token during a block, calls go again at its end, the
+skipped-call log), `SpotifyBlockStorageTest` (integration: the row in `cache_items`, seen after a kernel reboot,
+emptied by the test reset), `ApiExceptionSubscriberTest` (`retryAt` in UTC, rounded up) and `InsertTrackTest`
+(`retryAt` in the 503; none without it), `FakeMusicSourceTest`; Vitest `source-busy.spec.ts`, the stores' and the
+components' specs (set page change and refresh, player bar).
 
-Fast checks during the slice: PHPUnit 869 green, PHPStan max clean, Infection on the changed PHP files 100% MSI (344
-mutants; one equivalent mutant in `SpotifyBusy` removed by writing the wait as `null === $retryAfter ? 1 : …`); Vitest
-434 green, `ng lint` clean, strict build, Stryker logic 100% (`source-busy.ts`, `set.store.ts`, `player.store.ts`),
-screen components' changed lines 100%.
-
-Full run on the final commit: see the report to the orchestrator (`make quality INFECTION_BASE=claude/modest-davinci-uerrrt`,
-`make e2e`).
+First commit (`1115e1f`): `make quality INFECTION_BASE=claude/modest-davinci-uerrrt` green (PHPUnit 869, PHPStan max,
+CRAP all below 10, Infection 100% MSI on 344 mutants, Behat 15/15, Vitest 434, Stryker logic 100%, screens' changed
+lines 4/4 killed, Mermaid parses) and `make e2e` 2/2. The review fixes come in a second commit; its full run is in the
+report to the orchestrator.

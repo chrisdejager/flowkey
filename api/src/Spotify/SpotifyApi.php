@@ -16,8 +16,9 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
 /**
  * Spotify's Web API on behalf of the acting user: her access token as the bearer (AccessTokens refreshes it when it
  * has expired), every page of a list over its `next` links, a log line per call (SpotifyCallLog). A 429 or 5xx is
- * SourceBusy with Spotify's Retry-After; a 429 with one blocks every call until then (SpotifyBlock), in every process,
- * so a call during the block is SourceBusy without going to Spotify. A 401 refreshes her token once (AccessTokens::refreshedAfter) and sends the
+ * SourceBusy with Spotify's Retry-After; a 429 blocks every call until then (or for 30 s when it names no wait:
+ * SpotifyBlock), in every process, so a call during the block (her token's refresh included) is SourceBusy without
+ * going to Spotify. A 401 refreshes her token once (AccessTokens::refreshedAfter) and sends the
  * call again; a refused refresh or a second 401 is LoginNoLongerAccepted: Spotify no longer accepts her login (she
  * removed Flowkey's access in her account), so she has to log in again. Another refusal is SpotifyRefused.
  */

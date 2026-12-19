@@ -120,8 +120,10 @@ final class SpotifyApiTest extends TestCase
     public static function busy(): iterable
     {
         yield 'rate limited' => [429, ['retry-after' => '7'], 7, '2026-12-15T10:00:07+00:00'];
-        yield 'rate limited without a wait' => [429, [], 1, null];
-        yield 'rate limited with no wait at all' => [429, ['retry-after' => '0'], 1, '2026-12-15T10:00:01+00:00'];
+        yield 'rate limited without a wait: Spotify\'s 30-second window' => [429, [], 30, '2026-12-15T10:00:30+00:00'];
+        yield 'rate limited with no wait at all' => [429, ['retry-after' => '0'], 30, '2026-12-15T10:00:30+00:00'];
+        yield 'rate limited with a date' => [429, ['retry-after' => 'Wed, 21 Oct 2026 07:28:00 GMT'], 30, '2026-12-15T10:00:30+00:00'];
+        yield 'a server error with no wait at all' => [502, ['retry-after' => '0'], 1, '2026-12-15T10:00:01+00:00'];
         yield 'a server error' => [500, [], 1, null];
         yield 'unavailable' => [503, ['retry-after' => '30'], 30, '2026-12-15T10:00:30+00:00'];
     }
@@ -208,6 +210,40 @@ final class SpotifyApiTest extends TestCase
 
         $clock->sleep(2400);
         self::assertSame('her-spotify-id', $other->get('me')['id']);
+    }
+
+    #[Test]
+    public function the_moment_a_busy_answer_names_is_rounded_up_to_a_whole_second(): void
+    {
+        $clock = new MockClock('2026-12-19T13:29:59.250000+00:00');
+
+        try {
+            SpotifyTesting::api([SpotifyTesting::json([], 503, ['retry-after' => '1'])], clock: $clock)->get('me');
+            self::fail('A busy Spotify should be SourceBusy.');
+        } catch (SourceBusy $busy) {
+            self::assertEquals(new \DateTimeImmutable('2026-12-19T13:30:01+00:00'), $busy->retryAt);
+        }
+    }
+
+    #[Test]
+    public function a_block_holds_back_the_refresh_of_an_expired_token_too(): void
+    {
+        $clock = new MockClock('2026-12-15T10:00:00+00:00');
+        $blocks = new ArrayAdapter(clock: $clock);
+        try {
+            SpotifyTesting::api([SpotifyTesting::json([], 429, ['retry-after' => '600'])], clock: $clock, blocks: $blocks)->get('me');
+        } catch (SourceBusy) {
+        }
+        $accounts = new InMemorySourceAccounts();
+        $expired = SpotifyTesting::accessTokens('fake-refresh:her', $accounts, '2026-12-15T09:00:00+00:00');
+
+        try {
+            SpotifyTesting::api([], clock: $clock, tokens: $expired, blocks: $blocks)->get('me');
+            self::fail('A call during the block should be SourceBusy.');
+        } catch (SourceBusy) {
+        }
+
+        self::assertSame(0, $accounts->locks, 'no refresh at the accounts service');
     }
 
     #[Test]

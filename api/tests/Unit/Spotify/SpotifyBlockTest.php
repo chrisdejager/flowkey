@@ -39,7 +39,7 @@ final class SpotifyBlockTest extends TestCase
     }
 
     #[Test]
-    public function a_429_with_a_retry_after_blocks_every_call_until_that_moment(): void
+    public function a_429_with_a_retry_after_blocks_every_call_until_that_moment_rounded_up_to_a_whole_second(): void
     {
         $this->block()->answered($this->response(429, '3600'));
         $this->clock->sleep(600);
@@ -48,20 +48,20 @@ final class SpotifyBlockTest extends TestCase
             $this->block()->check('GET /v1/me/playlists');
             self::fail('A call during the block should be SourceBusy.');
         } catch (SourceBusy $busy) {
-            self::assertSame(3000, $busy->retryAfterSeconds);
-            self::assertEquals(new \DateTimeImmutable('2026-12-19T13:14:56.500000+00:00'), $busy->retryAt);
-            self::assertSame('Spotify blocks Flowkey until 2026-12-19T13:14:56+00:00: GET /v1/me/playlists is not sent.', $busy->getMessage());
+            self::assertSame(3001, $busy->retryAfterSeconds);
+            self::assertEquals(new \DateTimeImmutable('2026-12-19T13:14:57+00:00'), $busy->retryAt);
+            self::assertSame('Spotify blocks Flowkey until 2026-12-19T13:14:57+00:00: GET /v1/me/playlists is not sent.', $busy->getMessage());
         }
         self::assertSame(['spotify.blocked', 'spotify.call_skipped'], array_map(static fn ($record): string => $record->message, $this->log->getRecords()));
-        self::assertSame(['until' => '2026-12-19T13:14:56+00:00', 'retry_after' => 3600], $this->log->getRecords()[0]->context);
-        self::assertSame(['call' => 'GET /v1/me/playlists', 'blocked_until' => '2026-12-19T13:14:56+00:00'], $this->log->getRecords()[1]->context);
+        self::assertSame(['until' => '2026-12-19T13:14:57+00:00', 'seconds' => 3600, 'default' => false], $this->log->getRecords()[0]->context);
+        self::assertSame(['call' => 'GET /v1/me/playlists', 'blocked_until' => '2026-12-19T13:14:57+00:00'], $this->log->getRecords()[1]->context);
     }
 
     #[Test]
     public function the_remaining_wait_rounds_up_to_a_whole_second(): void
     {
         $this->block()->answered($this->response(429, '10'));
-        $this->clock->sleep(9.25);
+        $this->clock->sleep(9.75);
 
         try {
             $this->block()->check('GET /v1/me');
@@ -75,7 +75,7 @@ final class SpotifyBlockTest extends TestCase
     public function at_the_moment_spotify_named_calls_go_again(): void
     {
         $this->block()->answered($this->response(429, '10'));
-        $this->clock->sleep(10);
+        $this->clock->sleep(10.5);
 
         $this->block()->check('GET /v1/me');
 
@@ -102,7 +102,7 @@ final class SpotifyBlockTest extends TestCase
             $this->block()->check('GET /v1/me');
             self::fail('The longer block should still hold.');
         } catch (SourceBusy $busy) {
-            self::assertSame(3540, $busy->retryAfterSeconds);
+            self::assertSame(3541, $busy->retryAfterSeconds);
         }
     }
 
@@ -111,19 +111,66 @@ final class SpotifyBlockTest extends TestCase
     {
         $this->block()->answered($this->response(429, '60'));
 
-        $this->clock->sleep(59.9);
+        $this->clock->sleep(60.4);
         self::assertTrue($this->cache->hasItem(SpotifyBlock::KEY));
         $this->clock->sleep(0.1);
         self::assertFalse($this->cache->hasItem(SpotifyBlock::KEY));
     }
 
+    /** @return iterable<string, array{string|null}> */
+    public static function noWaitNamed(): iterable
+    {
+        yield 'without a retry-after' => [null];
+        yield 'with a wait of 0' => ['0'];
+        yield 'with a date instead of seconds' => ['Wed, 21 Oct 2026 07:28:00 GMT'];
+    }
+
+    #[Test]
+    #[DataProvider('noWaitNamed')]
+    public function a_429_that_names_no_wait_blocks_for_spotifys_30_second_window(?string $retryAfter): void
+    {
+        $this->block()->answered($this->response(429, $retryAfter));
+        $this->clock->sleep(30);
+
+        try {
+            $this->block()->check('GET /v1/me');
+            self::fail('A call during the default block should be SourceBusy.');
+        } catch (SourceBusy $busy) {
+            self::assertSame(1, $busy->retryAfterSeconds);
+            self::assertEquals(new \DateTimeImmutable('2026-12-19T12:15:27+00:00'), $busy->retryAt);
+        }
+        self::assertSame(['until' => '2026-12-19T12:15:27+00:00', 'seconds' => 30, 'default' => true], $this->log->getRecords()[0]->context);
+        $this->clock->sleep(0.5);
+        $this->block()->check('GET /v1/me');
+    }
+
+    #[Test]
+    public function a_block_that_starts_on_a_whole_second_ends_on_it(): void
+    {
+        $this->clock->modify('2026-12-19T12:14:56+00:00');
+        $this->block()->answered($this->response(429, '60'));
+
+        $this->clock->sleep(59.999);
+        $this->expectException(SourceBusy::class);
+        $this->block()->check('GET /v1/me');
+    }
+
+    #[Test]
+    public function a_block_that_starts_on_a_whole_second_has_passed_on_the_second_it_names(): void
+    {
+        $this->clock->modify('2026-12-19T12:14:56+00:00');
+        $this->block()->answered($this->response(429, '60'));
+
+        $this->clock->sleep(60);
+        $this->block()->check('GET /v1/me');
+        self::assertSame(['until' => '2026-12-19T12:15:56+00:00', 'seconds' => 60, 'default' => false], $this->log->getRecords()[0]->context);
+    }
+
     /** @return iterable<string, array{int, string|null}> */
     public static function noBlock(): iterable
     {
-        yield 'a 429 without a retry-after' => [429, null];
-        yield 'a 429 with a wait of 0' => [429, '0'];
-        yield 'a 429 with a date instead of seconds' => [429, 'Wed, 21 Oct 2026 07:28:00 GMT'];
         yield 'a server error with a retry-after' => [503, '30'];
+        yield 'a server error without one' => [500, null];
         yield 'a success' => [200, '30'];
     }
 

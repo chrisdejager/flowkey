@@ -102,12 +102,14 @@ flowchart LR
   out of the contexts): `SpotifyApi` calls the Web API with her access token from `AccessTokens` (refreshed under the
   account's row lock when it has expired), follows the `next` links of a list (only ones under
   `https://api.spotify.com/v1/`, so her token goes nowhere else), and turns a `429`, a `5xx` or a call that does not
-  get through into `SourceBusy` (`Shared\Application`, `503 source_unavailable`) with Spotify's `Retry-After`; with one,
-  `SourceBusy::$retryAt` names the moment and the 503 carries it as `retryAt` (ISO 8601, UTC). Spotify's rate limit is
-  per app, so a `429` with a `Retry-After` is a block for every user and process: `SpotifyBlock` keeps "blocked until"
-  in the cache pool `spotify.block_cache` (Symfony's `doctrine_dbal` adapter, table `cache_items`, shared by `php` and
-  `worker`), and until then `SpotifyApi` sends no call at all (`SourceBusy` with the seconds left and `retryAt`), so
-  Flowkey's own calls never make a block longer. The web shows "Spotify is limiting Flowkey right now; try again after
+  get through into `SourceBusy` (`Shared\Application`, `503 source_unavailable`) with Spotify's `Retry-After` (a `429`
+  that names no wait: 30 s, Spotify's rolling window); with a wait, `SourceBusy::$retryAt` names the moment (rounded up
+  to a whole second) and the 503 carries it as `retryAt` (ISO 8601, UTC). Spotify's rate limit is per app, so a `429` is
+  a block for every user and process: `SpotifyBlock` keeps "blocked until" in the cache pool `spotify.block_cache`
+  (Symfony's `doctrine_dbal` adapter, table `cache_items`, shared by `php` and `worker`), and until then `SpotifyApi`
+  sends no call at all, not even her token's refresh (`SourceBusy` with the seconds left and `retryAt`), so Flowkey's
+  own calls never make a block longer. The login's own calls (`SpotifyIdentityProvider`: the code exchange and the
+  profile) do not go through `SpotifyApi` and are not held back. The web shows "Spotify is limiting Flowkey right now; try again after
   HH:MM." with it. `SpotifyMusicSource` reads her playlists (editable when hers or
   collaborative), their items from `/playlists/{id}/items` only (a `403` is `ItemsNotReadable`: the playlist is indexed
   with its items not known), Liked songs and snapshot ids; `SpotifyTrackMapper` turns an entry into a `SourceTrack`
@@ -420,7 +422,8 @@ same transaction.
 `messenger_messages` is Messenger's own table for the Doctrine transport (migration `Version20261215000002`,
 `auto_setup` off); the worker reads queue `library_reads` from it. `cache_items` is the table of Symfony's `doctrine_dbal` cache
 adapter (migration `Version20261219000001`, the adapter's own columns), for the pool `spotify.block_cache`: one row
-while Spotify blocks Flowkey (`SpotifyBlock`), gone when the block has passed. A `sync_run` row is the `LibraryRead` aggregate.
+holding the moment the last block ends (`SpotifyBlock`); once it has passed the adapter no longer hands it out (it
+filters expired rows on read), and the row stays until the next block replaces it. A `sync_run` row is the `LibraryRead` aggregate.
 
 ## Flow
 
@@ -559,8 +562,8 @@ other `NotLoggedIn` (nobody acting) is a programming error and fails as `source_
   purge of fake data does), and `index.source_busy` per wait; `make worker-logs` follows it.
 - The fake adapters log every call at `info` (`fake_source.insert`, `fake_player.play`), so a session shows what
   Spotify would have received. The Spotify adapter logs every call as `spotify.call` (method, path with ids and query,
-  status, `duration_ms`, on a `429` or `5xx` Spotify's `retry_after` in seconds); never a token, title or name. A block
-  logs `spotify.blocked` (`until`, `retry_after`) once, and each call it holds back `spotify.call_skipped` (`call`,
+  status, `duration_ms`, on a `429` or `5xx` Spotify's `retry_after` in seconds when it sends them); never a token, title
+  or name. A block logs `spotify.blocked` (`until`, `seconds`, `default`: true for the 30 s of a `429` without a wait) once, and each call it holds back `spotify.call_skipped` (`call`,
   `blocked_until`).
 - Xdebug in trigger mode, on by default in dev; how to debug is in `docs/debugging.md`.
 - A problem is reproduced locally from the fixtures: `make fixtures` resets the fake source to the fixture state. On

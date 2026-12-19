@@ -79,11 +79,15 @@ final class SpotifyTesting
         return $form;
     }
 
-    /** Her valid HER_TOKEN; the fake identity provider refuses to refresh it unless $refresh is one of its own (fake-refresh:…). */
-    public static function accessTokens(string $refresh = 'her-refresh', InMemorySourceAccounts $accounts = new InMemorySourceAccounts()): AccessTokens
+    /**
+     * Her HER_TOKEN, valid until $expiresAt (the clock of AccessTokens says 10:00); the fake identity provider refuses to
+     * refresh it unless $refresh is one of its own (fake-refresh:…).
+     */
+    public static function accessTokens(string $refresh = 'her-refresh', InMemorySourceAccounts $accounts = new InMemorySourceAccounts(),
+        string $expiresAt = '2026-12-15T11:00:00+00:00'): AccessTokens
     {
         $accounts->save(SourceAccount::opened(TestUser::id(), FakeIdentityProvider::SOURCE, 'her', 'Her',
-            new Tokens(new AccessToken(self::HER_TOKEN), new RefreshToken($refresh), new \DateTimeImmutable('2026-12-15T11:00:00+00:00'))));
+            new Tokens(new AccessToken(self::HER_TOKEN), new RefreshToken($refresh), new \DateTimeImmutable($expiresAt))));
         $acting = new ActingUser();
         $acting->actAs(TestUser::id());
 

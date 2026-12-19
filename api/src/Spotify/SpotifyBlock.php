@@ -12,10 +12,12 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
 
 /**
  * "Spotify blocks Flowkey until …", shared by every process: Spotify's rate limit is per app, not per user, so a 429
- * the worker meets blocks her actions in the php container too. A 429 with a Retry-After stores the moment it names in
- * the pool `spotify.block_cache` (config/packages/cache.yaml: the doctrine_dbal adapter, table cache_items, made by a
- * migration); until then SpotifyApi sends nothing (check), so Flowkey's own calls never make a block longer. The
- * stored moment leaves the pool when it has passed. A shorter block never ends a longer one.
+ * the worker meets blocks her actions in the php container too. A 429 stores the moment it names (its Retry-After, or
+ * 30 s when it names none) in the pool `spotify.block_cache` (config/packages/cache.yaml: the doctrine_dbal adapter,
+ * table cache_items, made by a migration); until then SpotifyApi sends nothing (check), so Flowkey's own calls never
+ * make a block longer. Once the moment has passed the pool no longer hands it out (its row stays until the next block
+ * replaces it). A shorter block does not end a longer one; the read and the save are not atomic, so two 429s at the
+ * same moment in php and the worker can, at worst, let the shorter win: one call too early.
  */
 final readonly class SpotifyBlock
 {
@@ -45,20 +47,23 @@ final readonly class SpotifyBlock
         );
     }
 
-    /** After every answer: a 429 with a Retry-After of at least a second blocks every call until that moment. */
+    /**
+     * After every answer: a 429 blocks every call for the wait it names (SpotifyBusy::rateLimitWait: its Retry-After,
+     * else Spotify's 30-second window), until a whole second.
+     */
     public function answered(ResponseInterface $response): void
     {
-        $seconds = SpotifyBusy::retryAfter($response);
-        if (429 !== $response->getStatusCode() || null === $seconds || $seconds < 1) {
+        if (429 !== $response->getStatusCode()) {
             return;
         }
-        $until = $this->clock->now()->modify(\sprintf('+%d seconds', $seconds));
+        [$seconds, $default] = SpotifyBusy::rateLimitWait($response);
+        $until = SpotifyBusy::momentAfter($this->clock->now(), $seconds);
         $current = $this->until();
         if (null !== $current && $current >= $until) {
             return;
         }
         $this->spotifyBlockCache->save($this->spotifyBlockCache->getItem(self::KEY)->set($until)->expiresAt($until));
-        $this->logger->info('spotify.blocked', ['until' => $until->format(\DATE_ATOM), 'retry_after' => $seconds]);
+        $this->logger->info('spotify.blocked', ['until' => $until->format(\DATE_ATOM), 'seconds' => $seconds, 'default' => $default]);
     }
 
     /** The end of the block while it lasts, else null. */
