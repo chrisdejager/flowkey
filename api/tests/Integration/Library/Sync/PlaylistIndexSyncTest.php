@@ -5,37 +5,49 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Library\Sync;
 
 use App\Library\Application\Port\AudioFeatureProvider;
+use App\Library\Application\Port\ItemsNotReadable;
+use App\Library\Application\Port\MusicSource;
+use App\Library\Application\Port\SourceItems;
 use App\Library\Application\Port\RecordingLookup;
 use App\Library\Application\Sync\AudioFeatureFill;
 use App\Library\Application\Sync\PlaylistIndexSync;
 use App\Library\Application\Sync\RecordingResolver;
 use App\Library\Application\Sync\SyncReport;
 use App\Library\Domain\PlaylistReference;
+use App\Library\Domain\Position;
+use App\Library\Domain\SnapshotId;
 use App\Library\Domain\Source;
-use App\Library\Domain\UserId;
+use App\Library\Domain\TrackReference;
+use App\Shared\Domain\UserId;
 use App\Library\Infrastructure\Dbal\DbalAudioFeatureStore;
 use App\Library\Infrastructure\Dbal\DbalFoundOnStore;
+use App\Library\Infrastructure\Dbal\DbalOtherEntryStore;
 use App\Library\Infrastructure\Dbal\DbalLikedSongStore;
 use App\Library\Infrastructure\Dbal\DbalRecordingStore;
-use App\Library\Infrastructure\Dbal\DbalTransaction;
+use App\Shared\Infrastructure\DbalTransaction;
 use App\Library\Infrastructure\Doctrine\DoctrinePlaylistRepository;
 use App\Library\Infrastructure\Doctrine\DoctrineUnitOfWork;
 use App\Library\Domain\Playlist\Playlist;
+use App\Library\Domain\Playlist\PlaylistChanged;
 use App\Library\Domain\Playlist\PlaylistRepository;
 use App\Library\Domain\PlaylistId;
 use App\Library\Domain\PlaylistReference as Reference;
 use App\Library\Infrastructure\Fake\FakeAudioFeatureProvider;
+use App\Library\Infrastructure\Fake\FakeItem;
 use App\Library\Infrastructure\Fake\FakeMusicSource;
 use App\Library\Infrastructure\Fake\FakePlaylist;
 use App\Library\Infrastructure\Fake\FakeTrack;
 use App\Library\Infrastructure\Fake\FakeSourceState;
 use App\Library\Infrastructure\Fake\InMemoryFakeSourceStore;
-use App\Library\Infrastructure\SeededCurrentUser;
+use App\Tests\Support\TestUser;
 use App\Tests\Integration\DatabaseTestCase;
 use App\Tests\Support\FakeSource;
+use App\Tests\Support\RecordingSleeper;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Symfony\Component\Clock\MockClock;
 
 /** Sync 1 against the real test database, on the fake source in memory. */
 final class PlaylistIndexSyncTest extends DatabaseTestCase
@@ -53,7 +65,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
         $this->sourceLog = new TestHandler();
         $this->syncLog = new TestHandler();
         $this->sync = $this->sync(new FakeAudioFeatureProvider($this->source));
-        $this->user = UserId::fromString(SeededCurrentUser::ID);
+        $this->user = UserId::fromString(TestUser::ID);
     }
 
     #[Test]
@@ -252,42 +264,241 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
         ));
         $this->sourceLog->clear();
 
-        $this->sync->syncOne($this->user, new PlaylistReference(Source::Fake, 'set'));
+        $this->sync->syncOne($this->indexed('set'));
 
         self::assertSame(
-            [['Other', 's1', 0, 'a'], ['Set 2', 's2', 0, 'b'], ['Set 2', 's2', 1, 'a']],
+            [['Other', 's1', 0, 'a'], ['Set', 's2', 0, 'b'], ['Set', 's2', 1, 'a']],
             $this->connection()->fetchAllNumeric('SELECT p.name, p.snapshot_id, i.position, i.external_id
                 FROM playlist p JOIN playlist_item i ON i.playlist_id = p.id ORDER BY p.name, i.position'),
         );
-        self::assertSame([false], $this->connection()->fetchFirstColumn("SELECT editable FROM playlist WHERE name = 'Set 2'"));
+        self::assertSame([[true, 2]], $this->connection()->fetchAllNumeric("SELECT editable, track_count FROM playlist WHERE name = 'Set'"),
+            'name and editable stay until the next library read; the count is the items\'');
+        self::assertSame([], array_values(array_filter($this->sourceLog->getRecords(), static fn ($record): bool => 'fake_source.playlists' === $record->message)),
+            'one playlist is reloaded without listing them all');
         self::assertSame(['a'], $this->connection()->fetchFirstColumn('SELECT external_id FROM liked_song'), 'Liked songs are not synced');
         self::assertContains('2024-05-01 10:00:00+00', $this->foundOn(), 'found on from the reloaded items');
         self::assertSame(1, $this->connection()->fetchOne("SELECT count(*) FROM audio_features a JOIN source_reference r USING (recording_id) WHERE r.external_id = 'b'"),
             'a new track gets its key and BPM');
+        self::assertSame([['playlist' => 'set', 'snapshot_changed' => true, 'items_changed' => true]], $this->reloads());
     }
 
     #[Test]
-    public function sync_one_with_an_unchanged_snapshot_fetches_nothing(): void
+    public function sync_one_with_the_same_snapshot_and_items_changes_nothing(): void
+    {
+        $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1', FakeSource::items(['a', 'b']))], [FakeSource::track('a'), FakeSource::track('b')]));
+        $this->sync->syncAll($this->user);
+        $before = $this->everything();
+
+        $this->sync->syncOne($this->indexed('set'));
+
+        self::assertSame($before, $this->everything());
+        self::assertSame([], $this->reloads());
+    }
+
+    #[Test]
+    public function sync_one_reloads_a_changed_order_that_comes_with_the_old_snapshot(): void
+    {
+        // Spotify hands out a cached snapshot for up to a minute after a change (spike 2): the order tells.
+        $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1', FakeSource::items(['a', 'b']))], [FakeSource::track('a'), FakeSource::track('b')]));
+        $this->sync->syncAll($this->user);
+        $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1', FakeSource::items(['b', 'a']))], $this->source->load()->tracks));
+
+        $this->sync->syncOne($this->indexed('set'));
+
+        self::assertSame(['b', 'a'], $this->connection()->fetchFirstColumn('SELECT external_id FROM playlist_item ORDER BY position'));
+        self::assertSame([['playlist' => 'set', 'snapshot_changed' => false, 'items_changed' => true]], $this->reloads());
+    }
+
+    #[Test]
+    public function sync_one_reloads_when_a_local_file_came_in_with_the_old_snapshot(): void
     {
         $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1', FakeSource::items(['a']))], [FakeSource::track('a')]));
         $this->sync->syncAll($this->user);
-        $this->sourceLog->clear();
-        $before = $this->everything();
+        $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1', [FakeItem::localFile('Intro.mp3'), new FakeItem('a')])],
+            $this->source->load()->tracks));
 
-        $this->sync->syncOne($this->user, new PlaylistReference(Source::Fake, 'set'));
+        $this->sync->syncOne($this->indexed('set'));
 
-        self::assertSame($before, $this->everything());
-        self::assertSame([], array_values(array_filter($this->sourceLog->getRecords(), static fn ($record): bool => 'fake_source.items' === $record->message)));
+        self::assertSame([[true, 2, 1]], $this->connection()->fetchAllNumeric(
+            'SELECT p.holds_other_entries, p.track_count, (SELECT count(*) FROM playlist_item i WHERE i.playlist_id = p.id) FROM playlist p'));
     }
 
     #[Test]
-    public function sync_one_indexes_a_playlist_the_index_does_not_have_yet(): void
+    public function sync_one_takes_over_a_new_snapshot_with_the_same_items(): void
     {
         $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1', FakeSource::items(['a']))], [FakeSource::track('a')]));
+        $this->sync->syncAll($this->user);
+        $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's2', FakeSource::items(['a']))], $this->source->load()->tracks));
 
-        $this->sync->syncOne($this->user, new PlaylistReference(Source::Fake, 'set'));
+        $this->sync->syncOne($this->indexed('set'));
 
-        self::assertSame([['Set', 'a']], $this->connection()->fetchAllNumeric('SELECT p.name, i.external_id FROM playlist p JOIN playlist_item i ON i.playlist_id = p.id'));
+        self::assertSame(['s2'], $this->connection()->fetchFirstColumn('SELECT snapshot_id FROM playlist'));
+        self::assertSame([['playlist' => 'set', 'snapshot_changed' => true, 'items_changed' => false]], $this->reloads());
+    }
+
+    #[Test]
+    public function sync_one_keeps_a_playlist_whose_items_stay_closed_as_it_is(): void
+    {
+        $this->source->save(new FakeSourceState([new FakePlaylist('followed', 'Deep Listening', false, 's1', FakeSource::items(['a']))], [FakeSource::track('a')]));
+        $closed = $this->sourceWithItems(static fn (): never => throw new ItemsNotReadable('closed'));
+        $sync = $this->sync(new FakeAudioFeatureProvider($this->source), source: $closed);
+        $sync->syncAll($this->user);
+        $before = $this->everything();
+
+        $sync->syncOne($this->indexed('followed'));
+
+        self::assertSame($before, $this->everything());
+    }
+
+    #[Test]
+    public function a_playlist_with_a_local_file_holds_other_entries_counted_in_its_track_count(): void
+    {
+        $this->source->save(new FakeSourceState(
+            [
+                new FakePlaylist('set', 'Set', true, 's1', [new FakeItem('a'), FakeItem::localFile('Intro.mp3'), new FakeItem('b')]),
+                new FakePlaylist('plain', 'Plain', true, 's1', FakeSource::items(['a'])),
+            ],
+            [FakeSource::track('a'), FakeSource::track('b')],
+        ));
+
+        $this->sync->syncAll($this->user);
+
+        self::assertSame([['Plain', false, 1], ['Set', true, 3]], $this->connection()->fetchAllNumeric(
+            'SELECT name, holds_other_entries, track_count FROM playlist ORDER BY name'));
+        self::assertSame([[0, 'a'], [1, 'b']], $this->connection()->fetchAllNumeric(
+            "SELECT i.position, i.external_id FROM playlist_item i JOIN playlist p ON p.id = i.playlist_id WHERE p.name = 'Set' ORDER BY i.position"));
+        self::assertSame([['Set', 1, 'local_file', 'Intro.mp3']], $this->otherEntryRows());
+    }
+
+    /** @return iterable<string, array{list<FakeItem>}> */
+    public static function otherEntriesChanged(): iterable
+    {
+        yield 'moved' => [[new FakeItem('a'), FakeItem::localFile('Intro.mp3', 'Someone'), new FakeItem('b')]];
+        yield 'renamed' => [[FakeItem::localFile('Opening.mp3', 'Someone'), new FakeItem('a'), new FakeItem('b')]];
+        yield 'by someone else' => [[FakeItem::localFile('Intro.mp3', 'Lune'), new FakeItem('a'), new FakeItem('b')]];
+        yield 'of another kind' => [[FakeItem::episode('Intro.mp3', 'Someone'), new FakeItem('a'), new FakeItem('b')]];
+        yield 'one more' => [[FakeItem::localFile('Intro.mp3', 'Someone'), new FakeItem('a'), new FakeItem('b'), FakeItem::unavailable()]];
+        yield 'all gone' => [[new FakeItem('a'), new FakeItem('b')]];
+    }
+
+    /** @param list<FakeItem> $items */
+    #[Test]
+    #[DataProvider('otherEntriesChanged')]
+    public function sync_one_reloads_when_only_the_other_entries_changed_with_the_old_snapshot(array $items): void
+    {
+        $tracks = [FakeSource::track('a'), FakeSource::track('b')];
+        $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1',
+            [FakeItem::localFile('Intro.mp3', 'Someone'), new FakeItem('a'), new FakeItem('b')])], $tracks));
+        $this->sync->syncAll($this->user);
+        $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1', $items)], $tracks));
+
+        $this->sync->syncOne($this->indexed('set'));
+
+        self::assertSame([['playlist' => 'set', 'snapshot_changed' => false, 'items_changed' => true]], $this->reloads());
+        $expected = [];
+        foreach ($items as $position => $item) {
+            if (null !== $item->other) {
+                $expected[] = ['Set', $position, $item->other->value, '' === $item->track ? null : $item->track, $item->by];
+            }
+        }
+        self::assertSame($expected, $this->connection()->fetchAllNumeric(
+            'SELECT p.name, o.position, o.kind, o.name, o.made_by FROM playlist_other_entry o JOIN playlist p ON p.id = o.playlist_id ORDER BY o.position'));
+        self::assertSame([[[] !== $expected]], $this->connection()->fetchAllNumeric('SELECT holds_other_entries FROM playlist'));
+    }
+
+    #[Test]
+    public function sync_one_leaves_a_playlist_with_the_same_tracks_and_other_entries_alone(): void
+    {
+        $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1',
+            [FakeItem::localFile('Intro.mp3', 'Someone'), new FakeItem('a'), FakeItem::unavailable()])], [FakeSource::track('a')]));
+        $this->sync->syncAll($this->user);
+
+        $this->sync->syncOne($this->indexed('set'));
+
+        self::assertSame([], $this->reloads());
+    }
+
+    #[Test]
+    public function sync_one_writes_the_rows_of_a_playlist_indexed_before_they_were_kept(): void
+    {
+        $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1', [FakeItem::localFile('Intro.mp3'), new FakeItem('a')])],
+            [FakeSource::track('a')]));
+        $this->sync->syncAll($this->user);
+        $this->connection()->executeStatement('DELETE FROM playlist_other_entry');
+
+        $this->sync->syncOne($this->indexed('set'));
+
+        self::assertSame([['Set', 0, 'local_file', 'Intro.mp3']], $this->otherEntryRows());
+    }
+
+    /** @return list<list<mixed>> name, position, kind and name of every other entry */
+    private function otherEntryRows(): array
+    {
+        return $this->connection()->fetchAllNumeric(
+            'SELECT p.name, o.position, o.kind, o.name FROM playlist_other_entry o JOIN playlist p ON p.id = o.playlist_id ORDER BY p.name, o.position');
+    }
+
+    #[Test]
+    public function ensure_current_passes_when_the_source_holds_the_index_s_items(): void
+    {
+        $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1', FakeSource::items(['a', 'b', 'a']))], [FakeSource::track('a'), FakeSource::track('b')]));
+        $this->sync->syncAll($this->user);
+        // Another snapshot alone is no change: Spotify may hand out a cached one.
+        $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's9', FakeSource::items(['a', 'b', 'a']))], $this->source->load()->tracks));
+        $before = $this->everything();
+
+        $this->sync->ensureCurrent($this->indexed('set'));
+
+        self::assertSame($before, $this->everything());
+    }
+
+    /** @return iterable<string, array{list<FakeItem>}> */
+    public static function changedInTheSource(): iterable
+    {
+        yield 'another order' => [[new FakeItem('b'), new FakeItem('a')]];
+        yield 'a track less' => [[new FakeItem('a')]];
+        yield 'a track more' => [[new FakeItem('a'), new FakeItem('b'), new FakeItem('a')]];
+        yield 'a local file more' => [[new FakeItem('a'), new FakeItem('b'), FakeItem::localFile('Intro.mp3')]];
+    }
+
+    /** @param list<FakeItem> $items */
+    #[Test]
+    #[DataProvider('changedInTheSource')]
+    public function ensure_current_reloads_a_playlist_changed_in_the_source_and_refuses(array $items): void
+    {
+        $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1', FakeSource::items(['a', 'b']))], [FakeSource::track('a'), FakeSource::track('b')]));
+        $this->sync->syncAll($this->user);
+        $playlist = $this->indexed('set');
+        $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1', $items)], $this->source->load()->tracks));
+
+        try {
+            $this->sync->ensureCurrent($playlist);
+            self::fail('A changed playlist should be refused.');
+        } catch (PlaylistChanged $changed) {
+            self::assertSame(\sprintf('Playlist %s changed in the source; the index was reloaded.', $playlist->id()->toString()), $changed->getMessage());
+        }
+
+        $tracks = array_values(array_filter($items, static fn (FakeItem $item): bool => null === $item->other));
+        self::assertSame(array_map(static fn (FakeItem $item): string => $item->track, $tracks),
+            $this->connection()->fetchFirstColumn('SELECT external_id FROM playlist_item ORDER BY position'));
+        self::assertSame([[\count($items) > \count($tracks), \count($items)]], $this->connection()->fetchAllNumeric('SELECT holds_other_entries, track_count FROM playlist'));
+    }
+
+    #[Test]
+    public function ensure_current_refuses_a_playlist_whose_items_the_source_closed(): void
+    {
+        $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1', FakeSource::items(['a']))], [FakeSource::track('a')]));
+        $this->sync->syncAll($this->user);
+        $closed = $this->sourceWithItems(static fn (): never => throw new ItemsNotReadable('closed'));
+
+        try {
+            $this->sync(new FakeAudioFeatureProvider($this->source), source: $closed)->ensureCurrent($this->indexed('set'));
+            self::fail('A playlist with closed items should be refused.');
+        } catch (PlaylistChanged) {
+        }
+
+        self::assertSame([[false, 0]], $this->connection()->fetchAllNumeric(
+            'SELECT p.items_known, (SELECT count(*) FROM playlist_item i WHERE i.playlist_id = p.id) FROM playlist p'));
     }
 
     #[Test]
@@ -302,9 +513,11 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
 
         $synced = array_values(array_filter($this->syncLog->getRecords(), static fn ($record): bool => 'index.playlist_synced' === $record->message));
         self::assertSame(
-            [['First', 1, 2, 'added'], ['Second', 2, 2, 'added'], ['First', 1, 2, 'unchanged'], ['Second', 2, 2, 'unchanged']],
+            [['a', 1, 2, 'added'], ['b', 2, 2, 'added'], ['a', 1, 2, 'unchanged'], ['b', 2, 2, 'unchanged']],
             array_map(static fn ($record): array => [$record->context['playlist'], $record->context['n'], $record->context['total'], $record->context['outcome']], $synced),
         );
+        self::assertStringNotContainsString('First', json_encode(array_map(static fn ($record): array => $record->context, $synced), \JSON_THROW_ON_ERROR),
+            'her playlist titles stay out of the logs');
         self::assertIsInt($synced[0]->context['ms']);
     }
 
@@ -398,6 +611,40 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
     }
 
     #[Test]
+    public function a_playlist_whose_items_the_source_keeps_closed_is_indexed_with_its_items_not_known(): void
+    {
+        $this->source->save(new FakeSourceState(
+            [new FakePlaylist('followed', 'Deep Listening', false, 's1', FakeSource::items(['a', 'b'])), new FakePlaylist('set', 'Set', true, 's2', FakeSource::items(['a']))],
+            [FakeSource::track('a'), FakeSource::track('b')],
+        ));
+        $closed = $this->sourceWithItems(fn (Reference $playlist, MusicSource $fake): SourceItems => 'followed' === $playlist->externalId
+            ? throw new ItemsNotReadable('closed') : $fake->items($playlist));
+
+        $this->sync(new FakeAudioFeatureProvider($this->source), source: $closed)->syncAll($this->user);
+
+        self::assertSame([['Deep Listening', false, 2, 0], ['Set', true, 1, 1]], $this->connection()->fetchAllNumeric(
+            'SELECT p.name, p.items_known, p.track_count, (SELECT count(*) FROM playlist_item i WHERE i.playlist_id = p.id) FROM playlist p ORDER BY p.name'));
+    }
+
+    #[Test]
+    public function the_source_is_read_before_the_playlists_transaction_opens(): void
+    {
+        // A call to Spotify may refresh her token, which must commit on its own (AccessTokens), never with a playlist.
+        $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1', FakeSource::items(['a']))], [FakeSource::track('a')]));
+        $inTransaction = [];
+        $source = $this->sourceWithItems(function (Reference $playlist, MusicSource $fake) use (&$inTransaction): SourceItems {
+            $inTransaction[] = $this->connection()->isTransactionActive();
+
+            return $fake->items($playlist);
+        });
+
+        $this->sync(new FakeAudioFeatureProvider($this->source), source: $source)->syncAll($this->user);
+
+        self::assertSame([false], $inTransaction);
+        self::assertSame(1, $this->connection()->fetchOne('SELECT count(*) FROM playlist_item'));
+    }
+
+    #[Test]
     public function more_liked_songs_than_one_statement_holds_are_all_stored(): void
     {
         $ids = array_map(static fn (int $n): string => 't'.$n, range(1, 1200));
@@ -420,21 +667,80 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
         self::assertSame(100, $this->connection()->fetchOne("SELECT count(*) FROM audio_features WHERE status = 'found'"));
     }
 
-    private function sync(AudioFeatureProvider $provider, ?PlaylistRepository $playlists = null): PlaylistIndexSync
+    /** @param \Closure(Reference, MusicSource): SourceItems $items the items as this test wants them, given the fake */
+    private function sourceWithItems(\Closure $items): MusicSource
+    {
+        return new readonly class(new FakeMusicSource($this->source, new Logger('test', [$this->sourceLog])), $items) implements MusicSource {
+            /** @param \Closure(Reference, MusicSource): SourceItems $items */
+            public function __construct(private MusicSource $inner, private \Closure $items)
+            {
+            }
+
+            public function playlists(): array
+            {
+                return $this->inner->playlists();
+            }
+
+            public function items(Reference $playlist): SourceItems
+            {
+                return ($this->items)($playlist, $this->inner);
+            }
+
+            public function likedSongs(): array
+            {
+                return $this->inner->likedSongs();
+            }
+
+            public function snapshotOf(Reference $playlist): SnapshotId
+            {
+                return $this->inner->snapshotOf($playlist);
+            }
+
+            public function insert(Reference $playlist, Position $at, TrackReference $track): SnapshotId
+            {
+                throw new \LogicException('Not in this test.');
+            }
+
+            public function remove(Reference $playlist, Position $at, TrackReference $track, SnapshotId $expected): SnapshotId
+            {
+                throw new \LogicException('Not in this test.');
+            }
+        };
+    }
+
+    private function sync(AudioFeatureProvider $provider, ?PlaylistRepository $playlists = null, ?MusicSource $source = null): PlaylistIndexSync
     {
         $connection = $this->connection();
 
         return new PlaylistIndexSync(
-            new FakeMusicSource($this->source, new Logger('test', [$this->sourceLog])),
+            $source ?? new FakeMusicSource($this->source, new Logger('test', [$this->sourceLog])),
             $playlists ?? new DoctrinePlaylistRepository($this->entityManager()),
             new RecordingResolver(new DbalRecordingStore($connection)),
             new DbalLikedSongStore($connection),
             new DbalFoundOnStore($connection),
+            new DbalOtherEntryStore($connection),
             new AudioFeatureFill($provider, new DbalAudioFeatureStore($connection), 2),
             new DbalTransaction($connection),
             new DoctrineUnitOfWork($this->entityManager()),
             new Logger('sync', [$this->syncLog]),
+            new MockClock(),
+            new RecordingSleeper(),
         );
+    }
+
+    private function indexed(string $externalId): Playlist
+    {
+        $playlist = new DoctrinePlaylistRepository($this->entityManager())->byReference($this->user, new Reference(Source::Fake, $externalId));
+        self::assertNotNull($playlist);
+
+        return $playlist;
+    }
+
+    /** @return list<array<array-key, mixed>> the context of every index.playlist_reloaded line */
+    private function reloads(): array
+    {
+        return array_values(array_map(static fn ($record): array => $record->context,
+            array_filter($this->syncLog->getRecords(), static fn ($record): bool => 'index.playlist_reloaded' === $record->message)));
     }
 
     /** @return list<string> */

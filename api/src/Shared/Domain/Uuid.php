@@ -11,6 +11,8 @@ final class Uuid
 {
     /**
      * Whether the string is a well-formed UUID in its canonical lowercase form (any version).
+     *
+     * @phpstan-assert-if-true =non-empty-string $uuid
      */
     public static function isValid(string $uuid): bool
     {

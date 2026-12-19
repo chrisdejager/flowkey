@@ -9,8 +9,8 @@ use App\Library\Domain\PlaylistId;
 use App\Library\Domain\PlaylistReference;
 use App\Library\Domain\SnapshotId;
 use App\Library\Domain\Source;
-use App\Library\Domain\UserId;
-use App\Library\Infrastructure\SeededCurrentUser;
+use App\Shared\Domain\UserId;
+use App\Tests\Support\TestUser;
 use App\Tests\Support\Database;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -18,7 +18,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
  * Integration tests: our infrastructure classes against the real test database (flowkey_test, rebuilt by
- * `make db-test-reset`). Every test starts with an empty index; the seeded user stays.
+ * `make db-test-reset`). Every test starts with an empty index and only the test user (TestUser).
  */
 abstract class DatabaseTestCase extends KernelTestCase
 {
@@ -43,10 +43,10 @@ abstract class DatabaseTestCase extends KernelTestCase
         return $entityManager;
     }
 
-    protected static function playlist(string $id, string $externalId, string $name = 'Flowing 2025', string $user = SeededCurrentUser::ID,
+    protected static function playlist(string $id, string $externalId, string $name = 'Flowing 2025', string $user = TestUser::ID,
         int $trackCount = 4, bool $editable = true): Playlist
     {
         return Playlist::fromSource(PlaylistId::fromString($id), UserId::fromString($user), new PlaylistReference(Source::Fake, $externalId),
-            $name, new SnapshotId('s1'), $editable, true, $trackCount, []);
+            $name, new SnapshotId('s1'), $editable, true, $trackCount, [], false);
     }
 }

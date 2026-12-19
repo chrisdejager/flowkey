@@ -16,13 +16,13 @@ use App\Library\Domain\RecordingId;
 use App\Library\Domain\ReleaseDate;
 use App\Library\Domain\Source;
 use App\Library\Domain\TrackReference;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 use App\Library\Infrastructure\Dbal\Query\DbalSuggestionCandidates;
 use App\Library\Infrastructure\Fake\FakePlaylist;
 use App\Library\Infrastructure\Fake\FakeSourceState;
 use App\Library\Infrastructure\Fake\FakeSourceStore;
 use App\Library\Infrastructure\Fake\FakeTrack;
-use App\Library\Infrastructure\SeededCurrentUser;
+use App\Tests\Support\TestUser;
 use App\Tests\Integration\DatabaseTestCase;
 use App\Tests\Support\FakeSource;
 use PHPUnit\Framework\Attributes\Test;
@@ -35,7 +35,7 @@ final class SuggestionCandidatesTest extends DatabaseTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->user = UserId::fromString(SeededCurrentUser::ID);
+        $this->user = UserId::fromString(TestUser::ID);
     }
 
     #[Test]
@@ -119,7 +119,7 @@ final class SuggestionCandidatesTest extends DatabaseTestCase
     {
         $source = $this->given(['selected'], [FakeSource::track('selected', '8A', 110.0), FakeSource::track('half-time', '8A', 55.5),
             FakeSource::track('k', '8A', 111.0)], ['half-time', 'k']);
-        $this->connection()->insert('app_user', ['id' => self::OTHER_USER]);
+        $this->connection()->insert('app_user', ['id' => self::OTHER_USER, 'display_name' => 'Other DJ']);
         $this->correct('half-time', 2.0, self::OTHER_USER);
         $this->correct('k', 2.0, self::OTHER_USER);
 
@@ -194,7 +194,7 @@ final class SuggestionCandidatesTest extends DatabaseTestCase
     public function a_label_of_someone_else_is_not_shown(): void
     {
         $source = $this->given(['selected'], [FakeSource::track('selected', '8A', 110.0), FakeSource::track('k', '8A', 111.0)], ['k'], more: ['flowing_2025' => ['k']]);
-        $this->connection()->insert('app_user', ['id' => self::OTHER_USER]);
+        $this->connection()->insert('app_user', ['id' => self::OTHER_USER, 'display_name' => 'Other DJ']);
         $this->label('019ab0c0-2222-7000-8000-000000000001', 'Flowing', 0, ['flowing_2025'], self::OTHER_USER);
 
         self::assertSame([], $this->candidates($source)[0]->labels);
@@ -205,7 +205,7 @@ final class SuggestionCandidatesTest extends DatabaseTestCase
     {
         $source = $this->given(['selected'], [FakeSource::track('selected', '8A', 110.0), FakeSource::track('mine', '8A', 111.0)], ['mine']);
         $connection = $this->connection();
-        $connection->insert('app_user', ['id' => self::OTHER_USER]);
+        $connection->insert('app_user', ['id' => self::OTHER_USER, 'display_name' => 'Other DJ']);
         foreach (['theirs-liked', 'theirs-listed'] as $n => $externalId) {
             $recording = \sprintf('019ab0c0-3333-7000-8000-00000000000%d', $n);
             $connection->insert('recording', ['id' => $recording, 'title' => $externalId, 'artists' => '{x}', 'duration_ms' => 1]);
@@ -224,7 +224,7 @@ final class SuggestionCandidatesTest extends DatabaseTestCase
     public function only_for_her_own_playlist(): void
     {
         $source = $this->given(['selected'], [FakeSource::track('selected', '8A', 110.0), FakeSource::track('a', '8A', 110.0)], ['a']);
-        $this->connection()->insert('app_user', ['id' => self::OTHER_USER]);
+        $this->connection()->insert('app_user', ['id' => self::OTHER_USER, 'display_name' => 'Other DJ']);
 
         self::assertSame([], new DbalSuggestionCandidates($this->connection())->find(UserId::fromString(self::OTHER_USER), $source,
             CamelotKey::fromString('8A')->neighbours(), new Bpm(110.0)->window()));
@@ -265,7 +265,7 @@ final class SuggestionCandidatesTest extends DatabaseTestCase
     }
 
     /** @param list<string> $playlists the external ids of the playlists that feed it */
-    private function label(string $id, string $name, int $sortOrder, array $playlists, string $user = SeededCurrentUser::ID): void
+    private function label(string $id, string $name, int $sortOrder, array $playlists, string $user = TestUser::ID): void
     {
         $this->connection()->insert('label', ['id' => $id, 'user_id' => $user, 'name' => $name, 'sort_order' => $sortOrder]);
         foreach ($playlists as $playlist) {
@@ -274,7 +274,7 @@ final class SuggestionCandidatesTest extends DatabaseTestCase
         }
     }
 
-    private function correct(string $externalId, float $factor, string $user = SeededCurrentUser::ID): void
+    private function correct(string $externalId, float $factor, string $user = TestUser::ID): void
     {
         $this->connection()->executeStatement('INSERT INTO bpm_correction (user_id, recording_id, factor) SELECT :user, recording_id, :factor FROM source_reference WHERE external_id = :external',
             ['user' => $user, 'factor' => $factor, 'external' => $externalId]);

@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Suggestions } from '../api/types';
+import { IndexStore } from '../index/index.store';
 import { SetPageComponent } from './set-page.component';
 import { item, playlist, suggestion, suggestions } from './set.testing';
 
@@ -51,10 +52,10 @@ describe('SetPageComponent', () => {
     await fixture.whenStable();
   }
 
-  async function open(editable = true): Promise<void> {
+  async function open(editable = true, holdsOtherEntries = false): Promise<void> {
     http
       .expectOne({ method: 'GET', url: '/api/playlists/p-1' })
-      .flush(playlist([item(0, 'Ochre Morning', '4A', 91.88), item(1, 'Lantern Steps', null, null), item(5, 'Copper Wire', '8A', 112.11)], editable));
+      .flush(playlist([item(0, 'Ochre Morning', '4A', 91.88), item(1, 'Lantern Steps', null, null), item(5, 'Copper Wire', '8A', 112.11)], editable, holdsOtherEntries));
     await settle();
   }
 
@@ -93,6 +94,44 @@ describe('SetPageComponent', () => {
     await open(false);
 
     expect(text('h1')).toBe('Perjantaitanssit 21.11.2026 read-only');
+  });
+
+  it('says why a playlist with a local file, an episode or a track Spotify removed is read-only', async () => {
+    await open(false, true);
+
+    expect(text('h1')).toBe('Perjantaitanssit 21.11.2026 read-only: it holds a local file, an episode or a track Spotify removed');
+  });
+
+  it('shows a local file, an episode and a removed track as greyed rows at their own places, numbered as in Spotify, without buttons', async () => {
+    http.expectOne({ method: 'GET', url: '/api/playlists/p-1' }).flush(
+      playlist([{ ...item(0, 'Ochre Morning', '4A', 91.88), sourcePosition: 1 }, { ...item(1, 'Copper Wire', '8A', 112.11), sourcePosition: 3 }], false, true, [
+        { sourcePosition: 0, kind: 'local_file', name: 'Drum Circle', by: 'Someone' },
+        { sourcePosition: 2, kind: 'episode', name: 'Breathwork 12', by: 'The Slow Show' },
+        { sourcePosition: 4, kind: 'unavailable', name: null, by: null },
+      ]),
+    );
+    await settle();
+
+    expect(text('app-source-playlist h2')).toBe('Source playlist 5 tracks');
+    expect(all('app-source-playlist ol > li')).toEqual([
+      '1 Drum Circle Someone · Local file A local file: Flowkey cannot play or change it.',
+      '2 Ochre Morning Nordvik Collective 4A 92',
+      '3 Breathwork 12 The Slow Show · Episode An episode: Flowkey cannot play or change it.',
+      '4 Copper Wire Nordvik Collective 8A 112',
+      '5 Unavailable track Spotify no longer has this track: Flowkey cannot play or change it.',
+    ]);
+    const greyed = Array.from(root().querySelectorAll('app-source-playlist li.other'));
+    expect(greyed.map((row) => row.querySelectorAll('button, app-play-button, app-track-options').length)).toEqual([0, 0, 0]);
+    // One accessible text, the visually hidden sentence: no title saying it again.
+    expect(greyed.map((row) => row.hasAttribute('title'))).toEqual([false, false, false]);
+    expect(greyed[2]?.querySelector('.visually-hidden')?.textContent).toBe('Spotify no longer has this track: Flowkey cannot play or change it.');
+    expect(root().querySelectorAll('app-source-playlist li.item:not(.other) app-play-button')).toHaveLength(2);
+
+    rows()[1]?.click();
+    await fixture.whenStable();
+    http.expectOne('/api/playlists/p-1/items/1/suggestions').flush(suggestions([]));
+    await settle();
+    expect(text('app-selected-track .where')).toBe('Selected · #4');
   });
 
   it('selecting a track shows its card and its suggestions in the order of the API', async () => {
@@ -142,6 +181,41 @@ describe('SetPageComponent', () => {
 
     expect(text('app-selected-track')).toBe('Selected · #2 Lantern Steps Nordvik Collective Key – BPM –');
     expect(text('app-suggestions .summary')).toBe('No key or BPM known for this track, so no suggestions.');
+  });
+
+  async function indexStatus(withKeyAndBpm: number): Promise<void> {
+    const loading = TestBed.inject(IndexStore).load();
+    http.expectOne('/api/index').flush({ tracks: 3, withKeyAndBpm });
+    await settle();
+    http.expectOne('/api/sync').flush({ state: 'done', finishedAt: '2026-12-15T10:00:00Z', error: null });
+    await loading;
+  }
+
+  it('while none of her tracks has a key and BPM, says suggestions are coming for the selected track, and asks for none', async () => {
+    await indexStatus(0);
+    await open();
+
+    expect(text('app-selected-track')).toBe('Select a track in the source playlist to see its matches.');
+    expect(text('app-suggestions')).toBe('');
+    rows()[1]?.click();
+    await settle();
+
+    expect(text('app-selected-track')).toBe('Selected · #2 Lantern Steps Nordvik Collective Key – BPM –');
+    // As she reads it: the text as the page has it, so a lost space between the parts shows.
+    expect(root().querySelector('app-suggestions [role=note]')?.textContent.replace(/\s+/g, ' ').trim()).toBe(
+      'Suggestions by key and BPM are coming. Your tracks have no key and BPM yet; the next update adds them. Until then, Playlists shows every earlier set this track was in.',
+    );
+    expect(root().querySelector('app-suggestions .controls')).toBeNull();
+    http.expectNone('/api/playlists/p-1/items/1/suggestions');
+  });
+
+  it('with some of her tracks having a key and BPM, shows the suggestions as before and no notice', async () => {
+    await indexStatus(2);
+    await open();
+    await select(2, suggestions([suggestion('Iron Lattice', '9A', 117.02, 2025)]));
+
+    expect(text('app-suggestions .summary')).toBe('Key 8A · 7A · 9A · 8B — BPM 102–122 — 1 match');
+    expect(root().querySelector('app-suggestions [role=note]')).toBeNull();
   });
 
   it('shows the request id when the suggestions fail', async () => {
@@ -280,6 +354,28 @@ describe('SetPageComponent', () => {
     http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Ochre Morning', '4A', 91.88), item(5, 'Copper Wire', '8A', 112.11)]));
     await settle();
     expect(text('app-source-playlist [role=alert]')).toBe('Could not change the playlist.');
+  });
+
+  it('a busy Spotify and a playlist with a local file each say so', async () => {
+    await candidate();
+    slots()[1]?.click();
+    await fixture.whenStable();
+    http.expectOne('/api/commands/insert-track').flush({ error: 'source_unavailable', requestId: 'r-11' }, { status: 503, statusText: 'Service Unavailable' });
+    await settle();
+    http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Ochre Morning', '4A', 91.88), item(5, 'Copper Wire', '8A', 112.11)]));
+    await settle();
+    expect(text('app-source-playlist [role=alert]')).toBe('Spotify is busy. Try again in a moment. Request id: r-11');
+
+    slots()[1]?.click();
+    await fixture.whenStable();
+    http.expectOne('/api/commands/insert-track').flush({ error: 'playlist_holds_other_entries', requestId: 'r-12' }, { status: 409, statusText: 'Conflict' });
+    await settle();
+    http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Ochre Morning', '4A', 91.88), item(5, 'Copper Wire', '8A', 112.11)], false, true));
+    await settle();
+    expect(text('app-source-playlist [role=alert]')).toBe(
+      'This playlist holds a local file, an episode or a track Spotify removed, so Flowkey does not change it. Change it in Spotify. Request id: r-12',
+    );
+    expect(slots()).toEqual([]);
   });
 
   const removeButtons = (): HTMLButtonElement[] => Array.from(root().querySelectorAll<HTMLButtonElement>('app-source-playlist button.remove'));

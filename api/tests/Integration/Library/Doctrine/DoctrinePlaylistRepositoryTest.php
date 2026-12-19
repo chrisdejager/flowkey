@@ -12,9 +12,9 @@ use App\Library\Domain\Position;
 use App\Library\Domain\SnapshotId;
 use App\Library\Domain\Source;
 use App\Library\Domain\TrackReference;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 use App\Library\Infrastructure\Doctrine\DoctrinePlaylistRepository;
-use App\Library\Infrastructure\SeededCurrentUser;
+use App\Tests\Support\TestUser;
 use App\Tests\Integration\DatabaseTestCase;
 use Doctrine\ORM\OptimisticLockException;
 use PHPUnit\Framework\Attributes\Test;
@@ -37,28 +37,29 @@ final class DoctrinePlaylistRepositoryTest extends DatabaseTestCase
         $this->repository->save(self::playlist(self::ID, 'flowing_2025', 'Flowing 2025', trackCount: 4, editable: false));
         $this->entityManager()->clear();
 
-        $found = $this->repository->byReference(UserId::fromString(SeededCurrentUser::ID), new PlaylistReference(Source::Fake, 'flowing_2025'));
+        $found = $this->repository->byReference(UserId::fromString(TestUser::ID), new PlaylistReference(Source::Fake, 'flowing_2025'));
 
         self::assertNotNull($found);
         self::assertSame(self::ID, $found->id()->toString());
-        self::assertSame(SeededCurrentUser::ID, $found->userId()->toString());
+        self::assertSame(TestUser::ID, $found->userId()->toString());
         self::assertEquals(new PlaylistReference(Source::Fake, 'flowing_2025'), $found->reference());
         self::assertSame('Flowing 2025', $found->name());
         self::assertSame('s1', $found->snapshot()->value);
         self::assertFalse($found->isEditable());
         self::assertTrue($found->itemsKnown());
         self::assertSame(4, $found->trackCount());
+        self::assertFalse($found->holdsOtherEntries());
         self::assertSame(1, $found->version());
     }
 
     #[Test]
     public function the_reference_is_per_user_and_per_source(): void
     {
-        $this->connection()->insert('app_user', ['id' => self::OTHER_USER]);
+        $this->connection()->insert('app_user', ['id' => self::OTHER_USER, 'display_name' => 'Other DJ']);
         $this->repository->save(self::playlist(self::ID, 'flowing_2025', user: self::OTHER_USER));
         $this->entityManager()->clear();
 
-        self::assertNull($this->repository->byReference(UserId::fromString(SeededCurrentUser::ID), new PlaylistReference(Source::Fake, 'flowing_2025')));
+        self::assertNull($this->repository->byReference(UserId::fromString(TestUser::ID), new PlaylistReference(Source::Fake, 'flowing_2025')));
         self::assertNull($this->repository->byReference(UserId::fromString(self::OTHER_USER), new PlaylistReference(Source::Spotify, 'flowing_2025')));
         self::assertNull($this->repository->byReference(UserId::fromString(self::OTHER_USER), new PlaylistReference(Source::Fake, 'flowing_2026')));
         self::assertNotNull($this->repository->byReference(UserId::fromString(self::OTHER_USER), new PlaylistReference(Source::Fake, 'flowing_2025')));
@@ -70,14 +71,15 @@ final class DoctrinePlaylistRepositoryTest extends DatabaseTestCase
         $playlist = self::playlist(self::ID, 'flowing_2025');
         $this->repository->save($playlist);
 
-        $playlist->replacedBySource('Flowing 25', new SnapshotId('s2'), true, true, 5, []);
+        $playlist->replacedBySource('Flowing 25', new SnapshotId('s2'), true, true, 5, [], true);
         $this->repository->save($playlist);
         $this->entityManager()->clear();
 
         self::assertSame(
-            ['name' => 'Flowing 25', 'snapshot_id' => 's2', 'track_count' => 5, 'version' => 2],
-            $this->connection()->fetchAssociative('SELECT name, snapshot_id, track_count, version FROM playlist'),
+            ['name' => 'Flowing 25', 'snapshot_id' => 's2', 'track_count' => 5, 'holds_other_entries' => true, 'version' => 2],
+            $this->connection()->fetchAssociative('SELECT name, snapshot_id, track_count, holds_other_entries, version FROM playlist'),
         );
+        self::assertTrue($this->repository->byReference(UserId::fromString(TestUser::ID), new PlaylistReference(Source::Fake, 'flowing_2025'))?->holdsOtherEntries());
     }
 
     #[Test]
@@ -87,7 +89,7 @@ final class DoctrinePlaylistRepositoryTest extends DatabaseTestCase
         $this->repository->save($playlist);
         $this->connection()->executeStatement('UPDATE playlist SET version = version + 1'); // another process saved meanwhile
 
-        $playlist->replacedBySource('Flowing 25', new SnapshotId('s2'), true, true, 5, []);
+        $playlist->replacedBySource('Flowing 25', new SnapshotId('s2'), true, true, 5, [], false);
 
         $this->expectException(OptimisticLockException::class);
         $this->repository->save($playlist);
@@ -100,12 +102,12 @@ final class DoctrinePlaylistRepositoryTest extends DatabaseTestCase
         $playlist = self::playlist(self::ID, 'flowing_2025', trackCount: 3);
         $playlist->replacedBySource('Flowing 2025', new SnapshotId('s2'), true, true, 3, [
             self::item(0, 't2', '2025-03-21T20:25:09+00:00'), self::item(1, 't1', null), self::item(2, 't2', '2025-07-05T20:16:05+00:00'),
-        ]);
+        ], false);
         $this->repository->save($playlist);
         $this->connection()->executeStatement('UPDATE playlist_item SET added_at = added_at WHERE position = 0'); // first row last on disk
         $this->entityManager()->clear();
 
-        $found = $this->repository->byReference(UserId::fromString(SeededCurrentUser::ID), new PlaylistReference(Source::Fake, 'flowing_2025'));
+        $found = $this->repository->byReference(UserId::fromString(TestUser::ID), new PlaylistReference(Source::Fake, 'flowing_2025'));
 
         self::assertNotNull($found);
         self::assertSame(
@@ -121,13 +123,13 @@ final class DoctrinePlaylistRepositoryTest extends DatabaseTestCase
     {
         $this->givenTracks('t1', 't2', 't3');
         $playlist = self::playlist(self::ID, 'flowing_2025');
-        $playlist->replacedBySource('Flowing 2025', new SnapshotId('s2'), true, true, 2, [self::item(0, 't1'), self::item(1, 't2')]);
+        $playlist->replacedBySource('Flowing 2025', new SnapshotId('s2'), true, true, 2, [self::item(0, 't1'), self::item(1, 't2')], false);
         $this->repository->save($playlist);
         $this->entityManager()->clear();
-        $loaded = $this->repository->byReference(UserId::fromString(SeededCurrentUser::ID), new PlaylistReference(Source::Fake, 'flowing_2025'));
+        $loaded = $this->repository->byReference(UserId::fromString(TestUser::ID), new PlaylistReference(Source::Fake, 'flowing_2025'));
         self::assertNotNull($loaded);
 
-        $loaded->replacedBySource('Flowing 2025', new SnapshotId('s3'), true, true, 2, [self::item(0, 't3'), self::item(1, 't1')]);
+        $loaded->replacedBySource('Flowing 2025', new SnapshotId('s3'), true, true, 2, [self::item(0, 't3'), self::item(1, 't1')], false);
         $this->repository->save($loaded);
 
         self::assertSame([[0, 't3'], [1, 't1']], $this->connection()->fetchAllNumeric('SELECT position, external_id FROM playlist_item ORDER BY position'));
@@ -138,11 +140,11 @@ final class DoctrinePlaylistRepositoryTest extends DatabaseTestCase
     {
         $this->givenTracks('t1', 't2', 't3', 't9');
         $playlist = self::playlist(self::ID, 'flowing_2025');
-        $playlist->replacedBySource('Flowing 2025', new SnapshotId('s2'), true, true, 3, [self::item(0, 't1'), self::item(1, 't2'), self::item(2, 't3')]);
+        $playlist->replacedBySource('Flowing 2025', new SnapshotId('s2'), true, true, 3, [self::item(0, 't1'), self::item(1, 't2'), self::item(2, 't3')], false);
         $this->repository->save($playlist);
         $ids = $this->connection()->fetchFirstColumn('SELECT id FROM playlist_item ORDER BY position');
         $this->entityManager()->clear();
-        $loaded = $this->repository->get(UserId::fromString(SeededCurrentUser::ID), PlaylistId::fromString(self::ID));
+        $loaded = $this->repository->get(UserId::fromString(TestUser::ID), PlaylistId::fromString(self::ID));
 
         $loaded->inserted(new Position(1), new TrackReference(Source::Fake, 't9'), new \DateTimeImmutable('2026-11-23T10:00:00+00:00'), new SnapshotId('s3'));
         $this->repository->save($loaded);
@@ -163,11 +165,11 @@ final class DoctrinePlaylistRepositoryTest extends DatabaseTestCase
     {
         $this->givenTracks('t1', 't2', 't3');
         $playlist = self::playlist(self::ID, 'flowing_2025');
-        $playlist->replacedBySource('Flowing 2025', new SnapshotId('s2'), true, true, 3, [self::item(0, 't1'), self::item(1, 't2'), self::item(2, 't3')]);
+        $playlist->replacedBySource('Flowing 2025', new SnapshotId('s2'), true, true, 3, [self::item(0, 't1'), self::item(1, 't2'), self::item(2, 't3')], false);
         $this->repository->save($playlist);
         $ids = $this->connection()->fetchFirstColumn('SELECT id FROM playlist_item ORDER BY position');
         $this->entityManager()->clear();
-        $loaded = $this->repository->get(UserId::fromString(SeededCurrentUser::ID), PlaylistId::fromString(self::ID));
+        $loaded = $this->repository->get(UserId::fromString(TestUser::ID), PlaylistId::fromString(self::ID));
 
         $loaded->removed(new Position(1), new SnapshotId('s3'));
         $this->repository->save($loaded);
@@ -183,14 +185,14 @@ final class DoctrinePlaylistRepositoryTest extends DatabaseTestCase
     #[Test]
     public function get_finds_her_playlist_by_id_and_nobody_elses(): void
     {
-        $this->connection()->insert('app_user', ['id' => self::OTHER_USER]);
+        $this->connection()->insert('app_user', ['id' => self::OTHER_USER, 'display_name' => 'Other DJ']);
         $this->repository->save(self::playlist(self::ID, 'flowing_2025', user: self::OTHER_USER));
         $this->entityManager()->clear();
 
         self::assertSame('flowing_2025', $this->repository->get(UserId::fromString(self::OTHER_USER), PlaylistId::fromString(self::ID))->reference()->externalId);
 
         $this->expectException(UnknownPlaylist::class);
-        $this->repository->get(UserId::fromString(SeededCurrentUser::ID), PlaylistId::fromString(self::ID));
+        $this->repository->get(UserId::fromString(TestUser::ID), PlaylistId::fromString(self::ID));
     }
 
     #[Test]

@@ -2,7 +2,8 @@
 # its own hostname, dumped before every deploy by the `dump` service below (compose-deploy,
 # .github/workflows/prod-images.yml, docs/deploy.md). On the server, `compose-deploy deploy` runs this file alone with
 # DEPLOY_SHA set to the pushed commit: the images are pulled from GHCR, never built there, and the host nginx in front
-# does HTTPS and basic auth (an htpasswd in /var/apps/deploy-config/flowkey/, docs/deploy.md). Locally `make preview`
+# does HTTPS and basic auth (one htpasswd in /var/apps/deploy-config/flowkey/ for every preview and, until
+# compose-deploy can leave it out, main: docs/deploy.md, *Basic auth*). Locally `make preview`
 # builds the same images with the tag `local` and starts this file as its own project, on FLOWKEY_PREVIEW_PORT;
 # `make e2e` runs Playwright against it.
 #
@@ -21,11 +22,18 @@ services:
 
   php:
     image: ghcr.io/chrisdejager/flowkey-prod-php:${DEPLOY_SHA:-local}
-    # Phase 1 needs no secrets. Later ones (Spotify, phase 2) go in /var/apps/deploy-config/flowkey/.env on the server
-    # and are passed here by name; that file is also what ${DB_PASSWORD} is read from.
-    environment:
+    # Two kinds of settings (docs/deploy.md). compose-deploy passes the repo's one .env (/var/apps/deploy-config/
+    # flowkey/.env, shared by main and every preview) with --env-file: only what is the same everywhere, like
+    # ${DB_PASSWORD} below. What one instance needs (FLOWKEY_SOURCE, FLOWKEY_COOKIE_SECURE, APP_SECRET, the Spotify
+    # settings) goes in its own optional file ${DEPLOY_CONFIG}/${DEPLOY_NAME}.env, which only main has: previews and the
+    # local preview (no such variables, no such file) run on fakes with the defaults of api/.env in the image. Not in
+    # `environment:`, which would override the file.
+    env_file: &instance-settings
+      - path: ${DEPLOY_CONFIG:-/nonexistent}/${DEPLOY_NAME:-local}.env
+        required: false
+    environment: &php-environment
       DATABASE_URL: "postgresql://flowkey:${DB_PASSWORD:-flowkey}@db:5432/flowkey?charset=utf8"
-    # The entrypoint migrates, seeds and syncs before PHP-FPM listens; nginx waits for that.
+    # The entrypoint migrates and seeds before PHP-FPM listens; nginx and the worker wait for that.
     healthcheck:
       test: ["CMD-SHELL", "php -r 'exit(@fsockopen(\"127.0.0.1\", 9000) ? 0 : 1);'"]
       # Only for starting: every 2s (start_interval) until healthy, so nginx can start; start_period covers the
@@ -41,6 +49,29 @@ services:
       - fake-source:/app/var/fake-source
     depends_on:
       db:
+        condition: service_healthy
+
+  # Reads her library in the background (ReadLibrary from the table messenger_messages): the first read after her
+  # first login, and "Refresh". The same image; it starts once php is healthy, so the migrations have run. A read goes
+  # in steps of about a minute, each its own message. A deploy stops the worker: with pcntl in the image
+  # messenger:consume finishes the step it is on and stops, and the next worker carries on with the next step at once.
+  # stop_grace_period covers a step (its 60 s budget and the playlist it is on) plus a wait or two for a busy Spotify
+  # (Retry-After, usually up to 30 s); a step still waiting after that is killed, handed to the next worker after
+  # 5 minutes (redeliver_timeout) and carries on where the index stopped, so a deploy only pauses a read. One replica
+  # only: a step can outlast redeliver_timeout (waits for a busy Spotify), and a second worker would then take up the
+  # same step and read the run twice (docs/architecture.md).
+  worker:
+    image: ghcr.io/chrisdejager/flowkey-prod-php:${DEPLOY_SHA:-local}
+    entrypoint: ["docker-php-entrypoint"]
+    command: ["bin/console", "messenger:consume", "library_reads", "--time-limit=3600", "--memory-limit=128M", "-v"]
+    env_file: *instance-settings
+    environment: *php-environment
+    restart: unless-stopped
+    stop_grace_period: 120s
+    volumes:
+      - fake-source:/app/var/fake-source
+    depends_on:
+      php:
         condition: service_healthy
 
   db:

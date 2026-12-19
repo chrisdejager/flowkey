@@ -4,62 +4,110 @@ declare(strict_types=1);
 
 namespace App\Library\Application\Sync;
 
+use App\Library\Application\Port\ItemsNotReadable;
 use App\Library\Application\Port\MusicSource;
+use App\Library\Application\Port\OtherEntry;
+use App\Library\Application\Port\Sleeper;
+use App\Library\Application\Port\SourceItems;
 use App\Library\Application\Port\SourcePlaylist;
+use App\Library\Application\Port\SourceTrack;
 use App\Library\Domain\Playlist\Playlist;
+use App\Library\Domain\Playlist\PlaylistChanged;
 use App\Library\Domain\Playlist\PlaylistItem;
 use App\Library\Domain\Playlist\PlaylistRepository;
 use App\Library\Domain\PlaylistReference;
 use App\Library\Domain\Position;
-use App\Library\Domain\UserId;
+use App\Shared\Application\SourceBusy;
+use App\Shared\Application\Transaction;
+use App\Shared\Domain\UserId;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Psr\Log\LogLevel;
 
 /**
- * Sync 1 (syncAll): brings the index in line with the source: the playlists whose snapshot changed (with their
- * items), her Liked songs, found on, then key/BPM for the recordings that have none. Sync 2 (syncOne) does the same
- * for one playlist, without Liked songs: the reload after a refused change. Every step is idempotent: an unchanged
- * snapshot is skipped, found on only moves earlier and a recording with a key/BPM status is not looked up again, so a
- * second run changes nothing.
+ * Sync 1 brings the index in line with the source: the playlists whose snapshot changed (with their items), her Liked
+ * songs, found on, then key/BPM for the recordings that have none. The worker reads it in steps (readStep), so a read
+ * of a big library reports its progress and a deploy waits for one step at most; syncAll reads it in one go. Sync 2
+ * (syncOne) does the same for one playlist in her request, comparing its items too; ensureCurrent checks a playlist
+ * right before a change. Every step is
+ * idempotent: an unchanged snapshot is skipped, found on only moves earlier and a recording with a key/BPM status is
+ * not looked up again, so a second run changes nothing, and a next step goes on where the last one stopped.
+ *
+ * A read waits out a busy source (its Retry-After, at most MAX_WAITS times per call and never longer than
+ * MAX_WAIT_SECONDS at once) before it gives up; syncOne, which runs in her request, does not wait.
  */
 final readonly class PlaylistIndexSync
 {
+    public const int MAX_WAITS = 3;
+    public const int MAX_WAIT_SECONDS = 60;
+
     public function __construct(
         private MusicSource $source,
         private PlaylistRepository $playlists,
         private RecordingResolver $recordings,
         private LikedSongStore $likedSongs,
         private FoundOnStore $foundOn,
+        private OtherEntryStore $otherEntries,
         private AudioFeatureFill $audioFeatures,
         private Transaction $transaction,
         private UnitOfWork $unitOfWork,
         private LoggerInterface $logger,
+        private ClockInterface $clock,
+        private Sleeper $sleeper,
     ) {
     }
 
+    /** A whole read in one go: the console's foreground read. */
     public function syncAll(UserId $user): SyncReport
+    {
+        $report = $this->read($user, new NoReadProgress(), null);
+        \assert(null !== $report);
+
+        return $report;
+    }
+
+    /**
+     * One step of a library read: lists her playlists and walks them in order, past the ones that are current, reading
+     * the changed ones until $until. A step stops at the deadline only once it has read something anew, after the
+     * playlist it is on, so every step moves on. True when the playlists and her Liked songs are all read.
+     */
+    public function readStep(UserId $user, ReadProgress $progress, \DateTimeImmutable $until): bool
+    {
+        return null !== $this->read($user, $progress, $until);
+    }
+
+    /** @return SyncReport|null null when it stopped at $until before the end */
+    private function read(UserId $user, ReadProgress $progress, ?\DateTimeImmutable $until): ?SyncReport
     {
         $outcomes = ['added' => 0, 'changed' => 0, 'unchanged' => 0];
 
-        $found = $this->source->playlists();
+        $found = $this->patiently(fn (): array => $this->source->playlists());
         $total = \count($found);
+        $progress->listed($total);
         foreach ($found as $n => $playlist) {
+            if ($this->deadlinePassed($until, $outcomes)) {
+                return null;
+            }
             $started = hrtime(true);
             $outcome = $this->playlist($user, $playlist);
             ++$outcomes[$outcome];
             // The index of a long run holds only what the tracker needs for the next playlist.
             $this->unitOfWork->clear();
+            $progress->playlistsRead($n + 1);
             $this->logger->log('unchanged' === $outcome ? LogLevel::DEBUG : LogLevel::INFO, 'index.playlist_synced', [
                 'n' => $n + 1,
                 'total' => $total,
-                'playlist' => $playlist->name,
+                'playlist' => $playlist->reference->externalId, // never her title in the logs (2026-12-10)
                 'outcome' => $outcome,
                 'ms' => (int) ((hrtime(true) - $started) / 1_000_000),
             ]);
         }
+        if ($this->deadlinePassed($until, $outcomes)) {
+            return null;
+        }
 
         $started = hrtime(true);
-        $likedSongs = $this->source->likedSongs();
+        $likedSongs = $this->patiently(fn (): array => $this->source->likedSongs());
         $this->transaction->run(function () use ($user, $likedSongs): void {
             $earliest = new EarliestAddedAt();
             foreach ($this->recordings->resolveAll($likedSongs) as $n => $recording) {
@@ -68,6 +116,7 @@ final readonly class PlaylistIndexSync
             $this->likedSongs->replace($user, $likedSongs);
             $this->foundOn->recordEarliest($user, $earliest->byRecording());
         });
+        $progress->likedSongsRead();
         $this->logger->info('index.liked_songs_synced', ['count' => \count($likedSongs), 'ms' => (int) ((hrtime(true) - $started) / 1_000_000)]);
 
         $started = hrtime(true);
@@ -77,20 +126,109 @@ final readonly class PlaylistIndexSync
         return new SyncReport($outcomes['added'], $outcomes['changed'], $outcomes['unchanged'], \count($likedSongs), $lookedUp);
     }
 
-    /** Asks the source for the playlist's snapshot first, and for the rest only when it changed. */
-    public function syncOne(UserId $user, PlaylistReference $reference): void
+    /** @param array{added: int, changed: int, unchanged: int} $outcomes */
+    private function deadlinePassed(?\DateTimeImmutable $until, array $outcomes): bool
     {
-        $indexed = $this->playlists->byReference($user, $reference);
-        if (null !== $indexed && $indexed->snapshot()->equals($this->source->snapshotOf($reference))) {
+        return null !== $until && $outcomes['added'] + $outcomes['changed'] > 0 && $this->clock->now() >= $until;
+    }
+
+    /**
+     * Asks the source, and when it is busy waits its Retry-After and asks again, at most MAX_WAITS times; a wait longer
+     * than MAX_WAIT_SECONDS is not waited out. Then SourceBusy goes on: the read fails, and the next one carries on.
+     *
+     * @template T
+     *
+     * @param \Closure(): T $ask
+     *
+     * @return T
+     */
+    private function patiently(\Closure $ask): mixed
+    {
+        for ($wait = 1; ; ++$wait) {
+            try {
+                return $ask();
+            } catch (SourceBusy $busy) {
+                if ($wait > self::MAX_WAITS || $busy->retryAfterSeconds > self::MAX_WAIT_SECONDS) {
+                    throw $busy;
+                }
+                $this->logger->info('index.source_busy', ['retry_after' => $busy->retryAfterSeconds, 'wait' => $wait]);
+                $this->sleeper->sleep($busy->retryAfterSeconds);
+            }
+        }
+    }
+
+    /**
+     * Her request to bring one indexed playlist in line with the source (on her way back to the app, the list's refresh
+     * button, after a refused change): reloads it when the source's snapshot or its items differ from the index. The
+     * items count too: Spotify hands out a cached snapshot for up to a minute after a change (spike 2), so a change she
+     * just made in Spotify can come with the old snapshot. Name and editable flag stay as indexed: the next library read
+     * takes them over, as a reload of one playlist does not list her playlists.
+     */
+    public function syncOne(Playlist $playlist): void
+    {
+        // The snapshot before the items: should the playlist change in between, the index holds a snapshot older than
+        // its items, which the next comparison reloads, never a newer one, which a library read would skip.
+        $snapshot = $this->source->snapshotOf($playlist->reference());
+        $items = $this->sourceItems($playlist->reference());
+        $snapshotChanged = !$playlist->snapshot()->equals($snapshot);
+        $itemsChanged = !$this->matches($playlist, $items);
+        if (!$snapshotChanged && !$itemsChanged) {
             return;
         }
 
-        foreach ($this->source->playlists() as $found) {
-            if ($found->reference->source === $reference->source && $found->reference->externalId === $reference->externalId) {
-                $this->playlist($user, $found);
-            }
+        $this->index($playlist->userId(), $playlist, new SourcePlaylist($playlist->reference(), $playlist->name(), $snapshot,
+            $playlist->isEditable(), true, $playlist->trackCount()), $items);
+        $this->logger->info('index.playlist_reloaded', [
+            'playlist' => $playlist->reference()->externalId,
+            'snapshot_changed' => $snapshotChanged,
+            'items_changed' => $itemsChanged,
+        ]);
+        $this->audioFeatures->fillMissing($playlist->userId());
+    }
+
+    /**
+     * Right before a change to the playlist in the source: its items there must be the index's, in order, as the source
+     * does not guard a change by its snapshot (Spotify ignores it, spike 2). When they differ, the playlist is reloaded
+     * (syncOne), so she sees it as it is, and the change is refused. A race between this check and the change remains;
+     * accepted for one DJ on her own set.
+     *
+     * @throws PlaylistChanged when the source's items differ from the index's
+     */
+    public function ensureCurrent(Playlist $playlist): void
+    {
+        if ($this->matches($playlist, $this->sourceItems($playlist->reference()))) {
+            return;
         }
-        $this->audioFeatures->fillMissing($user);
+
+        $this->syncOne($playlist);
+
+        throw PlaylistChanged::inSource($playlist->id());
+    }
+
+    /**
+     * The source's items, null when they are closed, are the index's: the same tracks in order and the same other
+     * entries, each at its position with its kind and name (these rows are there exactly when the playlist holds other
+     * entries, so they tell that too). Together they fix every position.
+     */
+    private function matches(Playlist $playlist, ?SourceItems $items): bool
+    {
+        if (null === $items || !$playlist->itemsKnown()) {
+            return null === $items && !$playlist->itemsKnown();
+        }
+
+        return array_map(static fn (PlaylistItem $item): string => $item->track()->key(), $playlist->items())
+                === array_map(static fn (SourceTrack $track): string => $track->reference->key(), $items->tracks)
+            && self::rows($this->otherEntries->of($playlist->id())) === self::rows($items->otherEntries);
+    }
+
+    /**
+     * @param list<OtherEntry> $entries
+     *
+     * @return list<array{int, string, string|null, string|null}>
+     */
+    private static function rows(array $entries): array
+    {
+        return array_map(static fn (OtherEntry $entry): array => [$entry->position->value, $entry->kind->value, $entry->name, $entry->by], $entries);
     }
 
     /**
@@ -106,27 +244,58 @@ final readonly class PlaylistIndexSync
             return 'unchanged';
         }
 
-        return $this->transaction->run(function () use ($user, $found, $indexed): string {
+        // Read before the transaction: a call to the source may refresh her login, which commits on its own.
+        return $this->index($user, $indexed, $found, $this->patiently(fn (): ?SourceItems => $this->sourceItems($found->reference)));
+    }
+
+    /**
+     * The playlist with the items the source handed out ($items null: closed), in one transaction with its new
+     * recordings, its other entries and found on. With known items its track count is theirs, other entries included;
+     * the listing's count may be older than the items.
+     *
+     * @return 'added'|'changed'
+     */
+    private function index(UserId $user, ?Playlist $indexed, SourcePlaylist $found, ?SourceItems $items): string
+    {
+        return $this->transaction->run(function () use ($user, $found, $indexed, $items): string {
             $earliest = new EarliestAddedAt();
-            $items = $this->items($found, $earliest);
+            $playlistItems = null === $items ? [] : $this->items($items->tracks, $earliest);
+            $itemsKnown = $found->itemsKnown && null !== $items;
+            $trackCount = null === $items ? $found->trackCount : $items->entryCount();
+            $otherEntries = $itemsKnown ? $items->otherEntries : [];
+            $holdsOtherEntries = [] !== $otherEntries;
             $this->foundOn->recordEarliest($user, $earliest->byRecording());
             if (null === $indexed) {
-                $this->playlists->save(Playlist::fromSource($this->playlists->nextId(), $user, $found->reference, $found->name,
-                    $found->snapshot, $found->editable, $found->itemsKnown, $found->trackCount, $items));
-
-                return 'added';
+                $playlist = Playlist::fromSource($this->playlists->nextId(), $user, $found->reference, $found->name,
+                    $found->snapshot, $found->editable, $itemsKnown, $trackCount, $playlistItems, $holdsOtherEntries);
+            } else {
+                $playlist = $indexed;
+                $playlist->replacedBySource($found->name, $found->snapshot, $found->editable, $itemsKnown, $trackCount, $playlistItems, $holdsOtherEntries);
             }
-            $indexed->replacedBySource($found->name, $found->snapshot, $found->editable, $found->itemsKnown, $found->trackCount, $items);
-            $this->playlists->save($indexed);
+            $this->playlists->save($playlist);
+            $this->otherEntries->replace($playlist->id(), $otherEntries);
 
-            return 'changed';
+            return null === $indexed ? 'added' : 'changed';
         });
     }
 
-    /** @return list<PlaylistItem> */
-    private function items(SourcePlaylist $playlist, EarliestAddedAt $earliest): array
+    /** @return SourceItems|null null when the source keeps the items closed */
+    private function sourceItems(PlaylistReference $playlist): ?SourceItems
     {
-        $tracks = $this->source->items($playlist->reference); // empty for a playlist whose items are not known
+        try {
+            return $this->source->items($playlist);
+        } catch (ItemsNotReadable) {
+            return null;
+        }
+    }
+
+    /**
+     * @param list<SourceTrack> $tracks
+     *
+     * @return list<PlaylistItem>
+     */
+    private function items(array $tracks, EarliestAddedAt $earliest): array
+    {
         $items = [];
         foreach ($this->recordings->resolveAll($tracks) as $position => $recording) {
             $track = $tracks[$position];

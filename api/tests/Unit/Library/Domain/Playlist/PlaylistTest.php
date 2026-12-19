@@ -10,6 +10,7 @@ use App\Library\Domain\Playlist\ItemMismatch;
 use App\Library\Domain\Playlist\NoItemAtPosition;
 use App\Library\Domain\Playlist\Playlist;
 use App\Library\Domain\Playlist\PlaylistChanged;
+use App\Library\Domain\Playlist\PlaylistHoldsOtherEntries;
 use App\Library\Domain\Playlist\PlaylistItem;
 use App\Library\Domain\Playlist\PlaylistNotEditable;
 use App\Library\Domain\Playlist\PositionOutOfRange;
@@ -19,7 +20,7 @@ use App\Library\Domain\Position;
 use App\Library\Domain\SnapshotId;
 use App\Library\Domain\Source;
 use App\Library\Domain\TrackReference;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -33,7 +34,7 @@ final class PlaylistTest extends TestCase
         $user = UserId::fromString('019ab0c0-0000-7000-8000-000000000001');
         $reference = new PlaylistReference(Source::Fake, 'flowing_2025');
 
-        $playlist = Playlist::fromSource($id, $user, $reference, 'Flowing 2025', new SnapshotId('s1'), true, false, 4, []);
+        $playlist = Playlist::fromSource($id, $user, $reference, 'Flowing 2025', new SnapshotId('s1'), true, false, 4, [], false);
 
         self::assertSame($id, $playlist->id());
         self::assertSame($user, $playlist->userId());
@@ -43,6 +44,7 @@ final class PlaylistTest extends TestCase
         self::assertTrue($playlist->isEditable());
         self::assertFalse($playlist->itemsKnown());
         self::assertSame(4, $playlist->trackCount());
+        self::assertFalse($playlist->holdsOtherEntries());
         self::assertSame(0, $playlist->version(), 'Doctrine sets the version on the first save');
         self::assertSame([], $playlist->items());
     }
@@ -53,13 +55,14 @@ final class PlaylistTest extends TestCase
         $playlist = self::playlist(4);
 
         $items = [self::item(0, 't2'), self::item(1, 't1'), self::item(2, 't2')];
-        $playlist->replacedBySource('Flowing 2025 (final)', new SnapshotId('s2'), false, true, 3, $items);
+        $playlist->replacedBySource('Flowing 2025 (final)', new SnapshotId('s2'), false, true, 4, $items, true);
 
         self::assertSame('Flowing 2025 (final)', $playlist->name());
         self::assertSame('s2', $playlist->snapshot()->value);
         self::assertFalse($playlist->isEditable());
         self::assertTrue($playlist->itemsKnown());
-        self::assertSame(3, $playlist->trackCount());
+        self::assertSame(4, $playlist->trackCount());
+        self::assertTrue($playlist->holdsOtherEntries());
         self::assertSame('flowing_2025', $playlist->reference()->externalId);
         self::assertSame($items, $playlist->items());
         foreach ($items as $item) {
@@ -82,7 +85,7 @@ final class PlaylistTest extends TestCase
         $playlist = self::playlist(4);
 
         try {
-            $playlist->replacedBySource('Other', new SnapshotId('s2'), false, true, -1, []);
+            $playlist->replacedBySource('Other', new SnapshotId('s2'), false, true, -1, [], false);
             self::fail('A negative track count should be refused.');
         } catch (InvalidValue) {
         }
@@ -111,35 +114,40 @@ final class PlaylistTest extends TestCase
         self::assertNull($item->playlist);
     }
 
-    /** @return iterable<string, array{list<PlaylistItem>, bool, string}> */
+    /** @return iterable<string, array{list<PlaylistItem>, bool, string, 3?: bool}> */
     public static function illegalItems(): iterable
     {
         yield 'not from 0' => [[self::item(1, 't1')], true, 'Items are numbered 0, 1, 2, … in order; item 0 has position 1.'];
         yield 'a gap' => [[self::item(0, 't1'), self::item(2, 't2')], true, 'Items are numbered 0, 1, 2, … in order; item 1 has position 2.'];
         yield 'another source' => [[self::item(0, 't1'), new PlaylistItem(new Position(1), new TrackReference(Source::Spotify, 't2'), null)], true,
             'A fake playlist only holds fake tracks, got one from spotify.'];
-        yield 'items not known' => [[self::item(0, 't1')], false, 'A playlist whose items are not known has no items.'];
+        yield 'items not known' => [[self::item(0, 't1')], false, 'A playlist whose items are not known has no items and no other entries.'];
+        yield 'other entries, items not known' => [[], false, 'A playlist whose items are not known has no items and no other entries.', true];
     }
 
     /** @param list<PlaylistItem> $items */
     #[Test]
     #[DataProvider('illegalItems')]
-    public function refuses_items_out_of_order_or_from_another_source_and_changes_nothing(array $items, bool $itemsKnown, string $message): void
+    public function refuses_items_out_of_order_or_from_another_source_and_changes_nothing(array $items, bool $itemsKnown, string $message,
+        bool $holdsOtherEntries = false): void
     {
         $playlist = self::playlist(1, [self::item(0, 't0')]);
         try {
-            $playlist->replacedBySource('Other', new SnapshotId('s2'), true, $itemsKnown, 2, $items);
+            $playlist->replacedBySource('Other', new SnapshotId('s2'), true, $itemsKnown, 2, $items, $holdsOtherEntries);
             self::fail('accepted');
         } catch (InvalidValue $e) {
             self::assertSame($message, $e->getMessage());
         }
         self::assertSame('t0', $playlist->items()[0]->track()->externalId);
         self::assertCount(1, $playlist->items());
-        self::assertNull($items[0]->playlist, 'a refused item is not taken');
+        self::assertFalse($playlist->holdsOtherEntries());
+        foreach ($items as $item) {
+            self::assertNull($item->playlist, 'a refused item is not taken');
+        }
 
         $this->expectExceptionMessage($message);
         Playlist::fromSource(PlaylistId::fromString('019ab0c0-1111-7000-8000-000000000001'), UserId::fromString('019ab0c0-0000-7000-8000-000000000001'),
-            new PlaylistReference(Source::Fake, 'x'), 'X', new SnapshotId('s1'), true, $itemsKnown, 2, $items);
+            new PlaylistReference(Source::Fake, 'x'), 'X', new SnapshotId('s1'), true, $itemsKnown, 2, $items, $holdsOtherEntries);
     }
 
     #[Test]
@@ -180,6 +188,22 @@ final class PlaylistTest extends TestCase
         $this->expectException(PlaylistNotEditable::class);
 
         self::playlist(3, itemsKnown: false)->assertCanInsert(new Position(0), self::track('t9'), new SnapshotId('s1'));
+    }
+
+    #[Test]
+    public function insert_and_remove_refused_when_it_holds_other_entries_even_for_a_stale_snapshot(): void
+    {
+        $playlist = self::playlist(2, [self::item(0, 't1')], holdsOtherEntries: true);
+        try {
+            $playlist->assertCanInsert(new Position(0), self::track('t9'), new SnapshotId('s0'));
+            self::fail('accepted');
+        } catch (PlaylistHoldsOtherEntries $refused) {
+            self::assertSame('Playlist 019ab0c0-1111-7000-8000-000000000001 holds an entry that is no track of its source; Flowkey does not change it.',
+                $refused->getMessage());
+        }
+
+        $this->expectException(PlaylistHoldsOtherEntries::class);
+        $playlist->assertCanRemove(new Position(0), self::track('t1'), new SnapshotId('s0'));
     }
 
     #[Test]
@@ -340,7 +364,8 @@ final class PlaylistTest extends TestCase
     }
 
     /** @param list<PlaylistItem> $items */
-    private static function playlist(int $trackCount, array $items = [], bool $editable = true, bool $itemsKnown = true): Playlist
+    private static function playlist(int $trackCount, array $items = [], bool $editable = true, bool $itemsKnown = true,
+        bool $holdsOtherEntries = false): Playlist
     {
         return Playlist::fromSource(
             PlaylistId::fromString('019ab0c0-1111-7000-8000-000000000001'),
@@ -352,6 +377,7 @@ final class PlaylistTest extends TestCase
             $itemsKnown,
             $trackCount,
             $items,
+            $holdsOtherEntries,
         );
     }
 }

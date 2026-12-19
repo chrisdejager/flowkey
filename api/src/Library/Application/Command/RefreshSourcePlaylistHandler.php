@@ -17,9 +17,6 @@ final readonly class RefreshSourcePlaylistHandler
 
     public function __invoke(RefreshSourcePlaylist $command): void
     {
-        $user = $this->user->id();
-        $playlist = $this->playlists->get($user, PlaylistId::fromString($command->playlistId));
-
-        $this->sync->syncOne($user, $playlist->reference());
+        $this->sync->syncOne($this->playlists->get($this->user->id(), PlaylistId::fromString($command->playlistId)));
     }
 }

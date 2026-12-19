@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { PlaylistItem } from '../api/types';
 import { PlayButtonComponent } from '../player/play-button.component';
 import { BpmComponent } from '../bpm/bpm.component';
 import { LabelChipsComponent } from './label-chips.component';
+import { otherEntryText, playlistRows } from './playlist-rows';
 import { playlistWindow } from './playlist-window';
 import { SetStore } from './set.store';
 import { TrackOptionsComponent } from './track-options.component';
@@ -10,7 +10,9 @@ import { TrackOptionsComponent } from './track-options.component';
 /**
  * Mode Playlists: every other playlist that holds the selected track, alphabetically, each with the track's position
  * and the playlist's length. A click opens one around the track: 2 tracks before and after, or all with "Show all".
- * A click on a track of an opened playlist makes it the candidate; its play button plays it and makes it the candidate too.
+ * A click on a track of an opened playlist makes it the candidate; its play button plays it, as part of that playlist,
+ * and makes it the candidate too. Rows are numbered as in Spotify; other entries show between the tracks as greyed rows
+ * without buttons.
  */
 @Component({
   selector: 'app-playlists-mode',
@@ -38,7 +40,7 @@ import { TrackOptionsComponent } from './track-options.component';
               <button type="button" class="plrow" [attr.aria-expanded]="isOpen" (click)="store.togglePlaylist(playlist.id)">
                 <span class="muted" aria-hidden="true">{{ isOpen ? '▾' : '▸' }}</span>
                 <span>{{ playlist.name }}</span>
-                <span class="muted position">#{{ playlist.position + 1 }} of {{ playlist.trackCount }}</span>
+                <span class="muted position">#{{ playlist.sourcePosition + 1 }} of {{ playlist.trackCount }}</span>
               </button>
               @if (isOpen) {
                 <div class="open">
@@ -51,18 +53,33 @@ import { TrackOptionsComponent } from './track-options.component';
                     </p>
                   } @else if (store.opened(); as opened) {
                     @let at = store.openedPosition() ?? playlist.position;
-                    @let shown = window(opened.items, at, 2, store.showAll());
+                    @let rows = rowsOf(opened);
+                    @let shown = window(rows, at, 2, store.showAll());
                     <div class="scroll"><table>
                       <thead>
                         <tr><th scope="col"><span class="visually-hidden">Play</span></th><th scope="col">#</th><th scope="col">Track</th><th scope="col">Key</th><th scope="col">BPM</th><th scope="col">Found</th><th scope="col">Labels</th><th scope="col" class="more"><span class="visually-hidden">More options</span></th></tr>
                       </thead>
                       <tbody>
-                        @for (item of shown; track item.position) {
+                        @for (row of shown; track row.sourcePosition) {
+                          @if (row.kind === 'other') {
+                            @let other = text(row.entry);
+                            <tr class="other">
+                              <td class="play"></td>
+                              <td class="number muted">{{ row.sourcePosition + 1 }}</td>
+                              <td class="track">
+                                <span class="title">{{ other.title }}</span>
+                                <span class="artists muted">{{ other.detail }}</span>
+                                <span class="visually-hidden">{{ other.reason }}</span>
+                              </td>
+                              <td colspan="5"></td>
+                            </tr>
+                          } @else {
+                          @let item = row.item;
                           @let isSelected = item.position === at;
                           @let isCandidate = !isSelected && item.source === store.candidate()?.source && item.reference === store.candidate()?.reference;
                           <tr [class.selected]="isSelected" [class.candidate]="isCandidate">
-                            <td class="play"><app-play-button [track]="item" (played)="isSelected || store.setCandidate(item)" /></td>
-                            <td class="number muted">{{ item.position + 1 }}</td>
+                            <td class="play"><app-play-button [track]="item" [playlistId]="playlist.id" (played)="isSelected || store.setCandidate(item)" /></td>
+                            <td class="number muted">{{ item.sourcePosition + 1 }}</td>
                             <td class="track">
                               @if (isSelected) {
                                 <span class="title">{{ item.title }}</span>
@@ -82,11 +99,12 @@ import { TrackOptionsComponent } from './track-options.component';
                             <td><app-label-chips [labels]="item.labels" /></td>
                             <td class="more"><app-track-options [track]="item" /></td>
                           </tr>
+                          }
                         }
                       </tbody>
                     </table></div>
-                    @if (!store.showAll() && shown.length < opened.items.length) {
-                      <button type="button" class="link" (click)="store.showAllTracks()">Show all ({{ opened.items.length }})</button>
+                    @if (!store.showAll() && shown.length < rows.length) {
+                      <button type="button" class="link" (click)="store.showAllTracks()">Show all ({{ rows.length }})</button>
                     }
                   } @else {
                     <p class="muted pad">Opening {{ playlist.name }}…</p>
@@ -127,10 +145,15 @@ import { TrackOptionsComponent } from './track-options.component';
     tr:hover app-track-options, tr:has(:focus-visible) app-track-options { visibility: visible; }
     tr.selected { background: var(--accent-bg); box-shadow: inset 3px 0 0 var(--accent); }
     tr.candidate { background: var(--surface-hover); box-shadow: inset 3px 0 0 var(--candidate); }
+    tr.other { cursor: default; }
+    tbody tr.other:hover { background: none; }
+    tr.other .title { color: var(--text-muted); font-weight: 400; }
     .link { display: block; font: inherit; font-size: var(--text-md); color: var(--accent); background: transparent; border: 0; min-height: 44px; padding: 0 14px; cursor: pointer; }
   `,
 })
 export class PlaylistsModeComponent {
   protected readonly store = inject(SetStore);
-  protected readonly window = playlistWindow<PlaylistItem>;
+  protected readonly window = playlistWindow;
+  protected readonly rowsOf = playlistRows;
+  protected readonly text = otherEntryText;
 }

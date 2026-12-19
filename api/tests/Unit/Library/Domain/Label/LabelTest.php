@@ -10,7 +10,7 @@ use App\Library\Domain\Label\Label;
 use App\Library\Domain\Label\LabelName;
 use App\Library\Domain\LabelId;
 use App\Library\Domain\PlaylistId;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;

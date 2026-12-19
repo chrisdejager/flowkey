@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { OtherEntry } from '../api/types';
 import { IndexStore } from '../index/index.store';
 import { FocusService } from '../player/focus.service';
 import { SetStore } from './set.store';
@@ -73,6 +74,71 @@ describe('SetStore, refresh', () => {
     expect(store.playlist()?.items.map((i) => i.title)).toEqual(['Warm Field', 'Kinetic Bloom']);
     expect(store.selected()).toBeNull();
     expect(store.refreshError()).toBeNull();
+  });
+
+  it('shows what Spotify has when the tracks changed under the same snapshot (Spotify caches it for a minute)', async () => {
+    await refreshed(['Kinetic Bloom', 'Warm Field', 'Copper Wire'], 's1');
+
+    expect(store.playlist()?.items.map((i) => i.title)).toEqual(['Kinetic Bloom', 'Warm Field', 'Copper Wire']);
+  });
+
+  it('shows what Spotify has when a track was replaced, added or removed under the same snapshot', async () => {
+    await refreshed(['Warm Field', 'Copper Wire', 'Iron Lattice'], 's1');
+    expect(store.playlist()?.items.map((i) => i.title)).toEqual(['Warm Field', 'Copper Wire', 'Iron Lattice']);
+
+    await refreshed(['Warm Field', 'Copper Wire', 'Iron Lattice', 'Kinetic Bloom'], 's1');
+    expect(store.playlist()?.items.map((i) => i.title)).toEqual(['Warm Field', 'Copper Wire', 'Iron Lattice', 'Kinetic Bloom']);
+
+    await refreshed(['Warm Field', 'Copper Wire', 'Iron Lattice'], 's1');
+    expect(store.playlist()?.items.map((i) => i.title)).toEqual(['Warm Field', 'Copper Wire', 'Iron Lattice']);
+  });
+
+  it('takes over a new snapshot of the same tracks, so the next change is made for it', async () => {
+    await refreshed(['Warm Field', 'Copper Wire', 'Kinetic Bloom'], 's2');
+
+    expect(store.playlist()?.snapshotId).toBe('s2');
+  });
+
+  it('shows the same tracks from another source as changed', async () => {
+    const refreshing = store.refresh();
+    http.expectOne({ method: 'POST', url: '/api/commands/refresh-source-playlist' }).flush(null, NO_CONTENT);
+    await settled();
+    const same = set(['Warm Field', 'Copper Wire', 'Kinetic Bloom'], 's1');
+    http.expectOne({ method: 'GET', url: '/api/playlists/p-1' }).flush({ ...same, items: same.items.map((i) => ({ ...i, source: 'spotify' })) });
+    await refreshing;
+
+    expect(store.playlist()?.items.map((i) => i.source)).toEqual(['spotify', 'spotify', 'spotify']);
+  });
+
+  it('shows a playlist that can no longer be changed, and why', async () => {
+    const refreshing = store.refresh();
+    http.expectOne({ method: 'POST', url: '/api/commands/refresh-source-playlist' }).flush(null, NO_CONTENT);
+    await settled();
+    http.expectOne({ method: 'GET', url: '/api/playlists/p-1' }).flush({ ...set(['Warm Field', 'Copper Wire', 'Kinetic Bloom'], 's1'), editable: false });
+    await refreshing;
+    expect(store.playlist()?.editable).toBe(false);
+
+    const again = store.refresh();
+    http.expectOne({ method: 'POST', url: '/api/commands/refresh-source-playlist' }).flush(null, NO_CONTENT);
+    await settled();
+    http
+      .expectOne({ method: 'GET', url: '/api/playlists/p-1' })
+      .flush({ ...set(['Warm Field', 'Copper Wire', 'Kinetic Bloom'], 's1'), editable: false, holdsOtherEntries: true });
+    await again;
+    expect(store.playlist()?.holdsOtherEntries).toBe(true);
+  });
+
+  it('shows the other entries as they are now, under the same snapshot and tracks', async () => {
+    const intro: OtherEntry = { sourcePosition: 0, kind: 'local_file', name: 'Intro', by: null };
+    const tracks = set(['Warm Field', 'Copper Wire', 'Kinetic Bloom'], 's1');
+    for (const otherEntries of [[intro], [{ ...intro, sourcePosition: 3 }], [{ ...intro, name: 'Opening' }]]) {
+      const refreshing = store.refresh();
+      http.expectOne({ method: 'POST', url: '/api/commands/refresh-source-playlist' }).flush(null, NO_CONTENT);
+      await settled();
+      http.expectOne({ method: 'GET', url: '/api/playlists/p-1' }).flush({ ...tracks, editable: false, holdsOtherEntries: true, otherEntries });
+      await refreshing;
+      expect(store.playlist()?.otherEntries).toEqual(otherEntries);
+    }
   });
 
   it('changes nothing on screen when the snapshot is the same: the selection and its suggestions stay', async () => {
@@ -295,6 +361,8 @@ describe('SetStore, refresh', () => {
       const refreshing = index.refresh();
       http.expectOne('/api/commands/refresh-index').flush(null, NO_CONTENT);
       await settled();
+      http.expectOne('/api/sync').flush({ state: 'done', finishedAt: '2026-12-15T10:00:00Z', error: null });
+      await settled();
       http.expectOne('/api/index').flush({ tracks: 3, withKeyAndBpm: 3 });
       await settled();
       TestBed.tick();
@@ -317,6 +385,8 @@ describe('SetStore, refresh', () => {
 
       const refreshing = TestBed.inject(IndexStore).refresh();
       http.expectOne('/api/commands/refresh-index').flush(null, NO_CONTENT);
+      await settled();
+      http.expectOne('/api/sync').flush({ state: 'done', finishedAt: '2026-12-15T10:00:00Z', error: null });
       await settled();
       http.expectOne('/api/index').flush({ tracks: 3, withKeyAndBpm: 3 });
       await settled();
@@ -344,6 +414,8 @@ describe('SetStore, refresh', () => {
       const refreshing = index.refresh();
       http.expectOne('/api/commands/refresh-index').flush(null, NO_CONTENT);
       await settled();
+      http.expectOne('/api/sync').flush({ state: 'done', finishedAt: '2026-12-15T10:00:00Z', error: null });
+      await settled();
       http.expectOne('/api/index').flush({ tracks: 3, withKeyAndBpm: 3 });
       await settled();
       TestBed.tick();
@@ -356,6 +428,33 @@ describe('SetStore, refresh', () => {
       await settled();
 
       expect(store.opened()?.snapshotId).toBe('o2');
+    });
+
+    it('loads the suggestions once the read brings key and BPM to her tracks', async () => {
+      const index = TestBed.inject(IndexStore);
+      const loading = index.load();
+      http.expectOne('/api/index').flush({ tracks: 3, withKeyAndBpm: 0 });
+      await settled();
+      http.expectOne('/api/sync').flush({ state: 'done', finishedAt: '2026-12-15T10:00:00Z', error: null });
+      await loading;
+      await store.select(1);
+      expect(store.suggestions()).toBeNull();
+
+      const refreshing = index.refresh();
+      http.expectOne('/api/commands/refresh-index').flush(null, NO_CONTENT);
+      await settled();
+      http.expectOne('/api/sync').flush({ state: 'done', finishedAt: '2026-12-15T11:00:00Z', error: null });
+      await settled();
+      http.expectOne('/api/index').flush({ tracks: 3, withKeyAndBpm: 3 });
+      await settled();
+      TestBed.tick();
+      http.expectOne('/api/playlists/p-1').flush(set(['Warm Field', 'Copper Wire', 'Kinetic Bloom'], 's1'));
+      await settled();
+      http.expectOne('/api/playlists/p-1/items/1/suggestions').flush(suggestions([suggestion('Iron Lattice', '9A', 117, 2025)]));
+      await refreshing;
+      await settled();
+
+      expect(store.suggestions()?.suggestions.map((s) => s.title)).toEqual(['Iron Lattice']);
     });
 
     it('does nothing at the start', () => {

@@ -6,11 +6,12 @@ namespace App\Library\Infrastructure\Dbal\Query;
 
 use App\Library\Application\Query\PlaylistOfTrackView;
 use App\Library\Application\Query\PlaylistsOfTrackQuery;
+use App\Library\Application\Query\SourcePositions;
 use App\Library\Domain\Playlist\NoItemAtPosition;
 use App\Library\Domain\Playlist\UnknownPlaylist;
 use App\Library\Domain\PlaylistId;
 use App\Library\Domain\Position;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 use Doctrine\DBAL\Connection;
 
 /** The track is the recording, so the same recording under another source id or in another playlist counts. */
@@ -36,9 +37,10 @@ final readonly class DbalPlaylistsOfTrackQuery implements PlaylistsOfTrackQuery
             throw new NoItemAtPosition($playlist, $position);
         }
 
-        /** @var list<array{id: string, name: string, position: int, track_count: int}> $rows */
+        /** @var list<array{id: string, name: string, position: int, track_count: int, other_entries: string}> $rows */
         $rows = $this->connection->fetchAllAssociative(<<<'SQL'
-            SELECT p.id, p.name, MIN(i.position) AS position, p.track_count
+            SELECT p.id, p.name, MIN(i.position) AS position, p.track_count,
+                   array_to_json(ARRAY(SELECT o.position FROM playlist_other_entry o WHERE o.playlist_id = p.id ORDER BY o.position)) AS other_entries
             FROM source_reference sr
             JOIN playlist_item i ON i.source = sr.source AND i.external_id = sr.external_id
             JOIN playlist p ON p.id = i.playlist_id
@@ -47,6 +49,11 @@ final readonly class DbalPlaylistsOfTrackQuery implements PlaylistsOfTrackQuery
             ORDER BY lower(p.name), p.name, p.id
             SQL, $params + ['recording' => $recording]);
 
-        return array_map(static fn (array $row): PlaylistOfTrackView => new PlaylistOfTrackView($row['id'], $row['name'], $row['position'], $row['track_count']), $rows);
+        return array_map(static function (array $row): PlaylistOfTrackView {
+            /** @var list<int> $otherEntries */
+            $otherEntries = json_decode($row['other_entries'], true, flags: \JSON_THROW_ON_ERROR);
+
+            return new PlaylistOfTrackView($row['id'], $row['name'], $row['position'], new SourcePositions($otherEntries)->ofTrack($row['position']), $row['track_count']);
+        }, $rows);
     }
 }

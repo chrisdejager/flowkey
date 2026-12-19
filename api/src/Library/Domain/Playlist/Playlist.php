@@ -10,7 +10,7 @@ use App\Library\Domain\PlaylistReference;
 use App\Library\Domain\Position;
 use App\Library\Domain\SnapshotId;
 use App\Library\Domain\TrackReference;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 
 /**
  * One of the DJ's playlists in a source, as indexed, with its items. The source is leading: the index takes over its
@@ -45,8 +45,9 @@ final class Playlist
         private bool $itemsKnown,
         private int $trackCount,
         array $items,
+        private bool $holdsOtherEntries,
     ) {
-        $this->items = $this->taken($itemsKnown, $trackCount, $items);
+        $this->items = $this->taken($itemsKnown, $trackCount, $items, $holdsOtherEntries);
     }
 
     /**
@@ -54,58 +55,53 @@ final class Playlist
      * @param bool              $itemsKnown false when the source does not hand out the items (followed playlists)
      * @param int               $trackCount from the source, also when the items are not known
      * @param list<PlaylistItem> $items     at positions 0, 1, 2, … in that order, all of the playlist's own source
+     * @param bool              $holdsOtherEntries the source holds entries that are no track of it (a local file, an
+     *                                             episode), which $items leave out; only when the items are known
      */
     public static function fromSource(PlaylistId $id, UserId $user, PlaylistReference $reference, string $name,
-        SnapshotId $snapshot, bool $editable, bool $itemsKnown, int $trackCount, array $items): self
+        SnapshotId $snapshot, bool $editable, bool $itemsKnown, int $trackCount, array $items, bool $holdsOtherEntries): self
     {
-        return new self($id, $user, $reference, $name, $snapshot, $editable, $itemsKnown, $trackCount, $items);
+        return new self($id, $user, $reference, $name, $snapshot, $editable, $itemsKnown, $trackCount, $items, $holdsOtherEntries);
     }
 
     /** @param list<PlaylistItem> $items as for fromSource; they replace the current items */
     public function replacedBySource(string $name, SnapshotId $snapshot, bool $editable, bool $itemsKnown, int $trackCount,
-        array $items): void
+        array $items, bool $holdsOtherEntries): void
     {
-        $this->items = $this->taken($itemsKnown, $trackCount, $items);
+        $this->items = $this->taken($itemsKnown, $trackCount, $items, $holdsOtherEntries);
         $this->name = $name;
         $this->snapshot = $snapshot;
         $this->editable = $editable;
         $this->itemsKnown = $itemsKnown;
         $this->trackCount = $trackCount;
+        $this->holdsOtherEntries = $holdsOtherEntries;
     }
 
     /**
      * Guards only; the source applies the change.
      *
-     * @throws PlaylistNotEditable when she may not change it, or its items are not known
-     * @throws PlaylistChanged     when the index holds another snapshot than the one the change was made for
+     * @throws PlaylistNotEditable       when she may not change it, or its items are not known
+     * @throws PlaylistHoldsOtherEntries when its positions in the source are not the index's
+     * @throws PlaylistChanged           when the index holds another snapshot than the one the change was made for
      * @throws ForeignTrack|PositionOutOfRange
      */
     public function assertCanInsert(Position $at, TrackReference $track, SnapshotId $expected): void
     {
-        if (!$this->editable || !$this->itemsKnown) {
-            throw new PlaylistNotEditable($this->id);
-        }
-        if (!$this->snapshot->equals($expected)) {
-            throw new PlaylistChanged($this->id, $this->snapshot, $expected);
-        }
+        $this->assertChangeable($expected);
         $this->assertPlaceable($at, $track);
     }
 
     /**
      * Guards only; the source applies the change.
      *
-     * @throws PlaylistNotEditable when she may not change it, or its items are not known
-     * @throws PlaylistChanged     when the index holds another snapshot than the one the change was made for
+     * @throws PlaylistNotEditable       when she may not change it, or its items are not known
+     * @throws PlaylistHoldsOtherEntries when its positions in the source are not the index's
+     * @throws PlaylistChanged           when the index holds another snapshot than the one the change was made for
      * @throws NoItemAtPosition|ItemMismatch
      */
     public function assertCanRemove(Position $at, TrackReference $track, SnapshotId $expected): void
     {
-        if (!$this->editable || !$this->itemsKnown) {
-            throw new PlaylistNotEditable($this->id);
-        }
-        if (!$this->snapshot->equals($expected)) {
-            throw new PlaylistChanged($this->id, $this->snapshot, $expected);
-        }
+        $this->assertChangeable($expected);
         $found = $this->itemAt($at);
         if ($found->track()->source !== $track->source || $found->track()->externalId !== $track->externalId) {
             throw new ItemMismatch($this->id, $at, $found->track(), $track);
@@ -183,6 +179,16 @@ final class Playlist
         return $this->trackCount;
     }
 
+    /**
+     * The source holds entries that are no track of it (Spotify: a local file, an episode, a track it removed). The
+     * index leaves them out, so behind the first of them its positions are lower than the source's, and a change by
+     * position would hit another track there: such a playlist is not changed from Flowkey (Chris, 2026-12-16).
+     */
+    public function holdsOtherEntries(): bool
+    {
+        return $this->holdsOtherEntries;
+    }
+
     /** @return list<PlaylistItem> in position order */
     public function items(): array
     {
@@ -212,6 +218,20 @@ final class Playlist
         throw new NoItemAtPosition($this->id, $at);
     }
 
+    /** @throws PlaylistNotEditable|PlaylistHoldsOtherEntries|PlaylistChanged */
+    private function assertChangeable(SnapshotId $expected): void
+    {
+        if (!$this->editable || !$this->itemsKnown) {
+            throw new PlaylistNotEditable($this->id);
+        }
+        if ($this->holdsOtherEntries) {
+            throw new PlaylistHoldsOtherEntries($this->id);
+        }
+        if (!$this->snapshot->equals($expected)) {
+            throw PlaylistChanged::sinceShown($this->id, $this->snapshot, $expected);
+        }
+    }
+
     private function assertPlaceable(Position $at, TrackReference $track): void
     {
         if ($track->source !== $this->reference->source) {
@@ -230,13 +250,13 @@ final class Playlist
      *
      * @return list<PlaylistItem>
      */
-    private function taken(bool $itemsKnown, int $trackCount, array $items): array
+    private function taken(bool $itemsKnown, int $trackCount, array $items, bool $holdsOtherEntries): array
     {
         if ($trackCount < 0) {
             throw new InvalidValue(\sprintf('A track count cannot be negative, got %d.', $trackCount));
         }
-        if (!$itemsKnown && [] !== $items) {
-            throw new InvalidValue('A playlist whose items are not known has no items.');
+        if (!$itemsKnown && ([] !== $items || $holdsOtherEntries)) {
+            throw new InvalidValue('A playlist whose items are not known has no items and no other entries.');
         }
         foreach ($items as $index => $item) {
             if ($item->position()->value !== $index) {

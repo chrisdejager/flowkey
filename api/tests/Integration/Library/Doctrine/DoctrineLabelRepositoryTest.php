@@ -8,10 +8,10 @@ use App\Library\Domain\Label\Label;
 use App\Library\Domain\Label\LabelName;
 use App\Library\Domain\LabelId;
 use App\Library\Domain\PlaylistId;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 use App\Library\Infrastructure\Doctrine\DoctrineLabelRepository;
 use App\Library\Infrastructure\Doctrine\DoctrinePlaylistRepository;
-use App\Library\Infrastructure\SeededCurrentUser;
+use App\Tests\Support\TestUser;
 use App\Tests\Integration\DatabaseTestCase;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use PHPUnit\Framework\Attributes\Test;
@@ -43,12 +43,12 @@ final class DoctrineLabelRepositoryTest extends DatabaseTestCase
         $this->repository->save($label);
         $this->entityManager()->clear();
 
-        $found = $this->repository->find(UserId::fromString(SeededCurrentUser::ID), LabelId::fromString(self::FLOWING));
+        $found = $this->repository->find(UserId::fromString(TestUser::ID), LabelId::fromString(self::FLOWING));
 
         self::assertNotNull($found);
         self::assertSame('Flowing', $found->name()->value);
         self::assertSame(3, $found->sortOrder());
-        self::assertSame(SeededCurrentUser::ID, $found->userId()->toString());
+        self::assertSame(TestUser::ID, $found->userId()->toString());
         self::assertSame(1, $found->version());
         self::assertEqualsCanonicalizing([self::P1, self::P2], array_map(static fn (PlaylistId $id): string => $id->toString(), $found->playlists()));
     }
@@ -56,12 +56,12 @@ final class DoctrineLabelRepositoryTest extends DatabaseTestCase
     #[Test]
     public function a_label_is_hers_only(): void
     {
-        $this->connection()->insert('app_user', ['id' => self::OTHER_USER]);
+        $this->connection()->insert('app_user', ['id' => self::OTHER_USER, 'display_name' => 'Other DJ']);
 
         $this->repository->save(self::label(self::FLOWING, 'Flowing', 0, self::OTHER_USER));
         $this->entityManager()->clear();
 
-        self::assertNull($this->repository->find(UserId::fromString(SeededCurrentUser::ID), LabelId::fromString(self::FLOWING)));
+        self::assertNull($this->repository->find(UserId::fromString(TestUser::ID), LabelId::fromString(self::FLOWING)));
         self::assertNotNull($this->repository->find(UserId::fromString(self::OTHER_USER), LabelId::fromString(self::FLOWING)));
     }
 
@@ -72,7 +72,7 @@ final class DoctrineLabelRepositoryTest extends DatabaseTestCase
         $label->link(PlaylistId::fromString(self::P1));
         $this->repository->save($label);
         $this->entityManager()->clear();
-        $loaded = $this->repository->find(UserId::fromString(SeededCurrentUser::ID), LabelId::fromString(self::FLOWING));
+        $loaded = $this->repository->find(UserId::fromString(TestUser::ID), LabelId::fromString(self::FLOWING));
         self::assertNotNull($loaded);
 
         $loaded->link(PlaylistId::fromString(self::P2));
@@ -91,7 +91,7 @@ final class DoctrineLabelRepositoryTest extends DatabaseTestCase
     public function a_name_is_taken_regardless_of_case_but_not_by_the_label_itself_or_by_another_user(): void
     {
         $this->repository->save(self::label(self::FLOWING, 'Flowing', 0));
-        $me = UserId::fromString(SeededCurrentUser::ID);
+        $me = UserId::fromString(TestUser::ID);
         $other = LabelId::fromString(self::LYRISCH);
 
         self::assertTrue($this->repository->nameTaken($me, new LabelName('flowing'), $other));
@@ -103,7 +103,7 @@ final class DoctrineLabelRepositoryTest extends DatabaseTestCase
     #[Test]
     public function new_labels_go_to_the_end(): void
     {
-        $me = UserId::fromString(SeededCurrentUser::ID);
+        $me = UserId::fromString(TestUser::ID);
         self::assertSame(0, $this->repository->nextSortOrder($me));
 
         $this->repository->save(self::label(self::FLOWING, 'Flowing', 0));
@@ -111,7 +111,7 @@ final class DoctrineLabelRepositoryTest extends DatabaseTestCase
 
         $this->repository->save(self::label(self::LYRISCH, 'Lyrisch', 4));
         self::assertSame(5, $this->repository->nextSortOrder($me));
-        $this->connection()->insert('app_user', ['id' => self::OTHER_USER]);
+        $this->connection()->insert('app_user', ['id' => self::OTHER_USER, 'display_name' => 'Other DJ']);
         self::assertSame(0, $this->repository->nextSortOrder(UserId::fromString(self::OTHER_USER)));
     }
 
@@ -124,7 +124,7 @@ final class DoctrineLabelRepositoryTest extends DatabaseTestCase
         $this->repository->save(self::label(self::LYRISCH, 'FLOWING', 1));
     }
 
-    private static function label(string $id, string $name, int $sortOrder, string $user = SeededCurrentUser::ID): Label
+    private static function label(string $id, string $name, int $sortOrder, string $user = TestUser::ID): Label
     {
         return Label::create(LabelId::fromString($id), UserId::fromString($user), new LabelName($name), $sortOrder);
     }

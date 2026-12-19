@@ -1,0 +1,41 @@
+{
+  "href": "https://api.spotify.com/v1/playlists/3cEYpjA9oz9GiPac4AsH4n/items?offset=0&limit=100",
+  "limit": 100,
+  "next": "https://api.spotify.com/v1/playlists/3cEYpjA9oz9GiPac4AsH4n/items?offset=100&limit=100",
+  "offset": 0,
+  "previous": null,
+  "total": 3,
+  "items": [
+    {
+      "added_at": "2026-11-20T19:02:11Z",
+      "added_by": {"id": "her-spotify-id", "type": "user"},
+      "is_local": false,
+      "item": {
+        "type": "track",
+        "id": "4uLU6hMCjMI75M1A2tKUQC",
+        "uri": "spotify:track:4uLU6hMCjMI75M1A2tKUQC",
+        "name": "Slow Morning River",
+        "artists": [{"id": "1vCWHaC5f2uS3yhpwWbIA6", "name": "Ana Sol", "type": "artist"}],
+        "duration_ms": 312000,
+        "explicit": false,
+        "external_ids": {"isrc": "NLA012500001"},
+        "album": {"id": "2noRn2Aes5aoNVsU6iWThc", "name": "Rivers", "release_date": "2019-03-15", "release_date_precision": "day"}
+      }
+    },
+    {
+      "added_at": "2026-11-20T19:03:40Z",
+      "added_by": {"id": "her-spotify-id", "type": "user"},
+      "is_local": true,
+      "item": {
+        "type": "track",
+        "id": null,
+        "uri": "spotify:local:Someone:Home+Recording:Drum+Circle:240",
+        "name": "Drum Circle",
+        "artists": [{"id": null, "name": "Someone", "type": "artist"}],
+        "duration_ms": 240000,
+        "external_ids": {},
+        "album": {"id": null, "name": "Home Recording", "release_date": null, "release_date_precision": null}
+      }
+    }
+  ]
+}

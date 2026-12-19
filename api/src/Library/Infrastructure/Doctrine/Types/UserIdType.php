@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Library\Infrastructure\Doctrine\Types;
 
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 use Doctrine\DBAL\Platforms\AbstractPlatform;
 use Doctrine\DBAL\Types\Exception\InvalidType;
 use Doctrine\DBAL\Types\GuidType;

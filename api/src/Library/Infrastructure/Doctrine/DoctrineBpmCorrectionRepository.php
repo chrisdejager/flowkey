@@ -7,7 +7,7 @@ namespace App\Library\Infrastructure\Doctrine;
 use App\Library\Domain\BpmCorrection\BpmCorrection;
 use App\Library\Domain\BpmCorrection\BpmCorrectionRepository;
 use App\Library\Domain\RecordingId;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 use Doctrine\ORM\EntityManagerInterface;
 
 final readonly class DoctrineBpmCorrectionRepository implements BpmCorrectionRepository

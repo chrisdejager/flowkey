@@ -34,7 +34,7 @@ describe('PlayButtonComponent', () => {
     button().click();
 
     const request = http.expectOne({ method: 'POST', url: '/api/commands/play' });
-    expect(request.request.body).toEqual({ source: 'fake', reference: 'ref-d', positionMs: 0 });
+    expect(request.request.body).toStrictEqual({ source: 'fake', reference: 'ref-d', positionMs: 0 });
     await fixture.whenStable();
     expect(button().disabled).toBe(true);
     request.flush(null, { status: 204, statusText: 'No Content' });
@@ -42,5 +42,18 @@ describe('PlayButtonComponent', () => {
     await fixture.whenStable();
     expect(TestBed.inject(PlayerStore).track()).toEqual(track);
     expect(button().disabled).toBe(false);
+  });
+
+  it('plays a track of a playlist in that playlist', async () => {
+    fixture.componentRef.setInput('playlistId', 'p-1');
+    await fixture.whenStable();
+
+    button().click();
+
+    const request = http.expectOne({ method: 'POST', url: '/api/commands/play' });
+    expect(request.request.body).toStrictEqual({ source: 'fake', reference: 'ref-d', positionMs: 0, playlistId: 'p-1' });
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(TestBed.inject(PlayerStore).track()).toEqual({ ...track, playlistId: 'p-1' });
   });
 });

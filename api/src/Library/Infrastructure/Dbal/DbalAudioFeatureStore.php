@@ -9,7 +9,7 @@ use App\Library\Application\Sync\AudioFeatureStore;
 use App\Library\Domain\RecordingId;
 use App\Library\Domain\Source;
 use App\Library\Domain\TrackReference;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 use App\Library\Infrastructure\Dbal\Query\PoolReferences;
 use Doctrine\DBAL\Connection;
 

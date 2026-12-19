@@ -6,7 +6,7 @@ namespace App\Library\Infrastructure\Dbal\Query;
 
 use App\Library\Application\Query\IndexStatusQuery;
 use App\Library\Application\Query\IndexStatusView;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 use Doctrine\DBAL\Connection;
 
 final readonly class DbalIndexStatusQuery implements IndexStatusQuery

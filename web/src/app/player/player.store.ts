@@ -5,8 +5,12 @@ import { BpmFactor, PlayTrack } from '../api/types';
 import { FocusService } from './focus.service';
 import { clampMs, elapsedMs } from './player-clock';
 
-/** `frozen`: the app lost focus; it stays so until focus comes back and resets the bar. */
-export type PlayerState = 'stopped' | 'playing' | 'paused' | 'frozen';
+/**
+ * `frozen`: the app lost focus; it stays so until focus comes back and resets the bar. `ended`: the track ran to its
+ * duration on the bar's clock; from then on the app does not know what Spotify does (a track played in a playlist goes
+ * on with her next track, one on its own stops), so the bar says neither playing nor stopped (Chris, 2026-12-16).
+ */
+export type PlayerState = 'stopped' | 'playing' | 'paused' | 'frozen' | 'ended';
 
 /** A refused or failed command: the API's error code (no_active_device, …), the request id and the track it was about. */
 export interface PlayerFailure {
@@ -21,8 +25,9 @@ const TICK_MS = 250;
 /**
  * The player bar's state (program design, *Player*). The bar is a one-way remote control: every command is a request,
  * and the progress is counted here from the moment the play request was sent (`startedAt` and `offsetMs`), never asked
- * from Spotify. At the end of the track the bar stops by itself, as Spotify does. Losing focus freezes the bar,
- * getting it back resets it, both without a request.
+ * from Spotify. At the end of the track the bar ends by itself, without a request: the track stays, at its end, and
+ * play starts it again from 0:00. Losing focus freezes the bar, getting it back resets it, both without a request; an
+ * ended bar stays ended through both.
  */
 @Injectable({ providedIn: 'root' })
 export class PlayerStore {
@@ -61,10 +66,14 @@ export class PlayerStore {
     });
   }
 
-  /** Plays a track from a position (0 when it starts). A refused command leaves the bar as it was. */
+  /**
+   * Plays a track from a position (0 when it starts), as part of its playlist when it has one. A refused command leaves
+   * the bar as it was.
+   */
   async play(track: PlayTrack, atMs = 0): Promise<void> {
     const startedAt = Date.now();
-    await this.command(track, () => this.api.play({ source: track.source, reference: track.reference, positionMs: atMs }), () => {
+    const inPlaylist = track.playlistId === undefined ? {} : { playlistId: track.playlistId };
+    await this.command(track, () => this.api.play({ source: track.source, reference: track.reference, positionMs: atMs, ...inPlaylist }), () => {
       this.trackState.set(track);
       this.durationMs.set(track.durationMs);
       this.begin(atMs, startedAt);
@@ -115,14 +124,17 @@ export class PlayerStore {
     return this.seek(this.positionMs() + deltaMs);
   }
 
-  /** The play/pause button: pause what plays, play the current track from where the bar is when it is paused or stopped. */
+  /**
+   * The play/pause button: pause what plays, play the current track from where the bar is when it is paused or stopped,
+   * and from the start when it ended.
+   */
   async toggle(): Promise<void> {
     const track = this.trackState();
     const state = this.stateState();
     if (track === null || state === 'frozen') {
       return;
     }
-    await (state === 'playing' ? this.pause() : this.play(track, this.positionMs()));
+    await (state === 'playing' ? this.pause() : this.play(track, state === 'ended' ? 0 : this.positionMs()));
   }
 
   /** The app lost focus: the bar stops counting where it is. No request. */
@@ -137,13 +149,19 @@ export class PlayerStore {
     this.stateState.set('frozen');
   }
 
-  /** The app has focus again: stopped at 0:00, the message gone. No request: the app never asks what Spotify plays. */
+  /**
+   * The app has focus again: stopped at 0:00, the message gone; an ended bar stays ended. No request: the app never asks
+   * what Spotify plays.
+   */
   reset(): void {
     this.focusEpoch = Symbol('focus');
+    this.errorState.set(null);
+    if (this.stateState() === 'ended') {
+      return;
+    }
     this.stopTimer();
     this.offsetMs.set(0);
     this.stateState.set('stopped');
-    this.errorState.set(null);
   }
 
   /** Sends one command; only when Spotify accepted it does `applied` change the bar. One at a time. */
@@ -185,8 +203,8 @@ export class PlayerStore {
     this.now.set(Date.now());
     if (this.positionMs() >= this.durationMs()) {
       this.stopTimer();
-      this.offsetMs.set(0);
-      this.stateState.set('stopped');
+      this.offsetMs.set(this.durationMs());
+      this.stateState.set('ended');
     }
   }
 

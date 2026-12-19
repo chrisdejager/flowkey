@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Playback\Application\Port;
 
+use App\Playback\Domain\PlaylistContext;
 use App\Playback\Domain\PositionMs;
 use App\Playback\Domain\TrackReference;
 
@@ -13,7 +14,8 @@ use App\Playback\Domain\TrackReference;
  */
 interface Player
 {
-    public function play(TrackReference $track, PositionMs $at): void;
+    /** In a playlist ($in) the track plays as part of it, so the playlist and its transitions go on after it. */
+    public function play(TrackReference $track, PositionMs $at, ?PlaylistContext $in = null): void;
 
     public function pause(): void;
 

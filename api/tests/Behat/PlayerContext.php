@@ -4,25 +4,37 @@ declare(strict_types=1);
 
 namespace App\Tests\Behat;
 
+use App\Library\Infrastructure\Fake\FakePlaylist;
+use App\Library\Infrastructure\Fake\FakeSourceState;
+use App\Library\Infrastructure\Fake\FakeSourceStore;
+use App\Playback\Domain\PlaylistContext;
 use App\Playback\Infrastructure\Fake\FakePlayer;
+use App\Tests\Support\Database;
+use App\Tests\Support\FakeSource;
+use Behat\Hook\BeforeScenario;
 use Behat\Step\Given;
 use Behat\Step\Then;
 use Behat\Step\When;
 use Behat\Behat\Context\Context;
+use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Assert;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpKernel\HttpKernelInterface;
 
 /**
  * US7 against the fake player: the app only sends commands, so "plays in Spotify" is the command the fake player
  * received, and "a message to open Spotify" is the API's 409 no_active_device that the player bar turns into it.
+ * A track of the source playlist is played with that playlist's id, as its row does (source-playlist.component).
  */
 final class PlayerContext implements Context
 {
+    private const string SET = 'perjantaitanssit_21_11';
+
     private int $status = 0;
     private string $error = '';
+    /** Our id of the source playlist the scenario opened. */
+    private ?string $playlistId = null;
 
-    public function __construct(private FakePlayer $player, private HttpKernelInterface $kernel)
+    public function __construct(private FakePlayer $player, private TestApi $api, private FakeSourceStore $source, private Connection $connection)
     {
     }
 
@@ -32,18 +44,51 @@ final class PlayerContext implements Context
         $this->player->setActiveDevice(true);
     }
 
-    #[Given('there is no active Spotify device')]
+    #[Given('Spotify is not open on any of my devices')]
     public function noActiveDevice(): void
     {
         $this->player->setActiveDevice(false);
     }
 
+    #[BeforeScenario]
+    public function noSourcePlaylist(): void
+    {
+        $this->playlistId = null;
+    }
+
+    #[Given('":title" is in my source playlist')]
+    public function isInMySourcePlaylist(string $title): void
+    {
+        Database::empty($this->connection);
+        $items = FakeSource::items(['Opener', $title, 'Closer']);
+        $this->source->save(new FakeSourceState(
+            [new FakePlaylist(self::SET, 'Perjantaitanssit 21.11', true, FakePlaylist::snapshotOf($items), $items)],
+            [FakeSource::track('Opener'), FakeSource::track($title), FakeSource::track('Closer')],
+        ));
+        $this->api->readLibrary();
+        $id = $this->connection->fetchOne('SELECT id FROM playlist WHERE external_id = :id', ['id' => self::SET]);
+        Assert::assertIsString($id);
+        $this->playlistId = $id;
+    }
+
     #[When('I click play on ":title" in the source playlist')]
+    public function iClickPlayInTheSourcePlaylist(string $title): void
+    {
+        Assert::assertNotNull($this->playlistId, 'a source playlist is open');
+        $this->play($title, ['playlistId' => $this->playlistId]);
+    }
+
     #[When('I click play on ":title"')]
     public function iClickPlay(string $title): void
     {
-        $response = $this->kernel->handle(Request::create('/api/commands/play', 'POST', content: json_encode(
-            ['source' => 'fake', 'reference' => $title, 'positionMs' => 0],
+        $this->play($title, []);
+    }
+
+    /** @param array<string, string> $in the playlist it is played in, when it is */
+    private function play(string $title, array $in): void
+    {
+        $response = $this->api->handle(Request::create('/api/commands/play', 'POST', server: ['CONTENT_TYPE' => 'application/json'], content: json_encode(
+            ['source' => 'fake', 'reference' => $title, 'positionMs' => 0] + $in,
             \JSON_THROW_ON_ERROR,
         )));
         $this->status = $response->getStatusCode();
@@ -56,6 +101,12 @@ final class PlayerContext implements Context
     {
         Assert::assertSame(204, $this->status, $title);
         Assert::assertSame(['play'], $this->player->commands());
+    }
+
+    #[Then('it plays as part of the source playlist, so my transitions follow')]
+    public function playsInTheSourcePlaylist(): void
+    {
+        Assert::assertEquals(new PlaylistContext('fake', self::SET), $this->player->playedIn());
     }
 
     #[Then('I see a message to open Spotify')]

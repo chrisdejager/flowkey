@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Library\Infrastructure\Dbal;
 
 use App\Library\Application\Sync\FoundOnStore;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 use Doctrine\DBAL\Connection;
 
 final readonly class DbalFoundOnStore implements FoundOnStore

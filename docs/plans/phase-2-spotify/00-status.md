@@ -1,15 +1,40 @@
 # Status: phase 2 — Spotify
 
-- Gate 1 — Product: in progress
-- Gate 2 — Architecture: pending
-- Gate 3 — Program Design: pending
-- Gate 4 — Slice plan: pending
+- Gate 1 — Product: APPROVED 2026-12-14
+- Gate 2 — Architecture: APPROVED 2026-12-15
+- Gate 3 — Program Design: APPROVED 2026-12-15
+- Gate 4 — Slice plan: APPROVED 2026-12-15
 
-Mode: not chosen yet.
+Mode: autopilot (since 2026-12-15). Slices on the session branch `claude/modest-davinci-uerrrt` (a branch per slice
+needs Chris's go-ahead in a cloud session).
 
 ## Resume here
-Gate 1 inputs from Chris (2026-12-10) are below; `01-product.md` is next, after slice 14 of phase 1 is done. Gate 2
-starts from `docs/architecture.md`, the code, and the *Summary* of `../phase-1-interaction/spike.md`.
+Gates 1–4 approved. Slices 1–8 done, plus the pcntl follow-up and the preview's greyed-rows playlist. Closing review
+done (2026-12-16, approve with minor findings; Chris's answers in *Decisions*) and its fixes in
+([log](slices/closing-review.md); `make quality` and `make e2e` green on `2f8a0d0`); `docs/architecture.md` now
+describes the phase's architecture. Left to close the phase:
+1. Done 2026-12-16: the full mutation run (`make infection-all`, `make fe-mutation-all`, what `quality` with
+   `full=true` adds), locally. Backend 100% MSI on `18e4074` (one mutant in `SystemSleeper` was caught only half the
+   time, its test now calls twenty times; Infection gets 512M); frontend logic 100%, screens 98.8% (reported only).
+2. Before `main` leaves the fakes, Chris: the Spotify dashboard and `flowkey--main.env` (`docs/deploy.md`), and a
+   choice on basic auth. compose-deploy has one htpasswd per repo, so `main` cannot drop it alone yet: add
+   per-environment auth to compose-deploy, or keep basic auth in front of the Spotify login on `main`.
+
+Work goes in one git worktree on a local branch (`docs/debugging.md`, *A slice in a git worktree*); the orchestrator
+fast-forwards the session branch to it. In this cloud session `pecl` answers `426` through the proxy, so a local build
+of the php dev image needs the workaround in the [follow-up log](slices/followup-pcntl.md); CI builds it as it is.
+
+## Slices
+Plan per slice in `04-slices.md`; the log per slice in `slices/`.
+
+- [x] 1. Login and first read on fakes — [log](slices/01-login-and-first-read.md)
+- [x] 2. Spotify login and reading her library — [log](slices/02-spotify-login-and-reading.md)
+- [x] 3. Reading in steps, with progress — [log](slices/03-reading-in-steps.md)
+- [x] 4. Insert and remove in her Spotify playlists — [log](slices/04-insert-and-remove.md)
+- [x] 5. Playing in her Spotify app — [log](slices/05-playing.md)
+- [x] 6. Suggestions notice — [log](slices/06-suggestions-notice.md)
+- [x] 7. Expired and revoked access — [log](slices/07-expired-access.md)
+- [x] 8. Other entries as greyed rows (added 2026-12-16) — [log](slices/08-other-entries.md)
 
 ## Gate 1 inputs (Chris, 2026-12-10)
 1. Two users log in, each with their own Spotify account: Chris and her, on the `main` environment
@@ -28,5 +53,60 @@ starts from `docs/architecture.md`, the code, and the *Summary* of `../phase-1-i
   (decryption key only on the VPS; a fixed key in tests), a key id in front of the ciphertext so the key can be
   rotated. Not pgcrypto: the key would travel to the database with every query.
 
+- 2026-12-14 (Chris, Gate 1): the test data on `main` (fixture library and the labels made on it) goes when phase 2
+  deploys, she starts clean; she stays logged in on her laptop until she logs out; the header shows "Signed in as
+  <name>" and a plain "Log out" button, no account menu; "Refresh" in the header reads the library again in the
+  background, unchanged playlists skipped, while she keeps working; the header index status stays as it is until
+  phase 3 fills it; a login refused because the account is not an allowed tester says so and names Chris.
+- 2026-12-15 (Chris, Gate 2): library reads (first read, "Refresh", later the nightly one) go through Messenger async
+  on a Doctrine transport with a `worker` container, not cron and not an own worker; every other command stays
+  synchronous. AGENTS.md updated. Reason: the DJ starts these reads and they should start within seconds; a job
+  queue with a long-running worker is the standard, and `messenger:consume` brings the loop and restarts.
+- 2026-12-15 (Chris, Gate 3): `source_account` is written through a DBAL repository that encrypts explicitly (no
+  Doctrine type with a static cipher, no lifecycle listener); `LogIn` is a service the authenticator calls, not a bus
+  command (it returns the user id); every step of a library read lists the playlists again (about 15% extra on the
+  first read only, and it sees changes made meanwhile).
+- 2026-12-15 (Chris, review of slice 1): (1) every start with `FLOWKEY_SOURCE` other than `fake` purges the data of
+  source `fake` (idempotent), so the fixtures can never mix with her library, whenever slices reach `main`;
+  (2) `FLOWKEY_COOKIE_SECURE=true` on `main` makes the session and remember-me cookies `Secure`; (3) logging out
+  invalidates every remember-me cookie of that user (`app_user.logged_out_at` in the signature); (4) a read stuck in
+  `running` is taken over by a new request in slice 3, which adds `updated_at` with the progress; until then a known
+  gap. (5) compose-deploy has one `.env` per repo for all branches (its `docs/reference.md`); per-instance values go in
+  an optional `${DEPLOY_CONFIG}/${DEPLOY_NAME}.env` (`env_file` with `required: false`), only `flowkey--main` has one.
+- 2026-12-15 (Chris, before slice 2): no Symfony secrets vault. `TOKEN_ENCRYPTION_KEYS` (key id → 32-byte key, base64)
+  and `TOKEN_ENCRYPTION_CURRENT_KEY_ID` go straight into `flowkey--main.env` on the server, like the other values of
+  `main`; tests and fakes use a fixed key. Replaces the vault in the 2026-12-10 sketch and in Gate 2/3
+  (`SYMFONY_DECRYPTION_SECRET`, `config/secrets/prod/`); the key is still outside the database and the repo, and
+  rotatable by key id.
+- 2026-12-15 (Chris, slice 2): `symfony/http-client` 8.1.x added for the calls to Spotify (named in Gate 2,
+  *External*).
+- 2026-12-15 (Chris): a slice-builder works in its own git worktree, so its work in progress stays out of the main
+  checkout; one worktree, slices one after another (parallel slices would save about 1.5–2 hours over slices 3–7, not
+  worth a per-worktree e2e preview and a branch per slice).
+- 2026-12-16 (Chris, before slice 4): a playlist that holds a local file or an episode is refused for insert and
+  remove for now (mapping its positions to Spotify's is out of scope); it still reads and shows as before.
+- 2026-12-16 (Chris, slice 4): a playlist with an entry Spotify returns empty (a track it removed entirely) is
+  read-only too, like local files and episodes. New slice 8: in such a read-only playlist every other entry (local
+  file, episode, removed track) shows as a greyed, inert row at its position; she can copy the playlist in Spotify to
+  work on it.
+- 2026-12-16 (Chris, slice 5): at the end of a track the app does not know what Spotify plays (a track from a playlist
+  goes on to her next one), so the bar greys out, keeps the track, says neither playing nor stopped, and its button
+  visibly plays that track again from the start (restart icon, "Play again from the start").
+- 2026-12-16 (Chris): pcntl in the php image (both stages), so a deploy stops the worker after the step it is on
+  instead of killing it, and the read goes on with the next step at once. With it `SystemSleeper` waits out a busy
+  source whole when a signal arrives, and the worker's `stop_grace_period` goes from 90 s to 120 s (a step plus a wait
+  or two). [Follow-up log](slices/followup-pcntl.md).
+- 2026-12-16 (Chris): the preview's sample gets one fixed playlist with greyed rows, so slice 8 can be seen and tried
+  there: `Perjantaitanssit 26.9.2025` in `fixtures/library-sample/extra-playlists.json`, added by the seed next to the
+  import (`ExtraPlaylists`; the Exportify importer is as it was). Slice 8 log, *Known gaps*.
+- 2026-12-16 (Chris): the restart icon on the ended player bar stays as it is (label and title "Play again from the
+  start", no visible text); tokens that can no longer be opened (a lost encryption key) stay a plain `NotLoggedIn`
+  (slice 7 log).
+
+- 2026-12-16 (Chris, closing review): basic auth off on `main` (the Spotify login and the tester list are the way
+  in), still on every preview (fakes, no login gate); the test-data banner says it is a sample library and that
+  `flowkey.chrisdejager.nl` runs on her Spotify; `spike/` is removed (findings stay in `spike.md`); the source
+  playlist's card head keeps "N tracks" counting every entry, the number Spotify shows.
+
 ## Assumptions and open questions
-None yet.
+- Open (Chris): basic auth on `main` — per-environment auth in compose-deploy, or keep it in front of the Spotify login (see *Resume here*).

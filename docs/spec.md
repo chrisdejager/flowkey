@@ -67,11 +67,21 @@ remove button, and the list has its own refresh button.
 A player bar spans the bottom: title and artist, play/pause, −10 and +10 seconds, a progress bar she can click or
 drag, and the time in minutes and seconds. The bar is a one-way remote control: the sound comes from her Spotify app;
 the app only sends commands and counts the progress itself. When the app loses focus the player turns grey and
-freezes; when focus returns it is reset and stopped.
+freezes; when focus returns it is reset and stopped (an ended bar stays ended). When the track runs out on the bar's clock the app no longer
+knows what Spotify plays (a track played in a playlist goes on with the next one), so the bar turns grey, still shows
+the track, and its play button plays it again from the start (Chris, 2026-12-16).
+
+A playlist can hold entries that are no Spotify track: a local file, an episode, or a track Spotify removed. Such a
+playlist is read-only in the app (she can copy it in Spotify to work on it), and every list of it shows those entries
+at their own positions as greyed rows: a local file or an episode with its name, an empty entry as "Unavailable track".
+They have no play, insert or remove button and no labels. Every row number and position she sees is Spotify's, these
+entries counted (Chris, 2026-12-16).
 
 **Mode Suggestions** shows matches from the pool (see Matching rules). On top: a multi-select label filter and the
 sort order: newest found (default), newest release or closest BPM. Each match shows title, artist, key, BPM, labels,
-the year it was found and the release year.
+the year it was found and the release year. While none of the tracks in her library has a key and BPM (her real
+library until key and BPM arrive in phase 3), nothing can match: for the selected track mode Suggestions shows "Suggestions by key and
+BPM are coming" instead, and key and BPM show "–" everywhere, the player bar included.
 
 **Mode Playlists:**
 
@@ -111,6 +121,11 @@ Scenario: First login
   Then I see my playlists
   And the initial indexing starts in the background
 ```
+
+When Spotify no longer accepts her login (she removed Flowkey's access in her Spotify account, or the login has
+expired), the next screen that asks Spotify sends her to the login screen, and so does opening the app while a
+library read waits for her login. Her labels and BPM corrections are kept; a library read that stopped for it starts
+again when she logs in.
 
 ### US2 — Define labels
 
@@ -271,9 +286,20 @@ fits, with the sound going through my usual setup.
 ```gherkin
 Scenario: Play a track from the source playlist
   Given Spotify is active on my laptop
+  And "Track A" is in my source playlist
   When I click play on "Track A" in the source playlist
   Then "Track A" plays in Spotify on my laptop
+  And it plays as part of the source playlist, so my transitions follow
   And the player bar shows title, artist, elapsed time and duration
+
+Scenario: Play a track of an opened playlist
+  Given "Perjantaitanssit 12.9.2025" is open around "Track A"
+  When I click play on "Track E" there
+  Then "Track E" plays as part of "Perjantaitanssit 12.9.2025", so its transitions follow
+
+Scenario: Play a suggestion
+  When I click play on "Track D" in the suggestions
+  Then "Track D" plays in Spotify on its own
 
 Scenario: Progress is counted locally
   Given I started "Track D" in the app 30 seconds ago
@@ -292,9 +318,22 @@ Scenario: Skip forward
 
 Scenario: End of track
   Given "Track D" is playing
-  When "Track D" reaches its end
-  Then Spotify stops
-  And the player bar shows "Track D" as stopped
+  When "Track D" reaches its end in the player bar
+  Then the player bar turns grey and still shows "Track D"
+  And it says neither that Spotify plays nor that it stopped
+  And its play button shows "Play again from the start"
+  And the app has sent no request to Spotify
+
+Scenario: End of a track played in a playlist
+  Given "Track A" is playing as part of the source playlist
+  When "Track A" reaches its end in the player bar
+  Then Spotify goes on with the next track of the source playlist
+  And the player bar turns grey and still shows "Track A", as at the end of any track
+
+Scenario: Play again after the end
+  Given the player bar turned grey at the end of "Track A", played in the source playlist
+  When I click "Play again from the start"
+  Then "Track A" plays in Spotify from 0:00, as part of the source playlist
 
 Scenario: Focus lost
   Given "Track D" is playing
@@ -307,8 +346,13 @@ Scenario: Focus back
   Then the player bar is reset and stopped
   And the app sends no request to Spotify
 
+Scenario: Spotify open but idle
+  Given Spotify is open on my laptop but has played nothing since it started
+  When I click play on "Track A" in the source playlist
+  Then "Track A" plays in Spotify on my laptop
+
 Scenario: No active Spotify device
-  Given there is no active Spotify device
+  Given Spotify is not open on any of my devices
   When I click play on "Track D"
   Then I see a message to open Spotify
   And a link that opens "Track D" in Spotify
@@ -362,6 +406,13 @@ Scenario: Spotify refuses a change
   When I click an insert slot
   Then I see an error message
   And the source playlist in the app equals the Spotify playlist
+
+Scenario: A playlist with a local file is read-only and shows it greyed
+  Given "Perjantaitanssit 12.9.2025" holds a local file "Drum Circle" at position 3 in Spotify
+  When I open "Perjantaitanssit 12.9.2025" as source playlist
+  Then it says it is read-only because it holds a local file, an episode or a track Spotify removed
+  And "Drum Circle" shows greyed as row 3, without play or remove buttons
+  And the track after it is row 4, as in Spotify
 ```
 
 ### US9 — Sync
@@ -372,7 +423,7 @@ As a DJ I want changes I make in Spotify to come through by themselves, and to b
 Scenario: Refresh the source playlist on return
   Given I removed "Track D" from the source playlist in Spotify
   When I switch back to the app
-  Then the app compares the playlist snapshot with Spotify
+  Then the app compares the playlist's snapshot id and tracks with Spotify
   And "Track D" is no longer in the source playlist
 
 Scenario: No change, no reload
@@ -466,7 +517,7 @@ are fetched once per recording and stored permanently.
 | Sync | What | When | Direction |
 | --- | --- | --- | --- |
 | 1. Playlist index | All playlists, their tracks, key/BPM for new recordings | Nightly in the background, and via "Refresh" in the header | Spotify → app |
-| 2. Source playlist | The open source playlist, only when its snapshot id changed | When focus returns, and via the refresh button on the list | Spotify → app |
+| 2. Source playlist | The open source playlist, when its snapshot id or its tracks in order changed | When focus returns, and via the refresh button on the list | Spotify → app |
 | 3. Playback | Play, pause, seek | Only on an action in the app | App → Spotify |
 
 Insert and remove go to Spotify directly, apart from these. Spotify's rate limit applies per app across all requests
@@ -514,9 +565,9 @@ usable in the meantime with the tracks that already have key and BPM, and shows 
 | Spotify API | Audio features are closed to new apps; key/BPM always come from other providers. |
 | Playlist contents | Since February 2026 the API only returns the items of playlists she owns or collaborates on; followed playlists give metadata only. |
 | Spotify development mode | The app is registered with a Premium account; at most 5 test users. |
-| Playback | One-way remote control through the Web API player endpoints; the sound comes from her Spotify app. Needs Premium and an active Spotify device. The app never polls player state. If she pauses Spotify on another device while the app has focus, the player bar is wrong until her next action in the app; accepted. |
-| Changes made in Spotify | Spotify has no webhooks; the app compares the playlist's snapshot id when focus returns and on the refresh button. |
-| Insert and remove | Only in playlists she owns or collaborates on; every change goes to Spotify immediately. Targeted changes only (insert one track at a position, remove one track), with the snapshot id; never replace the whole list, so the mix transitions of the other tracks stay. Removing by URI removes every occurrence: a duplicate track needs handling. |
+| Playback | One-way remote control through the Web API player endpoints; the sound comes from her Spotify app. Needs Premium and an open Spotify app on one of her devices: when none is active (an app that is open but has played nothing since it started), the app asks Spotify once for her devices and plays on the first that takes commands. A track played from a playlist (the source playlist or an opened one) plays as part of that playlist, so the next track and her transition follow; a suggestion plays on its own. The app never polls player state. If she pauses Spotify on another device while the app has focus, the player bar is wrong until her next action in the app; accepted. |
+| Changes made in Spotify | Spotify has no webhooks; the app compares the playlist's snapshot id, its tracks in order and its other entries (local files, episodes, removed tracks: their positions, kinds and names) when focus returns, on the refresh button, and right before every insert or remove: Spotify caches the snapshot id for up to a minute after a change and ignores it on a write. A playlist changed in Spotify meanwhile is reloaded and the change refused ("try again"). |
+| Insert and remove | Only in playlists she owns or collaborates on; every change goes to Spotify immediately. A playlist that holds a local file, an episode or a track Spotify removed is read and shown, those entries as greyed rows at their positions, but not changed from the app, for now (Chris, 2026-12-16). Targeted changes only (insert one track at a position, remove one track), checked against Spotify's current tracks first; never replace the whole list, so the mix transitions of the other tracks stay. Removing by URI removes every occurrence: a duplicate track needs handling. |
 | Multiple users | v1 has one user; the data model separates global recording data from user data. |
 | Sources | Import, playback and changes behind one adapter per source, so other sources (streaming services, local files) can follow. |
 | Device | Designed for laptop/desktop. |

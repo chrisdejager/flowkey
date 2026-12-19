@@ -4,5 +4,5 @@ Feature: US9 — Sync
   Scenario: Refresh the source playlist on return
     Given I removed "Track D" from the source playlist in Spotify
     When I switch back to the app
-    Then the app compares the playlist snapshot with Spotify
+    Then the app compares the playlist's snapshot id and tracks with Spotify
     And "Track D" is no longer in the source playlist

@@ -10,7 +10,8 @@ namespace App\Shared\Application;
 interface CommandBus
 {
     /**
-     * Handles the command synchronously. A command returns nothing; exceptions from the handler come through as-is.
+     * Handles the command synchronously, or queues it when it is routed to a transport (only ReadLibrary, for the
+     * worker). A command returns nothing; exceptions from the handler come through as-is.
      */
     public function dispatch(object $command): void;
 }

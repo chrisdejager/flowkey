@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Behat;
 
-use App\Library\Application\Command\RefreshIndex;
 use App\Library\Infrastructure\Fake\FakeItem;
 use App\Library\Infrastructure\Fake\FakePlaylist;
 use App\Library\Infrastructure\Fake\FakeSourceState;
 use App\Library\Infrastructure\Fake\FakeSourceStore;
 use App\Library\Infrastructure\Fake\FakeTrack;
-use App\Shared\Application\CommandBus;
 use App\Tests\Support\Database;
 use Behat\Behat\Context\Context;
 use Behat\Step\Given;
@@ -20,7 +18,6 @@ use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Assert;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\HttpKernel\HttpKernelInterface;
 
 /**
  * US10 on a small fake source: the source playlist "Perjantaitanssit 42" holds the selected track, and "Flowing 2026"
@@ -37,9 +34,8 @@ final class BpmCorrectionContext implements Context
 
     public function __construct(
         private FakeSourceStore $source,
-        private CommandBus $bus,
         private Connection $connection,
-        private HttpKernelInterface $kernel,
+        private TestApi $api,
     ) {
     }
 
@@ -62,7 +58,7 @@ final class BpmCorrectionContext implements Context
             [self::track($selected['title'], $selected['key'], $selected['bpm']), self::track($title, $key, $bpm)],
             [],
         ));
-        $this->bus->dispatch(new RefreshIndex());
+        $this->api->readLibrary();
     }
 
     #[Then('":title" is no match')]
@@ -76,7 +72,7 @@ final class BpmCorrectionContext implements Context
     {
         $items = array_values(array_filter($this->get('/api/playlists/'.$this->playlist(self::FLOWING))['items'], static fn (array $item): bool => $title === $item['title']));
         Assert::assertCount(1, $items, $title);
-        $response = $this->kernel->handle(Request::create('/api/commands/correct-bpm', 'POST', server: ['CONTENT_TYPE' => 'application/json'],
+        $response = $this->api->handle(Request::create('/api/commands/correct-bpm', 'POST', server: ['CONTENT_TYPE' => 'application/json'],
             content: json_encode(['recordingId' => $items[0]['recordingId'], 'factor' => 2], \JSON_THROW_ON_ERROR)));
         Assert::assertSame(Response::HTTP_NO_CONTENT, $response->getStatusCode(), (string) $response->getContent());
     }
@@ -106,7 +102,7 @@ final class BpmCorrectionContext implements Context
     /** @return array{items: list<array{title: string, recordingId: string}>, suggestions: list<array{title: string, recordingId: string, bpm: float|int, bpmFactor: float|int}>} */
     private function get(string $path): array
     {
-        $response = $this->kernel->handle(Request::create($path));
+        $response = $this->api->handle(Request::create($path));
         Assert::assertSame(Response::HTTP_OK, $response->getStatusCode(), (string) $response->getContent());
         /** @var array{items: list<array{title: string, recordingId: string}>, suggestions: list<array{title: string, recordingId: string, bpm: float|int, bpmFactor: float|int}>} */
         return json_decode((string) $response->getContent(), true, flags: \JSON_THROW_ON_ERROR);

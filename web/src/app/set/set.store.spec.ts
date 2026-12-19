@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { IndexStore } from '../index/index.store';
 import { SetStore } from './set.store';
 import { item, playlist, suggestion, suggestions } from './set.testing';
 
@@ -486,5 +487,36 @@ describe('SetStore', () => {
     expect(store.selected()).toBeNull();
     expect(store.selectedItem()).toBeNull();
     http.expectNone('/api/playlists/p-1/items/0/suggestions');
+  });
+
+  describe('while none of her tracks has a key and BPM', () => {
+    beforeEach(async () => {
+      const loading = TestBed.inject(IndexStore).load();
+      http.expectOne('/api/index').flush({ tracks: 2, withKeyAndBpm: 0 });
+      await settled();
+      http.expectOne('/api/sync').flush({ state: 'done', finishedAt: '2026-12-15T10:00:00Z', error: null });
+      await loading;
+      await opened();
+    });
+
+    it('selecting a track, a label or a sort asks for no suggestions: nothing could match', async () => {
+      await store.select(1);
+      await store.toggleLabel('l-1');
+      await store.setSort('bpm');
+
+      expect(store.selectedItem()?.title).toBe('Copper Wire');
+      expect(store.suggestions()).toBeNull();
+      expect(store.suggestionsError()).toBeNull();
+      http.expectNone(() => true);
+    });
+
+    it('mode Playlists still loads the playlists of the track', async () => {
+      await store.select(1);
+      const switching = store.setMode('playlists');
+      http.expectOne('/api/playlists/p-1/items/1/playlists').flush([]);
+      await switching;
+
+      expect(store.playlistsOfTrack()).toEqual([]);
+    });
   });
 });

@@ -16,6 +16,7 @@
         <field name="editable" type="boolean"/>
         <field name="itemsKnown" column="items_known" type="boolean"/>
         <field name="trackCount" column="track_count" type="integer"/>
+        <field name="holdsOtherEntries" column="holds_other_entries" type="boolean"/>
         <!-- Optimistic locking: Doctrine adds "AND version = ?" to every UPDATE and increments it. -->
         <field name="version" type="integer" version="true"/>
 

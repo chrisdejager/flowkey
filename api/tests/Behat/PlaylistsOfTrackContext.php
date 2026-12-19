@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Behat;
 
-use App\Library\Application\Command\RefreshIndex;
 use App\Library\Infrastructure\Fake\FakeItem;
 use App\Library\Infrastructure\Fake\FakePlaylist;
 use App\Library\Infrastructure\Fake\FakeSourceState;
 use App\Library\Infrastructure\Fake\FakeSourceStore;
 use App\Library\Infrastructure\Fake\FakeTrack;
-use App\Shared\Application\CommandBus;
 use App\Tests\Support\Database;
 use Behat\Behat\Context\Context;
 use Behat\Hook\BeforeScenario;
@@ -20,7 +18,6 @@ use Behat\Step\When;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Assert;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpKernel\HttpKernelInterface;
 
 /**
  * US6 on a small fake source: the source playlist "Perjantaitanssit 21.11.2026" holds the selected track; the steps add
@@ -36,7 +33,7 @@ final class PlaylistsOfTrackContext implements Context
     /** @var list<array{name: string, position: int, trackCount: int}>|null */
     private ?array $shown = null;
 
-    public function __construct(private FakeSourceStore $source, private CommandBus $bus, private Connection $connection, private HttpKernelInterface $kernel)
+    public function __construct(private FakeSourceStore $source, private Connection $connection, private TestApi $api)
     {
     }
 
@@ -67,7 +64,7 @@ final class PlaylistsOfTrackContext implements Context
             $this->expected[$name] = ['position' => $position, 'count' => $count];
         }
         $this->source->save(new FakeSourceState($playlists, $tracks, []));
-        $this->bus->dispatch(new RefreshIndex());
+        $this->api->readLibrary();
     }
 
     #[When('I select ":title" in mode ":mode"')]
@@ -82,7 +79,7 @@ final class PlaylistsOfTrackContext implements Context
             SQL, ['playlist' => $source, 'title' => $title]);
         Assert::assertIsInt($position, $title.' is in the source playlist');
 
-        $response = $this->kernel->handle(Request::create(\sprintf('/api/playlists/%s/items/%d/playlists', $source, $position)));
+        $response = $this->api->handle(Request::create(\sprintf('/api/playlists/%s/items/%d/playlists', $source, $position)));
         Assert::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
         /** @var list<array{name: string, position: int, trackCount: int}> $body */
         $body = json_decode((string) $response->getContent(), true, flags: \JSON_THROW_ON_ERROR);

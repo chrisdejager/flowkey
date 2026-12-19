@@ -1,9 +1,10 @@
-# base: what every environment needs; dev and prod build on it
+# base: what every environment needs; dev and prod build on it. pcntl lets the worker's messenger:consume stop after
+# the message it is on when Docker sends SIGTERM (a deploy), instead of being killed after stop_grace_period.
 FROM php:8.5-fpm AS base
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libpq-dev libicu-dev unzip \
-    && docker-php-ext-install pdo_pgsql intl \
+    && docker-php-ext-install pdo_pgsql intl pcntl \
     && rm -rf /var/lib/apt/lists/*
 
 COPY php-fpm.d/zz-access-log.conf /usr/local/etc/php-fpm.d/zz-access-log.conf

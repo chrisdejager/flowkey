@@ -5,7 +5,7 @@ export interface PlaylistSummary {
   readonly id: string;
   readonly name: string;
   readonly trackCount: number;
-  /** She owns it or collaborates on it, so Flowkey may insert and remove. */
+  /** She owns it or collaborates on it and it holds only tracks, so Flowkey may insert and remove. */
   readonly editable: boolean;
 }
 
@@ -14,8 +14,30 @@ export interface PlaylistDetail {
   readonly id: string;
   readonly name: string;
   readonly snapshotId: string;
+  /** Flowkey may insert and remove (as in PlaylistSummary). */
   readonly editable: boolean;
+  /**
+   * She could change it, but it holds a local file, an episode or a track Spotify removed, so Flowkey does not: the
+   * reason it is not editable. False for a followed playlist, which is read-only anyway.
+   */
+  readonly holdsOtherEntries: boolean;
   readonly items: readonly PlaylistItem[];
+  /** Its entries that are no track (a local file, an episode, a track Spotify removed), shown greyed between the items. */
+  readonly otherEntries: readonly OtherEntry[];
+}
+
+/**
+ * An entry of a playlist that is no track: a local file, an episode, or a track Spotify removed (unavailable). Flowkey
+ * cannot play, insert, remove or label it, so it shows as a greyed, inert row at its own position.
+ */
+export interface OtherEntry {
+  /** Where it is in Spotify, 0-based (the row number she sees there, minus one). */
+  readonly sourcePosition: number;
+  readonly kind: 'local_file' | 'episode' | 'unavailable';
+  /** The name Spotify gives; null when it has none, and always for an unavailable one. */
+  readonly name: string | null;
+  /** A local file's artists or an episode's show; null when none. */
+  readonly by: string | null;
 }
 
 /** Her correction of a BPM that is half or double the real one: 1 when she made none. */
@@ -23,7 +45,10 @@ export type BpmFactor = 0.5 | 1 | 2;
 
 /** One item of a playlist, addressed by its position (a playlist can hold a track twice). */
 export interface PlaylistItem {
+  /** Its address (0, 1, 2, … over the tracks): what the item routes and commands take. */
   readonly position: number;
+  /** Where it is in Spotify, other entries counted: the row number she sees, minus one. */
+  readonly sourcePosition: number;
   /** Our id of the recording, for her BPM correction. */
   readonly recordingId: string;
   readonly title: string;
@@ -85,16 +110,24 @@ export interface Suggestion {
 export interface PlaylistOfTrack {
   readonly id: string;
   readonly name: string;
-  /** Where the track first is in that playlist, 0-based like every position of the API. */
+  /** Where the track first is in that playlist, 0-based like every position of the API: the item's address there. */
   readonly position: number;
+  /** The same place in Spotify, other entries counted: the "#n" she sees, minus one. */
+  readonly sourcePosition: number;
   readonly trackCount: number;
 }
 
 /** What is needed to insert a track and to show the insert slots: a suggestion or an item of an opened playlist. */
 export type Candidate = Pick<Suggestion, 'title' | 'source' | 'reference'>;
 
-/** What the player bar needs to play a track and to show it: an item of a playlist or a suggestion. */
-export type PlayTrack = Pick<PlaylistItem, 'recordingId' | 'title' | 'artists' | 'key' | 'bpm' | 'bpmFactor' | 'durationMs' | 'source' | 'reference'>;
+/**
+ * What the player bar needs to play a track and to show it: an item of a playlist or a suggestion. `playlistId`: the
+ * playlist it was played from (the source playlist or an opened one), so it plays as part of it and her transitions
+ * follow; a suggestion has none.
+ */
+export type PlayTrack = Pick<PlaylistItem, 'recordingId' | 'title' | 'artists' | 'key' | 'bpm' | 'bpmFactor' | 'durationMs' | 'source' | 'reference'> & {
+  readonly playlistId?: string;
+};
 
 /** What the BPM correction needs of a track: an item of a playlist or a suggestion. */
 export type CorrectableTrack = Pick<PlaylistItem, 'recordingId' | 'title' | 'bpm' | 'bpmFactor'>;
@@ -105,11 +138,15 @@ export interface CorrectBpm {
   readonly factor: BpmFactor;
 }
 
-/** POST /api/commands/play: play a track from a position; 409 no_active_device when Spotify has no device. */
+/**
+ * POST /api/commands/play: play a track from a position, with `playlistId` as part of that playlist of hers (404
+ * unknown_playlist when it is not); 409 no_active_device when Spotify has no device.
+ */
 export interface PlayCommand {
   readonly source: string;
   readonly reference: string;
   readonly positionMs: number;
+  readonly playlistId?: string;
 }
 
 /** POST /api/commands/seek: continue the current track from a position. */
@@ -169,4 +206,29 @@ export interface RefreshSourcePlaylist {
 export interface IndexStatus {
   readonly tracks: number;
   readonly withKeyAndBpm: number;
+}
+
+/** GET /api/me: who is logged in (else 401 not_logged_in), whether this runs on test data, and whether her library was read once. */
+export interface Me {
+  readonly name: string;
+  /** The app runs on the fake source: the test-data banner shows. */
+  readonly testData: boolean;
+  /** `reading` until her first library read is done: the reading screen shows until then. */
+  readonly library: 'reading' | 'ready';
+}
+
+/** GET /api/sync: her latest library read (404 before the first). */
+export interface LibraryReadStatus {
+  /** A read that stalled (its worker died) comes as failed with error `stalled`: "Try again" takes it over. */
+  readonly state: 'queued' | 'running' | 'done' | 'failed';
+  /** How many of her playlists are read: the first n of the listing. */
+  readonly playlistsDone: number;
+  /** All her playlists; null until the read listed them. */
+  readonly playlistsTotal: number | null;
+  /** Whether her Liked songs are read: the last part of a read. */
+  readonly likedSongs: boolean;
+  /** ISO 8601 in UTC, set once the read is done or failed. */
+  readonly finishedAt: string | null;
+  /** Why it failed: `source_error`, `source_busy`, `stalled` or `login_required` (waitsForLogin); null unless failed. */
+  readonly error: string | null;
 }

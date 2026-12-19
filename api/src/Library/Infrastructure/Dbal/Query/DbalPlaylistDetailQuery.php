@@ -6,11 +6,13 @@ namespace App\Library\Infrastructure\Dbal\Query;
 
 use App\Library\Application\Query\PlaylistDetail;
 use App\Library\Application\Query\PlaylistDetailQuery;
+use App\Library\Application\Query\OtherEntryView;
 use App\Library\Application\Query\PlaylistItemView;
+use App\Library\Application\Query\SourcePositions;
 use App\Library\Domain\Label\LabelTag;
 use App\Library\Domain\Playlist\UnknownPlaylist;
 use App\Library\Domain\PlaylistId;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 use Doctrine\DBAL\Connection;
 
 final readonly class DbalPlaylistDetailQuery implements PlaylistDetailQuery
@@ -21,9 +23,10 @@ final readonly class DbalPlaylistDetailQuery implements PlaylistDetailQuery
 
     public function get(UserId $user, PlaylistId $id): PlaylistDetail
     {
-        /** @var array{id: string, name: string, snapshot_id: string, editable: bool}|false $playlist */
+        $editableSql = PlaylistEditable::COLUMN;
+        /** @var array{id: string, name: string, snapshot_id: string, editable: bool, holds_other_entries: bool}|false $playlist */
         $playlist = $this->connection->fetchAssociative(
-            'SELECT id, name, snapshot_id, editable FROM playlist WHERE id = :id AND user_id = :user',
+            "SELECT id, name, snapshot_id, {$editableSql} AS editable, editable AND holds_other_entries AS holds_other_entries FROM playlist WHERE id = :id AND user_id = :user",
             ['id' => $id->toString(), 'user' => $user->toString()],
         );
         if (false === $playlist) {
@@ -50,16 +53,29 @@ final readonly class DbalPlaylistDetailQuery implements PlaylistDetailQuery
             ORDER BY i.position
             SQL, ['id' => $id->toString(), 'user' => $user->toString()]);
 
-        return new PlaylistDetail($playlist['id'], $playlist['name'], $playlist['snapshot_id'], $playlist['editable'], array_map(
-            static function (array $row): PlaylistItemView {
+        $otherEntries = $this->otherEntries($id);
+        $positions = new SourcePositions(array_map(static fn (OtherEntryView $entry): int => $entry->sourcePosition, $otherEntries));
+
+        return new PlaylistDetail($playlist['id'], $playlist['name'], $playlist['snapshot_id'], $playlist['editable'], $playlist['holds_other_entries'], array_map(
+            static function (array $row) use ($positions): PlaylistItemView {
                 /** @var list<string> $artists */
                 $artists = json_decode($row['artists'], true, flags: \JSON_THROW_ON_ERROR);
 
-                return new PlaylistItemView($row['position'], $row['recording_id'], $row['title'], $artists, $row['camelot_key'],
+                return new PlaylistItemView($row['position'], $positions->ofTrack($row['position']), $row['recording_id'], $row['title'], $artists, $row['camelot_key'],
                     null === $row['bpm'] ? null : (float) $row['bpm'], (float) $row['bpm_factor'], $row['found_year'], $row['duration_ms'], $row['source'], $row['external_id'],
                     array_map(static fn (LabelTag $tag): string => $tag->name, RecordingLabels::tags($row['labels'])));
             },
             $rows,
-        ));
+        ), $otherEntries);
+    }
+
+    /** @return list<OtherEntryView> */
+    private function otherEntries(PlaylistId $id): array
+    {
+        /** @var list<array{position: int, kind: string, name: string|null, made_by: string|null}> $rows */
+        $rows = $this->connection->fetchAllAssociative('SELECT position, kind, name, made_by FROM playlist_other_entry WHERE playlist_id = :id ORDER BY position',
+            ['id' => $id->toString()]);
+
+        return array_map(static fn (array $row): OtherEntryView => new OtherEntryView($row['position'], $row['kind'], $row['name'], $row['made_by']), $rows);
     }
 }

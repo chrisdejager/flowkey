@@ -39,15 +39,54 @@ sequenceDiagram
   `payload`, `outcome`, `duration_ms` (and `exception` when it failed) — `CommandLoggingMiddleware`. With the payload
   a command can be replayed.
 - The fake adapters log every call at info (`fake_source.playlists`, `fake_source.items`, `fake_source.liked_songs`,
-  `fake_source.insert` and `fake_source.remove` with position, track and new snapshot, `fake_source.refused` with the reason;
-  `fake_player.play` with source, reference and position, `fake_player.pause`, `fake_player.seek`, `fake_player.refused`
+  `fake_source.insert` and `fake_source.remove` with position, track and new snapshot, `fake_source.refused` with the reason,
+  `fake_source.busy` when a test made it answer as a rate-limited Spotify;
+  `fake_player.play` with source, reference, position and the playlist it plays in (`null` on its own), `fake_player.pause`, `fake_player.seek`, `fake_player.refused`
   with the command when there is no active device), so a session's log shows what Spotify would have received.
   `docker compose logs php | grep fake_player` shows exactly the commands the player bar sent: none on blur or focus.
+- On Spotify (`main`) the adapter logs every call instead, as `spotify.call` with `method`, `path` (ids and query, e.g.
+  `/v1/playlists/<id>/items?limit=100`), `status`, `duration_ms` and, on a refusal whose body names one, Spotify's
+  `reason` (`NO_ACTIVE_DEVICE`, `PREMIUM_REQUIRED`, …); never a token, title or name. A `429` or `5xx`
+  becomes `SourceBusy` (its message names the call and status; `503 source_unavailable` in a web request), a `403` on a
+  playlist's items is "items not known"
+  (the playlist is indexed without them), a player command refused with reason `NO_ACTIVE_DEVICE` is "no active
+  device", a `403` on pause is "already paused" (done), a `401` refreshes her token once and sends the call again (two
+  `spotify.call` lines for it), and a refused refresh or a second `401` is `LoginNoLongerAccepted` (Spotify no longer
+  accepts her login: `401 not_logged_in` in a web request, `login_required` in a read), any other refusal
+  `SpotifyRefused` with its status and reason. `compose-deploy logs flowkey main | grep spotify.call` shows what Flowkey asked
+  Spotify and how long each answer took. A play that woke her idle app shows as three lines: `PUT /v1/me/player/play`
+  `404` `NO_ACTIVE_DEVICE`, `GET /v1/me/player/devices`, `PUT /v1/me/player/play?device_id=…` `204`.
+- Library reads run in the `worker` container (`messenger:consume library_reads`), not in php: `make worker-logs`
+  follows it. A read is queued by the first login, "Refresh", or the login after a read stopped with `login_required` (`command queued` with `outcome: queued` in php's log),
+  then the worker reads it in steps of about a minute, each a `ReadLibrary` message of its own (`command handled`, and
+  `command queued` for the next step). Per step it logs `library_read.step` (`read`, `user`, `playlists_done`,
+  `playlists_total`, `liked_songs`), at the end `library_read.done` (`read`, `user`, `trigger`, `playlists`, `seconds`)
+  or `library_read.failed` (`read`, `user`, `trigger`, `exception`), or `library_read.login_required` (`read`,
+  `user`, `trigger`, a warning) when Spotify no longer accepts her login. The run itself is a `sync_run` row with its
+  progress (`make psql`, then `select state, playlists_done, playlists_total, liked_songs_done, updated_at, error from
+  sync_run order by queued_at desc limit 5`); `GET /api/sync` shows the same. A failed one says `source_busy` (Spotify
+  still rate-limited after three waits) or `source_error` and is not retried; "Refresh" queues a new one, which skips
+  what was read. One that says `login_required` stopped because Spotify refused her login (the refresh of her token,
+  or a `401` again after it): the web sends her to the login screen, and her next login queues a new read. A read whose `updated_at` is more than 10 minutes old has stalled (its worker died and the message is
+  gone): `GET /api/sync` shows it `failed` / `stalled`, and the next "Refresh" or "Try again" marks it so
+  (`library_read.taken_over`, a warning in php's log) and queues a new one. A step that was running when its read was
+  taken over ends quietly (`library_read.taken_over` in the worker's log). A step whose read is gone (the purge of a
+  fake user's data deleted it while the step was queued) ends quietly too (`library_read.gone`, `read`, an info line). The dev worker handles one message and
+  restarts (`--limit=1`), so it runs the code as it is now, one step at a time; but a worker that was already waiting
+  when a constructor changed fails its next message (`ArgumentCountError`, the read stays `queued` until it stalls):
+  `docker compose restart worker` after such a change. A stop (`docker compose stop worker`, a deploy) ends the
+  worker once the message it is on is done (`pcntl`): exit code 0, and in the preview's or the server's log
+  `Received signal 3.` (SIGQUIT, the image's stop signal; 15 for SIGTERM) and `Stopping worker.` from the `messenger`
+  channel, which the dev log leaves out. An exit code 137 means Docker killed it after `stop_grace_period`.
+- A busy source inside a read is waited out: `index.source_busy` (`retry_after`, `wait` 1 to 3) before each wait,
+  never longer than 60 s at once. On `main` the `spotify.call` line before it has status `429`.
 - The index sync logs its progress at info, so a long refresh is visibly not hung: `index.playlist_synced` per playlist
-  that was added or changed (context `n`, `total`, `playlist`, `outcome`, `ms`; an unchanged playlist logs it at debug),
+  that was added or changed (context `n`, `total`, `playlist` (its id in the source, never its name), `outcome`, `ms`;
+  an unchanged playlist logs it at debug: every step walks past the playlists read before),
   `index.liked_songs_synced` and `index.audio_features_filled` (`count`, `ms`).
-  `docker compose logs -f php | grep index\.` follows a refresh; the last `n` shows where a stopped run got to, and the
-  next run continues there (a playlist is committed whole). Full library from empty: about 75 s.
+  `docker compose logs -f worker | grep index\.` follows a refresh; the last `n` shows where a stopped run got to, and the
+  next step or run continues there (a playlist is committed whole). On fakes a whole read is one step of a few seconds; a
+  first read of her Spotify library (about 1,500 playlists) takes many.
 - `FAKE_PLAYER_ACTIVE_DEVICE=false` (in `api/.env.local`, then `make down && make up` or just reload: dev reads it per
   request) makes the fake player refuse every command like Spotify without a device: `409 no_active_device`.
 - A refusal the API answers (`409 playlist_changed`, `change_refused`, `400 invalid_command`, …) is one info line,
@@ -65,27 +104,43 @@ normal requests and test runs pay nothing.
   `api/` → `/app`, listening on port 9003.
 - Browser requests: set the `XDEBUG_SESSION` cookie (a browser extension or `?XDEBUG_SESSION_START=1`).
 - CLI and tests: `docker compose exec -e XDEBUG_TRIGGER=1 php vendor/bin/phpunit --filter <test>`, or
-  `docker compose exec -e XDEBUG_TRIGGER=1 php bin/console flowkey:index:refresh`.
+  `docker compose exec -e XDEBUG_TRIGGER=1 php bin/console flowkey:library:read <user id>` (the read the worker runs,
+  in the foreground; the user id is in `app_user`).
 - `XDEBUG_MODE=off make up` switches it off completely; coverage (`make coverage`) sets `XDEBUG_MODE=coverage`
   itself. No rebuild is needed for any of this.
 
 ## Reproduce a problem locally
 
-- `make fixtures` resets the fake source to `fixtures/library-sample/` (the real-shaped sample; tests use `fixtures/exportify-sample/`) and refreshes the index from it through the
-  real sync, so every session starts from the same state.
+- `make fixtures` resets the fake source to `fixtures/library-sample/` (the real-shaped sample, plus the set
+  `Perjantaitanssit 26.9.2025` from its `extra-playlists.json`, with a local file, an episode and a removed track as
+  greyed rows; tests use `fixtures/exportify-sample/`); log in (the first login reads it) or click "Refresh" to read it into the index through
+  the real sync, so every session starts from the same state. Locally, "Log in with Spotify" logs in the fake
+  identity "Test DJ" (`FLOWKEY_SOURCE=fake` in `api/.env`).
 - The fake source's whole state is `api/var/fake-source/state.json`, readable JSON: look at it, or edit it and run
-  `docker compose exec php bin/console flowkey:index:refresh` to see what the sync does with a change in the source.
+  `docker compose exec php bin/console flowkey:library:read <user id>` to see what the sync does with a change in the
+  source.
   An insert or remove changes it under an exclusive `flock` on `state.json.lock` next to it.
 - Play the DJ who changes a playlist in Spotify: `docker compose exec php bin/console flowkey:fake-source:remove-item
   <playlist id in the fake source> <position from 1>` removes one item and tells the app nothing; return to the browser
   tab (or click the list's Refresh) and the playlist follows. `docker compose logs php | grep -E
-  "refresh-source|RefreshSourcePlaylist|fake_source"`: a refresh with an unchanged snapshot id logs only the command
-  (`command handled`), no `fake_source.items`; a changed one logs `fake_source.items` for that playlist too.
+  "refresh-source|RefreshSourcePlaylist|fake_source|playlist_reloaded"`: every refresh logs `fake_source.items` (the
+  items are compared too, as Spotify's snapshot id can be a minute old); one that reloads logs
+  `index.playlist_reloaded` with `snapshot_changed` and `items_changed`. An insert or remove into a playlist changed
+  meanwhile logs the same reload and `command failed` with `PlaylistChanged`. An other entry in the fake source is an
+  item with `"other": "local_file"`, `"episode"` or `"unavailable"` in `state.json` (`track` holds its name, `by` its
+  artists or show): the playlist is then read-only in the app.
 - The index is plain PostgreSQL: `make psql` (dev database `flowkey`; the tests use `flowkey_test`, rebuilt by
   `make db-test-reset`).
   Why a track gets no suggestions: its key/BPM status is in `audio_features` (`not_found`, or a null `bpm`), found on in
   `found_on`, the recording behind a Spotify id in `source_reference`. A suggestion's SQL pre-filter is
   `DbalSuggestionCandidates`; the keys and BPM window it gets are in the response (`keys`, `bpm`).
+- Against real Spotify locally (a problem seen on `main` is reproduced on fakes first): register
+  `http://127.0.0.1:4300/api/auth/callback` in the Spotify app's dashboard (`docs/deploy.md`, *Spotify*), then put
+  `FLOWKEY_SOURCE=spotify`, `SPOTIFY_CLIENT_ID=<the Client ID>` and
+  `SPOTIFY_REDIRECT_URI=http://127.0.0.1:4300/api/auth/callback` in `api/.env.local` and open
+  `http://127.0.0.1:4300` (not `localhost`: the session cookie must come back to the host Spotify returns to). The
+  tokens are sealed with `api/.env`'s fixed key, fine on your own machine. Your library and the fake one are kept
+  apart by user; remove the lines to go back to fakes.
 - On the VPS (a branch preview, `docs/deploy.md`): take the request id from the error message, then
   `compose-deploy logs flowkey <branch> | grep <id>` on the server shows the request and the command lines with their
   payload; replay them locally on the fixtures, or on the same build with `make preview`.
@@ -94,11 +149,12 @@ normal requests and test runs pay nothing.
 
 - One test: `docker compose exec php vendor/bin/phpunit --filter <name>`; the frontend:
   `docker compose exec web npx ng test --watch=false`.
-- End to end: `make e2e` builds the preview images, starts the preview build (`compose.deploy.yml`, port 8090), resets
-  its fake source to the fixtures and runs Playwright (`web/e2e/`). One flow: `make e2e E2E_ARGS='--grep insert'`.
+- End to end: `make e2e` builds the preview images, starts the preview build from empty (`compose.deploy.yml`, port
+  8090, its volumes removed first), resets its fake source to the fixtures and runs Playwright (`web/e2e/`). One flow: `make e2e E2E_ARGS='--grep insert'`.
   A failed test leaves a trace in `web/test-results/` (in CI: the `playwright-traces` artifact); open it with
   `docker compose run --rm web npx playwright show-trace test-results/<test>/trace.zip` or at trace.playwright.dev.
-  The preview's own logs: `docker compose -p flowkey-preview logs php nginx`.
+  Every flow logs in through the login screen first (`web/e2e/login.ts`); the first login waits until the preview's
+  worker has read the fake library. The preview's own logs: `docker compose -p flowkey-preview logs php nginx worker`.
 - `make quality` runs every gate, cheapest first, and stops at the first red one: PHPStan (max), CRAP < 10 per
   method, Infection (every mutant killed in the PHP files changed since `INFECTION_BASE`, by default the uncommitted ones), the frontend gates
   (`make fe-quality`; Stryker kills every mutant in changed logic files and only reports the changed lines of screen
@@ -128,3 +184,24 @@ optional build secret `ca-certificates`, which `composer install` (`docker/php/D
 The machine can also restart between two turns; then no hook runs. When `docker info` fails mid-session, run the hook
 by hand: `CLAUDE_PROJECT_DIR=$PWD bash .claude/hooks/cloud-up.sh`. The same goes after a checkout that leaves new
 root-owned files the containers must write.
+
+### A slice in a git worktree
+
+A slice-builder works in its own git worktree, so its work in progress stays out of the main checkout (the cloud's
+stop hook asks to commit whatever is uncommitted there). One worktree at a time: the e2e preview
+(`compose.deploy.yml`) has a fixed project name, port and image tag, so two `make e2e` runs at once would break each
+other. Compose names the dev stack after the directory, so the worktree gets its own containers and database; only
+the published ports must differ from the main stack's. Tried on 2026-12-15: `make setup` 41 s, PHPUnit and `make e2e`
+green next to the running main stack.
+
+```bash
+git worktree add -b slice/<nn>-<name> ../flowkey-slice HEAD
+cp local.mk compose.override.yaml ../flowkey-slice/
+cd ../flowkey-slice && chown -R 1000:1000 api web tools
+FLOWKEY_HTTP_PORT=8081 FLOWKEY_WEB_PORT=4301 make setup
+```
+
+Every `make` command there runs with the same two ports (export them in the shell). Infection finds the changed files
+with git on the host, which works in a worktree. When the slice is done, the main checkout fast-forwards its branch to
+the slice branch, then `docker compose -p flowkey-slice down -v`, `git worktree remove ../flowkey-slice` and
+`git branch -d slice/<nn>-<name>`.

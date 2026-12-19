@@ -83,7 +83,7 @@ final class CorrectBpmTest extends ApiTestCase
     public function a_correction_of_someone_else_does_not_show(): void
     {
         $other = '019ab0c0-0000-7000-8000-0000000000ff';
-        $this->connection()->insert('app_user', ['id' => $other]);
+        $this->connection()->insert('app_user', ['id' => $other, 'display_name' => 'Other DJ']);
         $this->connection()->insert('bpm_correction', ['user_id' => $other, 'recording_id' => $this->recordingId('Copper Wire'), 'factor' => 2]);
 
         self::assertSame(['bpm' => 112.11, 'bpmFactor' => 1], $this->bpmOfCopperWire());

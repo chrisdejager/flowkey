@@ -1,0 +1,421 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Integration\Library\LibraryRead;
+
+use App\Library\Application\Command\QueueLibraryRead;
+use App\Library\Application\Command\ReadLibrary;
+use App\Library\Application\Command\ReadLibraryHandler;
+use App\Library\Application\Port\AudioFeatureProvider;
+use App\Library\Application\Port\MusicSource;
+use App\Library\Application\Port\SourceItems;
+use App\Library\Application\Sync\AudioFeatureFill;
+use App\Library\Application\Sync\PlaylistIndexSync;
+use App\Library\Application\Sync\RecordingResolver;
+use App\Library\Domain\LibraryRead\LibraryReadRepository;
+use App\Library\Domain\PlaylistReference;
+use App\Library\Domain\Position;
+use App\Library\Domain\SnapshotId;
+use App\Library\Domain\TrackReference;
+use App\Library\Infrastructure\Dbal\DbalAudioFeatureStore;
+use App\Library\Infrastructure\Dbal\DbalFoundOnStore;
+use App\Library\Infrastructure\Dbal\DbalOtherEntryStore;
+use App\Library\Infrastructure\Dbal\DbalLikedSongStore;
+use App\Library\Infrastructure\Dbal\DbalRecordingStore;
+use App\Library\Infrastructure\Doctrine\DoctrinePlaylistRepository;
+use App\Library\Infrastructure\Doctrine\DoctrineUnitOfWork;
+use App\Library\Infrastructure\Fake\FakeAudioFeatureProvider;
+use App\Library\Infrastructure\Fake\FakeMusicSource;
+use App\Library\Infrastructure\Fake\FakePlaylist;
+use App\Library\Infrastructure\Fake\FakeSourceState;
+use App\Library\Infrastructure\Fake\InMemoryFakeSourceStore;
+use App\Shared\Application\ActingUser;
+use App\Shared\Application\CommandBus;
+use App\Shared\Application\LoginNoLongerAccepted;
+use App\Shared\Application\NotLoggedIn;
+use App\Shared\Application\SourceBusy;
+use App\Shared\Infrastructure\DbalTransaction;
+use App\Tests\Integration\DatabaseTestCase;
+use App\Tests\Support\FakeSource;
+use App\Tests\Support\RecordingSleeper;
+use App\Tests\Support\TestUser;
+use Doctrine\DBAL\Connection;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
+use PHPUnit\Framework\Attributes\Test;
+use Psr\Log\NullLogger;
+use Symfony\Component\Clock\MockClock;
+use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
+
+/**
+ * ReadLibrary step by step, on the real database and the fake source in memory: the progress each step writes, the
+ * next step it queues, and how a read ends. The clock stands still, so a step of 0 seconds reads one playlist anew.
+ */
+final class ReadLibraryHandlerTest extends DatabaseTestCase
+{
+    private InMemoryFakeSourceStore $source;
+    private MockClock $clock;
+    private TestHandler $log;
+    private string $readId;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->source = new InMemoryFakeSourceStore();
+        $this->source->save(new FakeSourceState(
+            [
+                new FakePlaylist('one', 'One', true, 's1', FakeSource::items(['a'])),
+                new FakePlaylist('two', 'Two', true, 's1', FakeSource::items(['b'])),
+                new FakePlaylist('three', 'Three', true, 's1', FakeSource::items(['a', 'b'])),
+            ],
+            [FakeSource::track('a'), FakeSource::track('b'), FakeSource::track('c')],
+            FakeSource::items(['c']),
+        ));
+        $this->clock = new MockClock('2026-12-16T10:00:00Z');
+        $this->log = new TestHandler();
+        $this->service(CommandBus::class)->dispatch(new QueueLibraryRead(TestUser::ID, 'first_login'));
+        $id = $this->connection()->fetchOne('SELECT id FROM sync_run');
+        self::assertIsString($id);
+        $this->readId = $id;
+    }
+
+    #[Test]
+    public function a_step_reads_until_its_deadline_writes_the_progress_and_queues_the_next_step(): void
+    {
+        self::assertSame(1, $this->step($this->handler(stepSeconds: 0)));
+
+        self::assertSame(['state' => 'running', 'playlists_total' => 3, 'playlists_done' => 1, 'liked_songs_done' => false,
+            'updated_at' => '2026-12-16 10:00:00+00'], $this->readRow());
+        self::assertSame(1, $this->queued());
+        self::assertSame([['read' => $this->readId, 'user' => TestUser::ID, 'playlists_done' => 1, 'playlists_total' => 3,
+            'liked_songs' => false]], $this->logged('library_read.step'));
+        $this->assertNobodyActs();
+    }
+
+    #[Test]
+    public function the_steps_go_on_until_her_library_is_read_and_then_the_read_is_done(): void
+    {
+        $handler = $this->handler(stepSeconds: 0);
+        $this->step($handler);
+        $this->clock->sleep(75);
+
+        self::assertSame(3, $this->steps($handler));
+
+        self::assertSame(['state' => 'done', 'playlists_total' => 3, 'playlists_done' => 3, 'liked_songs_done' => true,
+            'updated_at' => '2026-12-16 10:01:15+00'], $this->readRow());
+        self::assertSame(['One', 'Three', 'Two'], $this->connection()->fetchFirstColumn('SELECT name FROM playlist ORDER BY name'));
+        self::assertSame(1, $this->connection()->fetchOne('SELECT count(*) FROM liked_song'));
+        self::assertSame(0, $this->queued());
+        self::assertSame([['read' => $this->readId, 'user' => TestUser::ID, 'trigger' => 'first_login', 'playlists' => 3, 'seconds' => 75]],
+            $this->logged('library_read.done'));
+        self::assertCount(3, $this->logged('library_read.step'));
+    }
+
+    #[Test]
+    public function a_step_of_a_minute_reads_a_small_library_at_once(): void
+    {
+        self::assertSame(1, $this->steps($this->handler()));
+
+        self::assertSame('done', $this->readRow()['state']);
+        self::assertSame([], $this->logged('library_read.step'));
+    }
+
+    #[Test]
+    public function a_step_of_a_read_that_is_gone_ends_quietly(): void
+    {
+        // The purge of a fake user's data deleted her read while its step was still queued: nothing went wrong.
+        $this->connection()->executeStatement('DELETE FROM sync_run');
+
+        self::assertSame(1, $this->step($this->handler()));
+
+        self::assertSame(0, $this->queued());
+        self::assertSame([['read' => $this->readId]], $this->logged('library_read.gone'));
+        self::assertSame('INFO', $this->log->getRecords()[0]->level->getName());
+        self::assertCount(1, $this->log->getRecords());
+        $this->assertNobodyActs();
+    }
+
+    #[Test]
+    public function a_step_taken_up_again_after_its_worker_died_goes_on_where_the_index_stopped(): void
+    {
+        // A deploy cut the worker off mid-read: the transport hands the step to the next worker, besides the step it
+        // had queued already. Both go on from the index; the second one to come finds the read done.
+        $handler = $this->handler(stepSeconds: 0);
+        $this->step($handler);
+
+        $handler(new ReadLibrary($this->readId));
+        $this->steps($handler);
+
+        self::assertSame(['state' => 'done', 'playlists_total' => 3, 'playlists_done' => 3, 'liked_songs_done' => true,
+            'updated_at' => '2026-12-16 10:00:00+00'], $this->readRow());
+        self::assertSame(3, $this->connection()->fetchOne('SELECT count(*) FROM playlist'));
+    }
+
+    #[Test]
+    public function a_source_still_busy_after_three_waits_fails_the_read_as_busy(): void
+    {
+        $sleeper = new RecordingSleeper();
+        $busy = $this->sourceThat(items: static fn () => throw new SourceBusy(2));
+
+        try {
+            $this->step($this->handler(source: $busy, sleeper: $sleeper));
+            self::fail('The busy source should stop the read.');
+        } catch (SourceBusy) {
+        }
+
+        self::assertSame([2, 2, 2], $sleeper->slept);
+        self::assertSame(['failed', 'source_busy'], $this->connection()->fetchFirstColumn("SELECT state FROM sync_run UNION ALL SELECT error FROM sync_run"));
+        self::assertSame(0, $this->queued());
+        self::assertSame([['read' => $this->readId, 'user' => TestUser::ID, 'trigger' => 'first_login', 'exception' => SourceBusy::class]],
+            $this->logged('library_read.failed'));
+        $this->assertNobodyActs();
+    }
+
+    #[Test]
+    public function a_source_that_no_longer_accepts_her_login_fails_the_read_as_login_required(): void
+    {
+        $refused = $this->sourceThat(items: static fn () => throw new LoginNoLongerAccepted('Spotify refused her access token again after its refresh: she has to log in again.'));
+
+        // No exception for Messenger: her login is no failure of the worker, the next login queues a new read.
+        $this->step($this->handler(source: $refused));
+
+        self::assertSame(['failed', 'login_required'], $this->connection()->fetchFirstColumn("SELECT state FROM sync_run UNION ALL SELECT error FROM sync_run"));
+        self::assertSame(0, $this->queued());
+        self::assertSame([['read' => $this->readId, 'user' => TestUser::ID, 'trigger' => 'first_login']], $this->logged('library_read.login_required'));
+        self::assertSame([], $this->logged('library_read.failed'));
+        $this->assertNobodyActs();
+    }
+
+    #[Test]
+    public function nobody_acting_in_a_step_is_a_failure_of_the_worker_not_her_login(): void
+    {
+        // A programming error (the step forgot to act as the read's user), so Messenger has to record it.
+        $nobody = $this->sourceThat(items: static fn () => throw new NotLoggedIn());
+
+        try {
+            $this->step($this->handler(source: $nobody));
+            self::fail('Nobody acting should fail the step.');
+        } catch (NotLoggedIn $failure) {
+            self::assertNotInstanceOf(LoginNoLongerAccepted::class, $failure);
+        }
+
+        self::assertSame(['failed', 'source_error'], $this->connection()->fetchFirstColumn("SELECT state FROM sync_run UNION ALL SELECT error FROM sync_run"));
+        self::assertSame([['read' => $this->readId, 'user' => TestUser::ID, 'trigger' => 'first_login', 'exception' => NotLoggedIn::class]],
+            $this->logged('library_read.failed'));
+        self::assertSame([], $this->logged('library_read.login_required'));
+        $this->assertNobodyActs();
+    }
+
+    #[Test]
+    public function a_read_taken_over_while_its_step_ran_lets_the_step_end_quietly(): void
+    {
+        // The step ran longer than a read may stand still; a request marked it stalled and queued a new read.
+        $takenOver = $this->sourceThat(items: function (PlaylistReference $playlist, MusicSource $fake): SourceItems {
+            $this->connection()->executeStatement("UPDATE sync_run SET state = 'failed', error = 'stalled', finished_at = updated_at");
+
+            return $fake->items($playlist);
+        });
+
+        $this->step($this->handler(source: $takenOver));
+
+        self::assertSame(['failed', 'stalled'], $this->connection()->fetchFirstColumn("SELECT state FROM sync_run UNION ALL SELECT error FROM sync_run"));
+        self::assertSame(0, $this->queued());
+        self::assertSame([['read' => $this->readId, 'user' => TestUser::ID]], $this->logged('library_read.taken_over'));
+        self::assertSame([], $this->logged('library_read.failed'));
+        $this->assertNobodyActs();
+    }
+
+    #[Test]
+    public function a_read_taken_over_after_its_last_progress_is_not_marked_done(): void
+    {
+        $takeOver = new class($this->connection()) implements AudioFeatureProvider {
+            public function __construct(private readonly Connection $connection)
+            {
+            }
+
+            public function name(): string
+            {
+                return 'test';
+            }
+
+            public function lookup(array $recordings): array
+            {
+                $this->connection->executeStatement("UPDATE sync_run SET state = 'failed', error = 'stalled', finished_at = updated_at");
+
+                return [];
+            }
+        };
+
+        $this->step($this->handler(sync: $this->sync(new FakeMusicSource($this->source, new NullLogger()), new RecordingSleeper(), $takeOver)));
+
+        self::assertSame(['failed', 'stalled'], $this->connection()->fetchFirstColumn("SELECT state FROM sync_run UNION ALL SELECT error FROM sync_run"));
+        self::assertSame(0, $this->queued());
+        self::assertCount(1, $this->logged('library_read.taken_over'));
+        self::assertSame([], $this->logged('library_read.done'));
+    }
+
+    private function handler(int $stepSeconds = 60, ?MusicSource $source = null, ?RecordingSleeper $sleeper = null, ?PlaylistIndexSync $sync = null): ReadLibraryHandler
+    {
+        return new ReadLibraryHandler(
+            $this->service(LibraryReadRepository::class),
+            $sync ?? $this->sync($source ?? new FakeMusicSource($this->source, new NullLogger()), $sleeper ?? new RecordingSleeper()),
+            $this->service(ActingUser::class),
+            $this->service(CommandBus::class),
+            $this->clock,
+            new Logger('worker', [$this->log]),
+            $stepSeconds,
+        );
+    }
+
+    private function sync(MusicSource $source, RecordingSleeper $sleeper, ?AudioFeatureProvider $provider = null): PlaylistIndexSync
+    {
+        $connection = $this->connection();
+
+        return new PlaylistIndexSync(
+            $source,
+            new DoctrinePlaylistRepository($this->entityManager()),
+            new RecordingResolver(new DbalRecordingStore($connection)),
+            new DbalLikedSongStore($connection),
+            new DbalFoundOnStore($connection),
+            new DbalOtherEntryStore($connection),
+            new AudioFeatureFill($provider ?? new FakeAudioFeatureProvider($this->source), new DbalAudioFeatureStore($connection), 50),
+            new DbalTransaction($connection),
+            new DoctrineUnitOfWork($this->entityManager()),
+            new NullLogger(),
+            $this->clock,
+            $sleeper,
+        );
+    }
+
+    /**
+     * The fake source, with items or Liked songs as this test wants them.
+     *
+     * @param (\Closure(PlaylistReference, MusicSource): SourceItems)|null $items
+     * @param (\Closure(MusicSource): array<mixed>)|null                    $likedSongs
+     */
+    private function sourceThat(?\Closure $items = null, ?\Closure $likedSongs = null): MusicSource
+    {
+        return new readonly class(new FakeMusicSource($this->source, new NullLogger()), $items, $likedSongs) implements MusicSource {
+            /** @param (\Closure(PlaylistReference, MusicSource): SourceItems)|null $items */
+            public function __construct(private MusicSource $inner, private ?\Closure $items, private ?\Closure $likedSongs)
+            {
+            }
+
+            public function playlists(): array
+            {
+                return $this->inner->playlists();
+            }
+
+            public function items(PlaylistReference $playlist): SourceItems
+            {
+                return null === $this->items ? $this->inner->items($playlist) : ($this->items)($playlist, $this->inner);
+            }
+
+            public function likedSongs(): array
+            {
+                /** @var list<\App\Library\Application\Port\SourceTrack> */
+                return null === $this->likedSongs ? $this->inner->likedSongs() : ($this->likedSongs)($this->inner);
+            }
+
+            public function snapshotOf(PlaylistReference $playlist): SnapshotId
+            {
+                return $this->inner->snapshotOf($playlist);
+            }
+
+            public function insert(PlaylistReference $playlist, Position $at, TrackReference $track): SnapshotId
+            {
+                throw new \LogicException('Not in this test.');
+            }
+
+            public function remove(PlaylistReference $playlist, Position $at, TrackReference $track, SnapshotId $expected): SnapshotId
+            {
+                throw new \LogicException('Not in this test.');
+            }
+        };
+    }
+
+    /** Handles the next step on the transport with this handler, as the worker would: how many it handled (0 or 1). */
+    private function step(ReadLibraryHandler $handler): int
+    {
+        foreach ($this->transport()->get() as $envelope) {
+            $this->transport()->ack($envelope);
+            $message = $envelope->getMessage();
+            self::assertInstanceOf(ReadLibrary::class, $message);
+            $handler($message);
+
+            return 1;
+        }
+
+        return 0;
+    }
+
+    /** Handles steps until none is queued: how many. */
+    private function steps(ReadLibraryHandler $handler): int
+    {
+        $handled = 0;
+        while (1 === $this->step($handler)) {
+            self::assertLessThan(10, ++$handled, 'every step moves on');
+        }
+
+        return $handled;
+    }
+
+    private function queued(): int
+    {
+        return \count($this->transport()->getSent()) - \count($this->transport()->getAcknowledged());
+    }
+
+    private function transport(): InMemoryTransport
+    {
+        $transport = self::getContainer()->get('messenger.transport.library_reads');
+        self::assertInstanceOf(InMemoryTransport::class, $transport);
+
+        return $transport;
+    }
+
+    /** @return array<string, mixed> */
+    private function readRow(): array
+    {
+        $run = $this->connection()->fetchAssociative(<<<'SQL'
+            SELECT state, playlists_total, playlists_done, liked_songs_done,
+                to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS"+00"') AS updated_at
+            FROM sync_run
+            SQL);
+        self::assertIsArray($run);
+
+        return $run;
+    }
+
+    /** @return list<array<mixed>> the context of every line with this message */
+    private function logged(string $message): array
+    {
+        return array_values(array_map(static fn ($record): array => $record->context,
+            array_filter($this->log->getRecords(), static fn ($record): bool => $message === $record->message)));
+    }
+
+    private function assertNobodyActs(): void
+    {
+        try {
+            $this->service(ActingUser::class)->id();
+            self::fail('Nobody should act after a step.');
+        } catch (NotLoggedIn) {
+            $this->addToAssertionCount(1);
+        }
+    }
+
+    /**
+     * @template T of object
+     *
+     * @param class-string<T> $id
+     *
+     * @return T
+     */
+    private function service(string $id): object
+    {
+        $service = self::getContainer()->get($id);
+        self::assertInstanceOf($id, $service);
+
+        return $service;
+    }
+}

@@ -9,7 +9,7 @@ use App\Shared\Application\CommandBus;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
-/** The header's Refresh: sync 1 for all her playlists and Liked songs, answered when it is done (204). */
+/** The header's Refresh: queues a read of her library and answers 204 at once; GET /api/sync follows the read. */
 #[Route('/api/commands/refresh-index', name: 'refresh_index', methods: ['POST'])]
 final readonly class RefreshIndexController
 {

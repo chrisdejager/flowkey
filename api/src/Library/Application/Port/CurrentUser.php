@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Library\Application\Port;
 
-use App\Library\Domain\UserId;
+use App\Shared\Application\NotLoggedIn;
+use App\Shared\Domain\UserId;
 
-/** Who is using Flowkey. Phase 1: the one seeded user; phase 2: the Spotify login. */
+/** Whose library a request or a library read works on (ActingCurrentUser). */
 interface CurrentUser
 {
+    /** @throws NotLoggedIn */
     public function id(): UserId;
 }

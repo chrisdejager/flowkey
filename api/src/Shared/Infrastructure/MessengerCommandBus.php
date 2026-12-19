@@ -9,7 +9,8 @@ use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
- * The CommandBus on Symfony Messenger (config/packages/messenger.yaml: synchronous, with the logging middleware).
+ * The CommandBus on Symfony Messenger (config/packages/messenger.yaml: synchronous but for ReadLibrary, which goes to
+ * the worker's transport; with the logging middleware).
  */
 final readonly class MessengerCommandBus implements CommandBus
 {

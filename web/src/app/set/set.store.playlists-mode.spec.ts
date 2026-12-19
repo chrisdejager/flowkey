@@ -10,8 +10,8 @@ describe('SetStore, mode Playlists', () => {
   let store: SetStore;
   let http: HttpTestingController;
 
-  const afterglow: PlaylistOfTrack = { id: 'p-2', name: 'Afterglow favourites', position: 1, trackCount: 4 };
-  const earlier: PlaylistOfTrack = { id: 'p-3', name: 'Perjantaitanssit 12.9.2025', position: 8, trackCount: 22 };
+  const afterglow: PlaylistOfTrack = { id: 'p-2', name: 'Afterglow favourites', position: 1, sourcePosition: 1, trackCount: 4 };
+  const earlier: PlaylistOfTrack = { id: 'p-3', name: 'Perjantaitanssit 12.9.2025', position: 8, sourcePosition: 8, trackCount: 22 };
 
   beforeEach(async () => {
     TestBed.configureTestingModule({ providers: [SetStore, provideHttpClient(), provideHttpClientTesting()] });
@@ -54,6 +54,8 @@ describe('SetStore, mode Playlists', () => {
     name: 'Perjantaitanssit 12.9.2025',
     snapshotId: 'e1',
     editable: true,
+    holdsOtherEntries: false,
+    otherEntries: [],
     items: [item(7, 'Ember Path'), item(8, 'Copper Wire'), item(9, 'Basalt Choir'), item(10, 'Iron Lattice')],
   });
 

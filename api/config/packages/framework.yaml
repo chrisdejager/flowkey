@@ -1,9 +1,30 @@
 # see https://symfony.com/doc/current/reference/configuration/framework.html
 framework:
     secret: '%env(APP_SECRET)%'
-    # A JSON API without login in phase 1: no session.
-    session: false
+    # The login keeps its state and PKCE verifier here, and Symfony Security the logged-in user; the remember-me cookie
+    # outlives the session (config/packages/security.yaml).
+    session:
+        cookie_samesite: lax
+        # Secure on main, which is only reached over HTTPS (FLOWKEY_COOKIE_SECURE, docs/deploy.md); local stacks and
+        # make e2e run on plain HTTP.
+        cookie_secure: '%env(bool:FLOWKEY_COOKIE_SECURE)%'
+        cookie_httponly: true
+
+    # Spotify, for its adapter only (App\Spotify): autowired by name as $spotifyApi and $spotifyAccounts. No HTTP cache:
+    # every answer is hers and current. Tests replace the clients by MockHttpClient and never call Spotify.
+    http_client:
+        scoped_clients:
+            spotify.api:
+                base_uri: 'https://api.spotify.com/v1/'
+                timeout: 10
+            spotify.accounts:
+                base_uri: 'https://accounts.spotify.com/'
+                timeout: 10
 
 when@test:
     framework:
         test: true
+        http_client:
+            mock_response_factory: App\Tests\Support\NoSpotifyInTests
+        session:
+            storage_factory_id: session.storage.factory.mock_file

@@ -4,18 +4,20 @@ declare(strict_types=1);
 
 namespace App\Tests\Api;
 
-use App\Library\Application\Command\RefreshIndex;
+use App\Account\UI\Security\SecurityUser;
+use App\Library\Application\Sync\PlaylistIndexSync;
 use App\Library\Infrastructure\Fake\ExportifyImporter;
 use App\Library\Infrastructure\Fake\FakeSourceStore;
-use App\Shared\Application\CommandBus;
+use App\Shared\Domain\UserId;
 use App\Tests\Support\Database;
+use App\Tests\Support\TestUser;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 /**
  * API tests: real requests through the Symfony kernel and container (APP_ENV=test, the test database, the fake
- * source on its in-memory store), without nginx. Every test starts with an empty index.
+ * source on its in-memory store), without nginx. Every test starts with an empty index, logged in as the test user.
  */
 abstract class ApiTestCase extends WebTestCase
 {
@@ -25,6 +27,25 @@ abstract class ApiTestCase extends WebTestCase
     {
         $this->client = static::createClient();
         Database::empty($this->service(Connection::class));
+        $this->logIn();
+    }
+
+    /** Her session, as the login would leave it (KernelBrowser::loginUser): every request after this is hers. */
+    protected function logIn(string $user = TestUser::ID, string $name = TestUser::NAME): void
+    {
+        $this->client->loginUser(new SecurityUser(UserId::fromString($user), $name), 'api');
+    }
+
+    /** No session and no remember-me cookie any more: as a browser that never logged in. */
+    protected function logOut(): void
+    {
+        $this->client->getCookieJar()->clear();
+    }
+
+    /** Reads the fake source into the test user's index, as a library read does. */
+    protected function readLibrary(): void
+    {
+        $this->service(PlaylistIndexSync::class)->syncAll(TestUser::id());
     }
 
     /**
@@ -42,11 +63,11 @@ abstract class ApiTestCase extends WebTestCase
         return $service;
     }
 
-    /** The fictional Exportify sample in the fake source, indexed by refresh-index as `make fixtures` does. */
+    /** The fictional Exportify sample in the fake source, read into her index as `make fixtures` does. */
     protected function givenTheSample(): void
     {
         $this->service(FakeSourceStore::class)->save(new ExportifyImporter()->import(__DIR__.'/../../../fixtures/exportify-sample'));
-        $this->service(CommandBus::class)->dispatch(new RefreshIndex());
+        $this->readLibrary();
     }
 
     protected function playlistId(string $name): string

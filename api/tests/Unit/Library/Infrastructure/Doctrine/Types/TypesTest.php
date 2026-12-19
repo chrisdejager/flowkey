@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Library\Infrastructure\Doctrine\Types;
 
 use App\Library\Domain\LabelId;
+use App\Library\Domain\LibraryRead\LibraryReadId;
 use App\Library\Domain\RecordingId;
 use App\Library\Domain\PlaylistId;
 use App\Library\Domain\SnapshotId;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 use App\Library\Infrastructure\Doctrine\Types\LabelIdType;
+use App\Library\Infrastructure\Doctrine\Types\LibraryReadIdType;
 use App\Library\Infrastructure\Doctrine\Types\PlaylistIdType;
 use App\Library\Infrastructure\Doctrine\Types\RecordingIdType;
 use App\Library\Infrastructure\Doctrine\Types\SnapshotIdType;
@@ -91,9 +93,21 @@ final class TypesTest extends TestCase
     }
 
     #[Test]
+    public function a_library_read_id_is_stored_as_its_uuid_and_read_back(): void
+    {
+        $type = new LibraryReadIdType();
+
+        self::assertSame(self::UUID, $type->convertToDatabaseValue(LibraryReadId::fromString(self::UUID), $this->platform));
+        self::assertSame(self::UUID, $type->convertToDatabaseValue(self::UUID, $this->platform));
+        self::assertNull($type->convertToDatabaseValue(null, $this->platform));
+        self::assertSame(self::UUID, $type->convertToPHPValue(self::UUID, $this->platform)?->toString());
+        self::assertNull($type->convertToPHPValue(null, $this->platform));
+    }
+
+    #[Test]
     public function other_values_are_refused_both_ways(): void
     {
-        foreach ([new UserIdType(), new PlaylistIdType(), new LabelIdType(), new RecordingIdType(), new SnapshotIdType()] as $type) {
+        foreach ([new UserIdType(), new PlaylistIdType(), new LabelIdType(), new RecordingIdType(), new SnapshotIdType(), new LibraryReadIdType()] as $type) {
             foreach ([
                 fn () => $type->convertToDatabaseValue(42, $this->platform),
                 fn () => $type->convertToPHPValue(42, $this->platform),

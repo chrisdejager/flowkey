@@ -18,17 +18,23 @@ interface MusicSource
     /** @return list<SourcePlaylist> every playlist of the current user in this source */
     public function playlists(): array;
 
-    /** @return list<SourceTrack> the playlist's items in order, with their added at; empty when the items are not known */
-    public function items(PlaylistReference $playlist): array;
+    /**
+     * The playlist's tracks in order, with their added at, and how many entries the source holds that are no track of
+     * it (a local file, an episode, a track the source removed, an empty entry), left out of the tracks.
+     *
+     * @throws ItemsNotReadable for a playlist she follows whose items the source keeps closed
+     */
+    public function items(PlaylistReference $playlist): SourceItems;
 
     /** @return list<SourceTrack> the current user's Liked songs, with their added at */
     public function likedSongs(): array;
 
-    /** The playlist's current version in the source. */
+    /** The playlist's current version in the source (Spotify's can be up to a minute old after a change). */
     public function snapshotOf(PlaylistReference $playlist): SnapshotId;
 
     /**
-     * Inserts one track at a position (0 = first, the item count = last); the items from there on move one down.
+     * Inserts one track at a position (0 = first, the entry count = last); the entries from there on move one down.
+     * Positions count every entry of the playlist in the source, other entries included.
      *
      * @return SnapshotId the playlist's new version
      *
@@ -37,8 +43,9 @@ interface MusicSource
     public function insert(PlaylistReference $playlist, Position $at, TrackReference $track): SnapshotId;
 
     /**
-     * Removes the one item at a position, which must hold $track in the playlist version $expected; the items after it
-     * move one up. Never every copy of the track: a set can hold it twice.
+     * Removes the one entry at a position, which must hold $track in the playlist version $expected; the entries after it
+     * move one up. Never every copy of the track: a set can hold it twice. The source may not check $track and $expected
+     * (Spotify does not), so the caller checks the playlist right before (PlaylistIndexSync::ensureCurrent).
      *
      * @return SnapshotId the playlist's new version
      *

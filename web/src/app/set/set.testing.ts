@@ -1,4 +1,4 @@
-import { BpmFactor, PlaylistDetail, PlaylistItem, Suggestion, Suggestions } from '../api/types';
+import { BpmFactor, OtherEntry, PlaylistDetail, PlaylistItem, Suggestion, Suggestions } from '../api/types';
 
 /** Answers as the API gives them, for the set page's tests. */
 export function item(
@@ -11,6 +11,7 @@ export function item(
 ): PlaylistItem {
   return {
     position,
+    sourcePosition: position,
     recordingId: `rec-${title}`,
     title,
     artists: ['Nordvik Collective'],
@@ -25,8 +26,8 @@ export function item(
   };
 }
 
-export function playlist(items: readonly PlaylistItem[], editable = true): PlaylistDetail {
-  return { id: 'p-1', name: 'Perjantaitanssit 21.11.2026', snapshotId: 's1', editable, items };
+export function playlist(items: readonly PlaylistItem[], editable = true, holdsOtherEntries = false, otherEntries: readonly OtherEntry[] = []): PlaylistDetail {
+  return { id: 'p-1', name: 'Perjantaitanssit 21.11.2026', snapshotId: 's1', editable, holdsOtherEntries, items, otherEntries };
 }
 
 export function suggestion(

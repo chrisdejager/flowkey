@@ -6,7 +6,7 @@ namespace App\Library\Domain\Playlist;
 
 use App\Library\Domain\PlaylistId;
 use App\Library\Domain\PlaylistReference;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 
 interface PlaylistRepository
 {

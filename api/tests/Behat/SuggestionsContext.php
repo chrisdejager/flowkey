@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Behat;
 
-use App\Library\Application\Command\RefreshIndex;
 use App\Library\Infrastructure\Fake\FakeItem;
 use App\Library\Infrastructure\Fake\FakePlaylist;
 use App\Library\Infrastructure\Fake\FakeSourceState;
 use App\Library\Infrastructure\Fake\FakeSourceStore;
 use App\Library\Infrastructure\Fake\FakeTrack;
-use App\Shared\Application\CommandBus;
 use App\Tests\Support\Database;
 use Behat\Behat\Context\Context;
 use Behat\Hook\BeforeScenario;
@@ -19,7 +17,6 @@ use Behat\Step\Then;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Assert;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpKernel\HttpKernelInterface;
 
 /**
  * US4 on a small fake source: the source playlist "Perjantaitanssit 42" holds the selected track, "Track A"; the
@@ -42,7 +39,7 @@ final class SuggestionsContext implements Context
     /** @var list<array{title: string, key: string, bpm: float, foundYear: int|null}>|null */
     private ?array $suggestions = null;
 
-    public function __construct(private FakeSourceStore $source, private CommandBus $bus, private Connection $connection, private HttpKernelInterface $kernel)
+    public function __construct(private FakeSourceStore $source, private Connection $connection, private TestApi $api)
     {
     }
 
@@ -176,11 +173,11 @@ final class SuggestionsContext implements Context
                 array_values($this->tracks),
                 $this->likedSongs,
             ));
-            $this->bus->dispatch(new RefreshIndex());
+            $this->api->readLibrary();
             $playlist = $this->connection->fetchOne('SELECT id FROM playlist WHERE external_id = :id', ['id' => self::SOURCE_PLAYLIST]);
             Assert::assertIsString($playlist);
 
-            $response = $this->kernel->handle(Request::create(\sprintf('/api/playlists/%s/items/0/suggestions', $playlist)));
+            $response = $this->api->handle(Request::create(\sprintf('/api/playlists/%s/items/0/suggestions', $playlist)));
             Assert::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
             /** @var array{suggestions: list<array{title: string, key: string, bpm: float|int, foundYear: int|null}>} $body */
             $body = json_decode((string) $response->getContent(), true, flags: \JSON_THROW_ON_ERROR);

@@ -8,7 +8,7 @@ use App\Library\Domain\Label\Label;
 use App\Library\Domain\Label\LabelName;
 use App\Library\Domain\Label\LabelRepository;
 use App\Library\Domain\LabelId;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 use Doctrine\ORM\EntityManagerInterface;
 
 final readonly class DoctrineLabelRepository implements LabelRepository

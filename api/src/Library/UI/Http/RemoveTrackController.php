@@ -12,7 +12,10 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
-/** Remove the one item at a position: 204, or 409 playlist_changed / playlist_not_editable / change_refused. */
+/**
+ * Remove the one item at a position: 204, or 409 playlist_changed / playlist_not_editable /
+ * playlist_holds_other_entries / change_refused, or 503 source_unavailable.
+ */
 #[Route('/api/commands/remove-track', name: 'remove_track', methods: ['POST'])]
 final readonly class RemoveTrackController
 {

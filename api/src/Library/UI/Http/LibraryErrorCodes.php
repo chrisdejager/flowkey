@@ -10,6 +10,7 @@ use App\Library\Domain\Label\LabelNameTaken;
 use App\Library\Domain\Label\UnknownLabel;
 use App\Library\Domain\Playlist\NoItemAtPosition;
 use App\Library\Domain\Playlist\PlaylistChanged;
+use App\Library\Domain\Playlist\PlaylistHoldsOtherEntries;
 use App\Library\Domain\Playlist\PlaylistNotEditable;
 use App\Library\Domain\Playlist\UnknownPlaylist;
 use App\Shared\UI\ErrorCodeMap;
@@ -24,6 +25,7 @@ final class LibraryErrorCodes implements ErrorCodeMap
             NoItemAtPosition::class => [404, 'no_item_at_position'],
             PlaylistChanged::class => [409, 'playlist_changed'],
             PlaylistNotEditable::class => [409, 'playlist_not_editable'],
+            PlaylistHoldsOtherEntries::class => [409, 'playlist_holds_other_entries'],
             ChangeRefused::class => [409, 'change_refused'],
             UnknownLabel::class => [404, 'unknown_label'],
             LabelNameTaken::class => [409, 'label_name_taken'],

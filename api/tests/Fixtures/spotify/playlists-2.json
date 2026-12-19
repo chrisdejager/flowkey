@@ -1,0 +1,22 @@
+{
+  "href": "https://api.spotify.com/v1/me/playlists?offset=50&limit=50",
+  "limit": 50,
+  "next": null,
+  "offset": 50,
+  "previous": "https://api.spotify.com/v1/me/playlists?offset=0&limit=50",
+  "total": 3,
+  "items": [
+    {
+      "collaborative": false,
+      "description": null,
+      "id": "7dLMMa2dQ3tMcEq8cXEDvh",
+      "name": "Deep Listening (by another DJ)",
+      "owner": {"id": "another-dj", "display_name": "Another DJ", "type": "user"},
+      "public": true,
+      "snapshot_id": "AAAAC1kWq0Vb",
+      "tracks": {"href": "https://api.spotify.com/v1/playlists/7dLMMa2dQ3tMcEq8cXEDvh/tracks", "total": 40},
+      "type": "playlist",
+      "uri": "spotify:playlist:7dLMMa2dQ3tMcEq8cXEDvh"
+    }
+  ]
+}

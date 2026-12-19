@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Library\Application\Command;
 
-/** Sync 1 for all the current user's playlists (`make fixtures`, and the header's Refresh button). */
+/** The header's "Refresh": queue a read of her whole library (QueueLibraryRead); she keeps working meanwhile. */
 final readonly class RefreshIndex
 {
 }

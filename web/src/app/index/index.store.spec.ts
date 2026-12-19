@@ -1,63 +1,220 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { IndexStore } from './index.store';
+import { Router, provideRouter } from '@angular/router';
+import { IndexStore, READ_POLL_MS } from './index.store';
 
 describe('IndexStore', () => {
   let store: IndexStore;
   let http: HttpTestingController;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
     store = TestBed.inject(IndexStore);
     http = TestBed.inject(HttpTestingController);
   });
 
   afterEach(() => http.verify());
 
-  it('has no status before it is loaded', () => {
-    expect(store.status()).toBeNull();
-    expect(store.refreshing()).toBe(false);
-    expect(store.refreshes()).toBe(0);
+  const tick = (): Promise<unknown> => new Promise((resolve) => setTimeout(resolve));
+  const read = (state: string, error: string | null = null, playlistsDone = 0, playlistsTotal: number | null = null): object => ({
+    state,
+    playlistsDone,
+    playlistsTotal,
+    likedSongs: false,
+    finishedAt: null,
+    error,
   });
 
-  it('loads the status', async () => {
+  it('has no status before it is loaded', () => {
+    expect(store.status()).toBeNull();
+    expect(store.read()).toBeNull();
+    expect(store.refreshing()).toBe(false);
+    expect(store.refreshes()).toBe(0);
+    expect(store.noKeyOrBpm()).toBe(false);
+  });
+
+  it('loads the status, and finds no read on its way', async () => {
     const loading = store.load();
     http.expectOne({ method: 'GET', url: '/api/index' }).flush({ tracks: 10083, withKeyAndBpm: 7412 });
+    await tick();
+    http.expectOne({ method: 'GET', url: '/api/sync' }).flush(read('done'));
     await loading;
 
     expect(store.status()).toEqual({ tracks: 10083, withKeyAndBpm: 7412 });
+    expect(store.noKeyOrBpm()).toBe(false);
+    expect(store.refreshing()).toBe(false);
+    expect(store.read()).toBeNull();
   });
 
-  it('keeps the status null when it cannot be loaded', async () => {
+  it('knows when none of her tracks has a key and BPM yet', async () => {
+    const loading = store.load();
+    http.expectOne('/api/index').flush({ tracks: 10083, withKeyAndBpm: 0 });
+    await tick();
+    http.expectOne('/api/sync').flush(read('done'));
+    await loading;
+
+    expect(store.noKeyOrBpm()).toBe(true);
+  });
+
+  it('keeps the status null when it cannot be loaded, and asks for a read before her first one in vain', async () => {
     const loading = store.load();
     http.expectOne('/api/index').flush({ error: 'boom', requestId: 'r-1' }, { status: 500, statusText: 'Server Error' });
+    await tick();
+    http.expectOne('/api/sync').flush({ error: 'not_found', requestId: 'r-2' }, { status: 404, statusText: 'Not Found' });
     await loading;
 
     expect(store.status()).toBeNull();
+    expect(store.noKeyOrBpm()).toBe(false);
+    expect(store.refreshing()).toBe(false);
+    expect(store.error()).toBeNull();
   });
 
-  it('refreshes the index, then reads the new status and counts the refresh', async () => {
+  it('sends her to the login screen when her latest read, ended before she came, waits for her login', async () => {
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    const loading = store.load();
+    http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1 });
+    await tick();
+    http.expectOne('/api/sync').flush(read('failed', 'login_required'));
+    await loading;
+
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/login');
+    expect(store.error()).toBeNull();
+    expect(store.refreshing()).toBe(false);
+  });
+
+  it('shows no error for a read that failed before she came', async () => {
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
+    const loading = store.load();
+    http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1 });
+    await tick();
+    http.expectOne('/api/sync').flush(read('failed', 'source_error'));
+    await loading;
+
+    expect(store.error()).toBeNull();
+    expect(store.refreshing()).toBe(false);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('follows a read that is on its way when it loads, as a refresh, without asking for another', async () => {
+    vi.useFakeTimers();
+    try {
+      const loading = store.load();
+      http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1 });
+      await vi.advanceTimersByTimeAsync(0);
+      http.expectOne('/api/sync').flush(read('running', null, 612, 1503));
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(store.refreshing()).toBe(true);
+      expect(store.read()).toEqual(read('running', null, 612, 1503));
+      void store.refresh();
+      http.expectNone('/api/commands/refresh-index');
+      await vi.advanceTimersByTimeAsync(READ_POLL_MS - 1);
+      http.expectNone('/api/sync');
+      await vi.advanceTimersByTimeAsync(1);
+      http.expectOne('/api/sync').flush(read('done', null, 1503, 1503));
+      await vi.advanceTimersByTimeAsync(0);
+      http.expectOne('/api/index').flush({ tracks: 5, withKeyAndBpm: 5 });
+      await loading;
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(store.status()).toEqual({ tracks: 5, withKeyAndBpm: 5 });
+    expect(store.refreshing()).toBe(false);
+    expect(store.read()).toBeNull();
+    expect(store.refreshes()).toBe(1);
+  });
+
+  it('does not follow a read twice when a refresh started while it loaded', async () => {
+    const loading = store.load();
+    http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1 });
+    await tick();
+    const sync = http.expectOne('/api/sync');
     const refreshing = store.refresh();
-    expect(store.refreshing()).toBe(true);
-    http.expectOne({ method: 'POST', url: '/api/commands/refresh-index' }).flush(null, { status: 204, statusText: 'No Content' });
-    await new Promise((resolve) => setTimeout(resolve));
-    http.expectOne({ method: 'GET', url: '/api/index' }).flush({ tracks: 5, withKeyAndBpm: 5 });
+    http.expectOne('/api/commands/refresh-index').flush(null, { status: 204, statusText: 'No Content' });
+    sync.flush(read('queued'));
+    await loading;
+    await tick();
+    http.expectOne('/api/sync').flush(read('done'));
+    await tick();
+    http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1 });
     await refreshing;
 
+    expect(store.refreshes()).toBe(1);
+  });
+
+  it('queues a read of her library, follows it until done, then reads the new status and counts the refresh', async () => {
+    vi.useFakeTimers();
+    try {
+      const refreshing = store.refresh();
+      expect(store.refreshing()).toBe(true);
+      http.expectOne({ method: 'POST', url: '/api/commands/refresh-index' }).flush(null, { status: 204, statusText: 'No Content' });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.read()).toBeNull();
+      http.expectOne({ method: 'GET', url: '/api/sync' }).flush(read('queued'));
+      await vi.advanceTimersByTimeAsync(READ_POLL_MS - 1);
+      expect(store.read()).toEqual(read('queued'));
+      http.expectNone('/api/sync');
+      await vi.advanceTimersByTimeAsync(1);
+      http.expectOne('/api/sync').flush(read('running', null, 612, 1503));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.read()).toEqual(read('running', null, 612, 1503));
+      await vi.advanceTimersByTimeAsync(READ_POLL_MS);
+      http.expectNone('/api/index');
+      http.expectOne('/api/sync').flush(read('done'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.refreshes()).toBe(0);
+      http.expectOne({ method: 'GET', url: '/api/index' }).flush({ tracks: 5, withKeyAndBpm: 5 });
+      await refreshing;
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(READ_POLL_MS).toBe(2000);
     expect(store.status()).toEqual({ tracks: 5, withKeyAndBpm: 5 });
     expect(store.refreshing()).toBe(false);
     expect(store.refreshes()).toBe(1);
     expect(store.error()).toBeNull();
+    expect(store.read()).toBeNull();
   });
 
   it('sends one refresh at a time', async () => {
     const first = store.refresh();
     void store.refresh();
     http.expectOne('/api/commands/refresh-index').flush(null, { status: 204, statusText: 'No Content' });
-    await new Promise((resolve) => setTimeout(resolve));
+    await tick();
+    http.expectOne('/api/sync').flush(read('done'));
+    await tick();
     http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1 });
     await first;
+  });
+
+  it('shows a failed read without a request id and does not count it', async () => {
+    const refreshing = store.refresh();
+    http.expectOne('/api/commands/refresh-index').flush(null, { status: 204, statusText: 'No Content' });
+    await tick();
+    http.expectOne('/api/sync').flush(read('failed', 'source_error'));
+    await refreshing;
+
+    expect(store.error()).toEqual({ requestId: null });
+    expect(store.refreshing()).toBe(false);
+    expect(store.refreshes()).toBe(0);
+    expect(store.read()).toBeNull();
+  });
+
+  it('sends her to the login screen when Spotify no longer accepts her login during a read, without an error', async () => {
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    const refreshing = store.refresh();
+    http.expectOne('/api/commands/refresh-index').flush(null, { status: 204, statusText: 'No Content' });
+    await tick();
+    http.expectOne('/api/sync').flush(read('failed', 'login_required'));
+    await refreshing;
+
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/login');
+    expect(store.error()).toBeNull();
+    expect(store.refreshing()).toBe(false);
+    expect(store.refreshes()).toBe(0);
   });
 
   it('shows a failed refresh with its request id and does not count it', async () => {

@@ -3,6 +3,9 @@
 Throwaway scripts in `spike/` (outside `make quality`, removed at the end of the phase), run with Chris's Spotify app
 in Development Mode and his own Premium account. They print statuses, counts and timings only.
 
+The scripts were removed at the end of phase 2 (2026-12-16); this page is the record. They are in git history up to
+commit `39756fb` (`git show 39756fb:spike/insert.py`).
+
 ## Setup (2026-12-10)
 
 - **Login: Authorization Code with PKCE**, so only the client id is needed; no client secret anywhere.

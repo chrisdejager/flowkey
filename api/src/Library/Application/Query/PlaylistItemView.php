@@ -8,6 +8,8 @@ namespace App\Library\Application\Query;
 final readonly class PlaylistItemView
 {
     /**
+     * @param int          $position       its address in the index (0, 1, 2, …): what the API's item routes and commands take
+     * @param int          $sourcePosition its position in the source, other entries counted: the row number she sees, minus one
      * @param string       $recordingId our id of the recording, for her BPM correction
      * @param list<string> $artists
      * @param string|null  $key       Camelot code; null when unknown
@@ -19,6 +21,7 @@ final readonly class PlaylistItemView
      */
     public function __construct(
         public int $position,
+        public int $sourcePosition,
         public string $recordingId,
         public string $title,
         public array $artists,

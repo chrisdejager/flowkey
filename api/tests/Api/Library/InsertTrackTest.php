@@ -79,13 +79,12 @@ final class InsertTrackTest extends ApiTestCase
     #[Test]
     public function refused_change_answers_409_and_the_index_equals_the_source(): void
     {
-        // Behind the app's back she removed the first track in Spotify, and Spotify refuses the insert.
-        $store = $this->service(FakeSourceStore::class);
-        $store->change(static function (FakeSourceState $state): FakeSourceState {
+        // A new snapshot id with the same tracks (she changed the description in Spotify): the check before the change
+        // passes, the reload after the refusal takes the snapshot over.
+        $this->service(FakeSourceStore::class)->change(static function (FakeSourceState $state): FakeSourceState {
             $set = $state->playlist(self::SET_ID);
-            $items = \array_slice($set->items, 1);
 
-            return $state->withPlaylist(new FakePlaylist($set->id, $set->name, $set->editable, FakePlaylist::snapshotOf($items), $items));
+            return $state->withPlaylist(new FakePlaylist($set->id, $set->name, $set->editable, 'described', $set->items));
         });
         $this->service(FakeMusicSource::class)->refuseNextChange();
         $before = $this->sourceItems();
@@ -95,8 +94,54 @@ final class InsertTrackTest extends ApiTestCase
         self::assertResponseStatusCodeSame(409);
         self::assertSame('change_refused', $this->json()['error']);
         self::assertSame($before, $this->sourceItems());
-        self::assertCount(6, $before);
         $this->assertTheIndexEqualsTheSource();
+    }
+
+    #[Test]
+    public function a_playlist_changed_in_spotify_meanwhile_is_reloaded_and_answers_409_playlist_changed(): void
+    {
+        // She removed the first track in Spotify; Spotify still hands out the old snapshot id (its cached minute).
+        $this->changeTheSetBehindTheAppsBack(static fn (FakePlaylist $set): array => \array_slice($set->items, 1));
+        $before = $this->sourceItems();
+
+        $this->insert(6);
+
+        self::assertResponseStatusCodeSame(409);
+        self::assertSame('playlist_changed', $this->json()['error']);
+        self::assertSame($before, $this->sourceItems(), 'nothing inserted at a position she did not see');
+        $this->assertTheIndexEqualsTheSource();
+    }
+
+    #[Test]
+    public function a_playlist_with_a_local_file_answers_409_playlist_holds_other_entries(): void
+    {
+        $this->service(FakeSourceStore::class)->change(static function (FakeSourceState $state): FakeSourceState {
+            $set = $state->playlist(self::SET_ID);
+            $items = [FakeItem::localFile('Intro.mp3'), ...$set->items];
+
+            return $state->withPlaylist(new FakePlaylist($set->id, $set->name, $set->editable, FakePlaylist::snapshotOf($items), $items));
+        });
+        $this->readLibrary();
+        $before = $this->sourceItems();
+
+        $this->insert(6);
+
+        self::assertResponseStatusCodeSame(409);
+        self::assertSame('playlist_holds_other_entries', $this->json()['error']);
+        self::assertSame($before, $this->sourceItems());
+    }
+
+    #[Test]
+    public function a_busy_source_answers_503_source_unavailable(): void
+    {
+        $this->service(FakeMusicSource::class)->busyNext();
+        $before = $this->sourceItems();
+
+        $this->insert(6);
+
+        self::assertResponseStatusCodeSame(503);
+        self::assertSame('source_unavailable', $this->json()['error']);
+        self::assertSame($before, $this->sourceItems());
     }
 
     #[Test]
@@ -207,6 +252,20 @@ final class InsertTrackTest extends ApiTestCase
         self::assertIsString($snapshot);
 
         return $snapshot;
+    }
+
+    /**
+     * The set in the fake source gets other items, with the snapshot id it had (Spotify's is cached for a minute).
+     *
+     * @param \Closure(FakePlaylist): list<FakeItem> $items
+     */
+    private function changeTheSetBehindTheAppsBack(\Closure $items): void
+    {
+        $this->service(FakeSourceStore::class)->change(static function (FakeSourceState $state) use ($items): FakeSourceState {
+            $set = $state->playlist(self::SET_ID);
+
+            return $state->withPlaylist(new FakePlaylist($set->id, $set->name, $set->editable, $set->snapshot, $items($set)));
+        });
     }
 
     /** @return list<string> the track ids of the set in the fake source, in order */

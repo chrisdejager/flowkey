@@ -1,6 +1,8 @@
-# Messenger is only our command bus, behind App\Shared\Application\CommandBus. Synchronous: no transport is
-# routed, so every command is handled right away in the same process (AGENTS.md: interactive actions answer
-# synchronously). Cross-cutting steps are the explicit middleware below, not Doctrine hooks.
+# Messenger is our command bus, behind App\Shared\Application\CommandBus. Every command is handled right away in the
+# same process (AGENTS.md: interactive actions answer synchronously), except ReadLibrary: a read of her whole library
+# takes minutes, so it is routed to the async Doctrine transport library_reads and handled by the worker container
+# (`bin/console messenger:consume library_reads`). Cross-cutting steps are the explicit middleware below, not
+# Doctrine hooks.
 framework:
     messenger:
         default_bus: command.bus
@@ -10,3 +12,22 @@ framework:
                 middleware:
                     # Logs command name, payload, duration and outcome (also when it fails).
                     - App\Shared\Infrastructure\Messenger\CommandLoggingMiddleware
+        transports:
+            library_reads:
+                # doctrine://default (.env): the table messenger_messages in the app's own database, made by our
+                # migration (Version20261215000002), never by auto_setup. Tests: in-memory (.env.test).
+                dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+                options:
+                    table_name: messenger_messages
+                    queue_name: library_reads
+                    auto_setup: false
+                    # Polled every second by messenger:consume; no LISTEN/NOTIFY trigger on the table.
+                    use_notify: false
+                    # A worker that died mid-read hands the message back after this long; the next worker carries
+                    # on where the index stopped (unchanged playlists are skipped).
+                    redeliver_timeout: 300
+                # No retries: a failed read is marked failed (ReadLibraryHandler) and the next "Refresh" queues a new one.
+                retry_strategy:
+                    max_retries: 0
+        routing:
+            App\Library\Application\Command\ReadLibrary: library_reads

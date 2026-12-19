@@ -2,13 +2,15 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, signal } f
 import { PlayTrack } from '../api/types';
 import { BpmComponent } from '../bpm/bpm.component';
 import { formatTime } from './player-clock';
+import { mainButtonLabel, stateText } from './player-labels';
 import { PlayerStore } from './player.store';
 
 const SKIP_MS = 10_000;
 
 /**
  * The player bar across the bottom: title and artist, −10 s, play/pause, +10 s, the progress she can click or drag,
- * and the time. Grey and frozen while the app has no focus. A refused command shows here too; for no_active_device
+ * and the time. Grey and frozen while the app has no focus. Greyed out at the end of the track, which stays shown
+ * while the main button offers to play it again from the start (the app no longer knows what Spotify plays then). A refused command shows here too; for no_active_device
  * with a link that opens the track in Spotify. Elsewhere it appears once something was played or refused; pinned (the
  * set screen) it is always there, greyed out with every control disabled until a track is played.
  */
@@ -19,7 +21,7 @@ const SKIP_MS = 10_000;
   template: `
     @let track = player.track();
     @if (track || player.error() || pinned()) {
-      <footer aria-label="Player" [class.frozen]="player.state() === 'frozen'" [class.idle]="!track">
+      <footer aria-label="Player" [class.frozen]="player.state() === 'frozen'" [class.ended]="player.state() === 'ended'" [class.idle]="!track">
         @if (player.error(); as failure) {
           <p class="alert" role="alert">
             @if (failure.code === 'no_active_device') {
@@ -36,10 +38,12 @@ const SKIP_MS = 10_000;
         @if (track || pinned()) {
           <div class="controls">
             <button type="button" class="btn icon" aria-label="Back 10 seconds" [disabled]="!movable()" (click)="player.skip(-skip)">−10</button>
-            <button type="button" class="btn icon main" [attr.aria-label]="player.state() === 'playing' ? 'Pause' : 'Play'"
+            <button type="button" class="btn icon main" [attr.aria-label]="mainLabel()" [attr.title]="player.state() === 'ended' ? mainLabel() : null"
               [disabled]="!track || player.state() === 'frozen' || player.busy()" (click)="player.toggle()">
               @if (player.state() === 'playing') {
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z" /></svg>
+              } @else if (player.state() === 'ended') {
+                <svg class="restart" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z" /></svg>
               } @else {
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z" /></svg>
               }
@@ -49,7 +53,7 @@ const SKIP_MS = 10_000;
           <div class="now">
             @if (track) {
               <div class="title">{{ track.title }}</div>
-              <div class="muted sub">{{ info(track) }}@if (track.bpm !== null) { · <app-bpm [bpm]="track.bpm" [factor]="track.bpmFactor" /> BPM}</div>
+              <div class="muted sub">{{ track.artists.join(', ') }} · {{ track.key ?? '–' }} · <app-bpm [bpm]="track.bpm" [factor]="track.bpmFactor" /> BPM</div>
             } @else {
               <div class="title">Nothing playing</div>
               <div class="muted sub">Play a track from a list.</div>
@@ -61,8 +65,8 @@ const SKIP_MS = 10_000;
               [disabled]="!movable()" (input)="scrub($event)" (change)="seekTo($event)" />
             <span class="time muted sub">{{ time(track?.durationMs ?? 0) }}</span>
           </div>
-          @if (track && (player.state() === 'stopped' || player.state() === 'frozen')) {
-            <span class="state muted sub">{{ player.state() === 'stopped' ? 'Stopped' : 'Frozen' }}</span>
+          @if (track && stateText(); as label) {
+            <span class="state muted sub">{{ label }}</span>
           }
         }
       </footer>
@@ -71,7 +75,7 @@ const SKIP_MS = 10_000;
   styles: `
     :host { display: block; position: sticky; bottom: 0; }
     footer { background: var(--surface); border-top: 1px solid var(--border); padding: var(--space-3) var(--gutter); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-5); }
-    footer.frozen, footer.idle > :not(.alert) { filter: grayscale(1); opacity: 0.55; }
+    footer.frozen, footer.idle > :not(.alert), footer.ended > .now, footer.ended > .prog, footer.ended > .state { filter: grayscale(1); opacity: 0.55; }
     .alert { flex: 1 0 100%; margin: 0; }
     .controls { display: flex; gap: var(--space-2); align-items: center; }
     .main { width: var(--touch-large); height: var(--touch-large); background: var(--text); color: var(--bg); }
@@ -92,13 +96,11 @@ export class PlayerBarComponent {
   /** The position of the thumb while she drags it; null otherwise. */
   private readonly scrubbing = signal<number | null>(null);
   protected readonly shown = computed(() => this.scrubbing() ?? this.player.positionMs());
+  /** The main button pauses what plays; after the end it plays the track again from 0:00, and says so. */
+  protected readonly mainLabel = computed(() => mainButtonLabel(this.player.state()));
+  protected readonly stateText = computed(() => stateText(this.player.state()));
   /** The progress and ±10 s work while the track plays or is paused. */
   protected readonly movable = computed(() => (this.player.state() === 'playing' || this.player.state() === 'paused') && !this.player.busy());
-
-  /** Artists and key; the BPM follows in the template, with its marker when she corrected it. */
-  protected info(track: PlayTrack): string {
-    return [track.artists.join(', '), track.key].filter((part) => part !== null).join(' · ');
-  }
 
   protected spotifyUrl(track: PlayTrack): string {
     return `https://open.spotify.com/track/${encodeURIComponent(track.reference)}`;

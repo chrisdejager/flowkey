@@ -7,7 +7,7 @@ namespace App\Library\Domain\Label;
 use App\Library\Domain\InvalidValue;
 use App\Library\Domain\LabelId;
 use App\Library\Domain\PlaylistId;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 
 /**
  * A name she defines to classify tracks (Flowing, Staccato, …), fed by one or more of her playlists: a track has the

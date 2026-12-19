@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Library\Dbal;
 
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 use App\Library\Infrastructure\Dbal\DbalFoundOnStore;
-use App\Library\Infrastructure\SeededCurrentUser;
+use App\Tests\Support\TestUser;
 use App\Tests\Integration\DatabaseTestCase;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Uid\Uuid;
@@ -16,7 +16,7 @@ final class DbalFoundOnStoreTest extends DatabaseTestCase
     #[Test]
     public function found_on_of_more_recordings_than_one_statement_holds_is_stored_and_only_moves_earlier(): void
     {
-        $user = UserId::fromString(SeededCurrentUser::ID);
+        $user = UserId::fromString(TestUser::ID);
         $earliest = [];
         for ($n = 0; $n < 2300; ++$n) {
             $id = Uuid::v7()->toRfc4122();

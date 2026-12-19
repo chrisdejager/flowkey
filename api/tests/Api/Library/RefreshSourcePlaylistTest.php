@@ -4,17 +4,16 @@ declare(strict_types=1);
 
 namespace App\Tests\Api\Library;
 
-use App\Library\Application\Command\RefreshIndex;
 use App\Library\Infrastructure\Fake\FakePlaylist;
 use App\Library\Infrastructure\Fake\FakeSourceState;
 use App\Library\Infrastructure\Fake\FakeSourceStore;
-use App\Shared\Application\CommandBus;
 use App\Tests\Api\ApiTestCase;
 use App\Tests\Support\FakeSource;
+use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
-/** POST /api/commands/refresh-source-playlist (sync 2): the source playlist follows Spotify, but only when its snapshot id changed. */
+/** POST /api/commands/refresh-source-playlist (sync 2): the source playlist follows Spotify, but only when its snapshot id or its items changed. */
 final class RefreshSourcePlaylistTest extends ApiTestCase
 {
     protected function setUp(): void
@@ -25,7 +24,7 @@ final class RefreshSourcePlaylistTest extends ApiTestCase
             [new FakePlaylist('set', 'The set', true, 'snap-1', FakeSource::items(['t1', 't2', 't3']))],
             array_map(FakeSource::track(...), ['t1', 't2', 't3']),
         ));
-        $this->service(CommandBus::class)->dispatch(new RefreshIndex());
+        $this->readLibrary();
     }
 
     #[Test]
@@ -43,16 +42,27 @@ final class RefreshSourcePlaylistTest extends ApiTestCase
     }
 
     #[Test]
-    public function unchanged_snapshot_does_not_reload(): void
+    public function a_change_that_comes_with_the_old_snapshot_shows_after_the_refresh(): void
     {
-        // The items differ but the snapshot id is the same: a reload would show them, so the index must still hold the old ones.
+        // Spotify hands out a cached snapshot id for up to a minute after a change: the items tell.
         $this->changeBehindTheAppsBack('snap-1', ['t3']);
 
         $this->refresh($this->playlistId('The set'));
 
         self::assertResponseStatusCodeSame(204);
         $this->client->request('GET', '/api/playlists/'.$this->playlistId('The set'));
-        self::assertSame(['t1', 't2', 't3'], array_column((array) $this->json()['items'], 'title'));
+        self::assertSame(['t3'], array_column((array) $this->json()['items'], 'title'));
+    }
+
+    #[Test]
+    public function an_unchanged_playlist_is_not_reloaded(): void
+    {
+        $version = $this->service(Connection::class)->fetchOne('SELECT version FROM playlist');
+
+        $this->refresh($this->playlistId('The set'));
+
+        self::assertResponseStatusCodeSame(204);
+        self::assertSame($version, $this->service(Connection::class)->fetchOne('SELECT version FROM playlist'));
     }
 
     #[Test]

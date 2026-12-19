@@ -322,8 +322,8 @@ export class SetStore {
 
   /**
    * Asks the API to bring the source playlist in line with Spotify, then reads it. The API reloads from Spotify only
-   * when the snapshot id changed; here nothing on screen changes either when the playlist we read has the snapshot id
-   * we show. Otherwise the selected track stays selected at its new position, or the selection goes with the track.
+   * when the snapshot id or the entries changed; here nothing on screen changes either when the playlist we read is the
+   * version we show (sameVersion). Otherwise the selected track stays selected at its new position, or the selection goes with the track.
    */
   async refresh(): Promise<void> {
     await this.syncing(async (shown) => {
@@ -352,14 +352,17 @@ export class SetStore {
     }
   }
 
-  /** Reads the playlist again. Unless `force` (labels can change under the same snapshot id), the same snapshot id changes nothing. */
+  /**
+   * Reads the playlist again. Unless `force` (labels can change under the same version), the same version changes
+   * nothing: the same snapshot id, tracks, other entries and editable flags (`sameVersion`).
+   */
   private async reload(before: PlaylistDetail, force: boolean): Promise<void> {
     const fresh = await this.api.playlist(before.id);
     // A change that ran meanwhile has put a newer playlist on screen (or is about to): this answer is older, and its selection mapping would be wrong.
     if (this.changingState() || this.playlistState() !== before) {
       return;
     }
-    if (!force && fresh.snapshotId === before.snapshotId) {
+    if (!force && sameVersion(fresh, before)) {
       return;
     }
     const was = before.items.find((item) => item.position === this.selectedState());
@@ -490,6 +493,11 @@ export class SetStore {
     const target = { playlistId, position };
     this.target = target;
     this.suggestionsFailure.set(null);
+    if (this.index.noKeyOrBpm()) {
+      // Nothing can match yet, so mode Suggestions shows its notice. The target stays: once a read brings key and BPM,
+      // the index refresh selects the track again and this loads them.
+      return;
+    }
     try {
       const suggestions = await this.api.suggestions(playlistId, position, { labels: this.labelFilterState(), sort: this.sortState() });
       if (this.target === target) {
@@ -512,4 +520,19 @@ export class SetStore {
     const position = this.selectedState();
     return this.playlistState()?.items.find((item) => item.position === position) ?? null;
   }
+}
+
+/**
+ * The same version of a playlist as far as a refresh goes: its snapshot id, its tracks in order and whether she may change it. The snapshot id
+ * alone does not tell: Spotify hands out a cached one for up to a minute after a change.
+ */
+function sameVersion(a: PlaylistDetail, b: PlaylistDetail): boolean {
+  const tracks = (playlist: PlaylistDetail): string => JSON.stringify(playlist.items.map((item) => [item.source, item.reference]));
+  return (
+    a.snapshotId === b.snapshotId &&
+    a.editable === b.editable &&
+    a.holdsOtherEntries === b.holdsOtherEntries &&
+    tracks(a) === tracks(b) &&
+    JSON.stringify(a.otherEntries) === JSON.stringify(b.otherEntries)
+  );
 }

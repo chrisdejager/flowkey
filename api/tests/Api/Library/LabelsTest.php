@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Api\Library;
 
 use App\Tests\Api\ApiTestCase;
+use App\Tests\Support\TestUser;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -176,7 +177,7 @@ final class LabelsTest extends ApiTestCase
     public function a_label_of_another_user_is_not_hers(): void
     {
         $connection = $this->service(Connection::class);
-        $connection->executeStatement("INSERT INTO app_user (id) VALUES ('019ab0c0-0000-7000-8000-0000000000ff')");
+        TestUser::insert($connection, '019ab0c0-0000-7000-8000-0000000000ff', 'Other DJ');
         $connection->executeStatement("INSERT INTO label (id, user_id, name, sort_order) VALUES (:id, '019ab0c0-0000-7000-8000-0000000000ff', 'Flowing', 0)",
             ['id' => self::FLOWING]);
 

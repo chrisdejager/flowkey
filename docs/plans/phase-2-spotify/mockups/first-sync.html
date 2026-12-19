@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flowkey – Reading your library</title>
+<style>
+body{margin:0;background:#111316;color:#e8eaed;font-family:Inter,system-ui,sans-serif}
+.wrap{min-height:100vh;display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;padding:16px 28px;border-bottom:1px solid #252930}
+.brand{font-size:20px;font-weight:600}
+.muted{color:#9aa1ab}.mono{font-variant-numeric:tabular-nums}
+.btn{font:inherit;font-size:13px;font-weight:500;color:#e8eaed;background:#262a31;border:1px solid #363b44;border-radius:8px;min-height:36px;padding:0 12px;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.icon{width:36px;height:36px;padding:0;justify-content:center;border-radius:50%}
+a.btn{text-decoration:none}.ghost{background:transparent;border-color:transparent;color:#9aa1ab}
+main{display:flex;flex-wrap:wrap;gap:24px;padding:24px 28px;align-items:flex-start}
+.card{background:#181b20;border:1px solid #252930;border-radius:12px;overflow:hidden}
+.left{flex:1 1 420px;min-width:0}.right{flex:1.5 1 560px;min-width:0;display:flex;flex-direction:column;gap:16px}
+.cardhead{padding:16px 18px;border-bottom:1px solid #252930;display:flex;justify-content:space-between;align-items:center;gap:12px}
+h2{margin:0;font-size:15px}
+.scroll{overflow-x:auto}
+.src{display:grid;grid-template-columns:36px 20px minmax(0,1fr) 36px 36px 130px 36px;gap:10px;align-items:center;padding:8px 14px;border-bottom:1px solid #20242a;min-width:520px;box-sizing:border-box}
+.sel{background:#1f3447;box-shadow:inset 3px 0 0 #7cc4f5}
+.cand{background:#252a31;box-shadow:inset 3px 0 0 #f2a541}
+.title{font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub{font-size:12px}
+.slotwrap{padding:6px 14px;border-bottom:1px solid #20242a;min-width:520px;box-sizing:border-box}
+.slot{font:inherit;font-size:13px;font-weight:500;width:100%;min-height:44px;display:flex;align-items:center;gap:8px;padding:0 14px;border:1.5px dashed #f2a541;border-radius:8px;background:#2a2114;color:#f7c27a;cursor:pointer;text-align:left}
+.chip{display:inline-flex;font-size:12px;font-weight:500;padding:2px 8px;border-radius:999px;margin:1px 2px 1px 0}
+.r-flowing{background:#16324a;color:#9fd2fa}.r-staccato{background:#3d2a10;color:#f7c27a}.r-chaos{background:#43191c;color:#f5a3a8}.r-lyrisch{background:#2e2147;color:#cfb6fa}.r-stilte{background:#2a2e34;color:#c3cbd4}
+.selcard{padding:18px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px}
+.big{font-size:22px;font-weight:600;margin-top:4px}.val{font-size:20px;font-weight:600}
+nav{display:flex;gap:4px;border-bottom:1px solid #252930}
+nav a,nav span{padding:10px 16px;font-size:14px;text-decoration:none}
+nav .on{font-weight:600;border-bottom:2px solid #7cc4f5;color:#e8eaed}nav a{color:#9aa1ab}
+.filters{display:flex;flex-wrap:wrap;gap:8px}
+.sortsel{font:inherit;font-size:13px;min-height:36px;padding:0 10px;border-radius:8px;border:1px solid #3a3f48;background:#181b20;color:#e8eaed}.filter{font:inherit;font-size:13px;min-height:36px;padding:0 14px;border-radius:999px;border:1px solid #3a3f48;background:transparent;color:#c3c8cf}
+.sug{display:grid;grid-template-columns:44px minmax(0,1fr) 64px 64px 56px 64px 150px;gap:12px;align-items:center;padding:6px 16px;border-bottom:1px solid #20242a;min-height:56px;min-width:680px;box-sizing:border-box}
+.plrow{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:12px;align-items:center;padding:14px 18px;border-bottom:1px solid #20242a;font-size:14px}
+.ctx{display:grid;grid-template-columns:36px 36px minmax(0,1fr) 44px 44px 150px;gap:12px;align-items:center;padding:8px 14px;border-bottom:1px solid #1d2025;min-width:560px;box-sizing:border-box}
+.open{background:#14171b}
+.link{font:inherit;font-size:13px;color:#7cc4f5;background:transparent;border:0;min-height:44px;padding:0 14px}
+footer{margin-top:auto;position:sticky;bottom:0;background:#181b20;border-top:1px solid #2a2f37;padding:12px 28px;display:flex;flex-wrap:wrap;align-items:center;gap:16px 24px}
+.prog{flex:1 1 320px;display:flex;align-items:center;gap:12px;min-width:0}
+.prog input{flex:1;min-width:0;accent-color:#7cc4f5}
+</style>
+<style>
+.center{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box}
+.box{width:100%;max-width:440px;padding:32px;display:flex;flex-direction:column;gap:16px}
+.spotify{background:#1db954;color:#0b0d0f;border-color:#1db954;min-height:44px;justify-content:center;font-weight:600;font-size:14px}
+.alert{font-size:13px;color:#f5a3a8;background:#2a1517;border:1px solid #5a2a2e;border-radius:8px;padding:10px 12px;margin:0}
+.note{font-size:13px;color:#9aa1ab;margin:0;line-height:1.5}
+progress{width:100%;height:8px;accent-color:#7cc4f5}
+.notice{padding:18px;font-size:14px;line-height:1.5}
+</style>
+</head>
+<body>
+<!-- Gate 1 mockup, phase 2: static, fake data. Behaviour is described in ../01-product.md. -->
+<main class="center">
+<section class="card box" aria-labelledby="t" aria-busy="true">
+<h1 id="t" style="margin:0;font-size:20px">Reading your Spotify library</h1>
+<p class="note">Flowkey reads all your playlists and Liked songs once, to know which sets each track was in and when you first found it. This takes a while; you can close this page, it carries on.</p>
+<progress max="1503" value="612" aria-label="Playlists read">612 of 1,503</progress>
+<div style="display:flex;justify-content:space-between" class="mono" aria-live="polite"><span>612 of 1,503 playlists</span><span class="muted">Liked songs: done</span></div>
+<p class="note sub">When it is done, you choose a playlist to work on.</p>
+</section>
+</main>
+</body>
+</html>

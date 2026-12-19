@@ -8,7 +8,7 @@ use App\Library\Domain\BpmWindow;
 use App\Library\Domain\CamelotKey;
 use App\Library\Domain\Matching\Candidate;
 use App\Library\Domain\PlaylistId;
-use App\Library\Domain\UserId;
+use App\Shared\Domain\UserId;
 
 interface SuggestionCandidates
 {

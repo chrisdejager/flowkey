@@ -1,0 +1,26 @@
+{
+  "href": "https://api.spotify.com/v1/playlists/3cEYpjA9oz9GiPac4AsH4n/items?offset=100&limit=100",
+  "limit": 100,
+  "next": null,
+  "offset": 100,
+  "previous": "https://api.spotify.com/v1/playlists/3cEYpjA9oz9GiPac4AsH4n/items?offset=0&limit=100",
+  "total": 3,
+  "items": [
+    {
+      "added_at": "2026-11-21T08:30:00Z",
+      "added_by": {"id": "her-spotify-id", "type": "user"},
+      "is_local": false,
+      "item": {
+        "type": "track",
+        "id": "6habFhsOp2NvshLv26DqMb",
+        "uri": "spotify:track:6habFhsOp2NvshLv26DqMb",
+        "name": "Heartbeat Ascent",
+        "artists": [{"id": "0TnOYISbd1XYRBk9myaseg", "name": "The Breath Band", "type": "artist"}, {"id": "3TVXtAsR1Inumwj472S9r4", "name": "Mira Vale", "type": "artist"}],
+        "duration_ms": 405500,
+        "explicit": false,
+        "external_ids": {"isrc": "GBXYZ2600042"},
+        "album": {"id": "4yP0hdKOZPNshxUOjY0cZj", "name": "Ascent", "release_date": "2021", "release_date_precision": "year"}
+      }
+    }
+  ]
+}

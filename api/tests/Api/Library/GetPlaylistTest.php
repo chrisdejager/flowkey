@@ -4,7 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Api\Library;
 
+use App\Library\Infrastructure\Fake\FakeItem;
+use App\Library\Infrastructure\Fake\FakePlaylist;
+use App\Library\Infrastructure\Fake\FakeSourceState;
+use App\Library\Infrastructure\Fake\FakeSourceStore;
 use App\Tests\Api\ApiTestCase;
+use App\Tests\Support\FakeSource;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 /** GET /api/playlists/{id}: the source playlist with every item. */
@@ -20,18 +26,69 @@ final class GetPlaylistTest extends ApiTestCase
 
         self::assertResponseIsSuccessful();
         $playlist = $this->json();
-        self::assertSame(['id' => $id, 'name' => 'Perjantaitanssit 21.11.2026', 'editable' => true],
-            array_intersect_key($playlist, ['id' => 0, 'name' => 0, 'editable' => 0]));
+        self::assertSame(['id' => $id, 'name' => 'Perjantaitanssit 21.11.2026', 'editable' => true, 'holdsOtherEntries' => false],
+            array_intersect_key($playlist, ['id' => 0, 'name' => 0, 'editable' => 0, 'holdsOtherEntries' => 0]));
         self::assertIsString($playlist['snapshotId']);
         self::assertMatchesRegularExpression('/^[0-9a-f]{16}$/', $playlist['snapshotId']);
         self::assertIsArray($playlist['items']);
         self::assertCount(7, $playlist['items']);
         self::assertSame(
-            ['position' => 5, 'recordingId' => $this->recordingId('Copper Wire'), 'title' => 'Copper Wire', 'artists' => ['Nordvik Collective'], 'key' => '8A',
+            ['position' => 5, 'sourcePosition' => 5, 'recordingId' => $this->recordingId('Copper Wire'), 'title' => 'Copper Wire', 'artists' => ['Nordvik Collective'], 'key' => '8A',
                 'bpm' => 112.11, 'bpmFactor' => 1, 'foundYear' => 2023, 'durationMs' => 218000, 'source' => 'fake', 'reference' => 'KcoOA5EFSjtqYbKw7wKboX', 'labels' => []],
             $playlist['items'][5],
         );
         self::assertSame(range(0, 6), array_column($playlist['items'], 'position'));
+        self::assertSame([], $playlist['otherEntries']);
+    }
+
+    /** @return iterable<string, array{bool, bool}> */
+    public static function playlistsWithALocalFile(): iterable
+    {
+        yield 'hers: the local file is why it is not editable' => [true, true];
+        // A followed playlist is read-only anyway; the local file is not the reason.
+        yield 'followed' => [false, false];
+    }
+
+    #[Test]
+    #[DataProvider('playlistsWithALocalFile')]
+    public function a_playlist_with_a_local_file_shows_its_tracks_and_is_not_editable(bool $hers, bool $holdsOtherEntries): void
+    {
+        $this->service(FakeSourceStore::class)->save(new FakeSourceState(
+            [new FakePlaylist('with_intro', 'With intro', $hers, 's1', [FakeItem::localFile('Intro.mp3'), new FakeItem('t1')])],
+            [FakeSource::track('t1', title: 'Warm Field')],
+        ));
+        $this->readLibrary();
+
+        $this->client->request('GET', '/api/playlists/'.$this->playlistId('With intro'));
+
+        self::assertResponseIsSuccessful();
+        $playlist = $this->json();
+        self::assertSame(['editable' => false, 'holdsOtherEntries' => $holdsOtherEntries], array_intersect_key($playlist, ['editable' => 0, 'holdsOtherEntries' => 0]));
+        self::assertSame([[0, 1, 'Warm Field']], array_map(static fn (mixed $item): array => \is_array($item) ? [$item['position'], $item['sourcePosition'], $item['title']] : [],
+            (array) $playlist['items']));
+        self::assertSame([['sourcePosition' => 0, 'kind' => 'local_file', 'name' => 'Intro.mp3', 'by' => null]], $playlist['otherEntries']);
+    }
+
+    #[Test]
+    public function other_entries_show_at_their_own_positions_and_the_tracks_keep_spotify_s(): void
+    {
+        $this->service(FakeSourceStore::class)->save(new FakeSourceState(
+            [new FakePlaylist('mixed', 'Mixed', true, 's1', [new FakeItem('t1'), FakeItem::episode('Breathwork 12', 'The Slow Show'),
+                FakeItem::localFile('Drum Circle', 'Someone'), new FakeItem('t2'), FakeItem::unavailable()])],
+            [FakeSource::track('t1', title: 'Warm Field'), FakeSource::track('t2', title: 'Copper Wire')],
+        ));
+        $this->readLibrary();
+
+        $this->client->request('GET', '/api/playlists/'.$this->playlistId('Mixed'));
+
+        $playlist = $this->json();
+        self::assertSame([[0, 0, 'Warm Field'], [1, 3, 'Copper Wire']], array_map(
+            static fn (mixed $item): array => \is_array($item) ? [$item['position'], $item['sourcePosition'], $item['title']] : [], (array) $playlist['items']));
+        self::assertSame([
+            ['sourcePosition' => 1, 'kind' => 'episode', 'name' => 'Breathwork 12', 'by' => 'The Slow Show'],
+            ['sourcePosition' => 2, 'kind' => 'local_file', 'name' => 'Drum Circle', 'by' => 'Someone'],
+            ['sourcePosition' => 4, 'kind' => 'unavailable', 'name' => null, 'by' => null],
+        ], $playlist['otherEntries']);
     }
 
     #[Test]

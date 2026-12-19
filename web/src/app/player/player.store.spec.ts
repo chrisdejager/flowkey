@@ -65,6 +65,23 @@ describe('PlayerStore', () => {
   });
 
   describe('play', () => {
+    it('plays a track of a playlist in that playlist, also when it goes on after a pause', async () => {
+      const inPlaylist: PlayTrack = { ...trackD, playlistId: 'p-1' };
+      await answered(store.play(inPlaylist, 30_000), '/api/commands/play', { source: 'fake', reference: 'ref-d', positionMs: 30_000, playlistId: 'p-1' });
+      expect(store.track()).toEqual(inPlaylist);
+
+      await answered(store.toggle(), '/api/commands/pause', {});
+      await answered(store.toggle(), '/api/commands/play', { source: 'fake', reference: 'ref-d', positionMs: 30_000, playlistId: 'p-1' });
+    });
+
+    it('sends no playlist for a track played on its own', async () => {
+      const call = store.play(trackD);
+      const request = http.expectOne({ method: 'POST', url: '/api/commands/play' });
+      expect(request.request.body).toStrictEqual({ source: 'fake', reference: 'ref-d', positionMs: 0 });
+      request.flush(null, { status: 204, statusText: 'No Content' });
+      await call;
+    });
+
     it('sends the source, the reference and the position, then shows the track playing from there', async () => {
       const call = store.play(trackD, 30_000);
       expect(store.busy()).toBe(true);
@@ -168,7 +185,7 @@ describe('PlayerStore', () => {
   });
 
   describe('end of track', () => {
-    it('stops at the duration, with no request: Spotify stops by itself', async () => {
+    it('ends at the duration with no request: the track stays, at its end, neither playing nor stopped', async () => {
       await playing(trackE);
 
       await vi.advanceTimersByTimeAsync(99_750);
@@ -176,19 +193,55 @@ describe('PlayerStore', () => {
       expect(store.positionMs()).toBe(99_750);
 
       await vi.advanceTimersByTimeAsync(250);
-      expect(store.state()).toBe('stopped');
+      expect(store.state()).toBe('ended');
       expect(store.track()).toEqual(trackE);
-      expect(store.positionMs()).toBe(0);
+      expect(store.positionMs()).toBe(100_000);
       expect(vi.getTimerCount()).toBe(0);
       await vi.advanceTimersByTimeAsync(10_000);
-      expect(store.positionMs()).toBe(0);
+      expect(store.positionMs()).toBe(100_000);
       http.verify();
     });
 
-    it('stops at the duration of a track that is started near its end', async () => {
+    it('ends at the duration of a track that is started near its end', async () => {
       await playing(trackE, 99_900);
       await vi.advanceTimersByTimeAsync(250);
-      expect(store.state()).toBe('stopped');
+      expect(store.state()).toBe('ended');
+    });
+
+    it('plays an ended track again from the start, in the playlist it was played in', async () => {
+      await answered(store.play({ ...trackE, playlistId: 'p-1' }, 0), '/api/commands/play', { source: 'fake', reference: 'ref-e', positionMs: 0, playlistId: 'p-1' });
+      await vi.advanceTimersByTimeAsync(100_000);
+
+      await answered(store.toggle(), '/api/commands/play', { source: 'fake', reference: 'ref-e', positionMs: 0, playlistId: 'p-1' });
+
+      expect(store.state()).toBe('playing');
+      expect(store.positionMs()).toBe(0);
+    });
+
+    it('stays ended when focus goes and comes back: the app still does not know what Spotify plays', async () => {
+      await playing(trackE);
+      await vi.advanceTimersByTimeAsync(100_000);
+
+      blur();
+      expect(store.state()).toBe('ended');
+      focus();
+
+      expect(store.state()).toBe('ended');
+      expect(store.positionMs()).toBe(100_000);
+      expect(store.track()).toEqual(trackE);
+      http.verify();
+    });
+
+    it('forgets an error when focus comes back to an ended bar', async () => {
+      await playing(trackE);
+      await vi.advanceTimersByTimeAsync(100_000);
+      await refused(store.toggle(), '/api/commands/play', 'no_active_device');
+
+      blur();
+      focus();
+
+      expect(store.error()).toBeNull();
+      expect(store.state()).toBe('ended');
     });
   });
 
@@ -229,7 +282,7 @@ describe('PlayerStore', () => {
       expect(store.error()).toEqual({ code: 'no_active_device', requestId: 'req-9', track: trackD });
     });
 
-    it('toggle pauses what plays, resumes what is paused from where it was, and replays what stopped', async () => {
+    it('toggle pauses what plays, resumes what is paused from where it was, and replays what ended from the start', async () => {
       await playing();
       await vi.advanceTimersByTimeAsync(12_000);
 
@@ -242,7 +295,7 @@ describe('PlayerStore', () => {
       expect(store.positionMs()).toBe(13_000);
 
       await vi.advanceTimersByTimeAsync(200_000);
-      expect(store.state()).toBe('stopped');
+      expect(store.state()).toBe('ended');
       await answered(store.toggle(), '/api/commands/play', { source: 'fake', reference: 'ref-d', positionMs: 0 });
       expect(store.state()).toBe('playing');
     });
@@ -314,13 +367,14 @@ describe('PlayerStore', () => {
       expect(store.positionMs()).toBe(0);
     });
 
-    it('does nothing while stopped, frozen or without a track', async () => {
+    it('does nothing while ended, frozen or without a track', async () => {
       await store.seek(5_000);
       await store.skip(10_000);
       await playing(trackE);
       await vi.advanceTimersByTimeAsync(100_000);
-      expect(store.state()).toBe('stopped');
+      expect(store.state()).toBe('ended');
       await store.seek(5_000);
+      await store.skip(-10_000);
       await playing();
       blur();
       await store.seek(5_000);
