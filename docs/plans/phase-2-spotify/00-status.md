@@ -28,7 +28,8 @@ describes the phase's architecture. Left to close the phase:
 4. Chris's points after the merge (2026-12-19), not started; order: the read failure first, then the list, then
    open source and the demo together (both need a made-up sample library):
    - **Read failure** (cause found in the logs: Spotify blocks the whole app, `429 QUOTA_EXCEEDED`; plan for Chris's
-     approval: [05-followup-large-libraries.md](05-followup-large-libraries.md)): reading her library fails (fine at first, not on the refresh after it; her girlfriend's
+     APPROVED 2026-12-19, autopilot: [05-followup-large-libraries.md](05-followup-large-libraries.md), slices under
+     *Follow-up slices*): reading her library fails (fine at first, not on the refresh after it; her girlfriend's
      ~10,000 playlists fail fast); the frontend shows a general error. Chris pastes the worker's logs from `main`.
      Suspects: every step lists all playlists again (200 calls per step at 10,000, so Spotify answers 429), or one
      playlist Spotify returns in an unexpected shape (`UnexpectedSpotifyAnswer`, `source_error`).
@@ -60,6 +61,12 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - [x] 6. Suggestions notice — [log](slices/06-suggestions-notice.md)
 - [x] 7. Expired and revoked access — [log](slices/07-expired-access.md)
 - [x] 8. Other entries as greyed rows (added 2026-12-16) — [log](slices/08-other-entries.md)
+
+## Follow-up slices (large libraries, `05-followup-large-libraries.md`)
+- [ ] F1. See the block — [log](slices/f1-see-the-block.md)
+- [ ] F2. Pacing and waiting
+- [ ] F3. One listing per read
+- [ ] F4. Work during the read
 
 ## Gate 1 inputs (Chris, 2026-12-10)
 1. Two users log in, each with their own Spotify account: Chris and her, on the `main` environment
