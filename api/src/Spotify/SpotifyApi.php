@@ -9,13 +9,16 @@ use App\Account\Domain\AccessToken;
 use App\Shared\Application\LoginNoLongerAccepted;
 use App\Shared\Application\NotLoggedIn;
 use App\Shared\Application\SourceBusy;
+use Psr\Clock\ClockInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
 /**
  * Spotify's Web API on behalf of the acting user: her access token as the bearer (AccessTokens refreshes it when it
  * has expired), every page of a list over its `next` links, a log line per call (SpotifyCallLog). A 429 or 5xx is
- * SourceBusy with Spotify's Retry-After. A 401 refreshes her token once (AccessTokens::refreshedAfter) and sends the
+ * SourceBusy with Spotify's Retry-After; a 429 blocks every call until then (or for 30 s when it names no wait:
+ * SpotifyBlock), in every process, so a call during the block (her token's refresh included) is SourceBusy without
+ * going to Spotify. A 401 refreshes her token once (AccessTokens::refreshedAfter) and sends the
  * call again; a refused refresh or a second 401 is LoginNoLongerAccepted: Spotify no longer accepts her login (she
  * removed Flowkey's access in her account), so she has to log in again. Another refusal is SpotifyRefused.
  */
@@ -24,8 +27,13 @@ final readonly class SpotifyApi
     /** Where every call goes, `next` links included: her token is sent nowhere else. */
     public const string BASE = 'https://api.spotify.com/v1/';
 
-    public function __construct(private HttpClientInterface $spotifyApi, private AccessTokens $tokens, private SpotifyCallLog $log)
-    {
+    public function __construct(
+        private HttpClientInterface $spotifyApi,
+        private AccessTokens $tokens,
+        private SpotifyCallLog $log,
+        private SpotifyBlock $block,
+        private ClockInterface $clock,
+    ) {
     }
 
     /**
@@ -136,6 +144,7 @@ final readonly class SpotifyApi
     /** @param array<string, mixed> $options */
     private function respond(string $method, string $path, array $options): ResponseInterface
     {
+        $this->block->check($method.' '.SpotifyCallLog::pathOf(str_starts_with($path, self::BASE) ? $path : self::BASE.$path));
         $token = $this->tokens->current();
         $response = $this->requestWith($method, $path, $options, $token);
         if (401 === $response->getStatusCode()) {
@@ -144,7 +153,7 @@ final readonly class SpotifyApi
             $response = $this->requestWith($method, $path, $options, $this->tokens->refreshedAfter($token));
         }
         $status = $response->getStatusCode();
-        SpotifyBusy::check($status, $response, $method.' '.SpotifyCallLog::path($response));
+        SpotifyBusy::check($status, $response, $method.' '.SpotifyCallLog::path($response), $this->clock->now());
         if ($status >= 300) {
             $refused = new SpotifyRefused($status, $method, SpotifyCallLog::path($response), SpotifyJson::errorReason($response->getContent(false)));
             throw 401 === $status ? new LoginNoLongerAccepted('Spotify refused her access token again after its refresh: she has to log in again.', $refused) : $refused;
@@ -159,6 +168,7 @@ final readonly class SpotifyApi
         $startedAt = $this->log->start();
         $response = $this->spotifyApi->request($method, $path, $options + ['auth_bearer' => $token->value]);
         $this->log->answered($method, $response, $startedAt);
+        $this->block->answered($response);
 
         return $response;
     }

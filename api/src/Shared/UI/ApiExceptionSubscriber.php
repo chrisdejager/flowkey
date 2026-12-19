@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Shared\UI;
 
+use App\Shared\Application\SourceBusy;
 use App\Shared\Infrastructure\RequestId\RequestIdSubscriber;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
@@ -13,7 +14,9 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\KernelEvents;
 
 /**
- * Turns every exception under /api/ into JSON: {"error": "<code>", "requestId": "<id>"}.
+ * Turns every exception under /api/ into JSON: {"error": "<code>", "requestId": "<id>"}; a SourceBusy that names the
+ * moment the source can answer again adds it as "retryAt" (ISO 8601, UTC, rounded up to the second), so she sees until
+ * when Spotify blocks Flowkey.
  *
  * Two steps around Symfony's own ErrorListener (it logs at priority 0 and renders HTML at -128):
  * - onRefusal (10): exceptions in a context's ErrorCodeMap are normal refusals (a stale snapshot). They are answered
@@ -48,7 +51,7 @@ final readonly class ApiExceptionSubscriber implements EventSubscriberInterface
 
         [$status, $code] = $refusal;
         $this->logger->info('request refused', ['status' => $status, 'error' => $code, 'exception' => $exception::class]);
-        $event->setResponse(self::json($event, $status, $code)); // also stops the event
+        $event->setResponse(self::json($event, $status, $code, self::details($exception))); // also stops the event
     }
 
     public function onError(ExceptionEvent $event): void
@@ -88,10 +91,25 @@ final readonly class ApiExceptionSubscriber implements EventSubscriberInterface
         return str_starts_with($event->getRequest()->getPathInfo(), '/api/');
     }
 
-    private static function json(ExceptionEvent $event, int $status, string $code): JsonResponse
+    /** @return array<string, string> what a refusal adds to its code */
+    private static function details(\Throwable $exception): array
+    {
+        $retryAt = $exception instanceof SourceBusy ? $exception->retryAt : null;
+
+        if (null === $retryAt) {
+            return [];
+        }
+        // Rounded up to the whole second: a retry at the moment named is never early.
+        $whole = '000000' === $retryAt->format('u') ? $retryAt->getTimestamp() : $retryAt->getTimestamp() + 1;
+
+        return ['retryAt' => new \DateTimeImmutable('@'.$whole)->format(\DATE_ATOM)];
+    }
+
+    /** @param array<string, string> $details */
+    private static function json(ExceptionEvent $event, int $status, string $code, array $details = []): JsonResponse
     {
         return new JsonResponse(
-            ['error' => $code, 'requestId' => $event->getRequest()->attributes->get(RequestIdSubscriber::ATTRIBUTE)],
+            ['error' => $code, 'requestId' => $event->getRequest()->attributes->get(RequestIdSubscriber::ATTRIBUTE)] + $details,
             $status,
         );
     }

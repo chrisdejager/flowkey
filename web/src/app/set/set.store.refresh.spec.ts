@@ -287,13 +287,21 @@ describe('SetStore, refresh', () => {
     await settled();
   });
 
+  it('keeps the moment Spotify limits Flowkey until when the refresh is refused for it', async () => {
+    const refreshing = store.refresh();
+    http.expectOne('/api/commands/refresh-source-playlist').flush({ error: 'source_unavailable', requestId: 'r-4', retryAt: '2026-12-19T13:30:00+00:00' }, { status: 503, statusText: 'Service Unavailable' });
+    await refreshing;
+
+    expect(store.refreshError()).toEqual({ requestId: 'r-4', retryAt: new Date('2026-12-19T13:30:00Z') });
+  });
+
   it('shows a failed refresh with its request id, keeps the playlist, and clears it at the next refresh', async () => {
     const shown = store.playlist();
     const refreshing = store.refresh();
     http.expectOne('/api/commands/refresh-source-playlist').flush({ error: 'boom', requestId: 'r-9' }, { status: 500, statusText: 'Server Error' });
     await refreshing;
 
-    expect(store.refreshError()).toEqual({ requestId: 'r-9' });
+    expect(store.refreshError()).toEqual({ requestId: 'r-9', retryAt: null });
     expect(store.refreshing()).toBe(false);
     expect(store.playlist()).toBe(shown);
 

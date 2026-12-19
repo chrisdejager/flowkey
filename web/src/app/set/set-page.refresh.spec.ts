@@ -74,6 +74,16 @@ describe('SetPageComponent, refresh', () => {
     expect(titles()).toEqual(['Warm Field', 'Track D']);
   });
 
+  it('says until when Spotify limits Flowkey when the refresh is refused for it', async () => {
+    const retryAt = new Date();
+    retryAt.setHours(23, 59, 0, 0);
+    button().click();
+    http.expectOne('/api/commands/refresh-source-playlist').flush({ error: 'source_unavailable', requestId: 'r-4', retryAt: retryAt.toISOString() }, { status: 503, statusText: 'Service Unavailable' });
+    await settle();
+
+    expect(root().querySelector('app-source-playlist [role=alert]')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Spotify is limiting Flowkey right now; try again after 23:59. Request id: r-4');
+  });
+
   it('refreshes when she comes back to the window', async () => {
     window.dispatchEvent(new Event('blur'));
     await settle();

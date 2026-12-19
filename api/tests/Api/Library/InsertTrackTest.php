@@ -141,7 +141,21 @@ final class InsertTrackTest extends ApiTestCase
 
         self::assertResponseStatusCodeSame(503);
         self::assertSame('source_unavailable', $this->json()['error']);
+        self::assertArrayNotHasKey('retryAt', $this->json());
         self::assertSame($before, $this->sourceItems());
+    }
+
+    #[Test]
+    public function a_source_that_names_when_it_answers_again_says_so_in_the_503(): void
+    {
+        $this->service(FakeMusicSource::class)->busyNext(new \DateTimeImmutable('2026-12-19T14:30:00+01:00'));
+
+        $this->insert(6);
+
+        self::assertResponseStatusCodeSame(503);
+        self::assertSame('source_unavailable', $this->json()['error']);
+        self::assertSame('2026-12-19T13:30:00+00:00', $this->json()['retryAt']);
+        self::assertArrayHasKey('requestId', $this->json());
     }
 
     #[Test]

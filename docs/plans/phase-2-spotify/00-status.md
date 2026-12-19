@@ -9,6 +9,12 @@ Mode: autopilot (since 2026-12-15). Slices on the session branch `claude/modest-
 needs Chris's go-ahead in a cloud session).
 
 ## Resume here
+**Next: follow-up slice F2 (pacing and waiting)** of [05-followup-large-libraries.md](05-followup-large-libraries.md),
+autopilot, then F3 and F4 (*Follow-up slices*). F1 done 2026-12-19 (review fixes in, full run green on `95476e3`) and
+on its way to `main`: after its deploy, read the first `spotify.call` 429 lines for `retry_after` (missing = Spotify
+sent none, so the 30 s default) and `spotify.blocked`, to learn whether `QUOTA_EXCEEDED` is a short window or a daily
+quota (the plan's *Open*).
+
 Gates 1–4 approved. Slices 1–8 done, plus the pcntl follow-up and the preview's greyed-rows playlist. Closing review
 done (2026-12-16, approve with minor findings; Chris's answers in *Decisions*) and its fixes in
 ([log](slices/closing-review.md); `make quality` and `make e2e` green on `2f8a0d0`); `docs/architecture.md` now
@@ -16,9 +22,35 @@ describes the phase's architecture. Left to close the phase:
 1. Done 2026-12-16: the full mutation run (`make infection-all`, `make fe-mutation-all`, what `quality` with
    `full=true` adds), locally. Backend 100% MSI on `18e4074` (one mutant in `SystemSleeper` was caught only half the
    time, its test now calls twenty times; Infection gets 512M); frontend logic 100%, screens 98.8% (reported only).
-2. Before `main` leaves the fakes, Chris: the Spotify dashboard and `flowkey--main.env` (`docs/deploy.md`), and a
-   choice on basic auth. compose-deploy has one htpasswd per repo, so `main` cannot drop it alone yet: add
-   per-environment auth to compose-deploy, or keep basic auth in front of the Spotify login on `main`.
+2. PR 30 merged into `main` on 2026-12-19. Before `main` runs on Spotify, Chris: the Spotify dashboard and
+   `flowkey--main.env` (`docs/deploy.md`, *Spotify, before `main` leaves the fakes*), then a redeploy of `main`.
+3. Basic auth (checked 2026-12-19): no htpasswd on the server, so `main` **and** every preview are public (200, no
+   prompt). Chris wants it on the previews and off on `main`, but compose-deploy installs its one htpasswd per repo
+   into every instance (`bin/compose-deploy` ~274, `docs/reference.md`: "every preview and environment"). Open:
+   per-environment auth in compose-deploy (its repo, `chrisdejager/compose-deploy`), or previews stay public. Then
+   fix `docs/deploy.md` (*Basic auth*, step 4), `docs/architecture.md` (basic-auth bullet), the header of
+   `compose.deploy.yml` and `docs/external/README.md`: they still say the htpasswd exists and covers `main`.
+
+4. Chris's points after the merge (2026-12-19), not started; order: the read failure first, then the list, then
+   open source and the demo together (both need a made-up sample library):
+   - **Read failure** (cause found in the logs: Spotify blocks the whole app, `429 QUOTA_EXCEEDED`; plan for Chris's
+     APPROVED 2026-12-19, autopilot: [05-followup-large-libraries.md](05-followup-large-libraries.md), slices under
+     *Follow-up slices*): reading her library fails (fine at first, not on the refresh after it; her girlfriend's
+     ~10,000 playlists fail fast); the frontend shows a general error. Chris pastes the worker's logs from `main`.
+     Suspects: every step lists all playlists again (200 calls per step at 10,000, so Spotify answers 429), or one
+     playlist Spotify returns in an unexpected shape (`UnexpectedSpotifyAnswer`, `source_error`).
+   - **Playlist list**: always the first 20 with "More", also while searching.
+   - **Open source**: no business model, so open source. Needs: a licence (MIT or AGPL), `fixtures/library-sample`
+     replaced (an export of her real playlists, also in the history: her consent, or made-up data and a clean history),
+     a README for others (each self-hoster brings their own Spotify app: Development Mode allows 5 users), a secrets
+     scan of the history.
+   - **Demo**: a public demo on the VPS, on fakes with made-up data, of the latest version; `flowkey.chrisdejager.nl`
+     stays for invitees. Open: domain, `main` or the latest release, a nightly reset.
+   - **Player sync on focus**: when the window gets focus back, read once what Spotify plays and update the bar (no
+     polling; changes the "one-way remote control" rule in AGENTS.md). Open: a track not in the library (proposal: its
+     title and artist from Spotify, "Not in your library"), and whether a known playlist opens.
+   - **Error tracking**: Sentry later (SaaS, EU), for errors in Symfony and Angular with the request id; centralised
+     logs (Loki) only if needed, per server.
 
 Work goes in one git worktree on a local branch (`docs/debugging.md`, *A slice in a git worktree*); the orchestrator
 fast-forwards the session branch to it. In this cloud session `pecl` answers `426` through the proxy, so a local build
@@ -35,6 +67,12 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - [x] 6. Suggestions notice — [log](slices/06-suggestions-notice.md)
 - [x] 7. Expired and revoked access — [log](slices/07-expired-access.md)
 - [x] 8. Other entries as greyed rows (added 2026-12-16) — [log](slices/08-other-entries.md)
+
+## Follow-up slices (large libraries, `05-followup-large-libraries.md`)
+- [x] F1. See the block — [log](slices/f1-see-the-block.md)
+- [ ] F2. Pacing and waiting
+- [ ] F3. One listing per read
+- [ ] F4. Work during the read
 
 ## Gate 1 inputs (Chris, 2026-12-10)
 1. Two users log in, each with their own Spotify account: Chris and her, on the `main` environment
@@ -109,4 +147,4 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
   playlist's card head keeps "N tracks" counting every entry, the number Spotify shows.
 
 ## Assumptions and open questions
-- Open (Chris): basic auth on `main` — per-environment auth in compose-deploy, or keep it in front of the Spotify login (see *Resume here*).
+- Open (Chris): basic auth for the previews only — per-environment auth in compose-deploy, or previews stay public (*Resume here*, 3).

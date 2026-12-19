@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { PlayTrack } from '../api/types';
+import { limitedText } from '../api/source-busy';
 import { BpmComponent } from '../bpm/bpm.component';
 import { formatTime } from './player-clock';
 import { mainButtonLabel, stateText } from './player-labels';
@@ -11,7 +12,7 @@ const SKIP_MS = 10_000;
  * The player bar across the bottom: title and artist, −10 s, play/pause, +10 s, the progress she can click or drag,
  * and the time. Grey and frozen while the app has no focus. Greyed out at the end of the track, which stays shown
  * while the main button offers to play it again from the start (the app no longer knows what Spotify plays then). A refused command shows here too; for no_active_device
- * with a link that opens the track in Spotify. Elsewhere it appears once something was played or refused; pinned (the
+ * with a link that opens the track in Spotify, while Spotify limits Flowkey with the time she can try again. Elsewhere it appears once something was played or refused; pinned (the
  * set screen) it is always there, greyed out with every control disabled until a track is played.
  */
 @Component({
@@ -28,7 +29,11 @@ const SKIP_MS = 10_000;
               No active Spotify device. Open Spotify on one of your devices, then play again.
               <a [href]="spotifyUrl(failure.track)" target="_blank" rel="noopener">Open {{ failure.track.title }} in Spotify</a>
             } @else {
-              Could not control Spotify.
+              @if (failure.retryAt; as retryAt) {
+                {{ limited(retryAt) }}
+              } @else {
+                Could not control Spotify.
+              }
               @if (failure.requestId; as requestId) {
                 Request id: {{ requestId }}
               }
@@ -93,6 +98,7 @@ export class PlayerBarComponent {
   readonly pinned = input(false);
   protected readonly skip = SKIP_MS;
   protected readonly time = formatTime;
+  protected readonly limited = limitedText;
   /** The position of the thumb while she drags it; null otherwise. */
   private readonly scrubbing = signal<number | null>(null);
   protected readonly shown = computed(() => this.scrubbing() ?? this.player.positionMs());

@@ -1,0 +1,55 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { limitedText, retryAtOf } from './source-busy';
+
+describe('retryAtOf', () => {
+  it('is the moment a busy source named', () => {
+    const failure = new HttpErrorResponse({ error: { error: 'source_unavailable', requestId: 'r-1', retryAt: '2026-12-19T13:30:00+00:00' }, status: 503 });
+
+    expect(retryAtOf(failure)?.toISOString()).toBe('2026-12-19T13:30:00.000Z');
+  });
+
+  it('is null when the source named no moment, or for any other failure', () => {
+    for (const failure of [
+      new HttpErrorResponse({ error: { error: 'source_unavailable', requestId: 'r-1' }, status: 503 }),
+      new HttpErrorResponse({ error: { error: 'source_unavailable', requestId: 'r-1', retryAt: 'soon' }, status: 503 }),
+      new HttpErrorResponse({ error: { error: 'source_unavailable', requestId: 'r-1', retryAt: 1766151000 }, status: 503 }),
+      new HttpErrorResponse({ error: { error: 'playlist_changed', requestId: 'r-1', retryAt: '2026-12-19T13:30:00+00:00' }, status: 409 }),
+      new HttpErrorResponse({ error: 'Service Unavailable', status: 503 }),
+      new HttpErrorResponse({ error: null, status: 0 }),
+      new Error('offline'),
+      { error: { error: 'source_unavailable', requestId: 'r-1', retryAt: '2026-12-19T13:30:00+00:00' }, status: 503 },
+    ]) {
+      expect(retryAtOf(failure)).toBeNull();
+    }
+  });
+});
+
+describe('limitedText', () => {
+  // Built from her local time, so the expectations hold in every time zone.
+  const now = new Date(2026, 11, 19, 12, 15, 0);
+
+  it('names the time on her clock', () => {
+    expect(limitedText(new Date(2026, 11, 19, 14, 30, 0), now)).toBe('Spotify is limiting Flowkey right now; try again after 14:30.');
+    expect(limitedText(new Date(2026, 11, 19, 9, 5, 0), now)).toBe('Spotify is limiting Flowkey right now; try again after 09:05.');
+  });
+
+  it('rounds up to the next minute, so the time named is never early', () => {
+    expect(limitedText(new Date(2026, 11, 19, 14, 30, 1), now)).toBe('Spotify is limiting Flowkey right now; try again after 14:31.');
+  });
+
+  it('adds the date when the moment is not today', () => {
+    expect(limitedText(new Date(2026, 11, 20, 14, 30, 0), now)).toBe('Spotify is limiting Flowkey right now; try again after 14:30 on 20 Dec.');
+    expect(limitedText(new Date(2026, 11, 19, 23, 59, 30), now)).toBe('Spotify is limiting Flowkey right now; try again after 00:00 on 20 Dec.');
+    expect(limitedText(new Date(2027, 0, 2, 8, 0, 0), now)).toBe('Spotify is limiting Flowkey right now; try again after 08:00 on 2 Jan.');
+  });
+
+  it('compares with the time now unless told otherwise', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 20, 9, 0, 0));
+    try {
+      expect(limitedText(new Date(2026, 11, 20, 14, 30, 0))).toBe('Spotify is limiting Flowkey right now; try again after 14:30.');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

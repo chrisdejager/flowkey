@@ -140,7 +140,7 @@ describe('PlayerStore', () => {
       const call = store.play(trackD, 0);
       await refused(call, '/api/commands/play', 'no_active_device');
 
-      expect(store.error()).toEqual({ code: 'no_active_device', requestId: 'req-9', track: trackD });
+      expect(store.error()).toEqual({ code: 'no_active_device', requestId: 'req-9', retryAt: null, track: trackD });
       expect(store.state()).toBe('stopped');
       expect(store.track()).toBeNull();
       expect(store.busy()).toBe(false);
@@ -166,11 +166,18 @@ describe('PlayerStore', () => {
       await answered(call, '/api/commands/play', { source: 'fake', reference: 'ref-d', positionMs: 0 });
     });
 
+    it('keeps the moment Spotify limits Flowkey until', async () => {
+      const call = store.play(trackD);
+      http.expectOne('/api/commands/play').flush({ error: 'source_unavailable', requestId: 'req-3', retryAt: '2026-12-19T13:30:00+00:00' }, { status: 503, statusText: 'Service Unavailable' });
+      await call;
+      expect(store.error()).toEqual({ code: 'source_unavailable', requestId: 'req-3', retryAt: new Date('2026-12-19T13:30:00Z'), track: trackD });
+    });
+
     it('has no code and no request id for a failure that is not the API', async () => {
       const call = store.play(trackD);
       http.expectOne('/api/commands/play').error(new ProgressEvent('error'));
       await call;
-      expect(store.error()).toEqual({ code: null, requestId: null, track: trackD });
+      expect(store.error()).toEqual({ code: null, requestId: null, retryAt: null, track: trackD });
     });
 
     it('ignores a second click while a command is on its way', async () => {
@@ -279,7 +286,7 @@ describe('PlayerStore', () => {
       await playing();
       await refused(store.pause(), '/api/commands/pause', 'no_active_device');
       expect(store.state()).toBe('playing');
-      expect(store.error()).toEqual({ code: 'no_active_device', requestId: 'req-9', track: trackD });
+      expect(store.error()).toEqual({ code: 'no_active_device', requestId: 'req-9', retryAt: null, track: trackD });
     });
 
     it('toggle pauses what plays, resumes what is paused from where it was, and replays what ended from the start', async () => {

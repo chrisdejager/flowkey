@@ -1,6 +1,7 @@
 import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FlowkeyApi } from '../api/flowkey-api';
 import { errorCodeOf, requestIdOf } from '../api/request-id';
+import { retryAtOf } from '../api/source-busy';
 import { BpmFactor, PlayTrack } from '../api/types';
 import { FocusService } from './focus.service';
 import { clampMs, elapsedMs } from './player-clock';
@@ -12,10 +13,14 @@ import { clampMs, elapsedMs } from './player-clock';
  */
 export type PlayerState = 'stopped' | 'playing' | 'paused' | 'frozen' | 'ended';
 
-/** A refused or failed command: the API's error code (no_active_device, …), the request id and the track it was about. */
+/**
+ * A refused or failed command: the API's error code (no_active_device, …), the request id, the track it was about, and
+ * `retryAt` when Spotify limits Flowkey until that moment.
+ */
 export interface PlayerFailure {
   readonly code: string | null;
   readonly requestId: string | null;
+  readonly retryAt: Date | null;
   readonly track: PlayTrack;
 }
 
@@ -184,7 +189,7 @@ export class PlayerStore {
         }
       }
     } catch (failure) {
-      this.errorState.set({ code: errorCodeOf(failure), requestId: requestIdOf(failure), track });
+      this.errorState.set({ code: errorCodeOf(failure), requestId: requestIdOf(failure), retryAt: retryAtOf(failure), track });
     } finally {
       this.busyState.set(false);
     }

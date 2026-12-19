@@ -356,7 +356,7 @@ describe('SetPageComponent', () => {
     expect(text('app-source-playlist [role=alert]')).toBe('Could not change the playlist.');
   });
 
-  it('a busy Spotify and a playlist with a local file each say so', async () => {
+  it('a busy Spotify, Spotify limiting Flowkey and a playlist with a local file each say so', async () => {
     await candidate();
     slots()[1]?.click();
     await fixture.whenStable();
@@ -365,6 +365,16 @@ describe('SetPageComponent', () => {
     http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Ochre Morning', '4A', 91.88), item(5, 'Copper Wire', '8A', 112.11)]));
     await settle();
     expect(text('app-source-playlist [role=alert]')).toBe('Spotify is busy. Try again in a moment. Request id: r-11');
+
+    const retryAt = new Date();
+    retryAt.setHours(23, 59, 0, 0);
+    slots()[1]?.click();
+    await fixture.whenStable();
+    http.expectOne('/api/commands/insert-track').flush({ error: 'source_unavailable', requestId: 'r-13', retryAt: retryAt.toISOString() }, { status: 503, statusText: 'Service Unavailable' });
+    await settle();
+    http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Ochre Morning', '4A', 91.88), item(5, 'Copper Wire', '8A', 112.11)]));
+    await settle();
+    expect(text('app-source-playlist [role=alert]')).toBe('Spotify is limiting Flowkey right now; try again after 23:59. Request id: r-13');
 
     slots()[1]?.click();
     await fixture.whenStable();

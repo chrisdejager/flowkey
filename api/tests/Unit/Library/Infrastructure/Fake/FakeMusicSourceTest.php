@@ -298,6 +298,35 @@ final class FakeMusicSourceTest extends TestCase
         $call($this->source);
     }
 
+    #[Test]
+    public function is_busy_until_a_moment_when_asked_so(): void
+    {
+        $until = new \DateTimeImmutable('+1 hour');
+        $this->source->busyNext($until);
+
+        try {
+            $this->source->playlists();
+            self::fail('The call should be busy.');
+        } catch (SourceBusy $busy) {
+            self::assertSame($until, $busy->retryAt);
+            self::assertEqualsWithDelta(3600, $busy->retryAfterSeconds, 2);
+        }
+        $this->source->busyNext(new \DateTimeImmutable('-1 minute'));
+        try {
+            $this->source->playlists();
+            self::fail('The call should be busy.');
+        } catch (SourceBusy $busy) {
+            self::assertSame(1, $busy->retryAfterSeconds);
+        }
+        $this->source->busyNext();
+        try {
+            $this->source->playlists();
+            self::fail('The call should be busy.');
+        } catch (SourceBusy $busy) {
+            self::assertNull($busy->retryAt);
+        }
+    }
+
     /** @param \Closure(FakeMusicSource): mixed $call */
     #[Test]
     #[\PHPUnit\Framework\Attributes\DataProvider('calls')]

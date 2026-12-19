@@ -16,6 +16,7 @@ use Monolog\Handler\TestHandler;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
@@ -115,20 +116,22 @@ final class SpotifyApiTest extends TestCase
         self::assertStringNotContainsString('Her', json_encode($record->context, \JSON_THROW_ON_ERROR));
     }
 
-    /** @return iterable<string, array{int, array<string, string>, int}> */
+    /** @return iterable<string, array{int, array<string, string>, int, string|null}> */
     public static function busy(): iterable
     {
-        yield 'rate limited' => [429, ['retry-after' => '7'], 7];
-        yield 'rate limited without a wait' => [429, [], 1];
-        yield 'rate limited with no wait at all' => [429, ['retry-after' => '0'], 1];
-        yield 'a server error' => [500, [], 1];
-        yield 'unavailable' => [503, ['retry-after' => '30'], 30];
+        yield 'rate limited' => [429, ['retry-after' => '7'], 7, '2026-12-15T10:00:07+00:00'];
+        yield 'rate limited without a wait: Spotify\'s 30-second window' => [429, [], 30, '2026-12-15T10:00:30+00:00'];
+        yield 'rate limited with no wait at all' => [429, ['retry-after' => '0'], 30, '2026-12-15T10:00:30+00:00'];
+        yield 'rate limited with a date' => [429, ['retry-after' => 'Wed, 21 Oct 2026 07:28:00 GMT'], 30, '2026-12-15T10:00:30+00:00'];
+        yield 'a server error with no wait at all' => [502, ['retry-after' => '0'], 1, '2026-12-15T10:00:01+00:00'];
+        yield 'a server error' => [500, [], 1, null];
+        yield 'unavailable' => [503, ['retry-after' => '30'], 30, '2026-12-15T10:00:30+00:00'];
     }
 
     /** @param array<string, string> $headers */
     #[Test]
     #[DataProvider('busy')]
-    public function a_rate_limit_or_a_server_error_is_source_busy_with_the_wait(int $status, array $headers, int $wait): void
+    public function a_rate_limit_or_a_server_error_is_source_busy_with_the_wait(int $status, array $headers, int $wait, ?string $retryAt): void
     {
         $log = new TestHandler();
         $api = SpotifyTesting::api([SpotifyTesting::json(['error' => ['status' => $status]], $status, $headers)], $log);
@@ -138,9 +141,135 @@ final class SpotifyApiTest extends TestCase
             self::fail('A busy Spotify should be SourceBusy.');
         } catch (SourceBusy $busy) {
             self::assertSame($wait, $busy->retryAfterSeconds);
+            self::assertSame($retryAt, $busy->retryAt?->format(\DATE_ATOM));
             self::assertSame(\sprintf('Spotify answered GET /v1/me/playlists with %d.', $status), $busy->getMessage());
             self::assertSame($status, $log->getRecords()[0]->context['status']);
         }
+    }
+
+    /** @return iterable<string, array{int, array<string, string>, array<string, int>}> */
+    public static function retryAfterLogged(): iterable
+    {
+        yield 'a rate limit' => [429, ['retry-after' => '3600'], ['retry_after' => 3600]];
+        yield 'a rate limit with no wait at all' => [429, ['retry-after' => '0'], ['retry_after' => 0]];
+        yield 'a rate limit without the header' => [429, [], []];
+        yield 'a server error with the header' => [503, ['retry-after' => '30'], ['retry_after' => 30]];
+        yield 'a server error without it' => [502, [], []];
+        yield 'a refusal with the header' => [404, ['retry-after' => '30'], []];
+        yield 'a wait as a date' => [429, ['retry-after' => 'Wed, 21 Oct 2026 07:28:00 GMT'], []];
+    }
+
+    /**
+     * @param array<string, string> $headers
+     * @param array<string, int>    $logged
+     */
+    #[Test]
+    #[DataProvider('retryAfterLogged')]
+    public function the_call_line_of_a_rate_limit_or_a_server_error_has_spotifys_retry_after(int $status, array $headers, array $logged): void
+    {
+        $log = new TestHandler();
+        $api = SpotifyTesting::api([SpotifyTesting::json([], $status, $headers)], $log);
+
+        try {
+            $api->get('me/playlists');
+        } catch (SourceBusy|SpotifyRefused) {
+        }
+
+        self::assertSame(['method' => 'GET', 'path' => '/v1/me/playlists', 'status' => $status, 'duration_ms' => 0] + $logged, $log->getRecords()[0]->context);
+    }
+
+    #[Test]
+    public function after_a_429_with_a_retry_after_no_call_goes_to_spotify_until_that_moment(): void
+    {
+        $clock = new MockClock('2026-12-19T12:14:56+00:00');
+        $blocks = new ArrayAdapter(clock: $clock);
+        $sent = [];
+        $answer = static function (string $method, string $url) use (&$sent): MockResponse {
+            $sent[] = $method.' '.$url;
+
+            return 1 === \count($sent) ? SpotifyTesting::json(['error' => ['status' => 429, 'reason' => 'QUOTA_EXCEEDED']], 429, ['retry-after' => '3600']) : SpotifyTesting::json('me');
+        };
+        try {
+            SpotifyTesting::api($answer, clock: $clock, blocks: $blocks)->get('me/playlists');
+        } catch (SourceBusy) {
+        }
+        $clock->sleep(1200);
+
+        // Another process (the php container next to the worker) shares the pool.
+        $other = SpotifyTesting::api($answer, clock: $clock, blocks: $blocks);
+        foreach ([static fn () => $other->get('me'), static fn () => $other->send('POST', 'playlists/p1/items', []), static fn () => $other->put('me/player/pause')] as $call) {
+            try {
+                $call();
+                self::fail('A call during the block should be SourceBusy.');
+            } catch (SourceBusy $busy) {
+                self::assertSame(2400, $busy->retryAfterSeconds);
+                self::assertSame('2026-12-19T13:14:56+00:00', $busy->retryAt?->format(\DATE_ATOM));
+            }
+        }
+        self::assertSame(['GET https://api.spotify.com/v1/me/playlists'], $sent);
+
+        $clock->sleep(2400);
+        self::assertSame('her-spotify-id', $other->get('me')['id']);
+    }
+
+    #[Test]
+    public function the_moment_a_busy_answer_names_is_rounded_up_to_a_whole_second(): void
+    {
+        $clock = new MockClock('2026-12-19T13:29:59.250000+00:00');
+
+        try {
+            SpotifyTesting::api([SpotifyTesting::json([], 503, ['retry-after' => '1'])], clock: $clock)->get('me');
+            self::fail('A busy Spotify should be SourceBusy.');
+        } catch (SourceBusy $busy) {
+            self::assertEquals(new \DateTimeImmutable('2026-12-19T13:30:01+00:00'), $busy->retryAt);
+        }
+    }
+
+    #[Test]
+    public function a_block_holds_back_the_refresh_of_an_expired_token_too(): void
+    {
+        $clock = new MockClock('2026-12-15T10:00:00+00:00');
+        $blocks = new ArrayAdapter(clock: $clock);
+        try {
+            SpotifyTesting::api([SpotifyTesting::json([], 429, ['retry-after' => '600'])], clock: $clock, blocks: $blocks)->get('me');
+        } catch (SourceBusy) {
+        }
+        $accounts = new InMemorySourceAccounts();
+        $expired = SpotifyTesting::accessTokens('fake-refresh:her', $accounts, '2026-12-15T09:00:00+00:00');
+
+        try {
+            SpotifyTesting::api([], clock: $clock, tokens: $expired, blocks: $blocks)->get('me');
+            self::fail('A call during the block should be SourceBusy.');
+        } catch (SourceBusy) {
+        }
+
+        self::assertSame(0, $accounts->locks, 'no refresh at the accounts service');
+    }
+
+    #[Test]
+    public function a_call_refused_by_the_block_names_the_call_in_its_log_line(): void
+    {
+        $clock = new MockClock('2026-12-19T12:14:56+00:00');
+        $blocks = new ArrayAdapter(clock: $clock);
+        try {
+            SpotifyTesting::api([SpotifyTesting::json([], 429, ['retry-after' => '60'])], clock: $clock, blocks: $blocks)->get('me');
+        } catch (SourceBusy) {
+        }
+        $log = new TestHandler();
+
+        try {
+            SpotifyTesting::api([], $log, $clock, blocks: $blocks)->get('https://api.spotify.com/v1/playlists/p1/items?offset=100&limit=100');
+        } catch (SourceBusy $busy) {
+            self::assertSame('Spotify blocks Flowkey until 2026-12-19T12:15:56+00:00: GET /v1/playlists/p1/items?offset=100&limit=100 is not sent.', $busy->getMessage());
+        }
+        try {
+            SpotifyTesting::api([], $log, $clock, blocks: $blocks)->send('DELETE', 'playlists/p1/items', []);
+        } catch (SourceBusy) {
+        }
+        self::assertSame([
+            ['call' => 'GET /v1/playlists/p1/items?offset=100&limit=100', 'blocked_until' => '2026-12-19T12:15:56+00:00'],
+            ['call' => 'DELETE /v1/playlists/p1/items', 'blocked_until' => '2026-12-19T12:15:56+00:00'],
+        ], array_map(static fn ($record): array => $record->context, $log->getRecords()));
     }
 
     /** @return iterable<string, array{int}> */

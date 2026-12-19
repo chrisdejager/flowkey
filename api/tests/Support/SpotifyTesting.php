@@ -12,9 +12,12 @@ use App\Account\Domain\Tokens;
 use App\Account\Infrastructure\Fake\FakeIdentityProvider;
 use App\Shared\Application\ActingUser;
 use App\Spotify\SpotifyApi;
+use App\Spotify\SpotifyBlock;
 use App\Spotify\SpotifyCallLog;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
+use Psr\Cache\CacheItemPoolInterface;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -41,11 +44,17 @@ final class SpotifyTesting
         return new MockResponse($json, ['http_code' => $status, 'response_headers' => $headers]);
     }
 
-    /** @param list<MockResponse>|\Closure $responses */
+    /**
+     * @param list<MockResponse>|\Closure $responses
+     * @param CacheItemPoolInterface|null $blocks where SpotifyBlock keeps "blocked until": a fresh pool on $clock unless given
+     */
     public static function api(array|\Closure $responses, TestHandler $log = new TestHandler(), MockClock $clock = new MockClock('2026-12-15T10:00:00+00:00'),
-        ?AccessTokens $tokens = null): SpotifyApi
+        ?AccessTokens $tokens = null, ?CacheItemPoolInterface $blocks = null): SpotifyApi
     {
-        return new SpotifyApi(new MockHttpClient($responses, self::API), $tokens ?? self::accessTokens(), new SpotifyCallLog(new Logger('test', [$log]), $clock));
+        $logger = new Logger('test', [$log]);
+
+        return new SpotifyApi(new MockHttpClient($responses, self::API), $tokens ?? self::accessTokens(), new SpotifyCallLog($logger, $clock),
+            new SpotifyBlock($blocks ?? new ArrayAdapter(clock: $clock), $clock, $logger), $clock);
     }
 
     /** @param array<array-key, mixed> $options a request's options as MockHttpClient hands them to a callback */
@@ -70,11 +79,15 @@ final class SpotifyTesting
         return $form;
     }
 
-    /** Her valid HER_TOKEN; the fake identity provider refuses to refresh it unless $refresh is one of its own (fake-refresh:…). */
-    public static function accessTokens(string $refresh = 'her-refresh', InMemorySourceAccounts $accounts = new InMemorySourceAccounts()): AccessTokens
+    /**
+     * Her HER_TOKEN, valid until $expiresAt (the clock of AccessTokens says 10:00); the fake identity provider refuses to
+     * refresh it unless $refresh is one of its own (fake-refresh:…).
+     */
+    public static function accessTokens(string $refresh = 'her-refresh', InMemorySourceAccounts $accounts = new InMemorySourceAccounts(),
+        string $expiresAt = '2026-12-15T11:00:00+00:00'): AccessTokens
     {
         $accounts->save(SourceAccount::opened(TestUser::id(), FakeIdentityProvider::SOURCE, 'her', 'Her',
-            new Tokens(new AccessToken(self::HER_TOKEN), new RefreshToken($refresh), new \DateTimeImmutable('2026-12-15T11:00:00+00:00'))));
+            new Tokens(new AccessToken(self::HER_TOKEN), new RefreshToken($refresh), new \DateTimeImmutable($expiresAt))));
         $acting = new ActingUser();
         $acting->actAs(TestUser::id());
 
