@@ -64,10 +64,16 @@ final class LoginContext implements Context
     public function iSeeMyPlaylists(): void
     {
         $this->browser->request('GET', '/api/me');
-        Assert::assertSame(['name' => 'Test DJ', 'testData' => true, 'library' => 'ready'], $this->json());
+        $me = $this->json();
+        Assert::assertSame(['name' => 'Test DJ', 'testData' => true], $me);
 
         $this->browser->request('GET', '/api/playlists');
-        $names = array_column($this->json(), 'name');
+        $page = $this->json();
+        Assert::assertArrayHasKey('total', $page);
+        Assert::assertArrayHasKey('items', $page);
+        Assert::assertSame(12, $page['total']);
+        Assert::assertIsArray($page['items']);
+        $names = array_column($page['items'], 'name');
         Assert::assertCount(12, $names);
         Assert::assertContains('Perjantaitanssit 21.11.2026', $names);
     }

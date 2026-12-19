@@ -28,30 +28,13 @@ describe('sessionGuard', () => {
     expect(target(await result)).toBe('/login');
   });
 
-  it('sends her to /reading while her library is read the first time', async () => {
-    const result = guard();
-    http.expectOne('/api/me').flush({ name: 'Test DJ', testData: true, library: 'reading' });
-
-    expect(target(await result)).toBe('/reading');
-  });
-
-  it('lets her through with a ready library, and then without asking again', async () => {
+  it('lets her through once she is known, while her first read runs too, and then without asking again', async () => {
     const first = guard();
-    http.expectOne('/api/me').flush({ name: 'Test DJ', testData: true, library: 'ready' });
+    http.expectOne('/api/me').flush({ name: 'Test DJ', testData: true });
     expect(await first).toBe(true);
 
     expect(await guard()).toBe(true);
     http.expectNone('/api/me');
-  });
-
-  it('asks again while her library was still being read', async () => {
-    const first = guard();
-    http.expectOne('/api/me').flush({ name: 'Test DJ', testData: true, library: 'reading' });
-    await first;
-
-    const second = guard();
-    http.expectOne('/api/me').flush({ name: 'Test DJ', testData: true, library: 'ready' });
-    expect(await second).toBe(true);
   });
 
   it('lets her through when /api/me fails otherwise, so the screen shows the failure', async () => {

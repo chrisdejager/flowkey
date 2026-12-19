@@ -9,6 +9,7 @@ use App\Library\Domain\LibraryRead\LibraryReadId;
 use App\Library\Domain\LibraryRead\ReadFinished;
 use App\Library\Domain\LibraryRead\ReadState;
 use App\Library\Domain\LibraryRead\ReadTrigger;
+use App\Library\Domain\LibraryRead\WaitReason;
 use App\Shared\Domain\UserId;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -52,13 +53,66 @@ final class LibraryReadTest extends TestCase
     }
 
     #[Test]
-    public function the_listing_sets_the_total_and_every_playlist_read_moves_the_count_and_the_time(): void
+    public function a_new_read_lists_from_the_first_playlist(): void
+    {
+        $read = self::queued();
+
+        self::assertSame([0, 0, false], [$read->listingOffset(), $read->playlistsListed(), $read->listingWhole()]);
+    }
+
+    #[Test]
+    public function every_page_listed_moves_the_offset_the_count_listed_and_the_time(): void
     {
         $read = self::running();
-        $read->listed(3, new \DateTimeImmutable('2026-12-15T10:00:02Z'));
-        self::assertSame(3, $read->playlistsTotal());
-        self::assertSame(0, $read->playlistsDone());
-        self::assertEquals(new \DateTimeImmutable('2026-12-15T10:00:02Z'), $read->updatedAt());
+
+        $read->listedPage(50, 50, new \DateTimeImmutable('2026-12-15T10:00:02Z'));
+        $read->listedPage(49, 100, new \DateTimeImmutable('2026-12-15T10:00:03Z'));
+
+        self::assertSame([100, 99, false], [$read->listingOffset(), $read->playlistsListed(), $read->listingWhole()]);
+        self::assertNull($read->playlistsTotal(), 'not known before the listing is whole');
+        self::assertEquals(new \DateTimeImmutable('2026-12-15T10:00:03Z'), $read->updatedAt());
+    }
+
+    #[Test]
+    public function the_last_page_makes_the_listing_whole_and_sets_the_total(): void
+    {
+        $read = self::running();
+        $read->listedPage(50, 50, new \DateTimeImmutable('2026-12-15T10:00:02Z'));
+
+        $read->listedPage(3, null, new \DateTimeImmutable('2026-12-15T10:00:03Z'));
+
+        self::assertTrue($read->listingWhole());
+        self::assertSame(53, $read->playlistsTotal());
+        self::assertSame([50, 53], [$read->listingOffset(), $read->playlistsListed()]);
+        self::assertEquals(new \DateTimeImmutable('2026-12-15T10:00:03Z'), $read->updatedAt());
+    }
+
+    #[Test]
+    public function an_empty_library_is_listed_whole_with_its_first_page(): void
+    {
+        $read = self::running();
+
+        $read->listedPage(0, null, new \DateTimeImmutable('2026-12-15T10:00:02Z'));
+
+        self::assertSame([true, 0], [$read->listingWhole(), $read->playlistsTotal()]);
+    }
+
+    #[Test]
+    public function a_whole_listing_takes_no_more_pages(): void
+    {
+        $read = self::running();
+        $read->listedPage(3, null, new \DateTimeImmutable('2026-12-15T10:00:02Z'));
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage(\sprintf('The listing of library read %s is whole already.', self::ID));
+        $read->listedPage(1, null, new \DateTimeImmutable('2026-12-15T10:00:03Z'));
+    }
+
+    #[Test]
+    public function every_playlist_read_moves_the_count_and_the_time(): void
+    {
+        $read = self::running();
+        $read->listedPage(3, null, new \DateTimeImmutable('2026-12-15T10:00:02Z'));
 
         $read->playlistsRead(2, new \DateTimeImmutable('2026-12-15T10:00:03Z'));
 
@@ -67,12 +121,12 @@ final class LibraryReadTest extends TestCase
     }
 
     #[Test]
-    public function the_count_never_goes_back_when_a_next_step_walks_the_read_playlists_again(): void
+    public function the_count_never_goes_back(): void
     {
+        // A step handed out again after its worker died reads on from where the read had got: it reports no lower count.
         $read = self::running();
-        $read->listed(3, new \DateTimeImmutable('2026-12-15T10:00:02Z'));
+        $read->listedPage(3, null, new \DateTimeImmutable('2026-12-15T10:00:02Z'));
         $read->playlistsRead(2, new \DateTimeImmutable('2026-12-15T10:00:03Z'));
-        $read->listed(3, new \DateTimeImmutable('2026-12-15T10:01:02Z'));
 
         $read->playlistsRead(1, new \DateTimeImmutable('2026-12-15T10:01:03Z'));
 
@@ -85,15 +139,12 @@ final class LibraryReadTest extends TestCase
     {
         $read = self::running();
         $read->playlistsRead(1, new \DateTimeImmutable('2026-12-15T10:00:02Z'));
-        self::assertSame(0, $read->playlistsDone(), 'nothing counts before the listing');
-        $read->listed(3, new \DateTimeImmutable('2026-12-15T10:00:02Z'));
+        self::assertSame(0, $read->playlistsDone(), 'nothing counts before the listing is whole');
+        $read->listedPage(3, null, new \DateTimeImmutable('2026-12-15T10:00:02Z'));
+
         $read->playlistsRead(4, new \DateTimeImmutable('2026-12-15T10:00:03Z'));
+
         self::assertSame(3, $read->playlistsDone());
-
-        $read->listed(2, new \DateTimeImmutable('2026-12-15T10:01:02Z'));
-
-        self::assertSame(2, $read->playlistsTotal(), 'she deleted a playlist meanwhile');
-        self::assertSame(2, $read->playlistsDone());
     }
 
     #[Test]
@@ -113,7 +164,7 @@ final class LibraryReadTest extends TestCase
         $read->failed('stalled', new \DateTimeImmutable('2026-12-15T10:20:00Z'));
 
         foreach ([
-            static fn () => $read->listed(3, new \DateTimeImmutable('2026-12-15T10:21:00Z')),
+            static fn () => $read->listedPage(3, null, new \DateTimeImmutable('2026-12-15T10:21:00Z')),
             static fn () => $read->playlistsRead(1, new \DateTimeImmutable('2026-12-15T10:21:00Z')),
             static fn () => $read->likedSongsRead(new \DateTimeImmutable('2026-12-15T10:21:00Z')),
         ] as $progress) {
@@ -125,6 +176,7 @@ final class LibraryReadTest extends TestCase
             }
         }
         self::assertSame(0, $read->playlistsDone());
+        self::assertSame(0, $read->playlistsListed());
         self::assertNull($read->playlistsTotal());
         self::assertFalse($read->likedSongsDone());
     }
@@ -231,9 +283,108 @@ final class LibraryReadTest extends TestCase
     public function only_a_running_read_is_done(): void
     {
         $this->expectException(ReadFinished::class);
-        $this->expectExceptionMessage(\sprintf('Library read %s has not started.', self::ID));
+        $this->expectExceptionMessage(\sprintf('Library read %s is not running.', self::ID));
 
         self::queued()->done(new \DateTimeImmutable('2026-12-15T10:02:00Z'));
+    }
+
+    #[Test]
+    public function a_running_read_waits_until_the_moment_the_source_named(): void
+    {
+        $read = self::running();
+        $read->waitUntil(new \DateTimeImmutable('2026-12-15T11:30:00Z'), WaitReason::Budget, new \DateTimeImmutable('2026-12-15T10:05:00Z'));
+
+        self::assertSame(ReadState::Waiting, $read->state());
+        self::assertEquals(new \DateTimeImmutable('2026-12-15T11:30:00Z'), $read->resumesAt());
+        self::assertSame(WaitReason::Budget, $read->waitReason());
+        self::assertEquals(new \DateTimeImmutable('2026-12-15T10:05:00Z'), $read->updatedAt());
+        self::assertFalse($read->isFinished());
+    }
+
+    #[Test]
+    public function a_step_after_the_wait_runs_it_again_from_its_first_start(): void
+    {
+        $read = self::running();
+        $read->waitUntil(new \DateTimeImmutable('2026-12-15T11:30:00Z'), WaitReason::SourceBusy, new \DateTimeImmutable('2026-12-15T10:05:00Z'));
+        $read->started(new \DateTimeImmutable('2026-12-15T11:30:01Z'));
+
+        self::assertSame(ReadState::Running, $read->state());
+        self::assertNull($read->resumesAt());
+        self::assertNull($read->waitReason());
+        self::assertEquals(new \DateTimeImmutable('2026-12-15T10:00:01Z'), $read->startedAt());
+        self::assertEquals(new \DateTimeImmutable('2026-12-15T11:30:01Z'), $read->updatedAt());
+    }
+
+    #[Test]
+    public function a_read_resumes_nowhere_unless_it_waits(): void
+    {
+        self::assertNull(self::queued()->resumesAt());
+        self::assertNull(self::running()->resumesAt());
+        self::assertNull(self::running()->waitReason());
+    }
+
+    #[Test]
+    public function a_waiting_read_waits_still_until_the_moment_it_resumes(): void
+    {
+        $read = self::running();
+        self::assertFalse($read->waitsStill(new \DateTimeImmutable('2026-12-15T10:05:00Z')), 'running');
+        $read->waitUntil(new \DateTimeImmutable('2026-12-15T11:30:00Z'), WaitReason::SourceBusy, new \DateTimeImmutable('2026-12-15T10:05:00Z'));
+
+        self::assertTrue($read->waitsStill(new \DateTimeImmutable('2026-12-15T11:29:59Z')));
+        self::assertFalse($read->waitsStill(new \DateTimeImmutable('2026-12-15T11:30:00Z')));
+    }
+
+    #[Test]
+    public function a_waiting_read_stalls_only_ten_minutes_after_the_moment_it_resumes(): void
+    {
+        $read = self::running();
+        $read->waitUntil(new \DateTimeImmutable('2026-12-15T13:00:00Z'), WaitReason::SourceBusy, new \DateTimeImmutable('2026-12-15T10:05:00Z'));
+
+        self::assertFalse($read->hasStalled(new \DateTimeImmutable('2026-12-15T13:10:00Z')));
+        self::assertTrue($read->hasStalled(new \DateTimeImmutable('2026-12-15T13:10:01Z')));
+    }
+
+    #[Test]
+    public function a_waiting_read_taken_over_fails_and_resumes_nowhere(): void
+    {
+        $read = self::running();
+        $read->waitUntil(new \DateTimeImmutable('2026-12-15T13:00:00Z'), WaitReason::SourceBusy, new \DateTimeImmutable('2026-12-15T10:05:00Z'));
+        $read->failed('stalled', new \DateTimeImmutable('2026-12-15T13:10:01Z'));
+
+        self::assertSame(ReadState::Failed, $read->state());
+        self::assertNull($read->resumesAt());
+        self::assertNull($read->waitReason());
+        self::assertFalse($read->hasStalled(new \DateTimeImmutable('2026-12-15T14:00:00Z')));
+    }
+
+    #[Test]
+    public function only_a_running_read_waits(): void
+    {
+        $this->expectException(ReadFinished::class);
+        $this->expectExceptionMessage(\sprintf('Library read %s is not running.', self::ID));
+
+        self::queued()->waitUntil(new \DateTimeImmutable('2026-12-15T13:00:00Z'), WaitReason::SourceBusy, new \DateTimeImmutable('2026-12-15T10:05:00Z'));
+    }
+
+    #[Test]
+    public function a_finished_read_does_not_wait(): void
+    {
+        $read = self::running();
+        $read->failed('source_error', new \DateTimeImmutable('2026-12-15T10:02:00Z'));
+
+        $this->expectException(ReadFinished::class);
+        $this->expectExceptionMessage(\sprintf('Library read %s is finished already.', self::ID));
+        $read->waitUntil(new \DateTimeImmutable('2026-12-15T13:00:00Z'), WaitReason::SourceBusy, new \DateTimeImmutable('2026-12-15T10:05:00Z'));
+    }
+
+    #[Test]
+    public function a_waiting_read_is_not_done_before_a_step_runs_it_again(): void
+    {
+        $read = self::running();
+        $read->waitUntil(new \DateTimeImmutable('2026-12-15T13:00:00Z'), WaitReason::SourceBusy, new \DateTimeImmutable('2026-12-15T10:05:00Z'));
+
+        $this->expectException(ReadFinished::class);
+        $read->done(new \DateTimeImmutable('2026-12-15T10:06:00Z'));
     }
 
     private static function running(): LibraryRead

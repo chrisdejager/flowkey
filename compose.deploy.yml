@@ -33,6 +33,12 @@ services:
         required: false
     environment: &php-environment
       DATABASE_URL: "postgresql://flowkey:${DB_PASSWORD:-flowkey}@db:5432/flowkey?charset=utf8"
+      # A library read calls the source only while all calls of the last 24 hours stay under this (CallBudget), so the
+      # rest of the daily quota stays free for her own actions. The worker's reads use it, and php's
+      # flowkey:library:read. Tunable without a commit in the repo's one .env on the server (docs/deploy.md).
+      SPOTIFY_READ_CEILING: "${SPOTIFY_READ_CEILING:-600}"
+      # A read waiting for that budget goes on once there is room for this many calls again.
+      SPOTIFY_READ_RESUME_MARGIN: "${SPOTIFY_READ_RESUME_MARGIN:-50}"
     # The entrypoint migrates and seeds before PHP-FPM listens; nginx and the worker wait for that.
     healthcheck:
       test: ["CMD-SHELL", "php -r 'exit(@fsockopen(\"127.0.0.1\", 9000) ? 0 : 1);'"]
@@ -65,7 +71,14 @@ services:
     entrypoint: ["docker-php-entrypoint"]
     command: ["bin/console", "messenger:consume", "library_reads", "--time-limit=3600", "--memory-limit=128M", "-v"]
     env_file: *instance-settings
-    environment: *php-environment
+    environment:
+      <<: *php-environment
+      # At least a second between two calls to Spotify (CallPacer), on the worker only: a read of 10,000 playlists
+      # sent its calls back to back and Spotify blocked the app. Tunable without a commit in the repo's one .env on the
+      # server (docs/deploy.md); not in the instance file, which `environment:` overrides.
+      SPOTIFY_CALL_INTERVAL_MS: "${SPOTIFY_CALL_INTERVAL_MS:-1000}"
+      # On fakes only: the fake source's pace for a read (0; make e2e sets 1000, so a first read takes a while).
+      FAKE_SOURCE_CALL_INTERVAL_MS: "${FAKE_SOURCE_CALL_INTERVAL_MS:-0}"
     restart: unless-stopped
     stop_grace_period: 120s
     volumes:

@@ -13,11 +13,19 @@ interface LibraryReadRepository
     /** @throws UnknownLibraryRead */
     public function get(LibraryReadId $id): LibraryRead;
 
-    /** Stores a new read, unless another read of the user is queued or running: false then, and nothing is stored. */
+    /**
+     * The read as the database holds it now (not as this process last loaded it), its row locked until the transaction
+     * ends: another process may have finished it meanwhile (a request taking it over as stalled). Inside a transaction only.
+     *
+     * @throws UnknownLibraryRead
+     */
+    public function getLocked(LibraryReadId $id): LibraryRead;
+
+    /** Stores a new read, unless another read of the user is queued, running or waiting: false then, and nothing is stored. */
     public function add(LibraryRead $read): bool;
 
     /**
-     * The user's read that is queued or running, if any.
+     * The user's read that is queued, running or waiting, if any.
      *
      * @phpstan-impure
      */
@@ -29,5 +37,6 @@ interface LibraryReadRepository
     /** Whether a read of the user is done: her library has been read at least once. */
     public function hasFinishedOnce(UserId $user): bool;
 
+    /** A read saved done or failed keeps no listing of her playlists any more. */
     public function save(LibraryRead $read): void;
 }

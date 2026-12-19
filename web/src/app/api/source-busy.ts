@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { LibraryReadStatus } from './types';
 
 const MINUTE_MS = 60_000;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -15,8 +16,7 @@ export function retryAtOf(failure: unknown): Date | null {
   if (typeof body !== 'object' || body === null || !('error' in body) || body.error !== 'source_unavailable' || !('retryAt' in body) || typeof body.retryAt !== 'string') {
     return null;
   }
-  const retryAt = new Date(body.retryAt);
-  return Number.isNaN(retryAt.getTime()) ? null : retryAt;
+  return momentOf(body.retryAt);
 }
 
 /**
@@ -25,6 +25,28 @@ export function retryAtOf(failure: unknown): Date | null {
  */
 export function limitedText(retryAt: Date, now: Date = new Date()): string {
   return `Spotify is limiting Flowkey right now; try again after ${momentText(retryAt, now)}.`;
+}
+
+/**
+ * What the header says while a library read waits: why (Spotify asks Flowkey to wait, or the reads used their daily
+ * budget) and when it goes on, on her clock as `limitedText` names it; null for a read that does not wait, or none (no
+ * answer yet).
+ */
+export function waitingText(read: LibraryReadStatus | null, now: Date = new Date()): string | null {
+  if (read?.state !== 'waiting' || read.resumesAt === null) {
+    return null;
+  }
+  const resumesAt = momentOf(read.resumesAt);
+  if (resumesAt === null) {
+    return null;
+  }
+  const why = read.waitReason === 'budget' ? 'Daily Spotify budget used' : 'Spotify asks Flowkey to wait';
+  return `${why}; reading goes on at ${momentText(resumesAt, now)}.`;
+}
+
+function momentOf(iso: string): Date | null {
+  const moment = new Date(iso);
+  return Number.isNaN(moment.getTime()) ? null : moment;
 }
 
 function momentText(at: Date, now: Date): string {

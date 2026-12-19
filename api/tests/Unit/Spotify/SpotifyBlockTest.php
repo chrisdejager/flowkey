@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Spotify;
 
+use App\Shared\Application\ActingUser;
 use App\Shared\Application\SourceBusy;
+use App\Shared\Infrastructure\CallBudget;
 use App\Spotify\SpotifyBlock;
+use App\Tests\Support\InMemorySourceCalls;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -22,9 +25,11 @@ final class SpotifyBlockTest extends TestCase
     private ArrayAdapter $cache;
     private MockClock $clock;
     private TestHandler $log;
+    private InMemorySourceCalls $calls;
 
     protected function setUp(): void
     {
+        $this->calls = new InMemorySourceCalls();
         $this->clock = new MockClock('2026-12-19T12:14:56.500000+00:00');
         $this->cache = new ArrayAdapter(clock: $this->clock);
         $this->log = new TestHandler();
@@ -53,8 +58,19 @@ final class SpotifyBlockTest extends TestCase
             self::assertSame('Spotify blocks Flowkey until 2026-12-19T13:14:57+00:00: GET /v1/me/playlists is not sent.', $busy->getMessage());
         }
         self::assertSame(['spotify.blocked', 'spotify.call_skipped'], array_map(static fn ($record): string => $record->message, $this->log->getRecords()));
-        self::assertSame(['until' => '2026-12-19T13:14:57+00:00', 'seconds' => 3600, 'default' => false], $this->log->getRecords()[0]->context);
+        self::assertSame(['until' => '2026-12-19T13:14:57+00:00', 'seconds' => 3600, 'default' => false, 'calls_in_window' => 0], $this->log->getRecords()[0]->context);
         self::assertSame(['call' => 'GET /v1/me/playlists', 'blocked_until' => '2026-12-19T13:14:57+00:00'], $this->log->getRecords()[1]->context);
+    }
+
+    #[Test]
+    public function a_block_logs_how_many_calls_flowkey_sent_in_the_last_24_hours_spotify_s_real_quota(): void
+    {
+        $this->calls->record(new \DateTimeImmutable('2026-12-18T12:00:00+00:00'), new \DateTimeImmutable('2026-12-18T00:00:00+00:00'));
+        $this->calls->record(new \DateTimeImmutable('2026-12-19T12:07:48+00:00'), new \DateTimeImmutable('2026-12-18T00:00:00+00:00'), 851);
+
+        $this->block()->answered($this->response(429, '73503'));
+
+        self::assertSame(851, $this->log->getRecords()[0]->context['calls_in_window']);
     }
 
     #[Test]
@@ -139,7 +155,7 @@ final class SpotifyBlockTest extends TestCase
             self::assertSame(1, $busy->retryAfterSeconds);
             self::assertEquals(new \DateTimeImmutable('2026-12-19T12:15:27+00:00'), $busy->retryAt);
         }
-        self::assertSame(['until' => '2026-12-19T12:15:27+00:00', 'seconds' => 30, 'default' => true], $this->log->getRecords()[0]->context);
+        self::assertSame(['until' => '2026-12-19T12:15:27+00:00', 'seconds' => 30, 'default' => true, 'calls_in_window' => 0], $this->log->getRecords()[0]->context);
         $this->clock->sleep(0.5);
         $this->block()->check('GET /v1/me');
     }
@@ -163,7 +179,7 @@ final class SpotifyBlockTest extends TestCase
 
         $this->clock->sleep(60);
         $this->block()->check('GET /v1/me');
-        self::assertSame(['until' => '2026-12-19T12:15:56+00:00', 'seconds' => 60, 'default' => false], $this->log->getRecords()[0]->context);
+        self::assertSame(['until' => '2026-12-19T12:15:56+00:00', 'seconds' => 60, 'default' => false, 'calls_in_window' => 0], $this->log->getRecords()[0]->context);
     }
 
     /** @return iterable<string, array{int, string|null}> */
@@ -188,7 +204,9 @@ final class SpotifyBlockTest extends TestCase
 
     private function block(): SpotifyBlock
     {
-        return new SpotifyBlock($this->cache, $this->clock, new Logger('test', [$this->log]));
+        $logger = new Logger('test', [$this->log]);
+
+        return new SpotifyBlock($this->cache, $this->clock, $logger, new CallBudget($this->calls, new ActingUser(), $this->clock, $logger, 600, 50));
     }
 
     private function response(int $status, ?string $retryAfter): ResponseInterface

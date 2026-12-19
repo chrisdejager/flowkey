@@ -92,7 +92,8 @@ final class StoresTest extends TestCase
                     }
                 ],
                 "tracks": [],
-                "likedSongs": []
+                "likedSongs": [],
+                "busyUntil": null
             }
 
             JSON, file_get_contents($path));

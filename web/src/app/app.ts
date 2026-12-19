@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, untracked
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRouteSnapshot, NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
+import { waitingText } from './api/source-busy';
 import { IndexStore } from './index/index.store';
 import { PlayerBarComponent } from './player/player-bar.component';
 import { SessionStore } from './session/session.store';
@@ -20,12 +21,16 @@ import { SessionStore } from './session/session.store';
         <a class="brand" routerLink="/">Flowkey</a>
         <div class="actions">
           @if (index.error(); as failure) {
-            <span class="alert" role="alert">
-              Could not refresh the index.
-              @if (failure.requestId; as requestId) {
-                Request id: {{ requestId }}
-              }
-            </span>
+            @if (failure.kind === 'read') {
+              <span class="alert" role="alert">Reading your library did not work.</span>
+            } @else {
+              <span class="alert" role="alert">
+                Could not refresh the index.
+                @if (failure.requestId; as requestId) {
+                  Request id: {{ requestId }}
+                }
+              </span>
+            }
           }
           @if (index.status(); as status) {
             <span class="muted mono sub index">Index: {{ status.withKeyAndBpm | number }} of {{ status.tracks | number }} tracks with key/BPM</span>
@@ -33,14 +38,21 @@ import { SessionStore } from './session/session.store';
           <a class="btn" routerLink="/labels" [queryParams]="labelsFrom() === null ? null : { from: labelsFrom() }">Labels</a>
           @if (index.refreshing()) {
             @let total = index.read()?.playlistsTotal ?? null;
-            @if (total !== null) {
+            @if (waiting(); as waiting) {
+              <span class="muted sub reading" aria-live="polite">{{ waiting }}</span>
+              @if (total !== null) {
+                <progress [max]="total || 1" [value]="total === 0 ? 1 : index.read()?.playlistsDone" aria-label="Playlists read"></progress>
+              }
+            } @else if (total !== null) {
               <span class="muted sub reading" aria-live="polite">Reading {{ index.read()?.playlistsDone | number }} of {{ total | number }} playlists</span>
               <progress [max]="total || 1" [value]="total === 0 ? 1 : index.read()?.playlistsDone" aria-label="Playlists read"></progress>
+            } @else if (listing(); as read) {
+              <span class="muted sub reading" aria-live="polite">Listing your playlists: {{ read.playlistsListed | number }}</span>
             } @else {
               <span class="muted sub reading" aria-live="polite">Reading your library…</span>
             }
           }
-          <button type="button" class="btn" [disabled]="index.refreshing()" (click)="index.refresh()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg> Refresh</button>
+          <button type="button" class="btn" [disabled]="index.refreshing()" (click)="index.refresh()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg> {{ index.error()?.kind === 'read' ? 'Try again' : 'Refresh' }}</button>
           @if (session.me(); as me) {
             <span class="muted sub account">Signed in as {{ me.name }}</span>
             <button type="button" class="btn ghost" (click)="logOut()">Log out</button>
@@ -76,16 +88,23 @@ export class App {
     ),
     { initialValue: { playlistId: null, from: null, bare: true } },
   );
+  /** The read she follows while it runs (it lists her playlists until its total is known); null while queued. */
+  protected readonly listing = computed(() => {
+    const read = this.index.read();
+    return read?.state === 'running' ? read : null;
+  });
+  /** While Spotify asks the read she follows to wait: until when, in place of how far it is. */
+  protected readonly waiting = computed(() => waitingText(this.index.read()));
   /** The playlist whose set screen is open, null on any other screen: pins the player bar. */
   protected readonly openSet = computed(() => this.screen().playlistId);
   /** The playlist Labels leads back to: the open set screen, or the one the labels screen was opened from (?from=). */
   protected readonly labelsFrom = computed(() => this.screen().playlistId ?? this.screen().from);
 
   constructor() {
-    // The header's index status once she is known with a ready library: before that every API call but /api/me
-    // answers 401, and while her library is read the first time the count means nothing yet.
+    // The header's index status and her latest read once she is known: before that every API call but /api/me
+    // answers 401. Her first read after her first login is followed from here, while she works.
     effect(() => {
-      if (this.session.me()?.library === 'ready') {
+      if (this.session.me() !== null) {
         untracked(() => void this.index.load());
       }
     });
@@ -99,7 +118,7 @@ export class App {
 
 /**
  * The :playlistId of the deepest active route (only the set screen has one), its ?from= (only the labels screen reads
- * it), and whether it is a bare screen (login, reading: app.routes.ts).
+ * it), and whether it is a bare screen (login: app.routes.ts).
  */
 function screenOf(root: ActivatedRouteSnapshot): { readonly playlistId: string | null; readonly from: string | null; readonly bare: boolean } {
   let route = root;

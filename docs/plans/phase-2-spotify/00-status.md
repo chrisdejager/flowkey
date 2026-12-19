@@ -9,11 +9,14 @@ Mode: autopilot (since 2026-12-15). Slices on the session branch `claude/modest-
 needs Chris's go-ahead in a cloud session).
 
 ## Resume here
-**Next: follow-up slice F2 (pacing and waiting)** of [05-followup-large-libraries.md](05-followup-large-libraries.md),
-autopilot, then F3 and F4 (*Follow-up slices*). F1 done 2026-12-19 (review fixes in, full run green on `95476e3`) and
-on its way to `main`: after its deploy, read the first `spotify.call` 429 lines for `retry_after` (missing = Spotify
-sent none, so the 30 s default) and `spotify.blocked`, to learn whether `QUOTA_EXCEEDED` is a short window or a daily
-quota (the plan's *Open*).
+**Next: the pull request of F2–F5 to `main`** (branch `phase-2-spotify/large-libraries`; deploy when no read runs,
+F3's *Known gaps*; after the deploy, `SPOTIFY_READ_CEILING` can be tuned in the server's shared `.env` from
+`calls_in_window` of the next `spotify.blocked`, `docs/debugging.md`, *The daily budget*). F5 done 2026-12-19: reads
+stop when all calls to Spotify in the last 24 hours reach 600 and wait for room ("Daily Spotify budget used; reading
+goes on at HH:MM."); her own actions are never held back by it. F4 done 2026-12-19: no waiting screen, she lands in the picker at once and it fills as the read goes on; the picker is paged
+and searched by the server (the first 20 and "More"); a failed read shows in the header with "Try again"; the header
+asks rarely while a read waits. F3 done 2026-12-19: a read lists her playlists once and reads on from that listing.
+F2 done 2026-12-19: pacing (1 s on the worker) and the read that waits in the queue. F1 merged into `main` (PR 31) and deployed 2026-12-19.
 
 Gates 1–4 approved. Slices 1–8 done, plus the pcntl follow-up and the preview's greyed-rows playlist. Closing review
 done (2026-12-16, approve with minor findings; Chris's answers in *Decisions*) and its fixes in
@@ -44,8 +47,10 @@ describes the phase's architecture. Left to close the phase:
      replaced (an export of her real playlists, also in the history: her consent, or made-up data and a clean history),
      a README for others (each self-hoster brings their own Spotify app: Development Mode allows 5 users), a secrets
      scan of the history.
-   - **Demo**: a public demo on the VPS, on fakes with made-up data, of the latest version; `flowkey.chrisdejager.nl`
-     stays for invitees. Open: domain, `main` or the latest release, a nightly reset.
+   - **Demo**: a public demo on the VPS, on fakes with made-up data; `flowkey.chrisdejager.nl` stays for invitees.
+     Chris, 2026-12-19: `demo-flowkey.chrisdejager.nl`, deployed from the latest release tag (no tags exist yet: a
+     release workflow comes with it), one shared demo reset every night. Chris, 2026-12-19: semver from `v0.1.0`,
+     the first release after F4 and the made-up data.
    - **Player sync on focus**: when the window gets focus back, read once what Spotify plays and update the bar (no
      polling; changes the "one-way remote control" rule in AGENTS.md). Open: a track not in the library (proposal: its
      title and artist from Spotify, "Not in your library"), and whether a known playlist opens.
@@ -70,9 +75,11 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 
 ## Follow-up slices (large libraries, `05-followup-large-libraries.md`)
 - [x] F1. See the block — [log](slices/f1-see-the-block.md)
-- [ ] F2. Pacing and waiting
-- [ ] F3. One listing per read
-- [ ] F4. Work during the read
+- [x] F2. Pacing and waiting — [log](slices/f2-pacing-and-waiting.md)
+- [x] F3. One listing per read — [log](slices/f3-one-listing-per-read.md)
+- [x] F4. Work during the read — [log](slices/f4-work-during-the-read.md)
+- [x] F5. Daily call budget for reads — plan addition [06-followup-daily-budget.md](06-followup-daily-budget.md),
+  approved 2026-12-19 — [log](slices/f5-daily-budget.md)
 
 ## Gate 1 inputs (Chris, 2026-12-10)
 1. Two users log in, each with their own Spotify account: Chris and her, on the `main` environment
@@ -145,6 +152,16 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
   in), still on every preview (fakes, no login gate); the test-data banner says it is a sample library and that
   `flowkey.chrisdejager.nl` runs on her Spotify; `spike/` is removed (findings stay in `spike.md`); the source
   playlist's card head keeps "N tracks" counting every entry, the number Spotify shows.
+- 2026-12-19 (Chris): follow-up slices F2–F4 go together on branch `phase-2-spotify/large-libraries`, one pull request
+  to `main` after F4; PR 31 (F1) stays on its own.
+- 2026-12-19 (Chris, F4 review): the picker (its list and its search hits) follows her library's order, Spotify's
+  listing, as she works most with her recent sets; each read keeps every listed playlist's place
+  (`playlist.source_position`), a playlist no longer listed keeps its last place.
 
 ## Assumptions and open questions
+- Assumption (orchestrator, F5 review, 2026-12-19, reversible): a read waiting for its daily budget goes on once the
+  window has room for `SPOTIFY_READ_RESUME_MARGIN` (50) calls, not at the first call that leaves it; and a paged list a
+  read started (items, Liked songs) finishes past the ceiling, only its first page is checked. Why: room coming back a
+  call at a time made a list restart from page 1 on every try and never finish. Overshoot: at most one list, well
+  inside the room above the ceiling.
 - Open (Chris): basic auth for the previews only — per-environment auth in compose-deploy, or previews stay public (*Resume here*, 3).

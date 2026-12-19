@@ -196,10 +196,11 @@ preview: preview-images ## Build and start the preview build locally (keeps its 
 	@echo "Flowkey preview: http://localhost:$${FLOWKEY_PREVIEW_PORT:-8090}"
 
 # Every run starts from an empty preview (its volumes removed: no user, no index) and the fake source reset to the
-# fixtures, so the flows log in for the first time, wait out the reading screen, and the insert flow finds the
-# fixture state. E2E_ARGS goes to Playwright, e.g. make e2e E2E_ARGS='--grep insert'.
+# fixtures, so the first flow logs in for the first time and watches the picker fill while the worker reads (paced
+# at a call a second, FAKE_SOURCE_CALL_INTERVAL_MS), and the insert flow finds the fixture state. E2E_ARGS goes to
+# Playwright, e.g. make e2e E2E_ARGS='--grep insert'.
 e2e: preview-images ## End-to-end tests (Playwright, Chromium) against the local preview build, from an empty preview and the fixture state
 	$(PREVIEW) down --volumes
-	$(PREVIEW) up -d --wait
+	FAKE_SOURCE_CALL_INTERVAL_MS=1000 $(PREVIEW) up -d --wait
 	$(PREVIEW) exec php bin/console flowkey:fake-source:seed ../fixtures/exportify-sample
 	$(PREVIEW) run --rm e2e npx playwright test $(E2E_ARGS)

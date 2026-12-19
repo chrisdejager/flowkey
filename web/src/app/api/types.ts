@@ -1,12 +1,18 @@
 /** The response and command types of the Flowkey API (the controllers in api/src/<Context>/UI/Http). */
 
-/** One line of GET /api/playlists. */
+/** One playlist of GET /api/playlists. */
 export interface PlaylistSummary {
   readonly id: string;
   readonly name: string;
   readonly trackCount: number;
   /** She owns it or collaborates on it and it holds only tracks, so Flowkey may insert and remove. */
   readonly editable: boolean;
+}
+
+/** GET /api/playlists: a page of her playlists (in her library's order, those that match `q`), and how many match in all. */
+export interface PlaylistPage {
+  readonly items: readonly PlaylistSummary[];
+  readonly total: number;
 }
 
 /** GET /api/playlists/{id}: one playlist with every item. */
@@ -210,27 +216,37 @@ export interface IndexStatus {
   readonly withKeyAndBpm: number;
 }
 
-/** GET /api/me: who is logged in (else 401 not_logged_in), whether this runs on test data, and whether her library was read once. */
+/** GET /api/me: who is logged in (else 401 not_logged_in) and whether this runs on test data. */
 export interface Me {
   readonly name: string;
   /** The app runs on the fake source: the test-data banner shows. */
   readonly testData: boolean;
-  /** `reading` until her first library read is done: the reading screen shows until then. */
-  readonly library: 'reading' | 'ready';
 }
 
 /** GET /api/sync: her latest library read (404 before the first). */
 export interface LibraryReadStatus {
-  /** A read that stalled (its worker died) comes as failed with error `stalled`: "Try again" takes it over. */
-  readonly state: 'queued' | 'running' | 'done' | 'failed';
+  /**
+   * A read that stalled (its worker died) comes as failed with error `stalled`: "Try again" takes it over. A read
+   * Spotify asked to wait, or one whose daily budget is used, is `waiting` until `resumesAt`, then goes on by itself.
+   */
+  readonly state: 'queued' | 'running' | 'waiting' | 'done' | 'failed';
   /** How many of her playlists are read: the first n of the listing. */
   readonly playlistsDone: number;
-  /** All her playlists; null until the read listed them. */
+  /** All her playlists; null until the read's listing of them is whole. */
   readonly playlistsTotal: number | null;
+  /** How many of her playlists the read has listed so far: it lists them once, page by page, before it reads them. */
+  readonly playlistsListed: number;
   /** Whether her Liked songs are read: the last part of a read. */
   readonly likedSongs: boolean;
   /** ISO 8601 in UTC, set once the read is done or failed. */
   readonly finishedAt: string | null;
   /** Why it failed: `source_error`, `source_busy`, `stalled` or `login_required` (waitsForLogin); null unless failed. */
   readonly error: string | null;
+  /** ISO 8601 in UTC: when a waiting read goes on (Spotify's Retry-After, or room in the reads' budget); null unless waiting. */
+  readonly resumesAt: string | null;
+  /**
+   * Why a waiting read waits: Spotify asked Flowkey to wait (`source_busy`), or the reads used their share of the day's
+   * calls to Spotify (`budget`), which keeps the rest free for her own actions; null unless waiting.
+   */
+  readonly waitReason: 'source_busy' | 'budget' | null;
 }

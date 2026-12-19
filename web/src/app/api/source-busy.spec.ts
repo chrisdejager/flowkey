@@ -1,5 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { limitedText, retryAtOf } from './source-busy';
+import { LibraryReadStatus } from './types';
+import { limitedText, retryAtOf, waitingText } from './source-busy';
 
 describe('retryAtOf', () => {
   it('is the moment a busy source named', () => {
@@ -48,6 +49,53 @@ describe('limitedText', () => {
     vi.setSystemTime(new Date(2026, 11, 20, 9, 0, 0));
     try {
       expect(limitedText(new Date(2026, 11, 20, 14, 30, 0))).toBe('Spotify is limiting Flowkey right now; try again after 14:30.');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('waitingText', () => {
+  const now = new Date(2026, 11, 19, 12, 15, 0);
+  const read = (state: LibraryReadStatus['state'], resumesAt: string | null, waitReason: LibraryReadStatus['waitReason'] = state === 'waiting' ? 'source_busy' : null): LibraryReadStatus => ({
+    state,
+    playlistsDone: 120,
+    playlistsTotal: 10000,
+    playlistsListed: 10000,
+    likedSongs: false,
+    finishedAt: null,
+    error: null,
+    resumesAt,
+    waitReason,
+  });
+
+  it('says until when Spotify asks a read to wait, on her clock', () => {
+    expect(waitingText(read('waiting', new Date(2026, 11, 19, 14, 30, 0).toISOString()), now)).toBe('Spotify asks Flowkey to wait; reading goes on at 14:30.');
+    expect(waitingText(read('waiting', new Date(2026, 11, 19, 14, 30, 1).toISOString()), now)).toBe('Spotify asks Flowkey to wait; reading goes on at 14:31.');
+  });
+
+  it('says when a read that used its daily budget goes on', () => {
+    expect(waitingText(read('waiting', new Date(2026, 11, 19, 14, 30, 1).toISOString(), 'budget'), now)).toBe('Daily Spotify budget used; reading goes on at 14:31.');
+    expect(waitingText(read('waiting', new Date(2026, 11, 20, 12, 7, 49).toISOString(), 'budget'), now)).toBe('Daily Spotify budget used; reading goes on at 12:08 on 20 Dec.');
+  });
+
+  it('adds the date when the read goes on another day', () => {
+    expect(waitingText(read('waiting', new Date(2026, 11, 20, 8, 0, 0).toISOString()), now)).toBe('Spotify asks Flowkey to wait; reading goes on at 08:00 on 20 Dec.');
+  });
+
+  it('is null for a read that does not wait, or names no moment, and before the first answer', () => {
+    expect(waitingText(null, now)).toBeNull();
+    expect(waitingText(read('running', null), now)).toBeNull();
+    expect(waitingText(read('running', '2026-12-19T13:30:00Z'), now)).toBeNull();
+    expect(waitingText(read('waiting', null), now)).toBeNull();
+    expect(waitingText(read('waiting', 'soon'), now)).toBeNull();
+  });
+
+  it('compares with the time now unless told otherwise', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date(2026, 11, 20, 9, 0, 0));
+    try {
+      expect(waitingText(read('waiting', new Date(2026, 11, 20, 14, 30, 0).toISOString()))).toBe('Spotify asks Flowkey to wait; reading goes on at 14:30.');
     } finally {
       vi.useRealTimers();
     }

@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { IndexStore, READ_POLL_MS } from './index.store';
+import { IndexStore, READ_POLL_MS, WAITING_POLL_MS, readPollMs } from './index.store';
 
 describe('IndexStore', () => {
   let store: IndexStore;
@@ -83,15 +83,15 @@ describe('IndexStore', () => {
     expect(store.refreshing()).toBe(false);
   });
 
-  it('shows no error for a read that failed before she came', async () => {
+  it('shows a read that failed before she came, so she can try again (her first read too)', async () => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
     const loading = store.load();
     http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1 });
     await tick();
-    http.expectOne('/api/sync').flush(read('failed', 'source_error'));
+    http.expectOne('/api/sync').flush(read('failed', 'stalled'));
     await loading;
 
-    expect(store.error()).toBeNull();
+    expect(store.error()).toEqual({ kind: 'read' });
     expect(store.refreshing()).toBe(false);
     expect(navigate).not.toHaveBeenCalled();
   });
@@ -124,6 +124,60 @@ describe('IndexStore', () => {
     expect(store.refreshing()).toBe(false);
     expect(store.read()).toBeNull();
     expect(store.refreshes()).toBe(1);
+  });
+
+  it('follows a read that waits for Spotify as one on its way', async () => {
+    const waiting = { ...read('waiting', null, 120, 10000), resumesAt: '2026-12-19T14:30:00Z' };
+    vi.useFakeTimers();
+    try {
+      const loading = store.load();
+      http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1 });
+      await vi.advanceTimersByTimeAsync(0);
+      http.expectOne('/api/sync').flush(waiting);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(store.refreshing()).toBe(true);
+      expect(store.read()).toEqual(waiting);
+      await vi.advanceTimersByTimeAsync(READ_POLL_MS);
+      http.expectOne('/api/sync').flush(waiting);
+      await vi.advanceTimersByTimeAsync(READ_POLL_MS);
+      http.expectOne('/api/sync').flush(read('done', null, 10000, 10000));
+      await vi.advanceTimersByTimeAsync(0);
+      http.expectOne('/api/index').flush({ tracks: 5, withKeyAndBpm: 5 });
+      await loading;
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(store.refreshing()).toBe(false);
+    expect(store.error()).toBeNull();
+    expect(store.refreshes()).toBe(1);
+  });
+
+  it('asks after a read that waits for Spotify rarely: once a minute, or at the moment it goes on', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-19T12:00:00Z') });
+    const waiting = { ...read('waiting', null, 120, 10000), resumesAt: '2026-12-19T14:30:00Z' };
+    try {
+      const loading = store.load();
+      http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1 });
+      await vi.advanceTimersByTimeAsync(0);
+      http.expectOne('/api/sync').flush(waiting);
+      await vi.advanceTimersByTimeAsync(WAITING_POLL_MS - 1);
+      http.expectNone('/api/sync');
+      await vi.advanceTimersByTimeAsync(1);
+      http.expectOne('/api/sync').flush({ ...waiting, resumesAt: '2026-12-19T12:01:20Z' });
+      await vi.advanceTimersByTimeAsync(20_000 - 1);
+      http.expectNone('/api/sync');
+      await vi.advanceTimersByTimeAsync(1);
+      http.expectOne('/api/sync').flush(read('running', null, 121, 10000));
+      await vi.advanceTimersByTimeAsync(READ_POLL_MS);
+      http.expectOne('/api/sync').flush(read('done', null, 10000, 10000));
+      await vi.advanceTimersByTimeAsync(0);
+      http.expectOne('/api/index').flush({ tracks: 5, withKeyAndBpm: 5 });
+      await loading;
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('does not follow a read twice when a refresh started while it loaded', async () => {
@@ -197,7 +251,7 @@ describe('IndexStore', () => {
     http.expectOne('/api/sync').flush(read('failed', 'source_error'));
     await refreshing;
 
-    expect(store.error()).toEqual({ requestId: null });
+    expect(store.error()).toEqual({ kind: 'read' });
     expect(store.refreshing()).toBe(false);
     expect(store.refreshes()).toBe(0);
     expect(store.read()).toBeNull();
@@ -222,7 +276,7 @@ describe('IndexStore', () => {
     http.expectOne('/api/commands/refresh-index').flush({ error: 'boom', requestId: 'r-7' }, { status: 500, statusText: 'Server Error' });
     await refreshing;
 
-    expect(store.error()).toEqual({ requestId: 'r-7' });
+    expect(store.error()).toEqual({ kind: 'request', requestId: 'r-7' });
     expect(store.refreshing()).toBe(false);
     expect(store.refreshes()).toBe(0);
   });
@@ -235,5 +289,43 @@ describe('IndexStore', () => {
     void store.refresh();
     expect(store.error()).toBeNull();
     http.expectOne('/api/commands/refresh-index');
+  });
+
+  describe('readPollMs', () => {
+    const now = Date.parse('2026-12-19T12:00:00Z');
+    const waitingUntil = (resumesAt: string | null): Parameters<typeof readPollMs>[0] => ({
+      state: 'waiting',
+      playlistsDone: 0,
+      playlistsTotal: null,
+      playlistsListed: 0,
+      likedSongs: false,
+      finishedAt: null,
+      error: null,
+      resumesAt,
+      waitReason: 'source_busy',
+    });
+
+    it('asks every 2 s while a read is queued or runs', () => {
+      expect(readPollMs({ ...waitingUntil(null), state: 'running' }, now)).toBe(2000);
+      expect(readPollMs({ ...waitingUntil('2026-12-19T15:00:00Z'), state: 'queued' }, now)).toBe(2000);
+    });
+
+    it('asks once a minute while a read waits long', () => {
+      expect(WAITING_POLL_MS).toBe(60_000);
+      expect(readPollMs(waitingUntil('2026-12-19T15:00:00Z'), now)).toBe(60_000);
+      expect(readPollMs(waitingUntil('2026-12-19T12:01:00Z'), now)).toBe(60_000);
+    });
+
+    it('asks at the moment a read goes on when that comes sooner, and every 2 s once it is past', () => {
+      expect(readPollMs(waitingUntil('2026-12-19T12:00:59.999Z'), now)).toBe(59_999);
+      expect(readPollMs(waitingUntil('2026-12-19T12:00:02.001Z'), now)).toBe(2001);
+      expect(readPollMs(waitingUntil('2026-12-19T12:00:01Z'), now)).toBe(2000);
+      expect(readPollMs(waitingUntil('2026-12-19T11:59:00Z'), now)).toBe(2000);
+    });
+
+    it('asks once a minute while a read waits without a moment it can read', () => {
+      expect(readPollMs(waitingUntil(null), now)).toBe(60_000);
+      expect(readPollMs(waitingUntil('soon'), now)).toBe(60_000);
+    });
   });
 });

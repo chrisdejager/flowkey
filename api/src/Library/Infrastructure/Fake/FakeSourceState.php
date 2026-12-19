@@ -8,7 +8,8 @@ use App\Library\Application\Port\OtherEntryKind;
 
 /**
  * Everything the fake source holds, in the shape it is stored in (JsonFileFakeSourceStore): her playlists, her Liked
- * songs and the details of every track in them. Seeded from the fixtures by ExportifyImporter.
+ * songs and the details of every track in them. Seeded from the fixtures by ExportifyImporter. $busyUntil is its busy
+ * mode (flowkey:fake-source:busy): until then every call is busy, as Spotify is while it blocks Flowkey.
  */
 final readonly class FakeSourceState
 {
@@ -17,7 +18,8 @@ final readonly class FakeSourceState
      * @param list<FakeTrack>    $tracks
      * @param list<FakeItem>     $likedSongs
      */
-    public function __construct(public array $playlists, public array $tracks = [], public array $likedSongs = [])
+    public function __construct(public array $playlists, public array $tracks = [], public array $likedSongs = [],
+        public ?\DateTimeImmutable $busyUntil = null)
     {
         $byId = [];
         foreach ($tracks as $track) {
@@ -49,7 +51,14 @@ final readonly class FakeSourceState
             array_map(static fn (FakePlaylist $old): FakePlaylist => $old->id === $playlist->id ? $playlist : $old, $this->playlists),
             $this->tracks,
             $this->likedSongs,
+            $this->busyUntil,
         );
+    }
+
+    /** This state, busy until $until (null: not busy). */
+    public function withBusyUntil(?\DateTimeImmutable $until): self
+    {
+        return new self($this->playlists, $this->tracks, $this->likedSongs, $until);
     }
 
     public function hasTrack(string $id): bool
@@ -66,7 +75,8 @@ final readonly class FakeSourceState
      * @return array{
      *     playlists: list<array{id: string, name: string, editable: bool, snapshot: string, items: list<array{track: string, addedAt: string|null, other: string|null, by: string|null}>}>,
      *     tracks: list<array{id: string, title: string, artists: list<string>, durationMs: int, isrc: string|null, released: string|null, key: string|null, bpm: float|null}>,
-     *     likedSongs: list<array{track: string, addedAt: string|null, other: string|null, by: string|null}>
+     *     likedSongs: list<array{track: string, addedAt: string|null, other: string|null, by: string|null}>,
+     *     busyUntil: string|null
      * }
      */
     public function toArray(): array
@@ -90,6 +100,7 @@ final readonly class FakeSourceState
                 'bpm' => $track->bpm,
             ], $this->tracks),
             'likedSongs' => array_map(self::itemToArray(...), $this->likedSongs),
+            'busyUntil' => $this->busyUntil?->format(\DATE_ATOM),
         ];
     }
 
@@ -118,7 +129,19 @@ final readonly class FakeSourceState
                 self::nullableFloat($track, 'bpm'),
             ), self::list($data, 'tracks')),
             array_map(self::itemFromArray(...), self::list($data, 'likedSongs')),
+            self::busyUntil($data),
         );
+    }
+
+    /** A state saved before the busy mode has none. */
+    private static function busyUntil(mixed $data): ?\DateTimeImmutable
+    {
+        $until = \is_array($data) && \array_key_exists('busyUntil', $data) ? self::nullableString($data, 'busyUntil') : null;
+        if (null === $until) {
+            return null;
+        }
+
+        return \DateTimeImmutable::createFromFormat(\DATE_ATOM, $until) ?: throw self::corrupt(\sprintf('busyUntil is not a moment: %s', $until));
     }
 
     /** @return array{track: string, addedAt: string|null, other: string|null, by: string|null} */

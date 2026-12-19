@@ -14,4 +14,10 @@ interface CommandBus
      * worker). A command returns nothing; exceptions from the handler come through as-is.
      */
     public function dispatch(object $command): void;
+
+    /**
+     * Queues the command for its transport, to be handled no sooner than $seconds from now (only ReadLibrary: the next
+     * step of a read that waits for the source). A delay already past is none.
+     */
+    public function dispatchAfter(object $command, int $seconds): void;
 }

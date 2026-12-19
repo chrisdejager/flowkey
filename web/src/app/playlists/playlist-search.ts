@@ -1,14 +1,3 @@
-import { PlaylistSummary } from '../api/types';
-
-/** Her playlists whose name contains the query, case-insensitive, in the order given. An empty query matches nothing. */
-export function matchPlaylists(playlists: readonly PlaylistSummary[], query: string): readonly PlaylistSummary[] {
-  const needle = query.trim().toLowerCase();
-  if (needle === '') {
-    return [];
-  }
-  return playlists.filter((playlist) => playlist.name.toLowerCase().includes(needle));
-}
-
 const RECENT_KEY = 'flowkey.recent-playlists';
 const RECENT_MAX = 10;
 

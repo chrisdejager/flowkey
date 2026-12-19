@@ -60,12 +60,37 @@ final class LibraryReadsTest extends DatabaseTestCase
         self::assertSame([['trigger' => 'first_login', 'state' => 'running']], $this->reads(), 'still moving');
 
         $this->connection()->executeStatement("UPDATE sync_run SET updated_at = date_trunc('second', now()) - interval '11 minutes'");
+        $this->connection()->executeStatement(<<<'SQL'
+            INSERT INTO sync_run_playlist (sync_run_id, n, source, external_id, name, snapshot_id, editable, items_known, track_count)
+            SELECT id, 0, 'fake', 'one', 'One', 's1', true, true, 1 FROM sync_run
+            SQL);
         $this->entityManager()->clear(); // a new request
         $this->queue('refresh');
 
         self::assertSame([['trigger' => 'first_login', 'state' => 'failed'], ['trigger' => 'refresh', 'state' => 'queued']], $this->reads());
         self::assertSame(['stalled'], $this->connection()->fetchFirstColumn("SELECT error FROM sync_run WHERE state = 'failed'"));
+        self::assertSame(0, $this->connection()->fetchOne('SELECT count(*) FROM sync_run_playlist'), 'the stalled read\'s listing goes with it');
         self::assertSame(2, Worker::queued(self::getContainer()));
+    }
+
+    #[Test]
+    public function a_waiting_read_goes_on_and_is_taken_over_only_ten_minutes_after_its_moment(): void
+    {
+        // Spotify asked Flowkey to wait until long after the read last moved: neither "Refresh" nor a login queues
+        // another read meanwhile; the waiting one goes on by itself.
+        $this->queue('first_login');
+        $this->connection()->executeStatement("UPDATE sync_run SET state = 'waiting', wait_reason = 'source_busy', started_at = date_trunc('second', now()) - interval '3 hours',
+            updated_at = date_trunc('second', now()) - interval '3 hours', resumes_at = date_trunc('second', now()) - interval '9 minutes'");
+        $this->queue('refresh');
+        $this->queue('first_login');
+        self::assertSame([['trigger' => 'first_login', 'state' => 'waiting']], $this->reads(), 'still waiting');
+
+        $this->connection()->executeStatement("UPDATE sync_run SET resumes_at = date_trunc('second', now()) - interval '11 minutes'");
+        $this->entityManager()->clear(); // a new request
+        $this->queue('refresh');
+
+        self::assertSame([['trigger' => 'first_login', 'state' => 'failed'], ['trigger' => 'refresh', 'state' => 'queued']], $this->reads());
+        self::assertSame([null, null], $this->connection()->fetchFirstColumn('SELECT resumes_at FROM sync_run'));
     }
 
     #[Test]

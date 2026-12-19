@@ -10,6 +10,7 @@ use App\Library\Application\Port\OtherEntry;
 use App\Library\Application\Port\Sleeper;
 use App\Library\Application\Port\SourceItems;
 use App\Library\Application\Port\SourcePlaylist;
+use App\Library\Application\Port\SourcePlaylistPage;
 use App\Library\Application\Port\SourceTrack;
 use App\Library\Domain\Playlist\Playlist;
 use App\Library\Domain\Playlist\PlaylistChanged;
@@ -17,6 +18,7 @@ use App\Library\Domain\Playlist\PlaylistItem;
 use App\Library\Domain\Playlist\PlaylistRepository;
 use App\Library\Domain\PlaylistReference;
 use App\Library\Domain\Position;
+use App\Shared\Application\ReadBudgetUsed;
 use App\Shared\Application\SourceBusy;
 use App\Shared\Application\Transaction;
 use App\Shared\Domain\UserId;
@@ -26,8 +28,11 @@ use Psr\Log\LogLevel;
 
 /**
  * Sync 1 brings the index in line with the source: the playlists whose snapshot changed (with their items), her Liked
- * songs, found on, then key/BPM for the recordings that have none. The worker reads it in steps (readStep), so a read
- * of a big library reports its progress and a deploy waits for one step at most; syncAll reads it in one go. Sync 2
+ * songs, found on, then key/BPM for the recordings that have none. A read lists her playlists once, page by page, and
+ * reads the playlists of that listing (what changes in the source meanwhile, the next read sees), each taking its place
+ * in that listing, the unchanged ones too (LibraryOrderStore). The worker reads in
+ * steps (readStep), keeping the listing with the read, so a read of a big library reports its progress and a deploy
+ * waits for one step at most; syncAll reads it in one go, its listing in memory. Sync 2
  * (syncOne) does the same for one playlist in her request, comparing its items too; ensureCurrent checks a playlist
  * right before a change. Every step is
  * idempotent: an unchanged snapshot is skipped, found on only moves earlier and a recording with a key/BPM status is
@@ -48,6 +53,7 @@ final readonly class PlaylistIndexSync
         private LikedSongStore $likedSongs,
         private FoundOnStore $foundOn,
         private OtherEntryStore $otherEntries,
+        private LibraryOrderStore $libraryOrder,
         private AudioFeatureFill $audioFeatures,
         private Transaction $transaction,
         private UnitOfWork $unitOfWork,
@@ -57,18 +63,19 @@ final readonly class PlaylistIndexSync
     ) {
     }
 
-    /** A whole read in one go: the console's foreground read. */
+    /** A whole read in one go: the console's foreground read, its listing kept in memory. */
     public function syncAll(UserId $user): SyncReport
     {
-        $report = $this->read($user, new NoReadProgress(), null);
+        $report = $this->read($user, new InMemoryReadProgress(), null);
         \assert(null !== $report);
 
         return $report;
     }
 
     /**
-     * One step of a library read: lists her playlists and walks them in order, past the ones that are current, reading
-     * the changed ones until $until. A step stops at the deadline only once it has read something anew, after the
+     * One step of a library read: lists her playlists page by page until the listing is whole, then walks the playlists
+     * of that listing from where the read got to, past the ones that are current, reading the changed ones, until
+     * $until. A step stops at the deadline only once it has listed a page or read a playlist anew, after the page or
      * playlist it is on, so every step moves on. True when the playlists and her Liked songs are all read.
      */
     public function readStep(UserId $user, ReadProgress $progress, \DateTimeImmutable $until): bool
@@ -80,17 +87,36 @@ final readonly class PlaylistIndexSync
     private function read(UserId $user, ReadProgress $progress, ?\DateTimeImmutable $until): ?SyncReport
     {
         $outcomes = ['added' => 0, 'changed' => 0, 'unchanged' => 0];
+        $moved = 0;
 
-        $found = $this->patiently(fn (): array => $this->source->playlists());
-        $total = \count($found);
-        $progress->listed($total);
-        foreach ($found as $n => $playlist) {
-            if ($this->deadlinePassed($until, $outcomes)) {
+        for ($offset = $progress->listingOffset(); null !== $offset; $offset = $progress->listingOffset()) {
+            if ($this->deadlinePassed($until, $moved)) {
+                return null;
+            }
+            $started = hrtime(true);
+            $page = $this->patiently(fn (): SourcePlaylistPage => $this->source->playlistPage($offset));
+            $progress->listedPage($page);
+            ++$moved;
+            $this->logger->info('index.playlists_listed', [
+                'offset' => $offset,
+                'count' => \count($page->playlists),
+                'total' => $page->total,
+                'ms' => (int) ((hrtime(true) - $started) / 1_000_000),
+            ]);
+        }
+
+        $total = $progress->playlistsTotal();
+        foreach ($progress->toRead() as $n => $playlist) {
+            if ($this->deadlinePassed($until, $moved)) {
                 return null;
             }
             $started = hrtime(true);
             $outcome = $this->playlist($user, $playlist);
+            $this->libraryOrder->place($user, $playlist->reference, $n);
             ++$outcomes[$outcome];
+            if ('unchanged' !== $outcome) {
+                ++$moved;
+            }
             // The index of a long run holds only what the tracker needs for the next playlist.
             $this->unitOfWork->clear();
             $progress->playlistsRead($n + 1);
@@ -102,7 +128,7 @@ final readonly class PlaylistIndexSync
                 'ms' => (int) ((hrtime(true) - $started) / 1_000_000),
             ]);
         }
-        if ($this->deadlinePassed($until, $outcomes)) {
+        if ($this->deadlinePassed($until, $moved)) {
             return null;
         }
 
@@ -126,15 +152,16 @@ final readonly class PlaylistIndexSync
         return new SyncReport($outcomes['added'], $outcomes['changed'], $outcomes['unchanged'], \count($likedSongs), $lookedUp);
     }
 
-    /** @param array{added: int, changed: int, unchanged: int} $outcomes */
-    private function deadlinePassed(?\DateTimeImmutable $until, array $outcomes): bool
+    /** Past $until, once this step has listed a page or read a playlist anew ($moved of them). */
+    private function deadlinePassed(?\DateTimeImmutable $until, int $moved): bool
     {
-        return null !== $until && $outcomes['added'] + $outcomes['changed'] > 0 && $this->clock->now() >= $until;
+        return null !== $until && $moved > 0 && $this->clock->now() >= $until;
     }
 
     /**
      * Asks the source, and when it is busy waits its Retry-After and asks again, at most MAX_WAITS times; a wait longer
-     * than MAX_WAIT_SECONDS is not waited out. Then SourceBusy goes on: the read fails, and the next one carries on.
+     * than MAX_WAIT_SECONDS is not waited out, nor the reads' daily budget (ReadBudgetUsed: the read waits in the queue
+     * until the window has room for a while). Then SourceBusy goes on: the read fails or waits (ReadLibraryHandler).
      *
      * @template T
      *
@@ -148,7 +175,7 @@ final readonly class PlaylistIndexSync
             try {
                 return $ask();
             } catch (SourceBusy $busy) {
-                if ($wait > self::MAX_WAITS || $busy->retryAfterSeconds > self::MAX_WAIT_SECONDS) {
+                if ($busy instanceof ReadBudgetUsed || $wait > self::MAX_WAITS || $busy->retryAfterSeconds > self::MAX_WAIT_SECONDS) {
                     throw $busy;
                 }
                 $this->logger->info('index.source_busy', ['retry_after' => $busy->retryAfterSeconds, 'wait' => $wait]);

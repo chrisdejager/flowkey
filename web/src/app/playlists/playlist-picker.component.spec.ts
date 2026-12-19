@@ -1,9 +1,12 @@
 import { ErrorHandler } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { PlaylistSummary } from '../api/types';
+import { LibraryReadStatus, Me, PlaylistPage, PlaylistSummary } from '../api/types';
+import { IndexStore } from '../index/index.store';
+import { SessionStore } from '../session/session.store';
+import { REFILL_MS } from './playlist-pages';
 import { PlaylistPickerComponent } from './playlist-picker.component';
 import { rememberPlaylist } from './playlist-search';
 
@@ -13,28 +16,35 @@ describe('PlaylistPickerComponent', () => {
 
   let errors: unknown[];
 
-  beforeEach(async () => {
+  beforeEach(() => {
     localStorage.clear();
     errors = [];
     TestBed.configureTestingModule({ providers: [{ provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } }, provideRouter([{ path: 'set/:id', children: [] }]), provideHttpClient(), provideHttpClientTesting()] });
     http = TestBed.inject(HttpTestingController);
-    fixture = TestBed.createComponent(PlaylistPickerComponent);
-    await fixture.whenStable();
   });
 
   afterEach(() => {
     http.verify();
+    vi.useRealTimers();
   });
+
+  async function open(): Promise<void> {
+    fixture = TestBed.createComponent(PlaylistPickerComponent);
+    await fixture.whenStable();
+  }
 
   /** The text below the heading, as she reads it. */
   const text = (): string =>
     Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('h1, p'), (element) =>
       element.textContent.replace(/\s+/g, ' ').trim(),
     ).join(' | ');
-  const items = (): string[] =>
-    Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('li'), (li) =>
+  const items = (list = 'Playlists'): string[] =>
+    Array.from((fixture.nativeElement as HTMLElement).querySelectorAll(`ul[aria-label="${list}"] li`), (li) =>
       Array.from(li.children, (part) => part.textContent.trim()).join(' '),
     );
+  const more = (): HTMLButtonElement | null =>
+    Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent.trim() === 'More') ?? null;
+  const moreLine = (): string | undefined => (fixture.nativeElement as HTMLElement).querySelector('.more span')?.textContent.trim();
 
   /** The answer resolves the component's promise a microtask after the flush; then the view is rendered. */
   async function settle(): Promise<void> {
@@ -42,8 +52,9 @@ describe('PlaylistPickerComponent', () => {
     await fixture.whenStable();
   }
 
-  async function answer(body: readonly PlaylistSummary[]): Promise<void> {
-    http.expectOne({ method: 'GET', url: '/api/playlists' }).flush(body);
+  const ask = (query = '', offset = 0): TestRequest => http.expectOne(`/api/playlists?q=${encodeURIComponent(query)}&offset=${offset}&limit=20`);
+  async function answer(body: PlaylistPage, query = '', offset = 0): Promise<void> {
+    ask(query, offset).flush(body);
     await settle();
   }
 
@@ -63,61 +74,102 @@ describe('PlaylistPickerComponent', () => {
     { id: 'p-3', name: 'Flowing 2026', trackCount: 0, editable: true },
     { id: 'p-4', name: 'Stilte 2026', trackCount: 9, editable: true },
   ];
+  const all = (playlists: readonly PlaylistSummary[] = library): PlaylistPage => ({ items: playlists, total: playlists.length });
+  const sets = (from: number, to: number): PlaylistSummary[] =>
+    Array.from({ length: to - from + 1 }, (_, i) => ({ id: `s-${from + i}`, name: `Set ${from + i}`, trackCount: 1, editable: true }));
 
-  it('says it is loading until the playlists arrive', () => {
+  it('says it is loading until the first page arrives', async () => {
+    await open();
+
     expect(text()).toBe('Open a playlist | Loading your playlists…');
-    http.expectOne('/api/playlists');
+    ask();
   });
 
-  it('shows the first playlists with their track count, marking the read-only ones, and no hint when there are ten or fewer', async () => {
-    await answer(library.slice(0, 3));
+  it('shows the first page with each playlist’s track count, marking the read-only ones, and no More when that is all', async () => {
+    await open();
+    await answer(all(library.slice(0, 3)));
 
     expect(items()).toEqual(['Afterglow favourites 4 tracks read-only', 'Flowing 2023 1 track', 'Flowing 2026 0 tracks']);
     expect(text()).toBe('Open a playlist');
+    expect(more()).toBeNull();
     const links = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('li a'), (a) => a.getAttribute('href'));
     expect(links).toEqual(['/set/p-1', '/set/p-2', '/set/p-3']);
   });
 
-  it('shows only the first ten playlists without a query', async () => {
-    await answer(Array.from({ length: 12 }, (_, i) => ({ id: `p-${i}`, name: `List ${i}`, trackCount: 1, editable: true })));
+  it('shows the first 20, and More adds the next 20', async () => {
+    await open();
+    await answer({ items: sets(1, 20), total: 1503 });
 
-    expect(items()).toHaveLength(10);
-    expect(text()).toBe('Open a playlist | The first of your 12 playlists. Search to find the others.');
+    expect(items()).toHaveLength(20);
+    expect(moreLine()).toBe('20 of 1,503');
+
+    more()!.click();
+    await fixture.whenStable();
+    expect(more()?.disabled).toBe(true);
+    await answer({ items: sets(21, 40), total: 1503 }, '', 20);
+
+    expect(items()).toHaveLength(40);
+    expect(items()[20]).toBe('Set 21 1 track');
+    expect(more()?.disabled).toBe(false);
+    expect(moreLine()).toBe('40 of 1,503');
   });
 
   it('labels the search field and focuses it', async () => {
-    await answer(library);
+    await open();
+    await answer(all());
 
     expect(document.activeElement).toBe(field());
     expect(field().getAttribute('aria-label')).toBe('Search playlists');
     expect(field().placeholder).toBe('Search playlists');
   });
 
-  it('shows the recently opened playlists, most recent first, instead', async () => {
-    rememberPlaylist('p-4');
-    rememberPlaylist('gone');
-    rememberPlaylist('p-2');
-    fixture = TestBed.createComponent(PlaylistPickerComponent); // reads the recent ids when it is created
-    await fixture.whenStable();
-    http.match('/api/playlists').forEach((request) => request.flush(library));
-    await settle();
+  it('shows the recently opened playlists first, most recent first, then all of them', async () => {
+    rememberPlaylist('019ab0c0-1111-7000-8000-000000000004');
+    rememberPlaylist('019ab0c0-1111-7000-8000-000000000002');
+    await open();
+    http
+      .expectOne('/api/playlists?ids=019ab0c0-1111-7000-8000-000000000002,019ab0c0-1111-7000-8000-000000000004')
+      .flush({ items: [library[1], library[3]], total: 2 });
+    await answer(all());
 
-    expect(items()).toEqual(['Flowing 2023 1 track', 'Stilte 2026 9 tracks']);
-    expect(text()).toBe('Open a playlist | Recently opened');
+    expect(items('Recently opened')).toEqual(['Flowing 2023 1 track', 'Stilte 2026 9 tracks']);
+    expect(items()).toHaveLength(4);
+    expect(text()).toBe('Open a playlist | Recently opened | All playlists');
+
+    await type('stilte');
+    expect(items('Recently opened')).toEqual([]);
+    ask('stilte');
   });
 
-  it('filters while typing, ignoring case, on any part of the name', async () => {
-    await answer(library);
+  it('shows all of them as ever when the recent ones cannot be loaded', async () => {
+    rememberPlaylist('019ab0c0-1111-7000-8000-000000000004');
+    await open();
+    http.expectOne((request) => request.params.has('ids')).flush({ error: 'boom', requestId: 'r-1' }, { status: 500, statusText: 'Server Error' });
+    await answer(all());
+
+    expect(text()).toBe('Open a playlist');
+    expect(items()).toHaveLength(4);
+    expect(errors).toEqual([]);
+  });
+
+  it('searches on the server while she types, trimmed, and More goes on with the hits', async () => {
+    await open();
+    await answer(all());
 
     await type('  2026 ');
-    expect(items()).toEqual(['Flowing 2026 0 tracks', 'Stilte 2026 9 tracks']);
-    await type('GLOW');
-    expect(items()).toEqual(['Afterglow favourites 4 tracks read-only']);
+    await answer({ items: sets(1, 20), total: 26 }, '2026');
+    expect(items()).toHaveLength(20);
     expect(text()).toBe('Open a playlist');
+
+    more()!.click();
+    await answer({ items: sets(21, 26), total: 26 }, '2026', 20);
+    expect(items()).toHaveLength(26);
+    expect(more()).toBeNull();
   });
 
   it('treats a query of spaces as none', async () => {
-    await answer(library);
+    await open();
+    await answer(all());
 
     await type('   ');
 
@@ -126,79 +178,213 @@ describe('PlaylistPickerComponent', () => {
   });
 
   it('says when no playlist matches', async () => {
-    await answer(library);
+    await open();
+    await answer(all());
 
-    await type('zzz');
+    await type(' zzz  ');
+    expect(text()).toBe('Open a playlist');
+    await answer({ items: [], total: 0 }, 'zzz');
 
     expect(items()).toEqual([]);
     expect(text()).toBe('Open a playlist | No playlists match “zzz”.');
   });
 
-  it('Enter opens the first hit', async () => {
-    await answer(library);
+  it('Enter opens the first hit of the query', async () => {
+    await open();
+    await answer(all());
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 
     await type('flowing');
+    await key('Enter');
+    expect(navigate).not.toHaveBeenCalled();
+    await answer(all(library.slice(1, 3)), 'flowing');
     await key('Enter');
 
     expect(navigate).toHaveBeenCalledExactlyOnceWith(['/set', 'p-2']);
   });
 
   it('Enter opens nothing without a query or without a hit', async () => {
-    await answer(library);
+    await open();
+    await answer(all());
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
 
     await key('Enter');
     await type('   ');
     await key('Enter');
     await type('zzz');
+    await answer({ items: [], total: 0 }, 'zzz');
     await key('Enter');
 
     expect(navigate).not.toHaveBeenCalled();
     expect(errors).toEqual([]);
   });
 
-  it('Escape clears the query and brings the list back', async () => {
-    await answer(library);
+  it('Escape clears the query and brings the first page back', async () => {
+    await open();
+    await answer(all());
     await type('flowing');
+    await answer(all(library.slice(1, 3)), 'flowing');
 
     await key('Escape');
+    await answer(all());
 
     expect(field().value).toBe('');
     expect(items()).toHaveLength(4);
   });
 
-  it('says how to get playlists when there are none', async () => {
-    await answer([]);
+  async function logIn(me: Me): Promise<void> {
+    const loading = TestBed.inject(SessionStore).load();
+    http.expectOne('/api/me').flush(me);
+    await loading;
+  }
+
+  it('says how to load the sample when the test data holds no playlists', async () => {
+    await logIn({ name: 'Test DJ', testData: true });
+    await open();
+    await answer({ items: [], total: 0 });
 
     expect(items()).toEqual([]);
+    expect(field()).toBeNull();
     expect(text()).toBe('Open a playlist | No playlists yet. Run make fixtures to load the sample.');
   });
 
+  it('says her playlists show once her library is read when she has none', async () => {
+    await logIn({ name: 'Ilse', testData: false });
+    await open();
+    await answer({ items: [], total: 0 });
+
+    expect(field()).toBeNull();
+    expect(text()).toBe('Open a playlist | Your playlists show here once your library is read.');
+  });
+
   it('shows the request id of a failed load from the error body', async () => {
-    http
-      .expectOne('/api/playlists')
-      .flush({ error: 'internal_error', requestId: 'abc-123' }, { status: 500, statusText: 'Server Error' });
+    await open();
+    ask().flush({ error: 'internal_error', requestId: 'abc-123' }, { status: 500, statusText: 'Server Error' });
     await settle();
 
     const alert = (fixture.nativeElement as HTMLElement).querySelector('[role=alert]');
     expect(alert?.textContent.replace(/\s+/g, ' ').trim()).toBe('Could not load your playlists. Request id: abc-123');
-    expect(items()).toEqual([]);
+    expect(text()).toBe('Open a playlist | Could not load your playlists. Request id: abc-123');
   });
 
   it('falls back to the request id header when the body has none', async () => {
-    http
-      .expectOne('/api/playlists')
-      .flush('Bad Gateway', { status: 502, statusText: 'Bad Gateway', headers: { 'X-Request-Id': 'nginx-1' } });
+    await open();
+    ask().flush('Bad Gateway', { status: 502, statusText: 'Bad Gateway', headers: { 'X-Request-Id': 'nginx-1' } });
     await settle();
 
     expect(text()).toBe('Open a playlist | Could not load your playlists. Request id: nginx-1');
   });
 
   it('says only that it failed when there is no request id at all', async () => {
-    http.expectOne('/api/playlists').flush({ requestId: 42 }, { status: 502, statusText: 'Bad Gateway' });
+    await open();
+    ask().flush({ requestId: 42 }, { status: 502, statusText: 'Bad Gateway' });
     await settle();
 
     expect(text()).toBe('Open a playlist | Could not load your playlists.');
+  });
+
+  it('keeps the list when More fails, with the failure above it', async () => {
+    await open();
+    await answer({ items: sets(1, 20), total: 30 });
+
+    more()!.click();
+    ask('', 20).flush({ error: 'boom', requestId: 'r-5' }, { status: 500, statusText: 'Server Error' });
+    await settle();
+
+    expect(text()).toBe('Open a playlist | Could not load your playlists. Request id: r-5');
+    expect(items()).toHaveLength(20);
+  });
+
+  describe('while her library is read', () => {
+    const reading = (playlistsDone: number): LibraryReadStatus => ({
+      state: 'running', playlistsDone, playlistsTotal: 47, playlistsListed: 47, likedSongs: false, finishedAt: null, error: null, resumesAt: null, waitReason: null,
+    });
+
+    /** Renders under fake timers, where whenStable waits for timers that never run. */
+    async function render(): Promise<void> {
+      await vi.advanceTimersByTimeAsync(0);
+      fixture.detectChanges();
+      await vi.advanceTimersByTimeAsync(0);
+    }
+    async function typeNow(query: string): Promise<void> {
+      field().value = query;
+      field().dispatchEvent(new Event('input'));
+      await render();
+    }
+
+    /** The header follows her first read (App calls IndexStore.load): the picker sees how far it is. */
+    async function followTheRead(playlistsDone: number): Promise<void> {
+      void TestBed.inject(IndexStore).load();
+      http.expectOne('/api/index').flush({ tracks: 0, withKeyAndBpm: 0 });
+      await vi.advanceTimersByTimeAsync(0);
+      http.expectOne('/api/sync').flush(reading(playlistsDone));
+      await render();
+    }
+    async function readOn(playlistsDone: number): Promise<void> {
+      await vi.advanceTimersByTimeAsync(2000);
+      http.expectOne('/api/sync').flush(reading(playlistsDone));
+      await render();
+    }
+    async function flushPage(page: PlaylistPage, query = '', offset = 0): Promise<void> {
+      ask(query, offset).flush(page);
+      await render();
+    }
+
+    it('says her playlists show as they are read, then shows the read ones and fills, at most every 10 s', async () => {
+      vi.useFakeTimers();
+      fixture = TestBed.createComponent(PlaylistPickerComponent);
+      await render();
+      await flushPage({ items: [], total: 0 });
+      await followTheRead(0);
+      expect(text()).toBe('Open a playlist | Your playlists show here as they are read.');
+
+      await readOn(2);
+      await vi.advanceTimersByTimeAsync(REFILL_MS - 2000 - 1);
+      http.expectNone((request) => request.url === '/api/playlists');
+      await vi.advanceTimersByTimeAsync(1);
+      await flushPage(all(library.slice(0, 2)));
+      expect(items()).toEqual(['Afterglow favourites 4 tracks read-only', 'Flowing 2023 1 track']);
+      expect(text()).toBe('Open a playlist | The list fills as your library is read.');
+
+      await readOn(4);
+      await vi.advanceTimersByTimeAsync(REFILL_MS);
+      await flushPage(all(library.slice(0, 3)));
+      expect(items()).toHaveLength(3);
+
+      await vi.advanceTimersByTimeAsync(2000);
+      http.expectOne('/api/sync').flush({ ...reading(47), state: 'done', likedSongs: true, finishedAt: '2026-12-19T12:00:00Z' });
+      await render();
+      http.expectOne('/api/index').flush({ tracks: 5, withKeyAndBpm: 0 });
+      await render();
+      await vi.advanceTimersByTimeAsync(REFILL_MS);
+      await flushPage(all());
+      expect(items()).toHaveLength(4);
+      expect(text()).toBe('Open a playlist');
+    });
+
+    it('does not fill while she searches or once she loaded more', async () => {
+      vi.useFakeTimers();
+      fixture = TestBed.createComponent(PlaylistPickerComponent);
+      await render();
+      await flushPage({ items: sets(1, 20), total: 22 });
+      await followTheRead(22);
+
+      await typeNow('set 2');
+      await flushPage({ items: sets(2, 2), total: 1 }, 'set 2');
+      await readOn(23);
+      await vi.advanceTimersByTimeAsync(REFILL_MS);
+      http.expectNone((request) => request.url === '/api/playlists');
+
+      await typeNow('');
+      await flushPage({ items: sets(1, 20), total: 23 });
+      more()!.click();
+      await render();
+      await flushPage({ items: sets(21, 23), total: 23 }, '', 20);
+      await readOn(24);
+      await vi.advanceTimersByTimeAsync(REFILL_MS);
+      http.expectNone((request) => request.url === '/api/playlists');
+      expect(items()).toHaveLength(23);
+      http.expectOne('/api/sync');
+    });
   });
 });

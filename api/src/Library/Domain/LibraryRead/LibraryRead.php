@@ -8,9 +8,13 @@ use App\Shared\Domain\UserId;
 
 /**
  * One read of her whole library from the source (a row of sync_run): queued by her first login or by "Refresh", read
- * by the worker in steps, then done or failed. At most one per user is queued or running (the index sync_run_active).
- * It keeps its progress (playlists read of all, Liked songs) and when it last moved: a read that has not moved for
- * STALLS_AFTER_SECONDS has stalled (its worker died and its message is gone), and the next request takes it over.
+ * by the worker in steps, then done or failed. At most one per user is queued, running or waiting (the index
+ * sync_run_active). It lists her playlists once, page by page (listedPage; the listing itself is kept next to it, in sync_run_playlist), then reads
+ * them. It keeps its progress (playlists listed, then read of all, Liked songs) and when it last moved: a read that has
+ * not moved for STALLS_AFTER_SECONDS has stalled (its worker died and its message is gone), and the next request takes
+ * it over. When the source asks Flowkey to wait longer than a step waits (Spotify's Retry-After), the read waits until
+ * the moment it named (waitUntil), with its next step queued for then; it is active meanwhile, and stalls only
+ * STALLS_AFTER_SECONDS after that moment.
  */
 final class LibraryRead
 {
@@ -29,9 +33,17 @@ final class LibraryRead
     private ReadState $state = ReadState::Queued;
     private ?\DateTimeImmutable $startedAt = null;
     private ?\DateTimeImmutable $finishedAt = null;
+    /** When a waiting read goes on; null in every other state. */
+    private ?\DateTimeImmutable $resumesAt = null;
+    /** Set exactly while it waits, as resumesAt. */
+    private ?WaitReason $waitReason = null;
     /** A code (source_error, source_busy, stalled, login_required), never content from the source. */
     private ?string $error = null;
-    /** Null until the first step has listed her playlists. */
+    /** Where the listing of her playlists goes on in the source (0: the first page), until it is whole. */
+    private int $listingOffset = 0;
+    /** How many playlists the pages listed so far hold. */
+    private int $playlistsListed = 0;
+    /** Null until the listing is whole: then the number it holds. */
     private ?int $playlistsTotal = null;
     private int $playlistsDone = 0;
     private bool $likedSongsDone = false;
@@ -51,29 +63,52 @@ final class LibraryRead
         return new self($id, $user, $trigger, $now);
     }
 
-    /** The worker begins the read, or goes on with it in a next step (or after a redelivery). */
+    /** The worker begins the read, or goes on with it in a next step (after a wait, or after a redelivery). */
     public function started(\DateTimeImmutable $now): void
     {
         $this->refuseWhenFinished();
-        if (ReadState::Queued === $this->state) {
-            $this->state = ReadState::Running;
-            $this->startedAt = $now;
-        }
-        $this->updatedAt = $now;
-    }
-
-    /** A step listed her playlists: every step does, so the total follows a playlist she added or deleted meanwhile. */
-    public function listed(int $playlists, \DateTimeImmutable $now): void
-    {
-        $this->refuseWhenFinished();
-        $this->playlistsTotal = $playlists;
-        $this->playlistsDone = min($this->playlistsDone, $playlists);
+        $this->startedAt ??= $now;
+        $this->state = ReadState::Running;
+        $this->resumesAt = null;
+        $this->waitReason = null;
         $this->updatedAt = $now;
     }
 
     /**
-     * The first $count playlists of the listing are read. A next step walks the playlists read before again (they are
-     * skipped, as their snapshot is current), so the count only moves forward, and never past the total.
+     * The source asks Flowkey to wait until $resumesAt, or the reads' budget has room again then: the read pauses, and its
+     * next step is queued for then.
+     */
+    public function waitUntil(\DateTimeImmutable $resumesAt, WaitReason $reason, \DateTimeImmutable $now): void
+    {
+        $this->refuseUnlessRunning();
+        $this->state = ReadState::Waiting;
+        $this->resumesAt = $resumesAt;
+        $this->waitReason = $reason;
+        $this->updatedAt = $now;
+    }
+
+    /**
+     * A page of her playlists is listed (and kept with the read): $playlists more, and where the next page starts in the
+     * source; on the last page ($nextOffset null) the listing is whole and its count is the total. A read lists once,
+     * over as many steps as it takes, so what changes in the source meanwhile is seen by the next read.
+     */
+    public function listedPage(int $playlists, ?int $nextOffset, \DateTimeImmutable $now): void
+    {
+        $this->refuseWhenFinished();
+        if ($this->listingWhole()) {
+            throw new \LogicException(\sprintf('The listing of library read %s is whole already.', $this->id->toString()));
+        }
+        $this->playlistsListed += $playlists;
+        $this->listingOffset = $nextOffset ?? $this->listingOffset;
+        if (null === $nextOffset) {
+            $this->playlistsTotal = $this->playlistsListed;
+        }
+        $this->updatedAt = $now;
+    }
+
+    /**
+     * The first $count playlists of the listing are read. A step handed out again may report a lower count than the read
+     * got to, so the count only moves forward, and never past the total.
      */
     public function playlistsRead(int $count, \DateTimeImmutable $now): void
     {
@@ -91,10 +126,7 @@ final class LibraryRead
 
     public function done(\DateTimeImmutable $now): void
     {
-        if (ReadState::Running !== $this->state) {
-            $this->refuseWhenFinished();
-            throw new ReadFinished(\sprintf('Library read %s has not started.', $this->id->toString()));
-        }
+        $this->refuseUnlessRunning();
         $this->state = ReadState::Done;
         $this->finishedAt = $now;
         $this->updatedAt = $now;
@@ -105,6 +137,8 @@ final class LibraryRead
         $this->refuseWhenFinished();
         $this->state = ReadState::Failed;
         $this->error = $code;
+        $this->resumesAt = null;
+        $this->waitReason = null;
         $this->finishedAt = $now;
         $this->updatedAt = $now;
     }
@@ -114,16 +148,27 @@ final class LibraryRead
         return null !== $this->finishedAt;
     }
 
+    /** Waiting, and the moment it goes on has not come yet: a step now is early (its delayed step is queued). */
+    public function waitsStill(\DateTimeImmutable $now): bool
+    {
+        return ReadState::Waiting === $this->state && $now < $this->resumesAt;
+    }
+
     /** Stopped because the source no longer accepts her login: her next login reads again (QueueLibraryReadHandler). */
     public function waitsForLogin(): bool
     {
         return self::LOGIN_REQUIRED === $this->error;
     }
 
-    /** Queued or running, but not moved for longer than STALLS_AFTER_SECONDS. */
+    /**
+     * Queued or running, but not moved for longer than STALLS_AFTER_SECONDS; waiting, but not gone on for that long
+     * after the moment it was to resume.
+     */
     public function hasStalled(\DateTimeImmutable $now): bool
     {
-        return !$this->isFinished() && $now->getTimestamp() - $this->updatedAt->getTimestamp() > self::STALLS_AFTER_SECONDS;
+        $lastExpected = $this->resumesAt ?? $this->updatedAt;
+
+        return !$this->isFinished() && $now->getTimestamp() - $lastExpected->getTimestamp() > self::STALLS_AFTER_SECONDS;
     }
 
     public function id(): LibraryReadId
@@ -161,9 +206,35 @@ final class LibraryRead
         return $this->finishedAt;
     }
 
+    public function resumesAt(): ?\DateTimeImmutable
+    {
+        return $this->resumesAt;
+    }
+
+    public function waitReason(): ?WaitReason
+    {
+        return $this->waitReason;
+    }
+
     public function error(): ?string
     {
         return $this->error;
+    }
+
+    public function listingOffset(): int
+    {
+        return $this->listingOffset;
+    }
+
+    public function playlistsListed(): int
+    {
+        return $this->playlistsListed;
+    }
+
+    /** Every page of her playlists is listed: reading goes on from the kept listing. */
+    public function listingWhole(): bool
+    {
+        return null !== $this->playlistsTotal;
     }
 
     public function playlistsTotal(): ?int
@@ -184,6 +255,14 @@ final class LibraryRead
     public function updatedAt(): \DateTimeImmutable
     {
         return $this->updatedAt;
+    }
+
+    private function refuseUnlessRunning(): void
+    {
+        if (ReadState::Running !== $this->state) {
+            $this->refuseWhenFinished();
+            throw new ReadFinished(\sprintf('Library read %s is not running.', $this->id->toString()));
+        }
     }
 
     private function refuseWhenFinished(): void

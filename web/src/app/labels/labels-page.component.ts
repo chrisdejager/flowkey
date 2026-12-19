@@ -58,7 +58,7 @@ import { CommandFailure, LabelsStore } from './labels.store';
                 <li class="none muted">No playlists linked yet.</li>
               }
             </ul>
-            <app-link-playlists [labelName]="label.name" [playlists]="store.playlists()" [linkedIds]="linkedIds(label)" [busy]="store.busy()"
+            <app-link-playlists [labelName]="label.name" [linkedIds]="linkedIds(label)" [busy]="store.busy()"
               (link)="store.linkMany(label.id, $event)" />
           </li>
         } @empty {

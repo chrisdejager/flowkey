@@ -13,6 +13,7 @@ use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBus;
 use Symfony\Component\Messenger\Middleware\MiddlewareInterface;
 use Symfony\Component\Messenger\Middleware\StackInterface;
+use Symfony\Component\Messenger\Stamp\DelayStamp;
 
 final class MessengerCommandBusTest extends TestCase
 {
@@ -52,6 +53,45 @@ final class MessengerCommandBusTest extends TestCase
 
         $this->expectExceptionObject($failure);
         $bus->dispatch(new SampleCommand('p-1', 3));
+    }
+
+    #[Test]
+    public function a_command_dispatched_after_some_seconds_carries_that_delay_for_its_transport(): void
+    {
+        $sent = [];
+        $bus = new MessengerCommandBus(self::busRunning(static function (Envelope $envelope) use (&$sent): void {
+            $sent[] = $envelope;
+        }));
+        $command = new SampleCommand('p-1', 3);
+
+        $bus->dispatchAfter($command, 3600);
+
+        self::assertCount(1, $sent);
+        self::assertSame($command, $sent[0]->getMessage());
+        self::assertSame(3_600_000, $sent[0]->last(DelayStamp::class)?->getDelay());
+    }
+
+    #[Test]
+    public function a_delay_already_past_is_none(): void
+    {
+        $sent = [];
+        $bus = new MessengerCommandBus(self::busRunning(static function (Envelope $envelope) use (&$sent): void {
+            $sent[] = $envelope;
+        }));
+
+        $bus->dispatchAfter(new SampleCommand('p-1', 3), -5);
+
+        self::assertSame(0, $sent[0]->last(DelayStamp::class)?->getDelay());
+    }
+
+    #[Test]
+    public function a_delayed_command_s_failure_comes_through_unwrapped_too(): void
+    {
+        $failure = new \DomainException('no transport');
+        $bus = new MessengerCommandBus(self::busRunning(static fn (Envelope $envelope) => throw new HandlerFailedException($envelope, [$failure])));
+
+        $this->expectExceptionObject($failure);
+        $bus->dispatchAfter(new SampleCommand('p-1', 3), 60);
     }
 
     private static function busRunning(callable $handler): MessageBus

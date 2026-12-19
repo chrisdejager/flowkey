@@ -1,0 +1,76 @@
+{
+  "playlists": [
+    {
+      "id": "warm_up_01",
+      "name": "Warm-up 01",
+      "editable": true,
+      "items": []
+    },
+    {
+      "id": "warm_up_02",
+      "name": "Warm-up 02",
+      "editable": true,
+      "items": []
+    },
+    {
+      "id": "warm_up_03",
+      "name": "Warm-up 03",
+      "editable": true,
+      "items": []
+    },
+    {
+      "id": "warm_up_04",
+      "name": "Warm-up 04",
+      "editable": true,
+      "items": []
+    },
+    {
+      "id": "warm_up_05",
+      "name": "Warm-up 05",
+      "editable": true,
+      "items": []
+    },
+    {
+      "id": "warm_up_06",
+      "name": "Warm-up 06",
+      "editable": true,
+      "items": []
+    },
+    {
+      "id": "warm_up_07",
+      "name": "Warm-up 07",
+      "editable": true,
+      "items": []
+    },
+    {
+      "id": "warm_up_08",
+      "name": "Warm-up 08",
+      "editable": true,
+      "items": []
+    },
+    {
+      "id": "warm_up_09",
+      "name": "Warm-up 09",
+      "editable": true,
+      "items": []
+    },
+    {
+      "id": "warm_up_10",
+      "name": "Warm-up 10",
+      "editable": true,
+      "items": []
+    },
+    {
+      "id": "warm_up_11",
+      "name": "Warm-up 11",
+      "editable": true,
+      "items": []
+    },
+    {
+      "id": "warm_up_12",
+      "name": "Warm-up 12",
+      "editable": true,
+      "items": []
+    }
+  ]
+}

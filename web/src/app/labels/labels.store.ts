@@ -1,7 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { FlowkeyApi } from '../api/flowkey-api';
 import { errorCodeOf, requestIdOf } from '../api/request-id';
-import { Label, PlaylistSummary } from '../api/types';
+import { Label } from '../api/types';
 
 /** A failed load, with the request id she can pass on (docs/debugging.md). */
 export interface LoadFailure {
@@ -15,15 +15,15 @@ export interface CommandFailure extends LoadFailure {
 }
 
 /**
- * The state of the labels screen: her labels with the playlists that feed them, and her playlists to link. Every
- * command is followed by a fresh GET /api/labels, so the screen shows what the API has.
+ * The state of the labels screen: her labels with the playlists that feed them (the playlists to link are searched
+ * per label, LinkPlaylistsComponent). Every command is followed by a fresh GET /api/labels, so the screen shows what
+ * the API has.
  */
 @Injectable()
 export class LabelsStore {
   private readonly api = inject(FlowkeyApi);
 
   private readonly labelsState = signal<readonly Label[] | null>(null);
-  private readonly playlistsState = signal<readonly PlaylistSummary[]>([]);
   private readonly loadFailure = signal<LoadFailure | null>(null);
   private readonly busyState = signal(false);
   private readonly commandFailure = signal<CommandFailure | null>(null);
@@ -32,8 +32,6 @@ export class LabelsStore {
 
   /** Null while loading. */
   readonly labels = this.labelsState.asReadonly();
-  /** All her playlists, for the link choice; none until loaded. */
-  readonly playlists = this.playlistsState.asReadonly();
   readonly failure = this.loadFailure.asReadonly();
   /** True while a command is on its way: the controls wait, so a second click changes nothing. */
   readonly busy = this.busyState.asReadonly();
@@ -41,9 +39,7 @@ export class LabelsStore {
 
   async load(): Promise<void> {
     try {
-      const [labels, playlists] = await Promise.all([this.api.labels(), this.api.playlists()]);
-      this.labelsState.set(labels);
-      this.playlistsState.set(playlists);
+      this.labelsState.set(await this.api.labels());
     } catch (failure: unknown) {
       this.loadFailure.set({ requestId: requestIdOf(failure) });
     }

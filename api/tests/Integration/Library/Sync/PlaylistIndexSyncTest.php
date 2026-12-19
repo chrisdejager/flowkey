@@ -8,6 +8,7 @@ use App\Library\Application\Port\AudioFeatureProvider;
 use App\Library\Application\Port\ItemsNotReadable;
 use App\Library\Application\Port\MusicSource;
 use App\Library\Application\Port\SourceItems;
+use App\Library\Application\Port\SourcePlaylistPage;
 use App\Library\Application\Port\RecordingLookup;
 use App\Library\Application\Sync\AudioFeatureFill;
 use App\Library\Application\Sync\PlaylistIndexSync;
@@ -22,6 +23,7 @@ use App\Shared\Domain\UserId;
 use App\Library\Infrastructure\Dbal\DbalAudioFeatureStore;
 use App\Library\Infrastructure\Dbal\DbalFoundOnStore;
 use App\Library\Infrastructure\Dbal\DbalOtherEntryStore;
+use App\Library\Infrastructure\Dbal\DbalLibraryOrderStore;
 use App\Library\Infrastructure\Dbal\DbalLikedSongStore;
 use App\Library\Infrastructure\Dbal\DbalRecordingStore;
 use App\Shared\Infrastructure\DbalTransaction;
@@ -114,6 +116,31 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
 
         self::assertEquals(new SyncReport(added: 0, changed: 0, unchanged: 1, likedSongs: 0, lookedUp: 0), $report);
         self::assertCount(1, array_filter($this->sourceLog->getRecords(), static fn ($record): bool => 'fake_source.items' === $record->message));
+    }
+
+    #[Test]
+    public function every_read_keeps_each_playlist_s_place_in_her_library_also_of_the_unchanged_ones(): void
+    {
+        $this->source->save(new FakeSourceState([
+            new FakePlaylist('b', 'B', true, 's1', []),
+            new FakePlaylist('a', 'A', true, 's1', []),
+            new FakePlaylist('c', 'C', true, 's1', []),
+        ]));
+        $this->sync->syncAll($this->user);
+        self::assertSame([['b', 0], ['a', 1], ['c', 2]], $this->places());
+
+        $this->source->save(new FakeSourceState([new FakePlaylist('c', 'C', true, 's1', []), new FakePlaylist('a', 'A', true, 's2', [])]));
+        $this->sync->syncAll($this->user);
+
+        // b left her library: it keeps its last place.
+        self::assertSame([['c', 0], ['b', 0], ['a', 1]], $this->places());
+    }
+
+    /** @return list<array{string, int|null}> */
+    private function places(): array
+    {
+        /** @var list<array{string, int|null}> */
+        return $this->connection()->fetchAllNumeric('SELECT external_id, source_position FROM playlist ORDER BY source_position, external_id DESC');
     }
 
     #[Test]
@@ -676,9 +703,9 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
             {
             }
 
-            public function playlists(): array
+            public function playlistPage(int $offset): SourcePlaylistPage
             {
-                return $this->inner->playlists();
+                return $this->inner->playlistPage($offset);
             }
 
             public function items(Reference $playlist): SourceItems
@@ -719,6 +746,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
             new DbalLikedSongStore($connection),
             new DbalFoundOnStore($connection),
             new DbalOtherEntryStore($connection),
+            new DbalLibraryOrderStore($connection),
             new AudioFeatureFill($provider, new DbalAudioFeatureStore($connection), 2),
             new DbalTransaction($connection),
             new DoctrineUnitOfWork($this->entityManager()),

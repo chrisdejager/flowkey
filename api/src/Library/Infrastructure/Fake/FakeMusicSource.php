@@ -9,6 +9,7 @@ use App\Library\Application\Port\MusicSource;
 use App\Library\Application\Port\OtherEntry;
 use App\Library\Application\Port\SourceItems;
 use App\Library\Application\Port\SourcePlaylist;
+use App\Library\Application\Port\SourcePlaylistPage;
 use App\Library\Application\Port\SourceTrack;
 use App\Library\Domain\PlaylistReference;
 use App\Library\Domain\Position;
@@ -18,14 +19,22 @@ use App\Library\Domain\Source;
 use App\Library\Domain\TrackReference;
 use App\Shared\Application\LoginNoLongerAccepted;
 use App\Shared\Application\SourceBusy;
+use App\Shared\Infrastructure\CallBudget;
+use App\Shared\Infrastructure\CallPacer;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Clock\NativeClock;
 
 /**
  * The music source of phase 1: a real adapter of the port, on a FakeSourceStore. Every call is logged at info
  * (fake_source.*), so a session's log shows what Spotify would have received. A change refuses what Spotify would
  * refuse (a playlist she cannot edit, a position past the end, an unknown track), and the next change when a test
  * asked for it (refuseNextChange). A test can make it busy for one call (busyNext), as Spotify is when rate limited, or
- * refuse her login for one call (refuseLoginNext), as Spotify does once she removed Flowkey's access.
+ * refuse her login for one call (refuseLoginNext), as Spotify does once she removed Flowkey's access. In its busy mode
+ * (FakeSourceState::$busyUntil, switched by flowkey:fake-source:busy) every call is busy until a moment, in every
+ * process, as while Spotify blocks Flowkey: a preview shows a read that waits, and her actions refused meanwhile. Every
+ * call counts in the window of the source's daily quota as Spotify's calls do (CallBudget), so a library read waits at
+ * the reads' ceiling on fakes too (flowkey:read-budget:fill reaches it in a preview).
  */
 final class FakeMusicSource implements MusicSource
 {
@@ -34,8 +43,20 @@ final class FakeMusicSource implements MusicSource
     private ?\DateTimeImmutable $busyUntil = null;
     private bool $refuseLoginNext = false;
 
-    public function __construct(private readonly FakeSourceStore $store, private readonly LoggerInterface $logger)
-    {
+    public function __construct(
+        private readonly FakeSourceStore $store,
+        private readonly LoggerInterface $logger,
+        private readonly ClockInterface $clock = new NativeClock(),
+        /** As many as Spotify hands out per page; tests list in smaller pages. */
+        private readonly int $playlistsPerPage = 50,
+        /**
+         * Paces the calls of a library read (playlists, items, Liked songs) as SpotifyApi paces its own: on the worker
+         * at FAKE_SOURCE_CALL_INTERVAL_MS (0 but in `make e2e`, whose first login watches a read that takes a while).
+         */
+        private readonly ?CallPacer $pacer = null,
+        /** Counts every call, and holds a library read's call back at the reads' ceiling, as SpotifyApi does. */
+        private readonly ?CallBudget $budget = null,
+    ) {
     }
 
     /** Tests and the "Spotify refuses a change" scenario: the next insert or remove throws ChangeRefused. */
@@ -60,9 +81,10 @@ final class FakeMusicSource implements MusicSource
         $this->refuseLoginNext = true;
     }
 
-    public function playlists(): array
+    public function playlistPage(int $offset): SourcePlaylistPage
     {
-        $this->failWhenAsked();
+        $this->call('playlists', paced: true);
+        $all = $this->store->load()->playlists;
         $playlists = array_map(static fn (FakePlaylist $playlist): SourcePlaylist => new SourcePlaylist(
             new PlaylistReference(Source::Fake, $playlist->id),
             $playlist->name,
@@ -70,16 +92,17 @@ final class FakeMusicSource implements MusicSource
             $playlist->editable,
             true, // the fake holds the items of every playlist
             \count($playlist->items),
-        ), $this->store->load()->playlists);
+        ), \array_slice($all, $offset, $this->playlistsPerPage));
+        $next = $offset + $this->playlistsPerPage;
 
-        $this->logger->info('fake_source.playlists', ['count' => \count($playlists)]);
+        $this->logger->info('fake_source.playlists', ['offset' => $offset, 'count' => \count($playlists), 'total' => \count($all)]);
 
-        return $playlists;
+        return new SourcePlaylistPage($playlists, \count($all), $next < \count($all) ? $next : null);
     }
 
     public function items(PlaylistReference $playlist): SourceItems
     {
-        $this->failWhenAsked();
+        $this->call('items', paced: true);
         self::assertOwn($playlist);
         $state = $this->store->load();
         $entries = $state->playlist($playlist->externalId)->items;
@@ -99,7 +122,7 @@ final class FakeMusicSource implements MusicSource
 
     public function likedSongs(): array
     {
-        $this->failWhenAsked();
+        $this->call('liked songs', paced: true);
         $state = $this->store->load();
         $likedSongs = $this->tracks($state, $state->likedSongs);
 
@@ -110,7 +133,7 @@ final class FakeMusicSource implements MusicSource
 
     public function snapshotOf(PlaylistReference $playlist): SnapshotId
     {
-        $this->failWhenAsked();
+        $this->call('snapshot');
         self::assertOwn($playlist);
 
         return new SnapshotId($this->store->load()->playlist($playlist->externalId)->snapshot);
@@ -118,7 +141,7 @@ final class FakeMusicSource implements MusicSource
 
     public function insert(PlaylistReference $playlist, Position $at, TrackReference $track): SnapshotId
     {
-        $this->failWhenAsked();
+        $this->call('insert');
         self::assertOwn($playlist);
         try {
             $state = $this->store->change(function (FakeSourceState $state) use ($playlist, $at, $track): FakeSourceState {
@@ -142,7 +165,7 @@ final class FakeMusicSource implements MusicSource
 
     public function remove(PlaylistReference $playlist, Position $at, TrackReference $track, SnapshotId $expected): SnapshotId
     {
-        $this->failWhenAsked();
+        $this->call('remove');
         self::assertOwn($playlist);
         try {
             $state = $this->store->change(function (FakeSourceState $state) use ($playlist, $at, $track, $expected): FakeSourceState {
@@ -164,7 +187,21 @@ final class FakeMusicSource implements MusicSource
         return new SnapshotId($snapshot);
     }
 
-    /** @throws SourceBusy once after busyNext */
+    /**
+     * Before every call, in SpotifyApi's order: refused as asked, held back at the reads' ceiling, paced when it is a
+     * read's (playlists, items, Liked songs), counted.
+     */
+    private function call(string $call, bool $paced = false): void
+    {
+        $this->failWhenAsked();
+        $this->budget?->check('fake '.$call);
+        if ($paced) {
+            $this->pacer?->pace();
+        }
+        $this->budget?->called();
+    }
+
+    /** @throws SourceBusy once after busyNext, and on every call in its busy mode */
     private function failWhenAsked(): void
     {
         if ($this->refuseLoginNext) {
@@ -179,8 +216,21 @@ final class FakeMusicSource implements MusicSource
 
             $until = $this->busyUntil;
 
-            throw new SourceBusy(null === $until ? 1 : max(1, $until->getTimestamp() - time()), 'The fake source is busy, as asked (busyNext).', retryAt: $until);
+            throw new SourceBusy(null === $until ? 1 : max(1, $this->secondsUntil($until)), 'The fake source is busy, as asked (busyNext).', retryAt: $until);
         }
+        $until = $this->store->load()->busyUntil;
+        if (null !== $until && $until > $this->clock->now()) {
+            $this->logger->info('fake_source.busy', ['until' => $until->format(\DATE_ATOM)]);
+
+            throw new SourceBusy($this->secondsUntil($until),
+                \sprintf('The fake source is busy until %s, as asked (flowkey:fake-source:busy).', $until->format(\DATE_ATOM)), retryAt: $until);
+        }
+    }
+
+    /** Whole seconds from now until $until, rounded up. */
+    private function secondsUntil(\DateTimeImmutable $until): int
+    {
+        return (int) ceil((float) $until->format('U.u') - (float) $this->clock->now()->format('U.u'));
     }
 
     /** @throws ChangeRefused */

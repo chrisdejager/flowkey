@@ -6,7 +6,9 @@ import { appConfig } from './app.config';
 import { Me } from './api/types';
 import { PlayerStore } from './player/player.store';
 
-const TEST_DJ: Me = { name: 'Test DJ', testData: true, library: 'ready' };
+const TEST_DJ: Me = { name: 'Test DJ', testData: true };
+/** The picker's first page: the first 20 of all her playlists. */
+const FIRST_PAGE = '/api/playlists?q=&offset=0&limit=20';
 
 describe('App', () => {
   beforeEach(() => {
@@ -33,6 +35,7 @@ describe('App', () => {
     expect(root.querySelector('header')).toBeNull();
     expect(root.querySelector('app-player-bar')).toBeNull();
     expect(root.querySelector('main')).not.toBeNull();
+    TestBed.inject(HttpTestingController).expectNone('/api/index');
   });
 
   it('says above the header, on every screen, that the library is test data when it runs on fakes', async () => {
@@ -70,6 +73,8 @@ describe('App', () => {
     expect(root.querySelector('app-player-bar')).toBeNull();
     expect(root.querySelector('main app-login-page a')?.textContent).toBe('Log in with Spotify');
     expect(document.title).toBe('Flowkey – log in');
+    http.expectOne('/api/index');
+    http.expectNone('/api/index');
   });
 
   it('sends her to the login screen when nobody is logged in', async () => {
@@ -84,20 +89,58 @@ describe('App', () => {
     expect((fixture.nativeElement as HTMLElement).querySelector('header')).toBeNull();
   });
 
-  it('sends her to the reading screen while her library is read the first time, without the header', async () => {
-    const fixture = await openAs('/', { ...TEST_DJ, library: 'reading' });
-    const root = fixture.nativeElement as HTMLElement;
+  it('while her first read runs opens the picker under the header at once, and the header follows the read', async () => {
+    const fixture = await openAs('/');
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne(FIRST_PAGE).flush({ items: [], total: 0 });
+    vi.useFakeTimers();
+    try {
+      http.expectOne('/api/index').flush({ tracks: 0, withKeyAndBpm: 0 });
+      await vi.advanceTimersByTimeAsync(0);
+      http.expectOne('/api/sync').flush({ state: 'running', playlistsDone: 3, playlistsTotal: 47, playlistsListed: 47, likedSongs: false,
+        finishedAt: null, error: null, resumesAt: null });
+      await vi.advanceTimersByTimeAsync(0);
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
 
-    expect(TestBed.inject(Router).url).toBe('/reading');
-    expect(root.querySelector('header')).toBeNull();
-    expect(root.querySelector('main app-reading-page h1')?.textContent).toBe('Reading your Spotify library');
-    expect(document.title).toBe('Flowkey – reading your library');
-    TestBed.inject(HttpTestingController).expectNone('/api/index');
+      expect(TestBed.inject(Router).url).toBe('/');
+      expect(root.querySelector('main app-playlist-picker h1')?.textContent).toBe('Open a playlist');
+      expect(root.querySelector('header .reading')?.textContent.trim()).toBe('Reading 3 of 47 playlists');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows a failed read in the header, and Try again reads her library again', async () => {
+    const fixture = await openAs('/');
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne(FIRST_PAGE).flush({ items: [], total: 0 });
+    http.expectOne('/api/index').flush({ tracks: 0, withKeyAndBpm: 0 });
+    await new Promise((resolve) => setTimeout(resolve));
+    http.expectOne('/api/sync').flush({ state: 'failed', playlistsDone: 0, playlistsTotal: null, playlistsListed: 0, likedSongs: false,
+      finishedAt: '2026-12-19T12:16:01Z', error: 'source_busy', resumesAt: null });
+    await new Promise((resolve) => setTimeout(resolve));
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+    const button = (): HTMLButtonElement => root.querySelector<HTMLButtonElement>('header .actions > button')!;
+
+    expect(root.querySelector('header [role=alert]')?.textContent.trim()).toBe('Reading your library did not work.');
+    expect(button().textContent.trim()).toBe('Try again');
+
+    button().click();
+    await fixture.whenStable();
+    http.expectOne({ method: 'POST', url: '/api/commands/refresh-index' }).flush(null, { status: 204, statusText: 'No Content' });
+    await new Promise((resolve) => setTimeout(resolve));
+    http.expectOne('/api/sync');
+    await fixture.whenStable();
+
+    expect(root.querySelector('header [role=alert]')).toBeNull();
+    expect(button().textContent.trim()).toBe('Refresh');
   });
 
   it('shows the playlist picker on / under the Flowkey header', async () => {
     const fixture = await openAs('/');
-    TestBed.inject(HttpTestingController).expectOne('/api/playlists').flush([]);
+    TestBed.inject(HttpTestingController).expectOne(FIRST_PAGE).flush({ items: [], total: 0 });
     await fixture.whenStable();
 
     const root = fixture.nativeElement as HTMLElement;
@@ -111,7 +154,7 @@ describe('App', () => {
   it('shows the index status and a Refresh button in the header, and Refresh reads the status again', async () => {
     const fixture = await openAs('/');
     const http = TestBed.inject(HttpTestingController);
-    http.expectOne('/api/playlists').flush([]);
+    http.expectOne(FIRST_PAGE).flush({ items: [], total: 0 });
     http.expectOne('/api/index').flush({ tracks: 10083, withKeyAndBpm: 7412 });
     await new Promise((resolve) => setTimeout(resolve));
     http.expectOne('/api/sync').flush({ state: 'done', playlistsDone: 1, playlistsTotal: 1, likedSongs: true, finishedAt: '2026-12-15T10:00:00Z', error: null });
@@ -142,7 +185,7 @@ describe('App', () => {
   it('shows in the header how far a refresh is while she keeps working', async () => {
     const fixture = await openAs('/');
     const http = TestBed.inject(HttpTestingController);
-    http.expectOne('/api/playlists').flush([]);
+    http.expectOne(FIRST_PAGE).flush({ items: [], total: 0 });
     http.expectOne('/api/index').flush({ tracks: 10083, withKeyAndBpm: 7412 });
     await new Promise((resolve) => setTimeout(resolve));
     http.expectOne('/api/sync').flush({ state: 'done', playlistsDone: 1, playlistsTotal: 1, likedSongs: true, finishedAt: '2026-12-15T10:00:00Z', error: null });
@@ -178,7 +221,7 @@ describe('App', () => {
   it('after a reload shows in the header how far a refresh that is on its way is', async () => {
     const fixture = await openAs('/');
     const http = TestBed.inject(HttpTestingController);
-    http.expectOne('/api/playlists').flush([]);
+    http.expectOne(FIRST_PAGE).flush({ items: [], total: 0 });
     vi.useFakeTimers();
     try {
       http.expectOne('/api/index').flush({ tracks: 10083, withKeyAndBpm: 7412 });
@@ -195,10 +238,95 @@ describe('App', () => {
     }
   });
 
+  it('says in the header when a read that used its daily budget goes on', async () => {
+    const fixture = await openAs('/');
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne(FIRST_PAGE).flush({ items: [], total: 0 });
+    vi.useFakeTimers();
+    try {
+      http.expectOne('/api/index').flush({ tracks: 10083, withKeyAndBpm: 7412 });
+      await vi.advanceTimersByTimeAsync(0);
+      http.expectOne('/api/sync').flush({ state: 'waiting', playlistsDone: 550, playlistsTotal: 1540, playlistsListed: 1540, likedSongs: false,
+        finishedAt: null, error: null, resumesAt: new Date(new Date().setHours(23, 59, 0, 0)).toISOString(), waitReason: 'budget' });
+      await vi.advanceTimersByTimeAsync(0);
+      fixture.detectChanges();
+
+      expect((fixture.nativeElement as HTMLElement).querySelector('header .reading')?.textContent.trim()).toBe('Daily Spotify budget used; reading goes on at 23:59.');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('counts in the header the playlists a read has listed so far, before it reads them', async () => {
+    const fixture = await openAs('/');
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne(FIRST_PAGE).flush({ items: [], total: 0 });
+    vi.useFakeTimers();
+    try {
+      http.expectOne('/api/index').flush({ tracks: 10083, withKeyAndBpm: 7412 });
+      await vi.advanceTimersByTimeAsync(0);
+      http.expectOne('/api/sync').flush({ state: 'running', playlistsDone: 0, playlistsTotal: null, playlistsListed: 2350, likedSongs: false,
+        finishedAt: null, error: null, resumesAt: null });
+      await vi.advanceTimersByTimeAsync(0);
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+
+      expect(root.querySelector('header .reading')?.textContent.trim()).toBe('Listing your playlists: 2,350');
+      expect(root.querySelector('header .reading')?.getAttribute('aria-live')).toBe('polite');
+      expect(root.querySelector('header progress')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says in the header that her library is read while the read is still queued', async () => {
+    const fixture = await openAs('/');
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne(FIRST_PAGE).flush({ items: [], total: 0 });
+    vi.useFakeTimers();
+    try {
+      http.expectOne('/api/index').flush({ tracks: 10083, withKeyAndBpm: 7412 });
+      await vi.advanceTimersByTimeAsync(0);
+      http.expectOne('/api/sync').flush({ state: 'queued', playlistsDone: 0, playlistsTotal: null, playlistsListed: 0, likedSongs: false,
+        finishedAt: null, error: null, resumesAt: null });
+      await vi.advanceTimersByTimeAsync(0);
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+
+      expect(root.querySelector('header .reading')?.textContent.trim()).toBe('Reading your library…');
+      expect(root.querySelector<HTMLButtonElement>('header button')?.disabled).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says in the header when a read that waits for Spotify goes on', async () => {
+    const fixture = await openAs('/');
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne(FIRST_PAGE).flush({ items: [], total: 0 });
+    vi.useFakeTimers();
+    try {
+      http.expectOne('/api/index').flush({ tracks: 10083, withKeyAndBpm: 7412 });
+      await vi.advanceTimersByTimeAsync(0);
+      http.expectOne('/api/sync').flush({ state: 'waiting', playlistsDone: 120, playlistsTotal: 10000, likedSongs: false, finishedAt: null, error: null,
+        resumesAt: new Date(new Date().setHours(23, 59, 0, 0)).toISOString() });
+      await vi.advanceTimersByTimeAsync(0);
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+
+      expect(root.querySelector('header .reading')?.textContent.trim()).toBe('Spotify asks Flowkey to wait; reading goes on at 23:59.');
+      expect(root.querySelector('header .reading')?.getAttribute('aria-live')).toBe('polite');
+      expect(root.querySelector<HTMLProgressElement>('header progress')?.value).toBe(120);
+      expect(root.querySelector<HTMLButtonElement>('header button')?.disabled).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('sends her to the login screen when her latest read waits for her login, and asks nothing more there', async () => {
     const fixture = await openAs('/');
     const http = TestBed.inject(HttpTestingController);
-    http.expectOne('/api/playlists').flush([]);
+    http.expectOne(FIRST_PAGE).flush({ items: [], total: 0 });
     http.expectOne('/api/index').flush({ tracks: 10083, withKeyAndBpm: 7412 });
     await new Promise((resolve) => setTimeout(resolve));
     http.expectOne('/api/sync').flush({ state: 'failed', playlistsDone: 612, playlistsTotal: 1503, likedSongs: false, finishedAt: '2026-12-16T10:00:00Z', error: 'login_required' });
@@ -215,7 +343,7 @@ describe('App', () => {
   it('shows 0 of 0 in the header for a library without playlists', async () => {
     const fixture = await openAs('/');
     const http = TestBed.inject(HttpTestingController);
-    http.expectOne('/api/playlists').flush([]);
+    http.expectOne(FIRST_PAGE).flush({ items: [], total: 0 });
     http.expectOne('/api/index').flush({ tracks: 0, withKeyAndBpm: 0 });
     await new Promise((resolve) => setTimeout(resolve));
     http.expectOne('/api/sync').flush({ state: 'done', playlistsDone: 1, playlistsTotal: 1, likedSongs: true, finishedAt: '2026-12-15T10:00:00Z', error: null });
@@ -242,7 +370,7 @@ describe('App', () => {
   it('shows a failed index refresh in the header with its request id', async () => {
     const fixture = await openAs('/');
     const http = TestBed.inject(HttpTestingController);
-    http.expectOne('/api/playlists').flush([]);
+    http.expectOne(FIRST_PAGE).flush({ items: [], total: 0 });
     http.expectOne('/api/index').flush({ error: 'boom', requestId: 'r-1' }, { status: 500, statusText: 'Server Error' });
     await fixture.whenStable();
     const root = fixture.nativeElement as HTMLElement;
@@ -253,7 +381,8 @@ describe('App', () => {
     await new Promise((resolve) => setTimeout(resolve));
     await fixture.whenStable();
 
-    expect(root.querySelector('header [role=alert]')?.textContent).toContain('Request id: r-2');
+    expect(root.querySelector('header [role=alert]')?.textContent.replace(/\s+/g, ' ').trim()).toBe('Could not refresh the index. Request id: r-2');
+    expect(root.querySelector<HTMLButtonElement>('header .actions > button')?.textContent.trim()).toBe('Refresh');
   });
 
   it('opens a playlist on /set/:playlistId', async () => {
@@ -284,7 +413,6 @@ describe('App', () => {
     await router.navigateByUrl('/labels?from=p-1');
     await fixture.whenStable();
     http.expectOne('/api/labels').flush([]);
-    http.expectOne('/api/playlists').flush([]);
     await new Promise((resolve) => setTimeout(resolve));
     await fixture.whenStable();
 
@@ -297,7 +425,6 @@ describe('App', () => {
     const fixture = await openAs('/labels');
     const http = TestBed.inject(HttpTestingController);
     http.expectOne('/api/labels').flush([]);
-    http.expectOne('/api/playlists').flush([]);
     await new Promise((resolve) => setTimeout(resolve));
     await fixture.whenStable();
 
@@ -309,7 +436,7 @@ describe('App', () => {
   it('shows the player bar under the page once a track is played', async () => {
     const fixture = await openAs('/');
     const http = TestBed.inject(HttpTestingController);
-    http.expectOne('/api/playlists').flush([]);
+    http.expectOne(FIRST_PAGE).flush({ items: [], total: 0 });
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('app-player-bar footer')).toBeNull();
 

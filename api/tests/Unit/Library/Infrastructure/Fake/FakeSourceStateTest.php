@@ -38,10 +38,35 @@ final class FakeSourceStateTest extends TestCase
                         'released' => null, 'key' => null, 'bpm' => null],
                 ],
                 'likedSongs' => [['track' => 't1', 'addedAt' => '2025-03-20T10:00:00+00:00', 'other' => null, 'by' => null]],
+                'busyUntil' => null,
             ],
             $state->toArray(),
         );
         self::assertEquals($state, FakeSourceState::fromArray($state->toArray()));
+    }
+
+    #[Test]
+    public function the_moment_it_is_busy_until_is_kept_through_every_change_and_read_back(): void
+    {
+        $busy = self::state()->withBusyUntil(new \DateTimeImmutable('2026-12-19T14:30:00+00:00'));
+        $changed = $busy->withPlaylist(new FakePlaylist('afterglow', 'Afterglow', false, 's3', []));
+
+        self::assertEquals(new \DateTimeImmutable('2026-12-19T14:30:00+00:00'), $changed->busyUntil);
+        self::assertSame('s3', $changed->playlist('afterglow')->snapshot);
+        self::assertSame('2026-12-19T14:30:00+00:00', $busy->toArray()['busyUntil']);
+        self::assertEquals($busy, FakeSourceState::fromArray($busy->toArray()));
+        self::assertEquals(self::state()->playlists, $busy->playlists);
+        self::assertEquals(self::state()->likedSongs, $busy->withBusyUntil(null)->likedSongs);
+        self::assertNull($busy->withBusyUntil(null)->busyUntil);
+    }
+
+    #[Test]
+    public function a_state_saved_before_the_busy_mode_is_not_busy(): void
+    {
+        $data = self::state()->toArray();
+        unset($data['busyUntil']);
+
+        self::assertNull(FakeSourceState::fromArray($data)->busyUntil);
     }
 
     #[Test]
@@ -107,6 +132,8 @@ final class FakeSourceStateTest extends TestCase
         yield 'added at not a string' => [$with(['likedSongs' => [['addedAt' => 1]]]), 'addedAt is not a string or null'];
         yield 'no tracks' => [array_diff_key($valid, ['tracks' => 0]), 'tracks is missing'];
         yield 'no liked songs' => [array_diff_key($valid, ['likedSongs' => 0]), 'likedSongs is missing'];
+        yield 'busy until not a string' => [['busyUntil' => 1] + $valid, 'busyUntil is not a string or null'];
+        yield 'busy until not a moment' => [['busyUntil' => 'soon'] + $valid, 'busyUntil is not a moment: soon'];
         yield 'artists not a list' => [$with(['tracks' => [['artists' => ['x' => 'Lune']]]]), 'artists is not a list'];
         yield 'artist not a string' => [$with(['tracks' => [['artists' => [1]]]]), 'artists holds a non-string'];
         yield 'duration a string' => [$with(['tracks' => [['durationMs' => '301000']]]), 'durationMs is not an integer'];

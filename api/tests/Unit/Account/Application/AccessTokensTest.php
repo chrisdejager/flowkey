@@ -226,6 +226,23 @@ final class AccessTokensTest extends TestCase
     }
 
     #[Test]
+    public function her_id_at_the_source_comes_from_her_account_without_a_refresh_or_a_lock(): void
+    {
+        $this->hers('fake-refresh:her', '2026-12-15T10:00:00+00:00');
+
+        self::assertSame('her', $this->tokens('2026-12-15T10:30:00+00:00')->accountId());
+        self::assertSame([0, 0], [$this->accounts->locks, $this->transaction->runs]);
+    }
+
+    #[Test]
+    public function her_id_at_the_source_without_an_account_there_is_not_logged_in(): void
+    {
+        $this->expectException(NotLoggedIn::class);
+
+        $this->tokens('2026-12-15T10:30:00+00:00')->accountId();
+    }
+
+    #[Test]
     public function nobody_acting_is_not_logged_in(): void
     {
         $this->hers('fake-refresh:her', '2026-12-15T11:00:00+00:00');

@@ -37,30 +37,46 @@ final class SpotifyMusicSourceTest extends TestCase
     private array $bodies = [];
 
     #[Test]
-    public function her_playlists_come_over_every_page_editable_when_hers_or_collaborative(): void
+    public function a_page_of_her_playlists_comes_in_one_call_editable_when_hers_or_collaborative(): void
     {
-        $source = $this->source(['me', 'playlists-1', 'playlists-2']);
+        // Her id at Spotify comes from her stored account: no call to /me per page.
+        $source = $this->source(['playlists-1']);
 
-        $playlists = $source->playlists();
+        $page = $source->playlistPage(0);
+        $playlists = $page->playlists;
 
-        self::assertSame(['https://api.spotify.com/v1/me', 'https://api.spotify.com/v1/me/playlists?limit=50',
-            'https://api.spotify.com/v1/me/playlists?offset=50&limit=50'], $this->urls);
-        self::assertSame(['3cEYpjA9oz9GiPac4AsH4n', '5nqHUOWdzTJhYIl0D6t8cE', '7dLMMa2dQ3tMcEq8cXEDvh'], array_map(static fn ($p): string => $p->reference->externalId, $playlists));
+        self::assertSame(['https://api.spotify.com/v1/me/playlists?limit=50&offset=0'], $this->urls);
+        self::assertSame(['3cEYpjA9oz9GiPac4AsH4n', '5nqHUOWdzTJhYIl0D6t8cE'], array_map(static fn ($p): string => $p->reference->externalId, $playlists));
         self::assertSame(Source::Spotify, $playlists[0]->reference->source);
-        self::assertSame(['Friday Flow 2026-12', 'Warm-ups together', 'Deep Listening (by another DJ)'], array_map(static fn ($p): string => $p->name, $playlists));
-        self::assertSame(['AAAAA2p3c1Rk', 'AAAAB9xQ2Lmz', 'AAAAC1kWq0Vb'], array_map(static fn ($p): string => $p->snapshot->value, $playlists));
-        self::assertSame([true, true, false], array_map(static fn ($p): bool => $p->editable, $playlists));
-        self::assertSame([true, true, true], array_map(static fn ($p): bool => $p->itemsKnown, $playlists));
-        self::assertSame([3, 12, 40], array_map(static fn ($p): int => $p->trackCount, $playlists));
+        self::assertSame(['Friday Flow 2026-12', 'Warm-ups together'], array_map(static fn ($p): string => $p->name, $playlists));
+        self::assertSame(['AAAAA2p3c1Rk', 'AAAAB9xQ2Lmz'], array_map(static fn ($p): string => $p->snapshot->value, $playlists));
+        self::assertSame([true, true], array_map(static fn ($p): bool => $p->editable, $playlists));
+        self::assertSame([true, true], array_map(static fn ($p): bool => $p->itemsKnown, $playlists));
+        self::assertSame([3, 12], array_map(static fn ($p): int => $p->trackCount, $playlists));
+        self::assertSame([3, 50], [$page->total, $page->nextOffset]);
+    }
+
+    #[Test]
+    public function the_last_page_has_no_next_offset_and_a_playlist_of_another_dj_is_not_editable(): void
+    {
+        $source = $this->source(['playlists-2']);
+
+        $page = $source->playlistPage(50);
+
+        self::assertSame(['https://api.spotify.com/v1/me/playlists?limit=50&offset=50'], $this->urls);
+        self::assertSame(['7dLMMa2dQ3tMcEq8cXEDvh'], array_map(static fn ($p): string => $p->reference->externalId, $page->playlists));
+        self::assertSame([false], array_map(static fn ($p): bool => $p->editable, $page->playlists));
+        self::assertSame([40], array_map(static fn ($p): int => $p->trackCount, $page->playlists));
+        self::assertSame([3, null], [$page->total, $page->nextOffset]);
     }
 
     #[Test]
     public function an_empty_entry_is_skipped_and_an_empty_name_kept(): void
     {
         $playlist = ['collaborative' => false, 'id' => 'p1', 'name' => '', 'owner' => ['id' => 'her-spotify-id'], 'snapshot_id' => 's1', 'items' => ['total' => 0]];
-        $source = $this->source(['me', SpotifyTesting::json(['items' => [null, $playlist], 'next' => null])]);
+        $source = $this->source([SpotifyTesting::json(['items' => [null, $playlist], 'next' => null, 'total' => 2])]);
 
-        $playlists = $source->playlists();
+        $playlists = $source->playlistPage(0)->playlists;
 
         self::assertCount(1, $playlists);
         self::assertSame('', $playlists[0]->name);
@@ -258,6 +274,6 @@ final class SpotifyMusicSourceTest extends TestCase
             $answer = array_shift($answers) ?? throw new \LogicException('No answer left for '.$url);
 
             return \is_string($answer) ? SpotifyTesting::json($answer) : $answer;
-        }));
+        }), SpotifyTesting::accessTokens(accountId: 'her-spotify-id'));
     }
 }

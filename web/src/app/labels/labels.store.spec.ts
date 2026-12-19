@@ -1,14 +1,10 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { Label, PlaylistSummary } from '../api/types';
+import { Label } from '../api/types';
 import { LabelsStore } from './labels.store';
 
 const flowing: Label = { id: 'l-1', name: 'Flowing', playlists: [{ id: 'p-1', name: 'Flowing 2025' }] };
-const playlists: readonly PlaylistSummary[] = [
-  { id: 'p-1', name: 'Flowing 2025', trackCount: 12, editable: true },
-  { id: 'p-2', name: 'Flowing 2026', trackCount: 4, editable: true },
-];
 const noContent = { status: 204, statusText: 'No Content' };
 
 describe('LabelsStore', () => {
@@ -32,7 +28,6 @@ describe('LabelsStore', () => {
   async function loaded(labels: readonly Label[] = [flowing]): Promise<void> {
     const loading = store.load();
     http.expectOne({ method: 'GET', url: '/api/labels' }).flush(labels);
-    http.expectOne({ method: 'GET', url: '/api/playlists' }).flush(playlists);
     await loading;
   }
 
@@ -43,21 +38,18 @@ describe('LabelsStore', () => {
     await settled();
   }
 
-  it('loads her labels and playlists', async () => {
+  it('loads her labels', async () => {
     expect(store.labels()).toBeNull();
-    expect(store.playlists()).toEqual([]);
 
     await loaded();
 
     expect(store.labels()).toEqual([flowing]);
-    expect(store.playlists()).toEqual(playlists);
     expect(store.failure()).toBeNull();
   });
 
   it('keeps the request id of a failed load', async () => {
     const loading = store.load();
     http.expectOne('/api/labels').flush({ error: 'x', requestId: 'r-1' }, { status: 500, statusText: 'Error' });
-    http.expectOne('/api/playlists').flush(playlists);
     await loading;
 
     expect(store.failure()).toEqual({ requestId: 'r-1' });

@@ -6,6 +6,7 @@ namespace App\Tests\Integration\Library\Sync;
 
 use App\Library\Application\Port\MusicSource;
 use App\Library\Application\Port\SourceItems;
+use App\Library\Application\Port\SourcePlaylistPage;
 use App\Library\Application\Sync\AudioFeatureFill;
 use App\Library\Application\Sync\PlaylistIndexSync;
 use App\Library\Application\Sync\RecordingResolver;
@@ -17,6 +18,7 @@ use App\Library\Domain\TrackReference;
 use App\Library\Infrastructure\Dbal\DbalAudioFeatureStore;
 use App\Library\Infrastructure\Dbal\DbalFoundOnStore;
 use App\Library\Infrastructure\Dbal\DbalOtherEntryStore;
+use App\Library\Infrastructure\Dbal\DbalLibraryOrderStore;
 use App\Library\Infrastructure\Dbal\DbalLikedSongStore;
 use App\Library\Infrastructure\Dbal\DbalRecordingStore;
 use App\Library\Infrastructure\Doctrine\DoctrinePlaylistRepository;
@@ -67,33 +69,92 @@ final class PlaylistIndexSyncStepsTest extends DatabaseTestCase
 
         self::assertTrue($this->sync()->readStep($this->user, $this->progress(), $this->clock->now()->modify('+60 seconds')));
 
-        self::assertSame(['listed 3', 'read 1', 'read 2', 'read 3', 'liked songs'], $this->recorded->calls);
+        self::assertSame(['listed 3 from 0', 'read 1', 'read 2', 'read 3', 'liked songs'], $this->recorded->calls);
         self::assertSame(3, $this->connection()->fetchOne('SELECT count(*) FROM playlist'));
         self::assertSame(1, $this->connection()->fetchOne('SELECT count(*) FROM liked_song'));
+        $listed = array_values(array_filter($this->syncLog->getRecords(), static fn ($record): bool => 'index.playlists_listed' === $record->message));
+        self::assertSame([['offset' => 0, 'count' => 3, 'total' => 3]], array_map(static fn ($record): array => array_diff_key($record->context, ['ms' => 0]), $listed));
     }
 
     #[Test]
-    public function past_the_deadline_a_step_finishes_the_playlist_it_began_and_the_next_steps_go_on_from_there(): void
+    public function past_the_deadline_a_step_finishes_the_page_or_playlist_it_began_and_the_next_steps_go_on_from_there(): void
     {
         $this->givenThreePlaylists();
         $deadline = $this->clock->now()->modify('-1 second');
         $sync = $this->sync();
+        $progress = $this->progress();
 
-        self::assertFalse($sync->readStep($this->user, $this->progress(), $deadline));
-        self::assertSame(['listed 3', 'read 1'], $this->recorded->calls);
+        self::assertFalse($sync->readStep($this->user, $progress, $deadline));
+        self::assertSame(['listed 3 from 0'], $this->recorded->calls, 'a page listed is a step that moved');
+        self::assertSame(0, $this->connection()->fetchOne('SELECT count(*) FROM playlist'));
+
+        self::assertFalse($sync->readStep($this->user, $progress, $deadline));
+        self::assertSame(['listed 3 from 0', 'read 1'], $this->recorded->calls, 'the listing is not asked for again');
         self::assertSame(['One'], $this->connection()->fetchFirstColumn('SELECT name FROM playlist'));
 
-        self::assertFalse($sync->readStep($this->user, $this->progress(), $deadline));
-        self::assertSame(['listed 3', 'read 1', 'read 2'], $this->recorded->calls, 'the playlist read before is walked again, unchanged, without stopping');
-
-        self::assertFalse($sync->readStep($this->user, $this->progress(), $deadline));
-        self::assertSame(['listed 3', 'read 1', 'read 2', 'read 3'], $this->recorded->calls, 'it stops before her Liked songs too');
+        self::assertFalse($sync->readStep($this->user, $progress, $deadline));
+        self::assertFalse($sync->readStep($this->user, $progress, $deadline));
+        self::assertSame(['listed 3 from 0', 'read 1', 'read 2', 'read 3'], $this->recorded->calls, 'it stops before her Liked songs too');
         self::assertSame(0, $this->connection()->fetchOne('SELECT count(*) FROM liked_song'));
 
-        self::assertTrue($sync->readStep($this->user, $this->progress(), $deadline));
-        self::assertSame(['listed 3', 'read 1', 'read 2', 'read 3', 'liked songs'], $this->recorded->calls, 'nothing read anew yet, so on to the end');
+        self::assertTrue($sync->readStep($this->user, $progress, $deadline));
+        self::assertSame(['listed 3 from 0', 'read 1', 'read 2', 'read 3', 'liked songs'], $this->recorded->calls, 'nothing read anew yet, so on to the end');
         self::assertSame(['One', 'Three', 'Two'], $this->connection()->fetchFirstColumn('SELECT name FROM playlist ORDER BY name'));
         self::assertSame(1, $this->connection()->fetchOne('SELECT count(*) FROM liked_song'));
+    }
+
+    #[Test]
+    public function the_listing_goes_over_steps_a_page_each_past_the_deadline(): void
+    {
+        $this->givenThreePlaylists();
+        $deadline = $this->clock->now()->modify('-1 second');
+        $sync = $this->sync(new FakeMusicSource($this->source, new NullLogger(), $this->clock, playlistsPerPage: 2));
+        $progress = $this->progress();
+
+        self::assertFalse($sync->readStep($this->user, $progress, $deadline));
+        self::assertFalse($sync->readStep($this->user, $progress, $deadline));
+        self::assertSame(['listed 2 from 0', 'listed 1 from 2'], $this->recorded->calls);
+        self::assertSame(3, $progress->playlistsTotal());
+
+        self::assertFalse($sync->readStep($this->user, $progress, $deadline));
+        self::assertSame(['listed 2 from 0', 'listed 1 from 2', 'read 1'], $this->recorded->calls);
+    }
+
+    #[Test]
+    public function a_step_walks_past_the_playlists_that_are_current_without_stopping(): void
+    {
+        $this->givenThreePlaylists();
+        $this->sync()->syncAll($this->user);
+        $this->source->save($this->source->load()->withPlaylist(new FakePlaylist('two', 'Two', true, 's2', FakeSource::items(['a']))));
+        $deadline = $this->clock->now()->modify('-1 second');
+        $sync = $this->sync();
+        $progress = $this->progress();
+        $sync->readStep($this->user, $progress, $deadline);
+
+        self::assertFalse($sync->readStep($this->user, $progress, $deadline));
+
+        self::assertSame(['listed 3 from 0', 'read 1', 'read 2'], $this->recorded->calls, 'One is current, Two changed');
+    }
+
+    #[Test]
+    public function a_read_reads_the_playlists_it_listed_and_what_changed_meanwhile_is_seen_by_the_next_read(): void
+    {
+        $this->givenThreePlaylists();
+        $deadline = $this->clock->now()->modify('-1 second');
+        $sync = $this->sync();
+        $progress = $this->progress();
+        $sync->readStep($this->user, $progress, $deadline);
+        $state = $this->source->load();
+        $this->source->save(new FakeSourceState([...$state->playlists, new FakePlaylist('four', 'Four', true, 's1', FakeSource::items(['c']))],
+            $state->tracks, $state->likedSongs));
+
+        while (!$sync->readStep($this->user, $progress, $deadline)) {
+            continue;
+        }
+
+        self::assertSame(['One', 'Three', 'Two'], $this->connection()->fetchFirstColumn('SELECT name FROM playlist ORDER BY name'));
+        $sync->syncAll($this->user);
+        self::assertSame(['Four', 'One', 'Three', 'Two'], $this->connection()->fetchFirstColumn('SELECT name FROM playlist ORDER BY name'));
     }
 
     #[Test]
@@ -103,7 +164,7 @@ final class PlaylistIndexSyncStepsTest extends DatabaseTestCase
 
         self::assertFalse($this->sync()->readStep($this->user, $this->progress(), $this->clock->now()));
 
-        self::assertSame(['listed 3', 'read 1'], $this->recorded->calls);
+        self::assertSame(['listed 3 from 0'], $this->recorded->calls);
     }
 
     #[Test]
@@ -111,11 +172,12 @@ final class PlaylistIndexSyncStepsTest extends DatabaseTestCase
     {
         $this->givenThreePlaylists();
         $sync = $this->sync();
+        $progress = $this->progress();
         $steps = 1;
-        while (!$sync->readStep($this->user, $this->progress(), $this->clock->now()->modify('-1 second'))) {
+        while (!$sync->readStep($this->user, $progress, $this->clock->now()->modify('-1 second'))) {
             ++$steps;
         }
-        self::assertSame(4, $steps, 'three playlists, then her Liked songs');
+        self::assertSame(5, $steps, 'the listing, three playlists, then her Liked songs');
         $stepped = $this->everything();
         foreach (['playlist_item', 'liked_song', 'found_on', 'audio_features', 'source_reference', 'recording', 'playlist'] as $table) {
             $this->connection()->executeStatement("DELETE FROM {$table}");
@@ -130,7 +192,7 @@ final class PlaylistIndexSyncStepsTest extends DatabaseTestCase
     public function a_busy_source_is_waited_out_and_asked_again(): void
     {
         $this->givenThreePlaylists();
-        $source = $this->busySource(['playlists' => [2], 'items' => [3, 1], 'likedSongs' => [5]]);
+        $source = $this->busySource(['playlistPage' => [2], 'items' => [3, 1], 'likedSongs' => [5]]);
 
         self::assertTrue($this->sync($source)->readStep($this->user, $this->progress(), $this->clock->now()->modify('+60 seconds')));
 
@@ -162,7 +224,7 @@ final class PlaylistIndexSyncStepsTest extends DatabaseTestCase
     public function a_wait_longer_than_a_minute_is_not_waited_out(): void
     {
         $this->givenThreePlaylists();
-        $source = $this->busySource(['playlists' => [60, 61]]);
+        $source = $this->busySource(['playlistPage' => [60, 61]]);
 
         try {
             $this->sync($source)->readStep($this->user, $this->progress(), $this->clock->now()->modify('+60 seconds'));
@@ -215,7 +277,7 @@ final class PlaylistIndexSyncStepsTest extends DatabaseTestCase
     /**
      * The fake source, busy for the first calls of a method: one SourceBusy per Retry-After listed, then it answers.
      *
-     * @param array<'playlists'|'items'|'likedSongs', list<int>> $busy
+     * @param array<'playlistPage'|'items'|'likedSongs', list<int>> $busy
      */
     private function busySource(array $busy): MusicSource
     {
@@ -225,11 +287,11 @@ final class PlaylistIndexSyncStepsTest extends DatabaseTestCase
             {
             }
 
-            public function playlists(): array
+            public function playlistPage(int $offset): SourcePlaylistPage
             {
-                $this->busy('playlists');
+                $this->busy('playlistPage');
 
-                return $this->inner->playlists();
+                return $this->inner->playlistPage($offset);
             }
 
             public function items(Reference $playlist): SourceItems
@@ -283,6 +345,7 @@ final class PlaylistIndexSyncStepsTest extends DatabaseTestCase
             new DbalLikedSongStore($connection),
             new DbalFoundOnStore($connection),
             new DbalOtherEntryStore($connection),
+            new DbalLibraryOrderStore($connection),
             new AudioFeatureFill(new FakeAudioFeatureProvider($this->source), new DbalAudioFeatureStore($connection), 2),
             new DbalTransaction($connection),
             new DoctrineUnitOfWork($this->entityManager()),

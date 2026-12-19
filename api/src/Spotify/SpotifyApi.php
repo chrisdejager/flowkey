@@ -9,6 +9,8 @@ use App\Account\Domain\AccessToken;
 use App\Shared\Application\LoginNoLongerAccepted;
 use App\Shared\Application\NotLoggedIn;
 use App\Shared\Application\SourceBusy;
+use App\Shared\Infrastructure\CallBudget;
+use App\Shared\Infrastructure\CallPacer;
 use Psr\Clock\ClockInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
@@ -20,7 +22,13 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  * SpotifyBlock), in every process, so a call during the block (her token's refresh included) is SourceBusy without
  * going to Spotify. A 401 refreshes her token once (AccessTokens::refreshedAfter) and sends the
  * call again; a refused refresh or a second 401 is LoginNoLongerAccepted: Spotify no longer accepts her login (she
- * removed Flowkey's access in her account), so she has to log in again. Another refusal is SpotifyRefused.
+ * removed Flowkey's access in her account), so she has to log in again. Another refusal is SpotifyRefused. Every
+ * request waits for the interval since the one before (CallPacer: SPOTIFY_CALL_INTERVAL_MS, on the worker only), so a
+ * library read never sends its calls back to back; a call the block holds back waits for nothing, and a call that
+ * waited is checked against the block again. Every request sent counts for 24 hours (CallBudget, Spotify's quota is per
+ * day): a library read's call is not sent while those reach the reads' ceiling (ReadBudgetUsed, checked after the block,
+ * before her token), her own calls always are. Of a paged list only the first page is checked: refused part-way, a read
+ * would start the list again from its first page on every try and use up the room it got.
  */
 final readonly class SpotifyApi
 {
@@ -32,6 +40,8 @@ final readonly class SpotifyApi
         private AccessTokens $tokens,
         private SpotifyCallLog $log,
         private SpotifyBlock $block,
+        private CallPacer $pacer,
+        private CallBudget $budget,
         private ClockInterface $clock,
     ) {
     }
@@ -42,13 +52,13 @@ final readonly class SpotifyApi
      *
      * @return array<string, mixed>
      *
-     * @throws SourceBusy
+     * @throws SourceBusy     ReadBudgetUsed too, for a library read's call at the ceiling
      * @throws SpotifyRefused
      * @throws NotLoggedIn
      */
     public function get(string $path, array $query = []): array
     {
-        return $this->call('GET', $path, ['query' => $query]);
+        return $this->call('GET', $path, ['query' => $query], true);
     }
 
     /**
@@ -65,7 +75,7 @@ final readonly class SpotifyApi
      */
     public function send(string $method, string $path, array $json): array
     {
-        return $this->call($method, $path, ['json' => $json]);
+        return $this->call($method, $path, ['json' => $json], true);
     }
 
     /**
@@ -81,31 +91,12 @@ final readonly class SpotifyApi
      */
     public function put(string $path, array $query = [], ?array $json = null): void
     {
-        $this->respond('PUT', $path, ['query' => $query] + (null === $json ? ['body' => '', 'headers' => ['Content-Length' => '0']] : ['json' => $json]));
+        $this->respond('PUT', $path, ['query' => $query] + (null === $json ? ['body' => '', 'headers' => ['Content-Length' => '0']] : ['json' => $json]), true);
     }
 
     /**
-     * Every item of a paged list, page after page; an empty (null) entry is left out.
-     *
-     * @param array<string, mixed> $query
-     *
-     * @return \Generator<int, array<string, mixed>>
-     *
-     * @throws SourceBusy
-     * @throws SpotifyRefused
-     * @throws NotLoggedIn
-     */
-    public function pages(string $path, array $query = []): \Generator
-    {
-        foreach ($this->entries($path, $query) as $entry) {
-            if (null !== $entry) {
-                yield $entry;
-            }
-        }
-    }
-
-    /**
-     * As pages, with an empty (null) entry kept: in a playlist it still takes a position.
+     * Every entry of a paged list, page after page over its `next` links; an empty (null) entry is kept: in a playlist it
+     * still takes a position.
      *
      * @param array<string, mixed> $query
      *
@@ -118,8 +109,10 @@ final readonly class SpotifyApi
     public function entries(string $path, array $query = []): \Generator
     {
         $next = $path;
+        $checkBudget = true;
         while (null !== $next) {
-            $page = $this->get($next, $query);
+            $page = $this->call('GET', $next, ['query' => $query], $checkBudget);
+            $checkBudget = false;
             foreach (SpotifyJson::entriesIn($page, 'items') as $entry) {
                 yield $entry;
             }
@@ -136,21 +129,28 @@ final readonly class SpotifyApi
      *
      * @return array<string, mixed>
      */
-    private function call(string $method, string $path, array $options): array
+    private function call(string $method, string $path, array $options, bool $checkBudget): array
     {
-        return SpotifyJson::decode($this->respond($method, $path, $options)->getContent());
+        return SpotifyJson::decode($this->respond($method, $path, $options, $checkBudget)->getContent());
     }
 
-    /** @param array<string, mixed> $options */
-    private function respond(string $method, string $path, array $options): ResponseInterface
+    /**
+     * @param array<string, mixed> $options
+     * @param bool                 $checkBudget false for the further pages of a list: a list a read started finishes
+     */
+    private function respond(string $method, string $path, array $options, bool $checkBudget): ResponseInterface
     {
-        $this->block->check($method.' '.SpotifyCallLog::pathOf(str_starts_with($path, self::BASE) ? $path : self::BASE.$path));
+        $call = $method.' '.SpotifyCallLog::pathOf(str_starts_with($path, self::BASE) ? $path : self::BASE.$path);
+        $this->block->check($call);
+        if ($checkBudget) {
+            $this->budget->check($call);
+        }
         $token = $this->tokens->current();
-        $response = $this->requestWith($method, $path, $options, $token);
+        $response = $this->requestWith($method, $path, $options, $token, $call);
         if (401 === $response->getStatusCode()) {
             // Spotify can reject a token before it expires; a refresh tells whether it still accepts her login. A 401
             // applied nothing, so a change is safe to send once more.
-            $response = $this->requestWith($method, $path, $options, $this->tokens->refreshedAfter($token));
+            $response = $this->requestWith($method, $path, $options, $this->tokens->refreshedAfter($token), $call);
         }
         $status = $response->getStatusCode();
         SpotifyBusy::check($status, $response, $method.' '.SpotifyCallLog::path($response), $this->clock->now());
@@ -163,11 +163,16 @@ final readonly class SpotifyApi
     }
 
     /** @param array<string, mixed> $options */
-    private function requestWith(string $method, string $path, array $options, AccessToken $token): ResponseInterface
+    private function requestWith(string $method, string $path, array $options, AccessToken $token, string $call): ResponseInterface
     {
+        if ($this->pacer->pace()) {
+            // Another process (php next to the worker) may have met a 429 while this one waited.
+            $this->block->check($call);
+        }
         $startedAt = $this->log->start();
         $response = $this->spotifyApi->request($method, $path, $options + ['auth_bearer' => $token->value]);
         $this->log->answered($method, $response, $startedAt);
+        $this->budget->called();
         $this->block->answered($response);
 
         return $response;
