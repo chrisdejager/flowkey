@@ -46,8 +46,10 @@ describes the phase's architecture. Left to close the phase:
      replaced (an export of her real playlists, also in the history: her consent, or made-up data and a clean history),
      a README for others (each self-hoster brings their own Spotify app: Development Mode allows 5 users), a secrets
      scan of the history.
-   - **Demo**: a public demo on the VPS, on fakes with made-up data, of the latest version; `flowkey.chrisdejager.nl`
-     stays for invitees. Open: domain, `main` or the latest release, a nightly reset.
+   - **Demo**: a public demo on the VPS, on fakes with made-up data; `flowkey.chrisdejager.nl` stays for invitees.
+     Chris, 2026-12-19: `demo-flowkey.chrisdejager.nl`, deployed from the latest release tag (no tags exist yet: a
+     release workflow comes with it), one shared demo reset every night. Proposed, open: semver from `v0.1.0`, the
+     first release after F4 and the made-up data.
    - **Player sync on focus**: when the window gets focus back, read once what Spotify plays and update the bar (no
      polling; changes the "one-way remote control" rule in AGENTS.md). Open: a track not in the library (proposal: its
      title and artist from Spotify, "Not in your library"), and whether a known playlist opens.
