@@ -221,8 +221,11 @@ export interface Me {
 
 /** GET /api/sync: her latest library read (404 before the first). */
 export interface LibraryReadStatus {
-  /** A read that stalled (its worker died) comes as failed with error `stalled`: "Try again" takes it over. */
-  readonly state: 'queued' | 'running' | 'done' | 'failed';
+  /**
+   * A read that stalled (its worker died) comes as failed with error `stalled`: "Try again" takes it over. A read
+   * Spotify asked to wait is `waiting` until `resumesAt`, then goes on by itself.
+   */
+  readonly state: 'queued' | 'running' | 'waiting' | 'done' | 'failed';
   /** How many of her playlists are read: the first n of the listing. */
   readonly playlistsDone: number;
   /** All her playlists; null until the read listed them. */
@@ -233,4 +236,6 @@ export interface LibraryReadStatus {
   readonly finishedAt: string | null;
   /** Why it failed: `source_error`, `source_busy`, `stalled` or `login_required` (waitsForLogin); null unless failed. */
   readonly error: string | null;
+  /** ISO 8601 in UTC: when a waiting read goes on (Spotify's Retry-After); null unless waiting. */
+  readonly resumesAt: string | null;
 }

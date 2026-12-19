@@ -38,6 +38,8 @@ services:
     environment:
       XDEBUG_MODE: "${XDEBUG_MODE:-debug}"
       PHP_IDE_CONFIG: "serverName=flowkey"
+      # At least a second between two calls to Spotify (CallPacer): only a read calls it back to back.
+      SPOTIFY_CALL_INTERVAL_MS: "1000"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:

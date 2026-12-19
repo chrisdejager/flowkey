@@ -1,8 +1,9 @@
 import { DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { FlowkeyApi } from '../api/flowkey-api';
 import { requestIdOf } from '../api/request-id';
+import { waitingText } from '../api/source-busy';
 import { LibraryReadStatus } from '../api/types';
 import { READ_POLL_MS } from '../index/index.store';
 import { waitsForLogin } from './login-required';
@@ -16,9 +17,10 @@ interface Problem {
 /**
  * Route /reading: the waiting screen of her first library read (sessionGuard sends her here). It asks how the read is
  * doing every READ_POLL_MS while it is open and shows how many of her playlists are read, with a progress bar (one
- * without a value until they are listed); once it is done it loads her session anew and opens the picker. A read
- * stopped because Spotify no longer accepts her login sends her to the login screen. Another failed read, or a failed
- * question, shows "Try again", which queues a read (none when one is on its way) and asks again.
+ * without a value until they are listed), and while Spotify asks the read to wait, when it goes on; once it is done it
+ * loads her session anew and opens the picker. A read stopped because Spotify no longer accepts her login sends her to
+ * the login screen. Another failed read, or a failed question, shows "Try again", which queues a read (none when one is
+ * on its way) and asks again.
  */
 @Component({
   imports: [DecimalPipe],
@@ -45,6 +47,9 @@ interface Problem {
             <span>{{ read()?.playlistsDone | number }} of {{ total | number }} playlists</span>
             <span class="muted">Liked songs: {{ read()?.likedSongs ? 'done' : 'to do' }}</span>
           </div>
+          @if (waiting(); as waiting) {
+            <p class="note waiting" aria-live="polite">{{ waiting }}</p>
+          }
         } @else {
           <progress aria-label="Playlists read"></progress>
           <div class="counts" aria-live="polite"><span>Listing your playlists…</span></div>
@@ -72,6 +77,8 @@ export class ReadingPageComponent {
   protected readonly problem = signal<Problem | null>(null);
   /** The latest answer: how far the read is. */
   protected readonly read = signal<LibraryReadStatus | null>(null);
+  /** While Spotify asks the read to wait: until when. */
+  protected readonly waiting = computed(() => waitingText(this.read()));
 
   constructor() {
     inject(DestroyRef).onDestroy(() => {

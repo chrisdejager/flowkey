@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, untracked
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRouteSnapshot, NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
+import { waitingText } from './api/source-busy';
 import { IndexStore } from './index/index.store';
 import { PlayerBarComponent } from './player/player-bar.component';
 import { SessionStore } from './session/session.store';
@@ -33,7 +34,12 @@ import { SessionStore } from './session/session.store';
           <a class="btn" routerLink="/labels" [queryParams]="labelsFrom() === null ? null : { from: labelsFrom() }">Labels</a>
           @if (index.refreshing()) {
             @let total = index.read()?.playlistsTotal ?? null;
-            @if (total !== null) {
+            @if (waiting(); as waiting) {
+              <span class="muted sub reading" aria-live="polite">{{ waiting }}</span>
+              @if (total !== null) {
+                <progress [max]="total || 1" [value]="total === 0 ? 1 : index.read()?.playlistsDone" aria-label="Playlists read"></progress>
+              }
+            } @else if (total !== null) {
               <span class="muted sub reading" aria-live="polite">Reading {{ index.read()?.playlistsDone | number }} of {{ total | number }} playlists</span>
               <progress [max]="total || 1" [value]="total === 0 ? 1 : index.read()?.playlistsDone" aria-label="Playlists read"></progress>
             } @else {
@@ -76,6 +82,8 @@ export class App {
     ),
     { initialValue: { playlistId: null, from: null, bare: true } },
   );
+  /** While Spotify asks the read she follows to wait: until when, in place of how far it is. */
+  protected readonly waiting = computed(() => waitingText(this.index.read()));
   /** The playlist whose set screen is open, null on any other screen: pins the player bar. */
   protected readonly openSet = computed(() => this.screen().playlistId);
   /** The playlist Labels leads back to: the open set screen, or the one the labels screen was opened from (?from=). */

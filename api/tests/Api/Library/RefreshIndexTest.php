@@ -73,7 +73,7 @@ final class RefreshIndexTest extends ApiTestCase
         $this->client->jsonRequest('POST', '/api/commands/refresh-index');
         $this->client->request('GET', '/api/sync');
         self::assertSame(['state' => 'queued', 'playlistsDone' => 0, 'playlistsTotal' => null, 'likedSongs' => false, 'finishedAt' => null,
-            'error' => null], $this->json());
+            'error' => null, 'resumesAt' => null], $this->json());
         $this->client->jsonRequest('POST', '/api/commands/refresh-index');
 
         self::assertResponseStatusCodeSame(204);

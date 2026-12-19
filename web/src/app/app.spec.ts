@@ -195,6 +195,29 @@ describe('App', () => {
     }
   });
 
+  it('says in the header when a read that waits for Spotify goes on', async () => {
+    const fixture = await openAs('/');
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/playlists').flush([]);
+    vi.useFakeTimers();
+    try {
+      http.expectOne('/api/index').flush({ tracks: 10083, withKeyAndBpm: 7412 });
+      await vi.advanceTimersByTimeAsync(0);
+      http.expectOne('/api/sync').flush({ state: 'waiting', playlistsDone: 120, playlistsTotal: 10000, likedSongs: false, finishedAt: null, error: null,
+        resumesAt: new Date(new Date().setHours(23, 59, 0, 0)).toISOString() });
+      await vi.advanceTimersByTimeAsync(0);
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+
+      expect(root.querySelector('header .reading')?.textContent.trim()).toBe('Spotify asks Flowkey to wait; reading goes on at 23:59.');
+      expect(root.querySelector('header .reading')?.getAttribute('aria-live')).toBe('polite');
+      expect(root.querySelector<HTMLProgressElement>('header progress')?.value).toBe(120);
+      expect(root.querySelector<HTMLButtonElement>('header button')?.disabled).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('sends her to the login screen when her latest read waits for her login, and asks nothing more there', async () => {
     const fixture = await openAs('/');
     const http = TestBed.inject(HttpTestingController);

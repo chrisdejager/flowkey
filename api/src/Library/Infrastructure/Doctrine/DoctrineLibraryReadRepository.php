@@ -60,7 +60,7 @@ final readonly class DoctrineLibraryReadRepository implements LibraryReadReposit
         $active = $this->entityManager()->createQuery(\sprintf(
             'SELECT r FROM %s r WHERE r.userId = :user AND r.state IN (:active)', LibraryRead::class,
         ))->setParameter('user', $user->toString())
-            ->setParameter('active', [ReadState::Queued->value, ReadState::Running->value])
+            ->setParameter('active', [ReadState::Queued->value, ReadState::Running->value, ReadState::Waiting->value])
             ->getOneOrNullResult();
         \assert(null === $active || $active instanceof LibraryRead);
 

@@ -69,6 +69,26 @@ final class LibraryReadsTest extends DatabaseTestCase
     }
 
     #[Test]
+    public function a_waiting_read_goes_on_and_is_taken_over_only_ten_minutes_after_its_moment(): void
+    {
+        // Spotify asked Flowkey to wait until long after the read last moved: neither "Refresh" nor a login queues
+        // another read meanwhile; the waiting one goes on by itself.
+        $this->queue('first_login');
+        $this->connection()->executeStatement("UPDATE sync_run SET state = 'waiting', started_at = date_trunc('second', now()) - interval '3 hours',
+            updated_at = date_trunc('second', now()) - interval '3 hours', resumes_at = date_trunc('second', now()) - interval '9 minutes'");
+        $this->queue('refresh');
+        $this->queue('first_login');
+        self::assertSame([['trigger' => 'first_login', 'state' => 'waiting']], $this->reads(), 'still waiting');
+
+        $this->connection()->executeStatement("UPDATE sync_run SET resumes_at = date_trunc('second', now()) - interval '11 minutes'");
+        $this->entityManager()->clear(); // a new request
+        $this->queue('refresh');
+
+        self::assertSame([['trigger' => 'first_login', 'state' => 'failed'], ['trigger' => 'refresh', 'state' => 'queued']], $this->reads());
+        self::assertSame([null, null], $this->connection()->fetchFirstColumn('SELECT resumes_at FROM sync_run'));
+    }
+
+    #[Test]
     public function the_take_over_logs_when_the_stalled_read_last_moved(): void
     {
         $this->queue('first_login');

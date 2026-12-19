@@ -46,6 +46,10 @@ use Monolog\Logger;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Log\NullLogger;
 use Symfony\Component\Clock\MockClock;
+use Monolog\LogRecord;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\Stamp\DelayStamp;
+use Symfony\Component\Messenger\Stamp\TransportMessageIdStamp;
 use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 
 /**
@@ -173,6 +177,70 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
     }
 
     #[Test]
+    public function a_source_asking_for_a_long_wait_pauses_the_read_and_queues_its_next_step_for_that_moment(): void
+    {
+        $sleeper = new RecordingSleeper();
+        $busy = $this->sourceThat(items: static fn () => throw new SourceBusy(3600, retryAt: new \DateTimeImmutable('2026-12-16T11:00:00Z')));
+
+        // No exception for Messenger: nothing went wrong in the worker, the read goes on at the moment Spotify named.
+        $this->step($this->handler(source: $busy, sleeper: $sleeper));
+
+        self::assertSame([], $sleeper->slept, 'the worker does not wait it out');
+        self::assertSame(['state' => 'waiting', 'resumes_at' => '2026-12-16 11:00:00+00', 'error' => null, 'finished_at' => null], $this->waitRow());
+        self::assertSame([3_600_000], $this->delaysQueued());
+        self::assertSame([['read' => $this->readId, 'user' => TestUser::ID, 'resumes_at' => '2026-12-16T11:00:00+00:00']],
+            $this->logged('library_read.waiting'));
+        self::assertSame('WARNING', $this->recordOf('library_read.waiting')->level->getName());
+        self::assertSame([], $this->logged('library_read.failed'));
+        $this->assertNobodyActs();
+    }
+
+    #[Test]
+    public function a_long_wait_without_a_moment_resumes_after_the_seconds_the_source_named(): void
+    {
+        $this->clock->modify('2026-12-16T10:00:00.400000Z');
+        $busy = $this->sourceThat(items: static fn () => throw new SourceBusy(PlaylistIndexSync::MAX_WAIT_SECONDS + 1));
+
+        $this->step($this->handler(source: $busy));
+
+        self::assertSame('2026-12-16 10:01:02+00', $this->waitRow()['resumes_at'], 'rounded up to a whole second');
+        self::assertSame([62_000], $this->delaysQueued());
+    }
+
+    #[Test]
+    public function a_wait_a_step_waits_out_itself_does_not_pause_the_read(): void
+    {
+        $busyOnce = new FakeMusicSource($this->source, new NullLogger(), $this->clock);
+        $busyOnce->busyNext(new \DateTimeImmutable('2026-12-16T10:01:00Z'));
+        $sleeper = new RecordingSleeper();
+
+        $this->steps($this->handler(source: $busyOnce, sleeper: $sleeper));
+
+        self::assertSame([60], $sleeper->slept);
+        self::assertSame('done', $this->readRow()['state']);
+        self::assertSame([], $this->logged('library_read.waiting'));
+    }
+
+    #[Test]
+    public function the_step_queued_for_the_moment_runs_the_read_again_and_reads_on(): void
+    {
+        $busyOnce = new FakeMusicSource($this->source, new NullLogger(), $this->clock);
+        $busyOnce->busyNext(new \DateTimeImmutable('2026-12-16T11:00:00Z'));
+        $handler = $this->handler(source: $busyOnce);
+        $this->step($handler);
+        $this->clock->modify('2026-12-16T11:00:00Z');
+
+        // The transport hands the delayed step out at 11:00 by the wall clock; here it is handled directly.
+        $handler(new ReadLibrary($this->readId));
+
+        self::assertSame(['state' => 'done', 'playlists_total' => 3, 'playlists_done' => 3, 'liked_songs_done' => true,
+            'updated_at' => '2026-12-16 11:00:00+00'], $this->readRow());
+        self::assertNull($this->waitRow()['resumes_at']);
+        self::assertSame([['read' => $this->readId, 'user' => TestUser::ID, 'trigger' => 'first_login', 'playlists' => 3, 'seconds' => 3600]],
+            $this->logged('library_read.done'));
+    }
+
+    #[Test]
     public function a_source_that_no_longer_accepts_her_login_fails_the_read_as_login_required(): void
     {
         $refused = $this->sourceThat(items: static fn () => throw new LoginNoLongerAccepted('Spotify refused her access token again after its refresh: she has to log in again.'));
@@ -262,6 +330,7 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
             $sync ?? $this->sync($source ?? new FakeMusicSource($this->source, new NullLogger()), $sleeper ?? new RecordingSleeper()),
             $this->service(ActingUser::class),
             $this->service(CommandBus::class),
+            new DbalTransaction($this->connection()),
             $this->clock,
             new Logger('worker', [$this->log]),
             $stepSeconds,
@@ -372,6 +441,41 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
         self::assertInstanceOf(InMemoryTransport::class, $transport);
 
         return $transport;
+    }
+
+    /** @return array<string, mixed> */
+    private function waitRow(): array
+    {
+        $run = $this->connection()->fetchAssociative(<<<'SQL'
+            SELECT state, to_char(resumes_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS"+00"') AS resumes_at, error, finished_at
+            FROM sync_run
+            SQL);
+        self::assertIsArray($run);
+
+        return $run;
+    }
+
+    /** @return list<int|null> the delay in milliseconds of every step queued and not handled yet */
+    private function delaysQueued(): array
+    {
+        $acknowledged = array_map(static fn (Envelope $envelope): mixed => $envelope->last(TransportMessageIdStamp::class)?->getId(),
+            $this->transport()->getAcknowledged());
+
+        return array_values(array_map(
+            static fn (Envelope $envelope): ?int => $envelope->last(DelayStamp::class)?->getDelay(),
+            array_filter($this->transport()->getSent(), static fn (Envelope $envelope): bool => !\in_array(
+                $envelope->last(TransportMessageIdStamp::class)?->getId(), $acknowledged, true)),
+        ));
+    }
+
+    private function recordOf(string $message): LogRecord
+    {
+        foreach ($this->log->getRecords() as $record) {
+            if ($message === $record->message) {
+                return $record;
+            }
+        }
+        self::fail(\sprintf('No log line %s.', $message));
     }
 
     /** @return array<string, mixed> */

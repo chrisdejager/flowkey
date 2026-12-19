@@ -12,6 +12,7 @@
         <field name="queuedAt" column="queued_at" type="datetimetz_immutable"/>
         <field name="startedAt" column="started_at" type="datetimetz_immutable" nullable="true"/>
         <field name="finishedAt" column="finished_at" type="datetimetz_immutable" nullable="true"/>
+        <field name="resumesAt" column="resumes_at" type="datetimetz_immutable" nullable="true"/>
         <field name="error" type="text" nullable="true"/>
         <field name="playlistsTotal" column="playlists_total" type="integer" nullable="true"/>
         <field name="playlistsDone" column="playlists_done" type="integer"/>

@@ -18,14 +18,18 @@ use App\Library\Domain\Source;
 use App\Library\Domain\TrackReference;
 use App\Shared\Application\LoginNoLongerAccepted;
 use App\Shared\Application\SourceBusy;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Clock\NativeClock;
 
 /**
  * The music source of phase 1: a real adapter of the port, on a FakeSourceStore. Every call is logged at info
  * (fake_source.*), so a session's log shows what Spotify would have received. A change refuses what Spotify would
  * refuse (a playlist she cannot edit, a position past the end, an unknown track), and the next change when a test
  * asked for it (refuseNextChange). A test can make it busy for one call (busyNext), as Spotify is when rate limited, or
- * refuse her login for one call (refuseLoginNext), as Spotify does once she removed Flowkey's access.
+ * refuse her login for one call (refuseLoginNext), as Spotify does once she removed Flowkey's access. In its busy mode
+ * (FakeSourceState::$busyUntil, switched by flowkey:fake-source:busy) every call is busy until a moment, in every
+ * process, as while Spotify blocks Flowkey: a preview shows a read that waits, and her actions refused meanwhile.
  */
 final class FakeMusicSource implements MusicSource
 {
@@ -34,8 +38,11 @@ final class FakeMusicSource implements MusicSource
     private ?\DateTimeImmutable $busyUntil = null;
     private bool $refuseLoginNext = false;
 
-    public function __construct(private readonly FakeSourceStore $store, private readonly LoggerInterface $logger)
-    {
+    public function __construct(
+        private readonly FakeSourceStore $store,
+        private readonly LoggerInterface $logger,
+        private readonly ClockInterface $clock = new NativeClock(),
+    ) {
     }
 
     /** Tests and the "Spotify refuses a change" scenario: the next insert or remove throws ChangeRefused. */
@@ -164,7 +171,7 @@ final class FakeMusicSource implements MusicSource
         return new SnapshotId($snapshot);
     }
 
-    /** @throws SourceBusy once after busyNext */
+    /** @throws SourceBusy once after busyNext, and on every call in its busy mode */
     private function failWhenAsked(): void
     {
         if ($this->refuseLoginNext) {
@@ -179,8 +186,21 @@ final class FakeMusicSource implements MusicSource
 
             $until = $this->busyUntil;
 
-            throw new SourceBusy(null === $until ? 1 : max(1, $until->getTimestamp() - time()), 'The fake source is busy, as asked (busyNext).', retryAt: $until);
+            throw new SourceBusy(null === $until ? 1 : max(1, $this->secondsUntil($until)), 'The fake source is busy, as asked (busyNext).', retryAt: $until);
         }
+        $until = $this->store->load()->busyUntil;
+        if (null !== $until && $until > $this->clock->now()) {
+            $this->logger->info('fake_source.busy', ['until' => $until->format(\DATE_ATOM)]);
+
+            throw new SourceBusy($this->secondsUntil($until),
+                \sprintf('The fake source is busy until %s, as asked (flowkey:fake-source:busy).', $until->format(\DATE_ATOM)), retryAt: $until);
+        }
+    }
+
+    /** Whole seconds from now until $until, rounded up. */
+    private function secondsUntil(\DateTimeImmutable $until): int
+    {
+        return (int) ceil((float) $until->format('U.u') - (float) $this->clock->now()->format('U.u'));
     }
 
     /** @throws ChangeRefused */

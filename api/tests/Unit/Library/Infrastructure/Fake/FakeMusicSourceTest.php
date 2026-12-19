@@ -29,12 +29,14 @@ use Monolog\Level;
 use Monolog\Logger;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Clock\MockClock;
 
 final class FakeMusicSourceTest extends TestCase
 {
     private TestHandler $log;
     private InMemoryFakeSourceStore $store;
     private FakeMusicSource $source;
+    private MockClock $clock;
 
     protected function setUp(): void
     {
@@ -51,7 +53,8 @@ final class FakeMusicSourceTest extends TestCase
             [new FakeItem('t2', '2026-10-01T08:00:00+00:00')],
         ));
         $this->log = new TestHandler();
-        $this->source = new FakeMusicSource($store, new Logger('test', [$this->log]));
+        $this->clock = new MockClock('2026-12-19T12:00:00+00:00');
+        $this->source = new FakeMusicSource($store, new Logger('test', [$this->log]), $this->clock);
     }
 
     #[Test]
@@ -301,7 +304,7 @@ final class FakeMusicSourceTest extends TestCase
     #[Test]
     public function is_busy_until_a_moment_when_asked_so(): void
     {
-        $until = new \DateTimeImmutable('+1 hour');
+        $until = new \DateTimeImmutable('2026-12-19T13:00:00+00:00');
         $this->source->busyNext($until);
 
         try {
@@ -309,9 +312,9 @@ final class FakeMusicSourceTest extends TestCase
             self::fail('The call should be busy.');
         } catch (SourceBusy $busy) {
             self::assertSame($until, $busy->retryAt);
-            self::assertEqualsWithDelta(3600, $busy->retryAfterSeconds, 2);
+            self::assertSame(3600, $busy->retryAfterSeconds);
         }
-        $this->source->busyNext(new \DateTimeImmutable('-1 minute'));
+        $this->source->busyNext(new \DateTimeImmutable('2026-12-19T11:59:00+00:00'));
         try {
             $this->source->playlists();
             self::fail('The call should be busy.');
@@ -325,6 +328,32 @@ final class FakeMusicSourceTest extends TestCase
         } catch (SourceBusy $busy) {
             self::assertNull($busy->retryAt);
         }
+    }
+
+    /** @param \Closure(FakeMusicSource): mixed $call */
+    #[Test]
+    #[\PHPUnit\Framework\Attributes\DataProvider('calls')]
+    public function in_its_busy_mode_every_call_is_busy_until_the_moment_as_spotify_s_block(\Closure $call): void
+    {
+        $this->store->save($this->store->load()->withBusyUntil(new \DateTimeImmutable('2026-12-19T12:05:00+00:00')));
+        $state = $this->store->load();
+        $this->clock->modify('2026-12-19T12:00:00.250000+00:00');
+
+        foreach ([1, 2] as $attempt) {
+            try {
+                $call($this->source);
+                self::fail(\sprintf('Call %d should be busy.', $attempt));
+            } catch (SourceBusy $busy) {
+                self::assertSame(300, $busy->retryAfterSeconds, 'rounded up');
+                self::assertEquals(new \DateTimeImmutable('2026-12-19T12:05:00+00:00'), $busy->retryAt);
+                self::assertSame('The fake source is busy until 2026-12-19T12:05:00+00:00, as asked (flowkey:fake-source:busy).', $busy->getMessage());
+            }
+        }
+        self::assertSame($state, $this->store->load());
+        $this->assertLogged('fake_source.busy', ['until' => '2026-12-19T12:05:00+00:00']);
+
+        $this->clock->modify('2026-12-19T12:05:00+00:00');
+        $call($this->source);
     }
 
     /** @param \Closure(FakeMusicSource): mixed $call */

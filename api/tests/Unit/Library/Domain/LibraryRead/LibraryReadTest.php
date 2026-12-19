@@ -231,9 +231,93 @@ final class LibraryReadTest extends TestCase
     public function only_a_running_read_is_done(): void
     {
         $this->expectException(ReadFinished::class);
-        $this->expectExceptionMessage(\sprintf('Library read %s has not started.', self::ID));
+        $this->expectExceptionMessage(\sprintf('Library read %s is not running.', self::ID));
 
         self::queued()->done(new \DateTimeImmutable('2026-12-15T10:02:00Z'));
+    }
+
+    #[Test]
+    public function a_running_read_waits_until_the_moment_the_source_named(): void
+    {
+        $read = self::running();
+        $read->waitUntil(new \DateTimeImmutable('2026-12-15T11:30:00Z'), new \DateTimeImmutable('2026-12-15T10:05:00Z'));
+
+        self::assertSame(ReadState::Waiting, $read->state());
+        self::assertEquals(new \DateTimeImmutable('2026-12-15T11:30:00Z'), $read->resumesAt());
+        self::assertEquals(new \DateTimeImmutable('2026-12-15T10:05:00Z'), $read->updatedAt());
+        self::assertFalse($read->isFinished());
+    }
+
+    #[Test]
+    public function a_step_after_the_wait_runs_it_again_from_its_first_start(): void
+    {
+        $read = self::running();
+        $read->waitUntil(new \DateTimeImmutable('2026-12-15T11:30:00Z'), new \DateTimeImmutable('2026-12-15T10:05:00Z'));
+        $read->started(new \DateTimeImmutable('2026-12-15T11:30:01Z'));
+
+        self::assertSame(ReadState::Running, $read->state());
+        self::assertNull($read->resumesAt());
+        self::assertEquals(new \DateTimeImmutable('2026-12-15T10:00:01Z'), $read->startedAt());
+        self::assertEquals(new \DateTimeImmutable('2026-12-15T11:30:01Z'), $read->updatedAt());
+    }
+
+    #[Test]
+    public function a_read_resumes_nowhere_unless_it_waits(): void
+    {
+        self::assertNull(self::queued()->resumesAt());
+        self::assertNull(self::running()->resumesAt());
+    }
+
+    #[Test]
+    public function a_waiting_read_stalls_only_ten_minutes_after_the_moment_it_resumes(): void
+    {
+        $read = self::running();
+        $read->waitUntil(new \DateTimeImmutable('2026-12-15T13:00:00Z'), new \DateTimeImmutable('2026-12-15T10:05:00Z'));
+
+        self::assertFalse($read->hasStalled(new \DateTimeImmutable('2026-12-15T13:10:00Z')));
+        self::assertTrue($read->hasStalled(new \DateTimeImmutable('2026-12-15T13:10:01Z')));
+    }
+
+    #[Test]
+    public function a_waiting_read_taken_over_fails_and_resumes_nowhere(): void
+    {
+        $read = self::running();
+        $read->waitUntil(new \DateTimeImmutable('2026-12-15T13:00:00Z'), new \DateTimeImmutable('2026-12-15T10:05:00Z'));
+        $read->failed('stalled', new \DateTimeImmutable('2026-12-15T13:10:01Z'));
+
+        self::assertSame(ReadState::Failed, $read->state());
+        self::assertNull($read->resumesAt());
+        self::assertFalse($read->hasStalled(new \DateTimeImmutable('2026-12-15T14:00:00Z')));
+    }
+
+    #[Test]
+    public function only_a_running_read_waits(): void
+    {
+        $this->expectException(ReadFinished::class);
+        $this->expectExceptionMessage(\sprintf('Library read %s is not running.', self::ID));
+
+        self::queued()->waitUntil(new \DateTimeImmutable('2026-12-15T13:00:00Z'), new \DateTimeImmutable('2026-12-15T10:05:00Z'));
+    }
+
+    #[Test]
+    public function a_finished_read_does_not_wait(): void
+    {
+        $read = self::running();
+        $read->failed('source_error', new \DateTimeImmutable('2026-12-15T10:02:00Z'));
+
+        $this->expectException(ReadFinished::class);
+        $this->expectExceptionMessage(\sprintf('Library read %s is finished already.', self::ID));
+        $read->waitUntil(new \DateTimeImmutable('2026-12-15T13:00:00Z'), new \DateTimeImmutable('2026-12-15T10:05:00Z'));
+    }
+
+    #[Test]
+    public function a_waiting_read_is_not_done_before_a_step_runs_it_again(): void
+    {
+        $read = self::running();
+        $read->waitUntil(new \DateTimeImmutable('2026-12-15T13:00:00Z'), new \DateTimeImmutable('2026-12-15T10:05:00Z'));
+
+        $this->expectException(ReadFinished::class);
+        $read->done(new \DateTimeImmutable('2026-12-15T10:06:00Z'));
     }
 
     private static function running(): LibraryRead

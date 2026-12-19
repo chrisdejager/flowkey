@@ -106,6 +106,40 @@ final class FixtureCommandsTest extends DatabaseTestCase
         self::assertStringContainsString('has no item at position 999', self::oneLine($remove));
     }
 
+    #[Test]
+    public function busy_makes_the_fake_source_busy_for_some_seconds_and_zero_ends_it(): void
+    {
+        $this->command('flowkey:fake-source:seed')->execute(['directory' => self::SAMPLE]);
+        $store = self::getContainer()->get(FakeSourceStore::class);
+        self::assertInstanceOf(FakeSourceStore::class, $store);
+        $busy = $this->command('flowkey:fake-source:busy');
+
+        $before = time();
+        self::assertSame(0, $busy->execute(['seconds' => '300']));
+
+        $until = $store->load()->busyUntil;
+        self::assertNotNull($until);
+        self::assertGreaterThanOrEqual($before + 300, $until->getTimestamp());
+        self::assertLessThanOrEqual(time() + 301, $until->getTimestamp());
+        self::assertSame('000000', $until->format('u'), 'a whole second');
+        self::assertStringContainsString(\sprintf('The fake source is busy until %s', $until->format(\DATE_ATOM)), self::oneLine($busy));
+        self::assertCount(12, $store->load()->playlists, 'the library stays as it is');
+
+        self::assertSame(0, $busy->execute(['seconds' => '0']));
+        self::assertNull($store->load()->busyUntil);
+        self::assertStringContainsString('The fake source is no longer busy.', self::oneLine($busy));
+    }
+
+    #[Test]
+    public function busy_refuses_seconds_below_zero(): void
+    {
+        $this->command('flowkey:fake-source:seed')->execute(['directory' => self::SAMPLE]);
+        $busy = $this->command('flowkey:fake-source:busy');
+
+        self::assertSame(1, $busy->execute(['seconds' => '-1']));
+        self::assertStringContainsString('Seconds from 0 on', self::oneLine($busy));
+    }
+
     private function command(string $name): CommandTester
     {
         self::assertNotNull(self::$kernel);

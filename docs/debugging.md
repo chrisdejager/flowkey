@@ -67,7 +67,8 @@ sequenceDiagram
   `user`, `trigger`, a warning) when Spotify no longer accepts her login. The run itself is a `sync_run` row with its
   progress (`make psql`, then `select state, playlists_done, playlists_total, liked_songs_done, updated_at, error from
   sync_run order by queued_at desc limit 5`); `GET /api/sync` shows the same. A failed one says `source_busy` (Spotify
-  still rate-limited after three waits) or `source_error` and is not retried; "Refresh" queues a new one, which skips
+  still rate-limited after three waits of at most a minute; a longer wait pauses the read instead, *A read that waits*
+  below) or `source_error` and is not retried; "Refresh" queues a new one, which skips
   what was read. One that says `login_required` stopped because Spotify refused her login (the refresh of her token,
   or a `401` again after it): the web sends her to the login screen, and her next login queues a new read. A read whose `updated_at` is more than 10 minutes old has stalled (its worker died and the message is
   gone): `GET /api/sync` shows it `failed` / `stalled`, and the next "Refresh" or "Try again" marks it so
@@ -82,6 +83,34 @@ sequenceDiagram
   channel, which the dev log leaves out. An exit code 137 means Docker killed it after `stop_grace_period`.
 - A busy source inside a read is waited out: `index.source_busy` (`retry_after`, `wait` 1 to 3) before each wait,
   never longer than 60 s at once. On `main` the `spotify.call` line before it has status `429`.
+- **A read that waits.** A `Retry-After` over 60 s is not waited out in the worker: the read pauses until the moment
+  Spotify named and the worker is free meanwhile. The worker's log then has, instead of `library_read.failed`:
+
+  ```text
+  library_read.waiting {"read":"019b…","user":"019a…","resumes_at":"2026-12-19T13:14:57+00:00"}
+  ```
+
+  (a warning), and `command queued` for the next step. In the database the run says `waiting` with `resumes_at`
+  (`select state, resumes_at, updated_at from sync_run order by queued_at desc limit 1`), and its next step waits in
+  `messenger_messages` until then (`select queue_name, available_at, delivered_at from messenger_messages`: one row,
+  `available_at` = `resumes_at`, not delivered). `GET /api/sync` gives `state: waiting` and `resumesAt`, and the header
+  says "Spotify asks Flowkey to wait; reading goes on at HH:MM." At `available_at` the worker takes the step, the run
+  goes back to `running` and reads on where it stopped. "Refresh" or a login meanwhile queue nothing new. A waiting read
+  stalls only 10 minutes after `resumes_at` (no worker took its step: e.g. the row in `messenger_messages` was lost);
+  the next "Refresh" then takes it over as usual. To go on sooner on a preview (only when the block is known to be
+  over): `update messenger_messages set available_at = now()`.
+  **Trying it on fakes**: `docker compose exec php bin/console flowkey:fake-source:busy 120` (on a preview:
+  `docker compose -p flowkey-preview exec php …`, on the server the same through compose-deploy) makes the fake source
+  answer every call as busy for two minutes, in php and the worker alike (`fake_source.busy` with `until`; her
+  insert, remove, play and a playlist's refresh then show "Spotify is limiting Flowkey right now; try again after
+  HH:MM."). Then "Refresh": the read's first call meets it and the read waits until then; `… busy 0` ends the busy mode
+  early (the waiting read still goes on at its moment), and `make fixtures` resets it too. Up to 60 s a read waits
+  inside the step instead, as above.
+- **Pacing.** On the worker every call to Spotify waits until at least `SPOTIFY_CALL_INTERVAL_MS` (1000) has passed
+  since the one before from that process (`CallPacer`), so the `spotify.call` lines of a read are about a second apart
+  (their `duration_ms` excludes the wait); in php it is 0, so her actions are not slowed. A call the block holds back
+  waits for nothing. The value is the worker's environment (`compose.yaml`, `compose.deploy.yml`):
+  `docker compose exec worker printenv SPOTIFY_CALL_INTERVAL_MS`.
 - **Spotify blocks Flowkey.** Spotify's rate limit is per app, not per user: a `429` blocks every user, and the worker
   and php alike, until the moment its `Retry-After` names, rounded up to a whole second (a `429` that names no wait, or
   `0`, or a date: 30 s, Spotify's rolling window; `spotify.call` then has no `retry_after`, as Spotify sent none, and

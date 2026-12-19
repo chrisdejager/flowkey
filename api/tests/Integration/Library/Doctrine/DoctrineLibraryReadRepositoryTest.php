@@ -96,6 +96,25 @@ final class DoctrineLibraryReadRepositoryTest extends DatabaseTestCase
     }
 
     #[Test]
+    public function a_waiting_read_is_saved_with_its_moment_and_stays_active(): void
+    {
+        $queued = $this->queued();
+        $this->repository->add($queued);
+        $read = $this->repository->get($queued->id());
+        $read->started(new \DateTimeImmutable('2026-12-15T10:00:01Z'));
+        $read->waitUntil(new \DateTimeImmutable('2026-12-15T13:30:00Z'), new \DateTimeImmutable('2026-12-15T10:02:00Z'));
+        $this->repository->save($read);
+        $this->entityManager()->clear();
+
+        $found = $this->repository->get($read->id());
+
+        self::assertSame(ReadState::Waiting, $found->state());
+        self::assertEquals(new \DateTimeImmutable('2026-12-15T13:30:00Z'), $found->resumesAt());
+        self::assertSame($read->id()->toString(), $this->repository->active(TestUser::id())?->id()->toString());
+        self::assertFalse($this->repository->add($this->queued()), 'a "Refresh" while it waits queues nothing new');
+    }
+
+    #[Test]
     public function a_second_active_read_of_a_user_is_not_stored(): void
     {
         self::assertTrue($this->repository->add($this->queued()));

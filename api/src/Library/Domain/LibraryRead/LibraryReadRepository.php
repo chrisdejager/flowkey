@@ -13,11 +13,11 @@ interface LibraryReadRepository
     /** @throws UnknownLibraryRead */
     public function get(LibraryReadId $id): LibraryRead;
 
-    /** Stores a new read, unless another read of the user is queued or running: false then, and nothing is stored. */
+    /** Stores a new read, unless another read of the user is queued, running or waiting: false then, and nothing is stored. */
     public function add(LibraryRead $read): bool;
 
     /**
-     * The user's read that is queued or running, if any.
+     * The user's read that is queued, running or waiting, if any.
      *
      * @phpstan-impure
      */

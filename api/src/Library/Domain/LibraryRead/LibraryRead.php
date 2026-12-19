@@ -8,9 +8,12 @@ use App\Shared\Domain\UserId;
 
 /**
  * One read of her whole library from the source (a row of sync_run): queued by her first login or by "Refresh", read
- * by the worker in steps, then done or failed. At most one per user is queued or running (the index sync_run_active).
- * It keeps its progress (playlists read of all, Liked songs) and when it last moved: a read that has not moved for
- * STALLS_AFTER_SECONDS has stalled (its worker died and its message is gone), and the next request takes it over.
+ * by the worker in steps, then done or failed. At most one per user is queued, running or waiting (the index
+ * sync_run_active). It keeps its progress (playlists read of all, Liked songs) and when it last moved: a read that has
+ * not moved for STALLS_AFTER_SECONDS has stalled (its worker died and its message is gone), and the next request takes
+ * it over. When the source asks Flowkey to wait longer than a step waits (Spotify's Retry-After), the read waits until
+ * the moment it named (waitUntil), with its next step queued for then; it is active meanwhile, and stalls only
+ * STALLS_AFTER_SECONDS after that moment.
  */
 final class LibraryRead
 {
@@ -29,6 +32,8 @@ final class LibraryRead
     private ReadState $state = ReadState::Queued;
     private ?\DateTimeImmutable $startedAt = null;
     private ?\DateTimeImmutable $finishedAt = null;
+    /** When a waiting read goes on; null in every other state. */
+    private ?\DateTimeImmutable $resumesAt = null;
     /** A code (source_error, source_busy, stalled, login_required), never content from the source. */
     private ?string $error = null;
     /** Null until the first step has listed her playlists. */
@@ -51,14 +56,22 @@ final class LibraryRead
         return new self($id, $user, $trigger, $now);
     }
 
-    /** The worker begins the read, or goes on with it in a next step (or after a redelivery). */
+    /** The worker begins the read, or goes on with it in a next step (after a wait, or after a redelivery). */
     public function started(\DateTimeImmutable $now): void
     {
         $this->refuseWhenFinished();
-        if (ReadState::Queued === $this->state) {
-            $this->state = ReadState::Running;
-            $this->startedAt = $now;
-        }
+        $this->startedAt ??= $now;
+        $this->state = ReadState::Running;
+        $this->resumesAt = null;
+        $this->updatedAt = $now;
+    }
+
+    /** The source asks Flowkey to wait until $resumesAt: the read pauses, and its next step is queued for then. */
+    public function waitUntil(\DateTimeImmutable $resumesAt, \DateTimeImmutable $now): void
+    {
+        $this->refuseUnlessRunning();
+        $this->state = ReadState::Waiting;
+        $this->resumesAt = $resumesAt;
         $this->updatedAt = $now;
     }
 
@@ -91,10 +104,7 @@ final class LibraryRead
 
     public function done(\DateTimeImmutable $now): void
     {
-        if (ReadState::Running !== $this->state) {
-            $this->refuseWhenFinished();
-            throw new ReadFinished(\sprintf('Library read %s has not started.', $this->id->toString()));
-        }
+        $this->refuseUnlessRunning();
         $this->state = ReadState::Done;
         $this->finishedAt = $now;
         $this->updatedAt = $now;
@@ -105,6 +115,7 @@ final class LibraryRead
         $this->refuseWhenFinished();
         $this->state = ReadState::Failed;
         $this->error = $code;
+        $this->resumesAt = null;
         $this->finishedAt = $now;
         $this->updatedAt = $now;
     }
@@ -120,10 +131,15 @@ final class LibraryRead
         return self::LOGIN_REQUIRED === $this->error;
     }
 
-    /** Queued or running, but not moved for longer than STALLS_AFTER_SECONDS. */
+    /**
+     * Queued or running, but not moved for longer than STALLS_AFTER_SECONDS; waiting, but not gone on for that long
+     * after the moment it was to resume.
+     */
     public function hasStalled(\DateTimeImmutable $now): bool
     {
-        return !$this->isFinished() && $now->getTimestamp() - $this->updatedAt->getTimestamp() > self::STALLS_AFTER_SECONDS;
+        $lastExpected = $this->resumesAt ?? $this->updatedAt;
+
+        return !$this->isFinished() && $now->getTimestamp() - $lastExpected->getTimestamp() > self::STALLS_AFTER_SECONDS;
     }
 
     public function id(): LibraryReadId
@@ -161,6 +177,11 @@ final class LibraryRead
         return $this->finishedAt;
     }
 
+    public function resumesAt(): ?\DateTimeImmutable
+    {
+        return $this->resumesAt;
+    }
+
     public function error(): ?string
     {
         return $this->error;
@@ -184,6 +205,14 @@ final class LibraryRead
     public function updatedAt(): \DateTimeImmutable
     {
         return $this->updatedAt;
+    }
+
+    private function refuseUnlessRunning(): void
+    {
+        if (ReadState::Running !== $this->state) {
+            $this->refuseWhenFinished();
+            throw new ReadFinished(\sprintf('Library read %s is not running.', $this->id->toString()));
+        }
     }
 
     private function refuseWhenFinished(): void

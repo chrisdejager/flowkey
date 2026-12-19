@@ -29,6 +29,7 @@ describe('ReadingPageComponent', () => {
     likedSongs: false,
     finishedAt: null,
     error,
+    resumesAt: null,
     ...progress,
   });
   const counts = (root: HTMLElement): string[] => Array.from(root.querySelectorAll('.counts span'), (span) => span.textContent.trim());
@@ -69,6 +70,23 @@ describe('ReadingPageComponent', () => {
     await vi.advanceTimersByTimeAsync(2000);
     http.expectOne('/api/sync');
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('says when a read that waits for Spotify goes on, and keeps asking', async () => {
+    const resumesAt = new Date(new Date().setHours(23, 59, 0, 0)).toISOString();
+    const fixture = await render();
+    http.expectOne('/api/sync').flush(read('waiting', null, { playlistsDone: 120, playlistsTotal: 10000, resumesAt }));
+    const root = await shown(fixture);
+
+    expect(counts(root)).toEqual(['120 of 10,000 playlists', 'Liked songs: to do']);
+    expect(root.querySelector('.waiting')?.textContent.trim()).toBe('Spotify asks Flowkey to wait; reading goes on at 23:59.');
+    expect(root.querySelector('.alert')).toBeNull();
+    await vi.advanceTimersByTimeAsync(2000);
+    http.expectOne('/api/sync').flush(read('running', null, { playlistsDone: 121, playlistsTotal: 10000 }));
+    await shown(fixture);
+    expect(root.querySelector('.waiting')).toBeNull();
+    await vi.advanceTimersByTimeAsync(2000);
+    http.expectOne('/api/sync');
   });
 
   it('shows 0 of 0 for a library without playlists', async () => {

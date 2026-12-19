@@ -53,6 +53,13 @@ services:
             $clientId: '%env(SPOTIFY_CLIENT_ID)%'
             $redirectUri: '%env(SPOTIFY_REDIRECT_URI)%'
 
+    # The least time between two calls to Spotify from one process: 1000 ms on the worker (compose.yaml,
+    # compose.deploy.yml), so a library read never sends its calls back to back; 0 elsewhere (api/.env), so her actions
+    # stay quick.
+    App\Spotify\CallPacer:
+        arguments:
+            $intervalMs: '%env(int:SPOTIFY_CALL_INTERVAL_MS)%'
+
     # Command handlers stay free of framework attributes; registering them for the command bus happens here.
     # Messenger reads the handled command from the type of __invoke().
     App\Library\Application\Command\:

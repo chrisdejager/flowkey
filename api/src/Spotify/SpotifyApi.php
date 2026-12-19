@@ -20,7 +20,9 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  * SpotifyBlock), in every process, so a call during the block (her token's refresh included) is SourceBusy without
  * going to Spotify. A 401 refreshes her token once (AccessTokens::refreshedAfter) and sends the
  * call again; a refused refresh or a second 401 is LoginNoLongerAccepted: Spotify no longer accepts her login (she
- * removed Flowkey's access in her account), so she has to log in again. Another refusal is SpotifyRefused.
+ * removed Flowkey's access in her account), so she has to log in again. Another refusal is SpotifyRefused. Every
+ * request waits for the interval since the one before (CallPacer: SPOTIFY_CALL_INTERVAL_MS, on the worker only), so a
+ * library read never sends its calls back to back; a call the block holds back waits for nothing.
  */
 final readonly class SpotifyApi
 {
@@ -32,6 +34,7 @@ final readonly class SpotifyApi
         private AccessTokens $tokens,
         private SpotifyCallLog $log,
         private SpotifyBlock $block,
+        private CallPacer $pacer,
         private ClockInterface $clock,
     ) {
     }
@@ -165,6 +168,7 @@ final readonly class SpotifyApi
     /** @param array<string, mixed> $options */
     private function requestWith(string $method, string $path, array $options, AccessToken $token): ResponseInterface
     {
+        $this->pacer->pace();
         $startedAt = $this->log->start();
         $response = $this->spotifyApi->request($method, $path, $options + ['auth_bearer' => $token->value]);
         $this->log->answered($method, $response, $startedAt);

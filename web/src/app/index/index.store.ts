@@ -121,8 +121,9 @@ export class IndexStore {
   }
 }
 
+/** Queued, running, or waiting until the moment Spotify named: it goes on by itself. */
 function onItsWay(read: LibraryReadStatus): boolean {
-  return read.state === 'queued' || read.state === 'running';
+  return read.state === 'queued' || read.state === 'running' || read.state === 'waiting';
 }
 
 function pause(): Promise<void> {

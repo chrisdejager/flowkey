@@ -13,6 +13,7 @@ use App\Shared\Application\ActingUser;
 use App\Shared\Application\CommandBus;
 use App\Shared\Application\LoginNoLongerAccepted;
 use App\Shared\Application\SourceBusy;
+use App\Shared\Application\Transaction;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 
@@ -22,9 +23,15 @@ use Psr\Log\LoggerInterface;
  * songs are all read. Short steps keep a deploy's wait short: the worker stops between two steps, and a step cut off
  * is handed to the next worker (redeliver_timeout) and goes on where the index stopped.
  *
- * A failing step marks the read failed (source_busy when the source stayed busy, else source_error) and goes on to
- * Messenger, which logs it and does not retry (max_retries 0): "Refresh" queues a new read, and the sync skips what
- * is current. A source that no longer accepts her login (LoginNoLongerAccepted) marks it failed with login_required
+ * A source that asks Flowkey to wait longer than a step waits itself (SourceBusy over
+ * PlaylistIndexSync::MAX_WAIT_SECONDS: Spotify's Retry-After) pauses the read: it waits until the moment the source
+ * named (or its seconds from now, when it named no moment), and its next step is queued for then
+ * (CommandBus::dispatchAfter), so the worker is free meanwhile and a deploy loses nothing; the step ends quietly. The
+ * step queued for then runs the read again (LibraryRead::started).
+ *
+ * Any other failing step marks the read failed (source_busy when the source stayed busy, else source_error) and goes
+ * on to Messenger, which logs it and does not retry (max_retries 0): "Refresh" queues a new read, and the sync skips
+ * what is current. A source that no longer accepts her login (LoginNoLongerAccepted) marks it failed with login_required
  * and ends the step quietly: nothing in the worker went wrong, and her next login queues a new read
  * (QueueLibraryReadHandler). Any other NotLoggedIn (nobody acting) is a programming error and fails as above. A step
  * for a finished read (a redelivery) does nothing; a read that is finished while its step runs (a request took it over
@@ -38,6 +45,7 @@ final readonly class ReadLibraryHandler
         private PlaylistIndexSync $sync,
         private ActingUser $acting,
         private CommandBus $bus,
+        private Transaction $transaction,
         private ClockInterface $clock,
         private LoggerInterface $logger,
         private int $stepSeconds = 60,
@@ -107,6 +115,11 @@ final readonly class ReadLibraryHandler
 
             return;
         }
+        if ($failure instanceof SourceBusy && $failure->retryAfterSeconds > PlaylistIndexSync::MAX_WAIT_SECONDS) {
+            $this->wait($read, $failure, $context);
+
+            return;
+        }
         if ($failure instanceof LoginNoLongerAccepted) {
             $read->failed(LibraryRead::LOGIN_REQUIRED, $this->clock->now());
             $this->reads->save($read);
@@ -119,5 +132,30 @@ final readonly class ReadLibraryHandler
         $this->logger->error('library_read.failed', $context + ['trigger' => $read->trigger()->value, 'exception' => $failure::class]);
 
         throw $failure;
+    }
+
+    /**
+     * Pauses the read until the source may answer again; the pause and its next step commit together, so a waiting read
+     * always has its step on the way.
+     *
+     * @param array{read: string, user: string} $context
+     */
+    private function wait(LibraryRead $read, SourceBusy $busy, array $context): void
+    {
+        $now = $this->clock->now();
+        $resumesAt = $busy->retryAt ?? self::wholeSecondAfter($now, $busy->retryAfterSeconds);
+        $this->transaction->run(function () use ($read, $resumesAt, $now): void {
+            $read->waitUntil($resumesAt, $now);
+            $this->reads->save($read);
+            $this->bus->dispatchAfter(new ReadLibrary($read->id()->toString()),
+                (int) ceil((float) $resumesAt->format('U.u') - (float) $now->format('U.u')));
+        });
+        $this->logger->warning('library_read.waiting', $context + ['resumes_at' => $resumesAt->format(\DATE_ATOM)]);
+    }
+
+    /** $seconds after $now, rounded up to a whole second, as the moments a source names are. */
+    private static function wholeSecondAfter(\DateTimeImmutable $now, int $seconds): \DateTimeImmutable
+    {
+        return new \DateTimeImmutable('@'.((int) ceil((float) $now->format('U.u')) + $seconds))->setTimezone($now->getTimezone());
     }
 }

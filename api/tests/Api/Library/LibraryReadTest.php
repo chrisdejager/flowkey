@@ -21,7 +21,7 @@ final class LibraryReadTest extends ApiTestCase
 
         self::assertResponseIsSuccessful();
         self::assertSame(['state' => 'running', 'playlistsDone' => 612, 'playlistsTotal' => 1503, 'likedSongs' => false,
-            'finishedAt' => null, 'error' => null], $this->json());
+            'finishedAt' => null, 'error' => null, 'resumesAt' => null], $this->json());
     }
 
     #[Test]
@@ -32,7 +32,7 @@ final class LibraryReadTest extends ApiTestCase
         $this->client->request('GET', '/api/sync');
 
         self::assertSame(['state' => 'queued', 'playlistsDone' => 0, 'playlistsTotal' => null, 'likedSongs' => false,
-            'finishedAt' => null, 'error' => null], $this->json());
+            'finishedAt' => null, 'error' => null, 'resumesAt' => null], $this->json());
     }
 
     #[Test]
@@ -44,7 +44,7 @@ final class LibraryReadTest extends ApiTestCase
         $this->client->request('GET', '/api/sync');
 
         self::assertSame(['state' => 'failed', 'playlistsDone' => 1, 'playlistsTotal' => 3, 'likedSongs' => false,
-            'finishedAt' => null, 'error' => 'stalled'], $this->json());
+            'finishedAt' => null, 'error' => 'stalled', 'resumesAt' => null], $this->json());
     }
 
     #[Test]
@@ -65,15 +65,50 @@ final class LibraryReadTest extends ApiTestCase
         $this->client->request('GET', '/api/sync');
 
         self::assertSame(['state' => 'failed', 'playlistsDone' => 2, 'playlistsTotal' => 3, 'likedSongs' => false,
-            'finishedAt' => '2026-12-16T10:00:00Z', 'error' => 'source_busy'], $this->json());
+            'finishedAt' => '2026-12-16T10:00:00Z', 'error' => 'source_busy', 'resumesAt' => null], $this->json());
     }
 
-    /** @param string $values state, playlists_total, playlists_done, liked_songs_done, updated_at, finished_at, error */
-    private function givenARead(string $values): void
+    #[Test]
+    public function a_waiting_read_shows_when_it_goes_on(): void
+    {
+        // Long after it last moved: Spotify asked Flowkey to wait until 09:30 that day.
+        $this->givenARead("'waiting', 3, 1, false, now() - interval '3 hours', null, null", "'2099-01-01T09:30:00.000Z'");
+
+        $this->client->request('GET', '/api/sync');
+
+        self::assertSame(['state' => 'waiting', 'playlistsDone' => 1, 'playlistsTotal' => 3, 'likedSongs' => false,
+            'finishedAt' => null, 'error' => null, 'resumesAt' => '2099-01-01T09:30:00Z'], $this->json());
+    }
+
+    #[Test]
+    public function a_waiting_read_not_gone_on_ten_minutes_after_its_moment_shows_as_failed(): void
+    {
+        $this->givenARead("'waiting', 3, 1, false, now() - interval '3 hours', null, null", "date_trunc('second', now()) - interval '601 seconds'");
+
+        $this->client->request('GET', '/api/sync');
+
+        self::assertSame(['failed', 'stalled', null], [$this->json()['state'], $this->json()['error'], $this->json()['resumesAt']]);
+    }
+
+    #[Test]
+    public function a_waiting_read_within_ten_minutes_of_its_moment_still_waits(): void
+    {
+        $this->givenARead("'waiting', 3, 1, false, now() - interval '3 hours', null, null", "now() - interval '590 seconds'");
+
+        $this->client->request('GET', '/api/sync');
+
+        self::assertSame(['waiting', null], [$this->json()['state'], $this->json()['error']]);
+    }
+
+    /**
+     * @param string $values    state, playlists_total, playlists_done, liked_songs_done, updated_at, finished_at, error
+     * @param string $resumesAt resumes_at, only for a waiting read
+     */
+    private function givenARead(string $values, string $resumesAt = 'null'): void
     {
         $this->service(Connection::class)->executeStatement(<<<SQL
-            INSERT INTO sync_run (id, user_id, trigger, queued_at, state, playlists_total, playlists_done, liked_songs_done, updated_at, finished_at, error)
-            VALUES ('019ab0c0-4444-7000-8000-000000000001', :user, 'first_login', now() - interval '1 hour', {$values})
+            INSERT INTO sync_run (id, user_id, trigger, queued_at, state, playlists_total, playlists_done, liked_songs_done, updated_at, finished_at, error, resumes_at)
+            VALUES ('019ab0c0-4444-7000-8000-000000000001', :user, 'first_login', now() - interval '4 hours', {$values}, {$resumesAt})
             SQL, ['user' => TestUser::ID]);
     }
 }

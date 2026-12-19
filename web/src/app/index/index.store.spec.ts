@@ -126,6 +126,34 @@ describe('IndexStore', () => {
     expect(store.refreshes()).toBe(1);
   });
 
+  it('follows a read that waits for Spotify as one on its way', async () => {
+    const waiting = { ...read('waiting', null, 120, 10000), resumesAt: '2026-12-19T14:30:00Z' };
+    vi.useFakeTimers();
+    try {
+      const loading = store.load();
+      http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1 });
+      await vi.advanceTimersByTimeAsync(0);
+      http.expectOne('/api/sync').flush(waiting);
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(store.refreshing()).toBe(true);
+      expect(store.read()).toEqual(waiting);
+      await vi.advanceTimersByTimeAsync(READ_POLL_MS);
+      http.expectOne('/api/sync').flush(waiting);
+      await vi.advanceTimersByTimeAsync(READ_POLL_MS);
+      http.expectOne('/api/sync').flush(read('done', null, 10000, 10000));
+      await vi.advanceTimersByTimeAsync(0);
+      http.expectOne('/api/index').flush({ tracks: 5, withKeyAndBpm: 5 });
+      await loading;
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(store.refreshing()).toBe(false);
+    expect(store.error()).toBeNull();
+    expect(store.refreshes()).toBe(1);
+  });
+
   it('does not follow a read twice when a refresh started while it loaded', async () => {
     const loading = store.load();
     http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1 });

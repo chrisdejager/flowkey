@@ -7,10 +7,12 @@ namespace App\Tests\Unit\Spotify;
 use App\Account\Application\Port\LoginRefused;
 use App\Shared\Application\LoginNoLongerAccepted;
 use App\Shared\Application\SourceBusy;
+use App\Spotify\CallPacer;
 use App\Spotify\SpotifyApi;
 use App\Spotify\SpotifyRefused;
 use App\Spotify\UnexpectedSpotifyAnswer;
 use App\Tests\Support\InMemorySourceAccounts;
+use App\Tests\Support\SleepingClock;
 use App\Tests\Support\SpotifyTesting;
 use Monolog\Handler\TestHandler;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -210,6 +212,48 @@ final class SpotifyApiTest extends TestCase
 
         $clock->sleep(2400);
         self::assertSame('her-spotify-id', $other->get('me')['id']);
+    }
+
+    #[Test]
+    public function calls_keep_the_pacer_s_interval_every_page_and_every_kind_of_call(): void
+    {
+        $clock = new SleepingClock('2026-12-19T10:00:00+00:00');
+        $sent = [];
+        $api = SpotifyTesting::api(static function (string $method, string $url) use (&$sent, $clock): MockResponse {
+            $sent[] = $clock->now()->format('H:i:s.u');
+
+            return 1 === \count($sent) ? SpotifyTesting::json(['items' => [], 'next' => SpotifyTesting::API.'me/playlists?offset=50'])
+                : SpotifyTesting::json(['items' => [], 'next' => null, 'snapshot_id' => 's2']);
+        }, pacer: new CallPacer($clock, 1000));
+
+        iterator_to_array($api->pages('me/playlists'));
+        $api->send('POST', 'playlists/p1/items', []);
+        $api->put('me/player/pause');
+
+        self::assertSame(['10:00:00.000000', '10:00:01.000000', '10:00:02.000000', '10:00:03.000000'], $sent);
+    }
+
+    #[Test]
+    public function a_call_the_block_holds_back_waits_for_no_interval(): void
+    {
+        $mock = new MockClock('2026-12-19T10:00:00+00:00');
+        $blocks = new ArrayAdapter(clock: $mock);
+        try {
+            SpotifyTesting::api([SpotifyTesting::json([], 429, ['retry-after' => '600'])], clock: $mock, blocks: $blocks)->get('me');
+        } catch (SourceBusy) {
+        }
+        $clock = new SleepingClock('2026-12-19T10:00:00+00:00');
+        $api = SpotifyTesting::api([], clock: $mock, blocks: $blocks, pacer: new CallPacer($clock, 1000));
+
+        foreach ([1, 2] as $attempt) {
+            try {
+                $api->get('me');
+                self::fail(\sprintf('Call %d should be held back.', $attempt));
+            } catch (SourceBusy) {
+            }
+        }
+
+        self::assertSame([], $clock->slept);
     }
 
     #[Test]

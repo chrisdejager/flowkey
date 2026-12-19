@@ -11,6 +11,7 @@ use App\Account\Domain\SourceAccount;
 use App\Account\Domain\Tokens;
 use App\Account\Infrastructure\Fake\FakeIdentityProvider;
 use App\Shared\Application\ActingUser;
+use App\Spotify\CallPacer;
 use App\Spotify\SpotifyApi;
 use App\Spotify\SpotifyBlock;
 use App\Spotify\SpotifyCallLog;
@@ -47,14 +48,15 @@ final class SpotifyTesting
     /**
      * @param list<MockResponse>|\Closure $responses
      * @param CacheItemPoolInterface|null $blocks where SpotifyBlock keeps "blocked until": a fresh pool on $clock unless given
+     * @param CallPacer|null              $pacer  no interval between calls unless given
      */
     public static function api(array|\Closure $responses, TestHandler $log = new TestHandler(), MockClock $clock = new MockClock('2026-12-15T10:00:00+00:00'),
-        ?AccessTokens $tokens = null, ?CacheItemPoolInterface $blocks = null): SpotifyApi
+        ?AccessTokens $tokens = null, ?CacheItemPoolInterface $blocks = null, ?CallPacer $pacer = null): SpotifyApi
     {
         $logger = new Logger('test', [$log]);
 
         return new SpotifyApi(new MockHttpClient($responses, self::API), $tokens ?? self::accessTokens(), new SpotifyCallLog($logger, $clock),
-            new SpotifyBlock($blocks ?? new ArrayAdapter(clock: $clock), $clock, $logger), $clock);
+            new SpotifyBlock($blocks ?? new ArrayAdapter(clock: $clock), $clock, $logger), $pacer ?? new CallPacer($clock, 0), $clock);
     }
 
     /** @param array<array-key, mixed> $options a request's options as MockHttpClient hands them to a callback */
