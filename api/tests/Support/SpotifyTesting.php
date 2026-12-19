@@ -62,15 +62,18 @@ final class SpotifyTesting
             new SpotifyBlock($blocks ?? new ArrayAdapter(clock: $clock), $clock, $logger, $budget), $pacer ?? new CallPacer($clock, 0), $budget, $clock);
     }
 
-    /** The calls' window on $calls; the calls are a library read's when $libraryRead, with $ceiling as the reads' ceiling. */
-    public static function budget(InMemorySourceCalls $calls, MockClock $clock, bool $libraryRead = false, int $ceiling = 600): CallBudget
+    /**
+     * The calls' window on $calls; the calls are a library read's when $libraryRead, with $ceiling as the reads' ceiling
+     * and room again once one call has left (a margin of one).
+     */
+    public static function budget(InMemorySourceCalls $calls, MockClock $clock, bool $libraryRead = false, int $ceiling = 600, TestHandler $log = new TestHandler()): CallBudget
     {
         $acting = new ActingUser();
         if ($libraryRead) {
             $acting->actAsLibraryRead(TestUser::id());
         }
 
-        return new CallBudget($calls, $acting, $clock, new Logger('test'), $ceiling);
+        return new CallBudget($calls, $acting, $clock, new Logger('test', [$log]), $ceiling, 1);
     }
 
     /** @param array<array-key, mixed> $options a request's options as MockHttpClient hands them to a callback */

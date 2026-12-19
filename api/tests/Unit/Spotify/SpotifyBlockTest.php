@@ -206,7 +206,7 @@ final class SpotifyBlockTest extends TestCase
     {
         $logger = new Logger('test', [$this->log]);
 
-        return new SpotifyBlock($this->cache, $this->clock, $logger, new CallBudget($this->calls, new ActingUser(), $this->clock, $logger, 600));
+        return new SpotifyBlock($this->cache, $this->clock, $logger, new CallBudget($this->calls, new ActingUser(), $this->clock, $logger, 600, 50));
     }
 
     private function response(int $status, ?string $retryAfter): ResponseInterface

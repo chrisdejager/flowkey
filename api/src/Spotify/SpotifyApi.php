@@ -27,7 +27,8 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  * library read never sends its calls back to back; a call the block holds back waits for nothing, and a call that
  * waited is checked against the block again. Every request sent counts for 24 hours (CallBudget, Spotify's quota is per
  * day): a library read's call is not sent while those reach the reads' ceiling (ReadBudgetUsed, checked after the block,
- * before her token), her own calls always are.
+ * before her token), her own calls always are. Of a paged list only the first page is checked: refused part-way, a read
+ * would start the list again from its first page on every try and use up the room it got.
  */
 final readonly class SpotifyApi
 {
@@ -57,7 +58,7 @@ final readonly class SpotifyApi
      */
     public function get(string $path, array $query = []): array
     {
-        return $this->call('GET', $path, ['query' => $query]);
+        return $this->call('GET', $path, ['query' => $query], true);
     }
 
     /**
@@ -74,7 +75,7 @@ final readonly class SpotifyApi
      */
     public function send(string $method, string $path, array $json): array
     {
-        return $this->call($method, $path, ['json' => $json]);
+        return $this->call($method, $path, ['json' => $json], true);
     }
 
     /**
@@ -90,7 +91,7 @@ final readonly class SpotifyApi
      */
     public function put(string $path, array $query = [], ?array $json = null): void
     {
-        $this->respond('PUT', $path, ['query' => $query] + (null === $json ? ['body' => '', 'headers' => ['Content-Length' => '0']] : ['json' => $json]));
+        $this->respond('PUT', $path, ['query' => $query] + (null === $json ? ['body' => '', 'headers' => ['Content-Length' => '0']] : ['json' => $json]), true);
     }
 
     /**
@@ -108,8 +109,10 @@ final readonly class SpotifyApi
     public function entries(string $path, array $query = []): \Generator
     {
         $next = $path;
+        $checkBudget = true;
         while (null !== $next) {
-            $page = $this->get($next, $query);
+            $page = $this->call('GET', $next, ['query' => $query], $checkBudget);
+            $checkBudget = false;
             foreach (SpotifyJson::entriesIn($page, 'items') as $entry) {
                 yield $entry;
             }
@@ -126,17 +129,22 @@ final readonly class SpotifyApi
      *
      * @return array<string, mixed>
      */
-    private function call(string $method, string $path, array $options): array
+    private function call(string $method, string $path, array $options, bool $checkBudget): array
     {
-        return SpotifyJson::decode($this->respond($method, $path, $options)->getContent());
+        return SpotifyJson::decode($this->respond($method, $path, $options, $checkBudget)->getContent());
     }
 
-    /** @param array<string, mixed> $options */
-    private function respond(string $method, string $path, array $options): ResponseInterface
+    /**
+     * @param array<string, mixed> $options
+     * @param bool                 $checkBudget false for the further pages of a list: a list a read started finishes
+     */
+    private function respond(string $method, string $path, array $options, bool $checkBudget): ResponseInterface
     {
         $call = $method.' '.SpotifyCallLog::pathOf(str_starts_with($path, self::BASE) ? $path : self::BASE.$path);
         $this->block->check($call);
-        $this->budget->check($call);
+        if ($checkBudget) {
+            $this->budget->check($call);
+        }
         $token = $this->tokens->current();
         $response = $this->requestWith($method, $path, $options, $token, $call);
         if (401 === $response->getStatusCode()) {

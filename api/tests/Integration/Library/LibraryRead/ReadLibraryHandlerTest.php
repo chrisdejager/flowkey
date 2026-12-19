@@ -236,7 +236,7 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
         $calls->record(new \DateTimeImmutable('2026-12-15T11:00:00Z'), new \DateTimeImmutable('2026-12-15T00:00:00Z'));
         $calls->record(new \DateTimeImmutable('2026-12-15T12:00:00Z'), new \DateTimeImmutable('2026-12-15T00:00:00Z'));
         // The handler's acting context marks the calls as a library read's: the fake, as SpotifyApi, holds them back.
-        $budget = new CallBudget($calls, $this->service(ActingUser::class), $this->clock, new NullLogger(), 2);
+        $budget = new CallBudget($calls, $this->service(ActingUser::class), $this->clock, new NullLogger(), 2, 1);
         $sleeper = new RecordingSleeper();
 
         $this->step($this->handler(source: new FakeMusicSource($this->source, new NullLogger(), $this->clock, budget: $budget), sleeper: $sleeper));
@@ -252,17 +252,18 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
     }
 
     #[Test]
-    public function a_budget_still_full_after_three_short_waits_pauses_the_read_rather_than_failing_it(): void
+    public function a_full_budget_is_never_waited_out_in_the_step_however_soon_it_has_room(): void
     {
-        // Her own calls took the room each time it came: the read waits on, it did not fail.
+        // The read goes to the queue at once: in the step it would wake for every call that leaves the window.
         $sleeper = new RecordingSleeper();
         $full = $this->sourceThat(items: static fn () => throw new ReadBudgetUsed(2, new \DateTimeImmutable('2026-12-16T10:00:02Z'), 'The library reads used their calls.'));
 
         $this->step($this->handler(source: $full, sleeper: $sleeper));
 
-        self::assertSame([2, 2, 2], $sleeper->slept);
+        self::assertSame([], $sleeper->slept);
         self::assertSame(['state' => 'waiting', 'resumes_at' => '2026-12-16 10:00:02+00', 'wait_reason' => 'budget', 'error' => null, 'finished_at' => null], $this->waitRow());
         self::assertSame([2_000], $this->delaysQueued());
+        self::assertSame([], $this->logged('index.source_busy'));
         self::assertSame([], $this->logged('library_read.failed'));
     }
 

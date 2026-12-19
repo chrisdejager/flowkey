@@ -18,6 +18,7 @@ use App\Library\Domain\Playlist\PlaylistItem;
 use App\Library\Domain\Playlist\PlaylistRepository;
 use App\Library\Domain\PlaylistReference;
 use App\Library\Domain\Position;
+use App\Shared\Application\ReadBudgetUsed;
 use App\Shared\Application\SourceBusy;
 use App\Shared\Application\Transaction;
 use App\Shared\Domain\UserId;
@@ -159,7 +160,8 @@ final readonly class PlaylistIndexSync
 
     /**
      * Asks the source, and when it is busy waits its Retry-After and asks again, at most MAX_WAITS times; a wait longer
-     * than MAX_WAIT_SECONDS is not waited out. Then SourceBusy goes on: the read fails, and the next one carries on.
+     * than MAX_WAIT_SECONDS is not waited out, nor the reads' daily budget (ReadBudgetUsed: the read waits in the queue
+     * until the window has room for a while). Then SourceBusy goes on: the read fails or waits (ReadLibraryHandler).
      *
      * @template T
      *
@@ -173,7 +175,7 @@ final readonly class PlaylistIndexSync
             try {
                 return $ask();
             } catch (SourceBusy $busy) {
-                if ($wait > self::MAX_WAITS || $busy->retryAfterSeconds > self::MAX_WAIT_SECONDS) {
+                if ($busy instanceof ReadBudgetUsed || $wait > self::MAX_WAITS || $busy->retryAfterSeconds > self::MAX_WAIT_SECONDS) {
                     throw $busy;
                 }
                 $this->logger->info('index.source_busy', ['retry_after' => $busy->retryAfterSeconds, 'wait' => $wait]);

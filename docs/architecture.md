@@ -112,9 +112,9 @@ flowchart LR
   worker died, ends at once: `library_read.early_step`). A waiting run is on its way ("Refresh" and a login
   queue nothing new) and stalls only 10 minutes after `resumes_at`. A read also waits for its **daily budget**: a step
   acts for her as a library read (`ActingUser::actAsLibraryRead`), and at the reads' ceiling its call is not sent
-  (`ReadBudgetUsed`, a `SourceBusy`; see the Spotify adapter below); it waits in the step or in the queue the same way,
-  with `wait_reason` `budget` instead of `source_busy`, and a full budget never fails a read (after three short waits
-  it waits in the queue). No scheduler container yet: the nightly read is phase 3.
+  (`ReadBudgetUsed`, a `SourceBusy`; see the Spotify adapter below); it waits in the queue as for a long `Retry-After`,
+  with `wait_reason` `budget` instead of `source_busy`, never inside the step however soon the window has room, and a
+  full budget never fails a read. No scheduler container yet: the nightly read is phase 3.
 - Login: every `/api` route but `/api/auth/*` needs a session (Symfony Security, one firewall, remember-me for a
   year; both cookies `Secure` when `FLOWKEY_COOKIE_SECURE` is true, on `main`). On `main`, "Log in with Spotify" goes
   to Spotify's authorize page (Authorization Code with PKCE, no client secret) and back to `/api/auth/callback`; on
@@ -138,11 +138,16 @@ flowchart LR
   then `429 QUOTA_EXCEEDED` until 24 hours after the window's first call), so every request `SpotifyApi` sends counts in
   a rolling 24-hour window (`CallBudget` in `Shared\Infrastructure`, table `source_call`, shared by `php` and `worker`,
   pruned as it goes; not a call the block holds back): a library read's call is not sent while the window holds
-  `SPOTIFY_READ_CEILING` (600) calls or more (`ReadBudgetUsed` with `retryAt` the moment enough calls have left the
-  window), her own calls always are, so the rest of the quota stays free for her actions, Chris's login and a
-  playlist's refresh. Which calls are a read's is said by the acting user (`ActingUser::actAsLibraryRead`, set by
-  `ReadLibraryHandler` and `flowkey:library:read` and forgotten after the step), not by a second set of adapters. Count
-  and send are not one transaction: a call from php in between takes the window at most one call over the ceiling.
+  `SPOTIFY_READ_CEILING` (600) calls or more (`ReadBudgetUsed` with `retryAt` the moment the window has room for
+  `SPOTIFY_READ_RESUME_MARGIN` (50) calls again, so a read goes on for a while instead of waking for every call that
+  leaves), her own calls always are, so the rest of the quota stays free for her actions, Chris's login and a
+  playlist's refresh; they can take the window well past the ceiling. Of a paged list (items, Liked songs) only the
+  first page is checked: a list a read started finishes, as one refused part-way would start again from its first page
+  on every try. Which calls are a read's is said by the acting user (`ActingUser::actAsLibraryRead`, set by
+  `ReadLibraryHandler` and `flowkey:library:read` and forgotten after the step), not by a second set of adapters. A
+  read's own overshoot is small: at most the rest of one list, plus one call because count and send are not one
+  transaction. Counting is best effort: a count that fails logs `read_budget.count_failed` (warning) and the call goes
+  on, as Spotify may have applied her change by then.
   The login's own calls (`SpotifyIdentityProvider`: the code exchange and the
   profile) do not go through `SpotifyApi` and are not held back. The web shows "Spotify is limiting Flowkey right now; try again after
   HH:MM." with it. `SpotifyMusicSource` reads her playlists a page at a time (`GET me/playlists?limit=50&offset=`,
@@ -644,7 +649,7 @@ other `NotLoggedIn` (nobody acting) is a programming error and fails as `source_
   or name. A block logs `spotify.blocked` (`until`, `seconds`, `default`: true for the 30 s of a `429` without a wait,
   `calls_in_window`: the calls Flowkey sent in the last 24 hours, so Spotify's daily quota) once, and each call it holds back `spotify.call_skipped` (`call`,
   `blocked_until`). A library read's call held back at the ceiling logs `read_budget.full` (`call`, `calls_in_window`,
-  `ceiling`, `room_at`).
+  `ceiling`, `room_at`); a count that failed `read_budget.count_failed` (warning).
 - Xdebug in trigger mode, on by default in dev; how to debug is in `docs/debugging.md`.
 - A problem is reproduced locally from the fixtures: `make fixtures` resets the fake source to the fixture state. On
   the VPS, `compose-deploy logs flowkey <branch>` (`main` for hers) with the request id from the error message finds
@@ -721,9 +726,10 @@ adapters, the fixture format, the host nginx config and the deploy.
    flowkey:fake-source:busy <seconds>`) answers every call as busy until then, in every process, as Spotify's block:
    a preview shows a read that waits. On the worker it can pace a read's calls as `SpotifyApi` does
    (`FAKE_SOURCE_CALL_INTERVAL_MS`, the same `CallPacer`, `Shared\Infrastructure`): 0, but 1000 in `make e2e`, whose
-   first login watches the picker fill while the read runs. Every call counts in the daily window as Spotify's do
-   (`CallBudget`), so a read waits at the reads' ceiling on fakes too: `bin/console flowkey:read-budget:fill <seconds>`
-   fills the window up to the ceiling with calls that leave it after that long. Alternative: fake tables in PostgreSQL, which would mix the
+   first login watches the picker fill while the read runs. Every call of the fake music source counts in the daily
+   window as Spotify's do (`CallBudget`; the fake player's do not), so a read waits at the reads' ceiling on fakes too:
+   `bin/console flowkey:read-budget:fill <seconds>` (refused unless `FLOWKEY_SOURCE=fake`) fills the window up to the
+   ceiling with calls that leave it after that long. Alternative: fake tables in PostgreSQL, which would mix the
    fake Spotify with our own index.
 3. The fixtures are loaded through the real index sync (fake source → sync 1 → index), so phase 1 already exercises
    the sync that phase 2 runs against Spotify. Alternative: SQL fixtures straight into the index, which skips that

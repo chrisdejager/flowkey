@@ -43,6 +43,24 @@ final class DbalSourceCallsTest extends DatabaseTestCase
     }
 
     #[Test]
+    public function a_record_that_fails_inside_her_command_s_transaction_leaves_that_transaction_usable(): void
+    {
+        // CallBudget::called logs a failed count and goes on; the command's own transaction must still commit.
+        $calls = $this->calls();
+        $this->connection()->beginTransaction();
+        try {
+            $calls->record(new \DateTimeImmutable()->setDate(300000, 1, 1), self::at('00:00'));
+            self::fail('A moment PostgreSQL cannot hold should fail.');
+        } catch (\Doctrine\DBAL\Exception) {
+        }
+
+        $this->connection()->insert('app_user', ['id' => self::OTHER_USER, 'display_name' => 'Other DJ']);
+        $this->connection()->commit();
+
+        self::assertSame(2, $this->connection()->fetchOne('SELECT count(*) FROM app_user'));
+    }
+
+    #[Test]
     public function the_tests_database_reset_empties_it(): void
     {
         $this->calls()->record(self::at('10:00'), self::at('00:00'));

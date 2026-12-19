@@ -6,7 +6,14 @@ namespace App\Tests\Integration\Library\Console;
 
 use App\Tests\Integration\DatabaseTestCase;
 use PHPUnit\Framework\Attributes\Test;
+use App\Library\Infrastructure\Console\ReadBudgetFillCommand;
+use App\Tests\Support\InMemorySourceCalls;
+use App\Tests\Support\SpotifyTesting;
 use PHPUnit\Framework\Attributes\TestWith;
+use Symfony\Component\Clock\MockClock;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\BufferedOutput;
+use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
 
@@ -45,6 +52,21 @@ final class ReadBudgetFillCommandTest extends DatabaseTestCase
 
         self::assertStringContainsString('Seconds from 1 to 86400', self::oneLine($fill));
         self::assertSame(0, $this->connection()->fetchOne('SELECT count(*) FROM source_call'));
+    }
+
+    #[Test]
+    public function fill_refuses_any_source_but_the_fake_one(): void
+    {
+        // On main it would fill the real window and hold her reads back for nothing.
+        $calls = new InMemorySourceCalls();
+        $clock = new MockClock('2026-12-19T12:00:00+00:00');
+        $output = new BufferedOutput();
+
+        $exit = new ReadBudgetFillCommand(SpotifyTesting::budget($calls, $clock), $clock, 'spotify')(new SymfonyStyle(new ArrayInput([]), $output), 120);
+
+        self::assertSame(1, $exit);
+        self::assertStringContainsString('Only on the fake source (FLOWKEY_SOURCE=fake), not on spotify', (string) preg_replace('/\s+/', ' ', $output->fetch()));
+        self::assertSame([], $calls->calls);
     }
 
     private function command(): CommandTester

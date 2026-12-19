@@ -35,9 +35,9 @@ use Psr\Log\LoggerInterface;
  * again after its worker died) ends quietly with an info line, as the delayed step is on its way.
  *
  * A step acts for her as a library read (ActingUser::actAsLibraryRead), so its calls count against the reads' daily
- * ceiling: at the ceiling a call is not sent (ReadBudgetUsed) and the read waits in the same way, until enough calls
- * have left the 24-hour window, with the reason `budget`; a full budget never fails a read, also when its short waits
- * in the step did not see room (her own calls may take it first).
+ * ceiling: at the ceiling a call is not sent (ReadBudgetUsed) and the read waits in the queue, however soon the window
+ * has room (PlaylistIndexSync does not wait it out in the step), with the reason `budget`; a full budget never fails a
+ * read.
  *
  * Any other failing step marks the read failed (source_busy when the source stayed busy, else source_error) and goes
  * on to Messenger, which logs it and does not retry (max_retries 0): "Refresh" queues a new read, and the sync skips

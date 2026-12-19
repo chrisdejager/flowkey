@@ -89,6 +89,35 @@ final class CallBudgetTest extends TestCase
     }
 
     #[Test]
+    public function a_refused_read_goes_on_only_once_the_window_has_room_for_the_margin(): void
+    {
+        $budget = $this->budget(4, margin: 2);
+        $this->calledAt('2026-12-19T13:00:00+00:00', '2026-12-19T14:00:00+00:00', '2026-12-19T15:00:00+00:00', '2026-12-20T11:00:00+00:00');
+
+        try {
+            $budget->check('GET /v1/me/tracks');
+            self::fail('A read at the ceiling should not call.');
+        } catch (ReadBudgetUsed $used) {
+            self::assertEquals(new \DateTimeImmutable('2026-12-20T14:00:00+00:00'), $used->retryAt, 'two calls have left: room for two');
+        }
+        self::assertSame('2026-12-20T14:00:00+00:00', $this->log->getRecords()[0]->context['room_at']);
+
+        $this->clock->modify('2026-12-20T14:00:00+00:00');
+        $budget->check('GET /v1/me/tracks');
+    }
+
+    #[Test]
+    public function in_the_margin_below_the_ceiling_a_read_still_calls(): void
+    {
+        $budget = $this->budget(4, margin: 2);
+        $this->calledAt('2026-12-20T09:00:00+00:00', '2026-12-20T10:00:00+00:00', '2026-12-20T11:00:00+00:00');
+
+        $budget->check('GET /v1/me/tracks');
+
+        self::assertSame([], $this->log->getRecords());
+    }
+
+    #[Test]
     public function above_the_ceiling_a_read_waits_until_the_window_holds_fewer_calls_than_the_ceiling(): void
     {
         $budget = $this->budget(2);
@@ -148,16 +177,44 @@ final class CallBudgetTest extends TestCase
     }
 
     #[Test]
+    public function a_call_that_cannot_be_counted_is_logged_and_goes_on(): void
+    {
+        // Spotify has applied her change by then: a failed count must not fail it (she would make it again).
+        $this->calls->broken = true;
+
+        $this->budget(3)->called();
+
+        self::assertSame('read_budget.count_failed', $this->log->getRecords()[0]->message);
+        self::assertSame('WARNING', $this->log->getRecords()[0]->level->getName());
+        self::assertSame(['exception' => \RuntimeException::class, 'message' => 'The calls cannot be recorded.'], $this->log->getRecords()[0]->context);
+    }
+
+    #[Test]
     public function the_ceiling_is_at_least_one_call(): void
     {
         $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('The read ceiling is at least one call, not 0.');
 
         $this->budget(0);
     }
 
-    private function budget(int $ceiling): CallBudget
+    #[Test]
+    public function the_margin_is_at_least_one_call_and_at_most_the_ceiling(): void
     {
-        return new CallBudget($this->calls, $this->acting, $this->clock, new Logger('test', [$this->log]), $ceiling);
+        $this->budget(3, margin: 3);
+        foreach ([0, 4] as $margin) {
+            try {
+                $this->budget(3, margin: $margin);
+                self::fail(\sprintf('A margin of %d should be refused.', $margin));
+            } catch (\InvalidArgumentException $refused) {
+                self::assertSame(\sprintf('The resume margin is 1 to 3 calls, not %d.', $margin), $refused->getMessage());
+            }
+        }
+    }
+
+    private function budget(int $ceiling, int $margin = 1): CallBudget
+    {
+        return new CallBudget($this->calls, $this->acting, $this->clock, new Logger('test', [$this->log]), $ceiling, $margin);
     }
 
     private function calledAt(string ...$moments): void

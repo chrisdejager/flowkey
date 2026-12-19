@@ -159,4 +159,9 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
   (`playlist.source_position`), a playlist no longer listed keeps its last place.
 
 ## Assumptions and open questions
+- Assumption (orchestrator, F5 review, 2026-12-19, reversible): a read waiting for its daily budget goes on once the
+  window has room for `SPOTIFY_READ_RESUME_MARGIN` (50) calls, not at the first call that leaves it; and a paged list a
+  read started (items, Liked songs) finishes past the ceiling, only its first page is checked. Why: room coming back a
+  call at a time made a list restart from page 1 on every try and never finish. Overshoot: at most one list, well
+  inside the room above the ceiling.
 - Open (Chris): basic auth for the previews only — per-environment auth in compose-deploy, or previews stay public (*Resume here*, 3).

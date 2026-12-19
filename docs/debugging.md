@@ -130,8 +130,10 @@ sequenceDiagram
   library_read.waiting {"read":"019b…","user":"019a…","resumes_at":"2026-12-20T12:07:49+00:00","reason":"budget"}
   ```
 
-  `room_at` is when enough calls have left the window for the read to call again (with yesterday's read at a call a
-  second, room comes back a call a second too, and a read waits it out in the step). The run is `waiting` with
+  `room_at` is when the window has room for `SPOTIFY_READ_RESUME_MARGIN` (50) calls again, not the first call that
+  leaves it: with yesterday's read at a call a second, room would come back a call a second, and the read would wake
+  for each. A read waits for its budget in the queue, never inside the step. A list it started (a playlist's items,
+  Liked songs) finishes past the ceiling: only its first page is checked. The run is `waiting` with
   `wait_reason = 'budget'`, `GET /api/sync` gives `waitReason: budget` and the header says "Daily Spotify budget used;
   reading goes on at HH:MM." (the date too when not today). The window in the database (`make psql`, or on the server
   through the instance's db container): `select count(*), min(called_at), max(called_at) from source_call where
@@ -139,13 +141,16 @@ sequenceDiagram
   source_call group by 1 order by 1`. **The real quota**: when Spotify blocks Flowkey, `spotify.blocked` carries
   `calls_in_window`, the calls Flowkey sent in the 24 hours before (`grep spotify.blocked`); that is about Spotify's
   quota, so the ceiling can be set from it (leave her actions a few hundred: 600 against about 850). **Changing the
-  ceiling on the server**: `SPOTIFY_READ_CEILING` in the repo's one `.env` (`docs/deploy.md`), then a redeploy of
-  `main`; `docker compose exec worker printenv SPOTIFY_READ_CEILING` shows the value in use. **Trying it on fakes**
-  (the fake source counts its calls the same way): `docker compose exec php bin/console flowkey:read-budget:fill 120`
+  ceiling on the server**: `SPOTIFY_READ_CEILING` (and `SPOTIFY_READ_RESUME_MARGIN`, 1 up to the ceiling) in the repo's
+  one `.env` (`docs/deploy.md`), then a redeploy of `main`; `docker compose exec worker printenv SPOTIFY_READ_CEILING`
+  shows the value in use. A count that fails (the database) logs `read_budget.count_failed` (warning) and the call goes
+  on; the window then counts too few. **Trying it on fakes, never on `main`** (the fake music source counts its calls
+  the same way; the fake player does not; the command refuses unless `FLOWKEY_SOURCE=fake`):
+  `docker compose exec php bin/console flowkey:read-budget:fill 120`
   fills the window up to the ceiling with calls that leave it two minutes from now; then "Refresh": the read waits for
-  its budget until then (over 60 s in the queue, up to 60 s inside the step) and goes on by itself. Her actions go on
-  meanwhile (they only add to the window). The filled calls leave by themselves; to undo at once: `delete from
-  source_call`.
+  its budget until then, in the queue, and goes on by itself. Her actions go on meanwhile (they only add to the window).
+  The filled calls leave by themselves; to undo at once, on fakes only (on `main` it would wipe the real count):
+  `delete from source_call`.
 - **Pacing.** On the worker every call to Spotify waits until at least `SPOTIFY_CALL_INTERVAL_MS` (1000) has passed
   since the one before from that process (`CallPacer`), so the `spotify.call` lines of a read are about a second apart
   (their `duration_ms` excludes the wait); in php it is 0, so her actions are not slowed. A call the block holds back

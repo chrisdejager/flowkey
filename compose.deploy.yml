@@ -37,6 +37,8 @@ services:
       # rest of the daily quota stays free for her own actions. The worker's reads use it, and php's
       # flowkey:library:read. Tunable without a commit in the repo's one .env on the server (docs/deploy.md).
       SPOTIFY_READ_CEILING: "${SPOTIFY_READ_CEILING:-600}"
+      # A read waiting for that budget goes on once there is room for this many calls again.
+      SPOTIFY_READ_RESUME_MARGIN: "${SPOTIFY_READ_RESUME_MARGIN:-50}"
     # The entrypoint migrates and seeds before PHP-FPM listens; nginx and the worker wait for that.
     healthcheck:
       test: ["CMD-SHELL", "php -r 'exit(@fsockopen(\"127.0.0.1\", 9000) ? 0 : 1);'"]

@@ -14,12 +14,14 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 /**
  * Plays a day of calls: the window of the last 24 hours is filled up to the reads' ceiling with calls that leave it
  * after $seconds (CallBudget::fill), so a library read waits for the budget until then, on the fake source as on
- * Spotify (docs/debugging.md, *A read that waits*). Her own actions go on meanwhile.
+ * Spotify (docs/debugging.md, *The daily budget*). Her own actions go on meanwhile. Only on the fake source: on Spotify
+ * it would fill the real window and hold her reads back for nothing.
  */
 #[AsCommand('flowkey:read-budget:fill', 'Use up the library reads\' daily budget for some seconds, so a read waits for it')]
 final readonly class ReadBudgetFillCommand
 {
-    public function __construct(private CallBudget $budget, private ClockInterface $clock)
+    /** @param string $source FLOWKEY_SOURCE: fake or spotify */
+    public function __construct(private CallBudget $budget, private ClockInterface $clock, private string $source)
     {
     }
 
@@ -27,6 +29,11 @@ final readonly class ReadBudgetFillCommand
         SymfonyStyle $io,
         #[Argument('How long, in seconds from now; over 60 a library read waits in the queue instead of in the worker')] int $seconds,
     ): int {
+        if ('fake' !== $this->source) {
+            $io->error(\sprintf('Only on the fake source (FLOWKEY_SOURCE=fake), not on %s: it would fill the real window of calls.', $this->source));
+
+            return Command::FAILURE;
+        }
         if ($seconds < 1 || $seconds > CallBudget::WINDOW_SECONDS) {
             $io->error(\sprintf('Seconds from 1 to %d, not %d.', CallBudget::WINDOW_SECONDS, $seconds));
 

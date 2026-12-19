@@ -45,7 +45,9 @@ flowchart LR
   `api/.env`. On fakes the worker also takes `FAKE_SOURCE_CALL_INTERVAL_MS` (the fake source's pace for a read, default
   0; `make e2e` sets 1000), the same way. php and the worker both take `SPOTIFY_READ_CEILING` (`CallBudget`: a library
   read calls Spotify only while all calls of the last 24 hours stay under it, so the rest of the daily quota stays free
-  for her actions): `${SPOTIFY_READ_CEILING:-600}`, tunable in the repo's one `.env` the same way. The worker's reads
+  for her actions): `${SPOTIFY_READ_CEILING:-600}`, and `SPOTIFY_READ_RESUME_MARGIN` (a read waiting for that budget
+  goes on once there is room for this many calls, 1 up to the ceiling): `${SPOTIFY_READ_RESUME_MARGIN:-50}`, both
+  tunable in the repo's one `.env` the same way. The worker's reads
   use it, and php's `flowkey:library:read`; set it in the shared `.env`, so both get the same value (previews too: on
   fakes it only matters with `flowkey:read-budget:fill`). How to read the real quota from the log:
   `docs/debugging.md`, *The daily budget*.

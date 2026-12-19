@@ -254,9 +254,51 @@ final class SpotifyApiTest extends TestCase
             self::assertSame('2026-12-16T10:00:00+00:00', $used->retryAt?->format(\DATE_ATOM), 'when the first call leaves the window');
             self::assertStringContainsString('GET /v1/me/playlists is not sent', $used->getMessage());
         }
+        foreach ([static fn () => $api->send('POST', 'playlists/p1/items', []), static fn () => $api->put('me/player/pause')] as $call) {
+            try {
+                $call();
+                self::fail('Every single request of a read at the ceiling should wait.');
+            } catch (ReadBudgetUsed) {
+            }
+        }
 
         self::assertSame(2, $sent);
         self::assertCount(2, $calls->calls);
+    }
+
+    #[Test]
+    public function a_list_a_library_read_started_under_the_ceiling_finishes_past_it(): void
+    {
+        $clock = new MockClock('2026-12-15T10:00:00+00:00');
+        $calls = new InMemorySourceCalls();
+        $calls->record($clock->now()->modify('-1 hour'), $clock->now()->modify('-1 day'));
+        $pages = 0;
+        $api = SpotifyTesting::api(static function () use (&$pages): MockResponse {
+            ++$pages;
+
+            return SpotifyTesting::json(['items' => [['n' => $pages]], 'next' => $pages < 3 ? SpotifyTesting::API.'me/tracks?offset='.(50 * $pages) : null]);
+        }, clock: $clock, budget: SpotifyTesting::budget($calls, $clock, libraryRead: true, ceiling: 2));
+
+        // Refused part-way, a list would start again from its first page on every try and use up the room it got.
+        self::assertCount(3, iterator_to_array($api->entries('me/tracks'), false));
+
+        self::assertCount(4, $calls->calls, 'its further pages count, past the ceiling');
+        $this->expectException(ReadBudgetUsed::class);
+        iterator_to_array($api->entries('me/tracks'));
+    }
+
+    #[Test]
+    public function a_change_spotify_made_is_not_failed_by_a_count_that_failed(): void
+    {
+        $clock = new MockClock('2026-12-15T10:00:00+00:00');
+        $calls = new InMemorySourceCalls();
+        $calls->broken = true;
+        $log = new TestHandler();
+        $api = SpotifyTesting::api([SpotifyTesting::json(['snapshot_id' => 's2'])], clock: $clock, budget: SpotifyTesting::budget($calls, $clock, log: $log));
+
+        self::assertSame(['snapshot_id' => 's2'], $api->send('POST', 'playlists/p1/items', ['uris' => ['spotify:track:t1'], 'position' => 0]));
+
+        self::assertTrue($log->hasWarningThatContains('read_budget.count_failed'));
     }
 
     #[Test]
