@@ -9,6 +9,12 @@ Mode: autopilot (since 2026-12-15). Slices on the session branch `claude/modest-
 needs Chris's go-ahead in a cloud session).
 
 ## Resume here
+**Next: follow-up slice F2 (pacing and waiting)** of [05-followup-large-libraries.md](05-followup-large-libraries.md),
+autopilot, then F3 and F4 (*Follow-up slices*). F1 done 2026-12-19 (review fixes in, full run green on `95476e3`) and
+on its way to `main`: after its deploy, read the first `spotify.call` 429 lines for `retry_after` (missing = Spotify
+sent none, so the 30 s default) and `spotify.blocked`, to learn whether `QUOTA_EXCEEDED` is a short window or a daily
+quota (the plan's *Open*).
+
 Gates 1–4 approved. Slices 1–8 done, plus the pcntl follow-up and the preview's greyed-rows playlist. Closing review
 done (2026-12-16, approve with minor findings; Chris's answers in *Decisions*) and its fixes in
 ([log](slices/closing-review.md); `make quality` and `make e2e` green on `2f8a0d0`); `docs/architecture.md` now
@@ -63,7 +69,7 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - [x] 8. Other entries as greyed rows (added 2026-12-16) — [log](slices/08-other-entries.md)
 
 ## Follow-up slices (large libraries, `05-followup-large-libraries.md`)
-- [ ] F1. See the block — [log](slices/f1-see-the-block.md)
+- [x] F1. See the block — [log](slices/f1-see-the-block.md)
 - [ ] F2. Pacing and waiting
 - [ ] F3. One listing per read
 - [ ] F4. Work during the read
