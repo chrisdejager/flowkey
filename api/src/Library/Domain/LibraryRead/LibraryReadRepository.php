@@ -29,5 +29,6 @@ interface LibraryReadRepository
     /** Whether a read of the user is done: her library has been read at least once. */
     public function hasFinishedOnce(UserId $user): bool;
 
+    /** A read saved done or failed keeps no listing of her playlists any more. */
     public function save(LibraryRead $read): void;
 }

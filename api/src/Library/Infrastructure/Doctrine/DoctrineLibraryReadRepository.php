@@ -16,7 +16,8 @@ use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * Reads and updates go through the ORM. A new read is inserted with plain SQL, because the partial unique index
+ * Reads and updates go through the ORM; the listing a read keeps while it runs (DbalLibraryReadListing) goes when it is
+ * saved finished. A new read is inserted with plain SQL, because the partial unique index
  * sync_run_active decides whether it may exist: ON CONFLICT DO NOTHING makes a second one a no-op without an error
  * that would close the entity manager.
  */
@@ -87,11 +88,15 @@ final readonly class DoctrineLibraryReadRepository implements LibraryReadReposit
         );
     }
 
+    /** A finished read keeps no listing: its rows of sync_run_playlist go once it is saved done or failed. */
     public function save(LibraryRead $read): void
     {
         $entityManager = $this->entityManager();
         $entityManager->persist($read);
         $entityManager->flush();
+        if ($read->isFinished()) {
+            $entityManager->getConnection()->executeStatement('DELETE FROM sync_run_playlist WHERE sync_run_id = :read', ['read' => $read->id()->toString()]);
+        }
     }
 
     /**

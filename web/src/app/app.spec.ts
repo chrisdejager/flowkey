@@ -195,6 +195,28 @@ describe('App', () => {
     }
   });
 
+  it('counts in the header the playlists a read has listed so far, before it reads them', async () => {
+    const fixture = await openAs('/');
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne('/api/playlists').flush([]);
+    vi.useFakeTimers();
+    try {
+      http.expectOne('/api/index').flush({ tracks: 10083, withKeyAndBpm: 7412 });
+      await vi.advanceTimersByTimeAsync(0);
+      http.expectOne('/api/sync').flush({ state: 'running', playlistsDone: 0, playlistsTotal: null, playlistsListed: 2350, likedSongs: false,
+        finishedAt: null, error: null, resumesAt: null });
+      await vi.advanceTimersByTimeAsync(0);
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+
+      expect(root.querySelector('header .reading')?.textContent.trim()).toBe('Listing your playlists: 2,350');
+      expect(root.querySelector('header .reading')?.getAttribute('aria-live')).toBe('polite');
+      expect(root.querySelector('header progress')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('says in the header when a read that waits for Spotify goes on', async () => {
     const fixture = await openAs('/');
     const http = TestBed.inject(HttpTestingController);

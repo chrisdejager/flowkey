@@ -59,8 +59,26 @@ final readonly class AccessTokens
         ));
     }
 
-    /** @param \Closure(UserId, string): AccessToken $token */
-    private function withAccount(\Closure $token): AccessToken
+    /**
+     * Her id at the source (Spotify's user id), as her login stored it, without asking the source: the source's adapter
+     * tells her own playlists by it.
+     *
+     * @throws NotLoggedIn as current()
+     */
+    public function accountId(): string
+    {
+        return $this->withAccount(fn (UserId $user, string $source): string => $this->accounts->forUser($user, $source)?->externalId()
+            ?? throw new NotLoggedIn('She has no account at the source this environment logs in with.'));
+    }
+
+    /**
+     * @template T
+     *
+     * @param \Closure(UserId, string): T $token
+     *
+     * @return T
+     */
+    private function withAccount(\Closure $token): mixed
     {
         if ($this->transaction->isOpen()) {
             throw new \LogicException('Ask for her access token outside a transaction: read the source before writing.');

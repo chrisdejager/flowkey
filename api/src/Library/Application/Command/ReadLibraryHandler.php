@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Library\Application\Command;
 
+use App\Library\Application\Sync\LibraryReadListing;
 use App\Library\Application\Sync\PlaylistIndexSync;
 use App\Library\Domain\LibraryRead\LibraryRead;
 use App\Library\Domain\LibraryRead\LibraryReadId;
@@ -18,8 +19,9 @@ use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 
 /**
- * One step of a read of the run's user's library: reads for about $stepSeconds (PlaylistIndexSync::readStep, which
- * writes the progress as it goes), then queues the next step, or marks the read done once her playlists and Liked
+ * One step of a read of the run's user's library: lists her playlists, or reads the playlists listed, for about
+ * $stepSeconds (PlaylistIndexSync::readStep, which keeps the listing and writes the progress as it goes: a waiting read
+ * goes on listing at the offset it got to), then queues the next step, or marks the read done once her playlists and Liked
  * songs are all read. Short steps keep a deploy's wait short: the worker stops between two steps, and a step cut off
  * is handed to the next worker (redeliver_timeout) and goes on where the index stopped.
  *
@@ -44,6 +46,7 @@ final readonly class ReadLibraryHandler
     public function __construct(
         private LibraryReadRepository $reads,
         private PlaylistIndexSync $sync,
+        private LibraryReadListing $listing,
         private ActingUser $acting,
         private CommandBus $bus,
         private Transaction $transaction,
@@ -79,7 +82,7 @@ final readonly class ReadLibraryHandler
             $read->started($this->clock->now());
             $this->reads->save($read);
             $until = $this->clock->now()->modify(\sprintf('+%d seconds', $this->stepSeconds));
-            $finished = $this->sync->readStep($read->userId(), new LibraryReadProgress($this->reads, $id, $this->clock), $until);
+            $finished = $this->sync->readStep($read->userId(), new LibraryReadProgress($this->reads, $this->listing, $this->transaction, $id, $this->clock), $until);
             $this->endStep($id, $finished, $context);
         } catch (\Throwable $failure) {
             $this->fail($id, $failure, $context);

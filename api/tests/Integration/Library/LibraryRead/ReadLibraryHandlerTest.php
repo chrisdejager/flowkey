@@ -10,6 +10,7 @@ use App\Library\Application\Command\ReadLibraryHandler;
 use App\Library\Application\Port\AudioFeatureProvider;
 use App\Library\Application\Port\MusicSource;
 use App\Library\Application\Port\SourceItems;
+use App\Library\Application\Port\SourcePlaylistPage;
 use App\Library\Application\Sync\AudioFeatureFill;
 use App\Library\Application\Sync\PlaylistIndexSync;
 use App\Library\Application\Sync\RecordingResolver;
@@ -19,6 +20,7 @@ use App\Library\Domain\Position;
 use App\Library\Domain\SnapshotId;
 use App\Library\Domain\TrackReference;
 use App\Library\Infrastructure\Dbal\DbalAudioFeatureStore;
+use App\Library\Infrastructure\Dbal\DbalLibraryReadListing;
 use App\Library\Infrastructure\Dbal\DbalFoundOnStore;
 use App\Library\Infrastructure\Dbal\DbalOtherEntryStore;
 use App\Library\Infrastructure\Dbal\DbalLikedSongStore;
@@ -85,35 +87,62 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
     }
 
     #[Test]
-    public function a_step_reads_until_its_deadline_writes_the_progress_and_queues_the_next_step(): void
+    public function a_step_lists_until_its_deadline_keeps_the_listing_writes_the_progress_and_queues_the_next_step(): void
     {
         self::assertSame(1, $this->step($this->handler(stepSeconds: 0)));
 
-        self::assertSame(['state' => 'running', 'playlists_total' => 3, 'playlists_done' => 1, 'liked_songs_done' => false,
+        self::assertSame(['state' => 'running', 'playlists_total' => 3, 'playlists_done' => 0, 'liked_songs_done' => false,
             'updated_at' => '2026-12-16 10:00:00+00'], $this->readRow());
+        self::assertSame(['one', 'two', 'three'], $this->listing());
         self::assertSame(1, $this->queued());
-        self::assertSame([['read' => $this->readId, 'user' => TestUser::ID, 'playlists_done' => 1, 'playlists_total' => 3,
+        self::assertSame([['read' => $this->readId, 'user' => TestUser::ID, 'playlists_done' => 0, 'playlists_total' => 3,
             'liked_songs' => false]], $this->logged('library_read.step'));
         $this->assertNobodyActs();
     }
 
     #[Test]
-    public function the_steps_go_on_until_her_library_is_read_and_then_the_read_is_done(): void
+    public function the_steps_go_on_until_her_library_is_read_and_then_the_read_is_done_without_its_listing(): void
     {
         $handler = $this->handler(stepSeconds: 0);
         $this->step($handler);
         $this->clock->sleep(75);
 
-        self::assertSame(3, $this->steps($handler));
+        self::assertSame(4, $this->steps($handler));
 
         self::assertSame(['state' => 'done', 'playlists_total' => 3, 'playlists_done' => 3, 'liked_songs_done' => true,
             'updated_at' => '2026-12-16 10:01:15+00'], $this->readRow());
         self::assertSame(['One', 'Three', 'Two'], $this->connection()->fetchFirstColumn('SELECT name FROM playlist ORDER BY name'));
         self::assertSame(1, $this->connection()->fetchOne('SELECT count(*) FROM liked_song'));
+        self::assertSame([], $this->listing());
         self::assertSame(0, $this->queued());
         self::assertSame([['read' => $this->readId, 'user' => TestUser::ID, 'trigger' => 'first_login', 'playlists' => 3, 'seconds' => 75]],
             $this->logged('library_read.done'));
-        self::assertCount(3, $this->logged('library_read.step'));
+        self::assertCount(4, $this->logged('library_read.step'));
+    }
+
+    #[Test]
+    public function the_listing_goes_over_steps_a_page_each_and_a_wait_goes_on_at_the_page_it_got_to(): void
+    {
+        $sourceLog = new TestHandler();
+        $source = new FakeMusicSource($this->source, new Logger('source', [$sourceLog]), $this->clock, playlistsPerPage: 2);
+        $handler = $this->handler(stepSeconds: 0, source: $source);
+        $this->step($handler);
+        self::assertSame(['one', 'two'], $this->listing());
+        $source->busyNext(new \DateTimeImmutable('2026-12-16T11:00:00Z'));
+
+        $this->step($handler);
+
+        self::assertSame(['waiting', 2, 2, null], $this->connection()->fetchNumeric('SELECT state, listing_offset, playlists_listed, playlists_total FROM sync_run'));
+        self::assertSame(['one', 'two'], $this->listing(), 'kept while it waits');
+        $this->clock->modify('2026-12-16T11:00:00Z');
+        // The transport hands the delayed step out at 11:00 by the wall clock; here it is handled directly.
+        $handler(new ReadLibrary($this->readId));
+        self::assertSame(['one', 'two', 'three'], $this->listing());
+        $this->steps($handler);
+        self::assertSame('done', $this->readRow()['state']);
+        self::assertSame([0, 2], array_map(static fn (LogRecord $record): mixed => $record->context['offset'],
+            array_values(array_filter($sourceLog->getRecords(), static fn (LogRecord $record): bool => 'fake_source.playlists' === $record->message))));
+        self::assertSame(3, $this->connection()->fetchOne('SELECT count(*) FROM playlist'));
     }
 
     #[Test]
@@ -170,6 +199,7 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
 
         self::assertSame([2, 2, 2], $sleeper->slept);
         self::assertSame(['failed', 'source_busy'], $this->connection()->fetchFirstColumn("SELECT state FROM sync_run UNION ALL SELECT error FROM sync_run"));
+        self::assertSame([], $this->listing(), 'a failed read keeps no listing');
         self::assertSame(0, $this->queued());
         self::assertSame([['read' => $this->readId, 'user' => TestUser::ID, 'trigger' => 'first_login', 'exception' => SourceBusy::class]],
             $this->logged('library_read.failed'));
@@ -271,6 +301,7 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
         $this->step($this->handler(source: $refused));
 
         self::assertSame(['failed', 'login_required'], $this->connection()->fetchFirstColumn("SELECT state FROM sync_run UNION ALL SELECT error FROM sync_run"));
+        self::assertSame([], $this->listing());
         self::assertSame(0, $this->queued());
         self::assertSame([['read' => $this->readId, 'user' => TestUser::ID, 'trigger' => 'first_login']], $this->logged('library_read.login_required'));
         self::assertSame([], $this->logged('library_read.failed'));
@@ -350,6 +381,7 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
         return new ReadLibraryHandler(
             $this->service(LibraryReadRepository::class),
             $sync ?? $this->sync($source ?? new FakeMusicSource($this->source, new NullLogger()), $sleeper ?? new RecordingSleeper()),
+            new DbalLibraryReadListing($this->connection()),
             $this->service(ActingUser::class),
             $this->service(CommandBus::class),
             new DbalTransaction($this->connection()),
@@ -393,9 +425,9 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
             {
             }
 
-            public function playlists(): array
+            public function playlistPage(int $offset): SourcePlaylistPage
             {
-                return $this->inner->playlists();
+                return $this->inner->playlistPage($offset);
             }
 
             public function items(PlaylistReference $playlist): SourceItems
@@ -498,6 +530,13 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
             }
         }
         self::fail(\sprintf('No log line %s.', $message));
+    }
+
+    /** @return list<string> the external ids of the listing the read keeps, in order */
+    private function listing(): array
+    {
+        /** @var list<string> */
+        return $this->connection()->fetchFirstColumn('SELECT external_id FROM sync_run_playlist ORDER BY n');
     }
 
     /** @return array<string, mixed> */

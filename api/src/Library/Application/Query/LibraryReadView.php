@@ -7,13 +7,15 @@ namespace App\Library\Application\Query;
 /**
  * Where her latest library read is (GET /api/sync); the reading screen and "Refresh" follow it. A read that has
  * stalled shows as failed with error stalled, though its row still says queued, running or waiting: the screens then
- * offer "Try again", and that request takes it over (QueueLibraryRead). A waiting read says when it goes on.
+ * offer "Try again", and that request takes it over (QueueLibraryRead). A waiting read says when it goes on; a read that
+ * still lists her playlists says how many it has listed.
  */
 final readonly class LibraryReadView
 {
     /**
      * @param 'queued'|'running'|'waiting'|'done'|'failed' $state
-     * @param int|null                           $playlistsTotal null until the first step listed her playlists
+     * @param int|null                           $playlistsTotal null until the listing of her playlists is whole
+     * @param int                                $playlistsListed how many playlists the listing holds so far (while it lists)
      * @param bool                               $likedSongs     whether her Liked songs are read
      * @param string|null                        $finishedAt     ISO 8601, once done or failed
      * @param string|null                        $error          a code once failed: source_error, source_busy, stalled
@@ -24,6 +26,7 @@ final readonly class LibraryReadView
         public string $state,
         public int $playlistsDone,
         public ?int $playlistsTotal,
+        public int $playlistsListed,
         public bool $likedSongs,
         public ?string $finishedAt,
         public ?string $error,

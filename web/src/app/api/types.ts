@@ -228,8 +228,10 @@ export interface LibraryReadStatus {
   readonly state: 'queued' | 'running' | 'waiting' | 'done' | 'failed';
   /** How many of her playlists are read: the first n of the listing. */
   readonly playlistsDone: number;
-  /** All her playlists; null until the read listed them. */
+  /** All her playlists; null until the read's listing of them is whole. */
   readonly playlistsTotal: number | null;
+  /** How many of her playlists the read has listed so far: it lists them once, page by page, before it reads them. */
+  readonly playlistsListed: number;
   /** Whether her Liked songs are read: the last part of a read. */
   readonly likedSongs: boolean;
   /** ISO 8601 in UTC, set once the read is done or failed. */

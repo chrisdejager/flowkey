@@ -9,7 +9,8 @@ use App\Shared\Domain\UserId;
 /**
  * One read of her whole library from the source (a row of sync_run): queued by her first login or by "Refresh", read
  * by the worker in steps, then done or failed. At most one per user is queued, running or waiting (the index
- * sync_run_active). It keeps its progress (playlists read of all, Liked songs) and when it last moved: a read that has
+ * sync_run_active). It lists her playlists once, page by page (listedPage; the listing itself is kept next to it, in sync_run_playlist), then reads
+ * them. It keeps its progress (playlists listed, then read of all, Liked songs) and when it last moved: a read that has
  * not moved for STALLS_AFTER_SECONDS has stalled (its worker died and its message is gone), and the next request takes
  * it over. When the source asks Flowkey to wait longer than a step waits (Spotify's Retry-After), the read waits until
  * the moment it named (waitUntil), with its next step queued for then; it is active meanwhile, and stalls only
@@ -36,7 +37,11 @@ final class LibraryRead
     private ?\DateTimeImmutable $resumesAt = null;
     /** A code (source_error, source_busy, stalled, login_required), never content from the source. */
     private ?string $error = null;
-    /** Null until the first step has listed her playlists. */
+    /** Where the listing of her playlists goes on in the source (0: the first page), until it is whole. */
+    private int $listingOffset = 0;
+    /** How many playlists the pages listed so far hold. */
+    private int $playlistsListed = 0;
+    /** Null until the listing is whole: then the number it holds. */
     private ?int $playlistsTotal = null;
     private int $playlistsDone = 0;
     private bool $likedSongsDone = false;
@@ -75,18 +80,28 @@ final class LibraryRead
         $this->updatedAt = $now;
     }
 
-    /** A step listed her playlists: every step does, so the total follows a playlist she added or deleted meanwhile. */
-    public function listed(int $playlists, \DateTimeImmutable $now): void
+    /**
+     * A page of her playlists is listed (and kept with the read): $playlists more, and where the next page starts in the
+     * source; on the last page ($nextOffset null) the listing is whole and its count is the total. A read lists once,
+     * over as many steps as it takes, so what changes in the source meanwhile is seen by the next read.
+     */
+    public function listedPage(int $playlists, ?int $nextOffset, \DateTimeImmutable $now): void
     {
         $this->refuseWhenFinished();
-        $this->playlistsTotal = $playlists;
-        $this->playlistsDone = min($this->playlistsDone, $playlists);
+        if ($this->listingWhole()) {
+            throw new \LogicException(\sprintf('The listing of library read %s is whole already.', $this->id->toString()));
+        }
+        $this->playlistsListed += $playlists;
+        $this->listingOffset = $nextOffset ?? $this->listingOffset;
+        if (null === $nextOffset) {
+            $this->playlistsTotal = $this->playlistsListed;
+        }
         $this->updatedAt = $now;
     }
 
     /**
-     * The first $count playlists of the listing are read. A next step walks the playlists read before again (they are
-     * skipped, as their snapshot is current), so the count only moves forward, and never past the total.
+     * The first $count playlists of the listing are read. A step handed out again may report a lower count than the read
+     * got to, so the count only moves forward, and never past the total.
      */
     public function playlistsRead(int $count, \DateTimeImmutable $now): void
     {
@@ -191,6 +206,22 @@ final class LibraryRead
     public function error(): ?string
     {
         return $this->error;
+    }
+
+    public function listingOffset(): int
+    {
+        return $this->listingOffset;
+    }
+
+    public function playlistsListed(): int
+    {
+        return $this->playlistsListed;
+    }
+
+    /** Every page of her playlists is listed: reading goes on from the kept listing. */
+    public function listingWhole(): bool
+    {
+        return null !== $this->playlistsTotal;
     }
 
     public function playlistsTotal(): ?int

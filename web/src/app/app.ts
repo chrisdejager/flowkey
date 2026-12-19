@@ -42,6 +42,8 @@ import { SessionStore } from './session/session.store';
             } @else if (total !== null) {
               <span class="muted sub reading" aria-live="polite">Reading {{ index.read()?.playlistsDone | number }} of {{ total | number }} playlists</span>
               <progress [max]="total || 1" [value]="total === 0 ? 1 : index.read()?.playlistsDone" aria-label="Playlists read"></progress>
+            } @else if (index.read(); as read) {
+              <span class="muted sub reading" aria-live="polite">Listing your playlists: {{ read.playlistsListed | number }}</span>
             } @else {
               <span class="muted sub reading" aria-live="polite">Reading your library…</span>
             }

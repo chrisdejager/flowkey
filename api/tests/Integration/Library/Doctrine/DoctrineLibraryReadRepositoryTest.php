@@ -9,6 +9,11 @@ use App\Library\Domain\LibraryRead\LibraryReadId;
 use App\Library\Domain\LibraryRead\ReadState;
 use App\Library\Domain\LibraryRead\ReadTrigger;
 use App\Library\Domain\LibraryRead\UnknownLibraryRead;
+use App\Library\Application\Port\SourcePlaylist;
+use App\Library\Domain\PlaylistReference;
+use App\Library\Domain\SnapshotId;
+use App\Library\Domain\Source;
+use App\Library\Infrastructure\Dbal\DbalLibraryReadListing;
 use App\Library\Infrastructure\Doctrine\DoctrineLibraryReadRepository;
 use App\Tests\Integration\DatabaseTestCase;
 use App\Shared\Domain\UserId;
@@ -56,18 +61,42 @@ final class DoctrineLibraryReadRepositoryTest extends DatabaseTestCase
         $this->repository->add($queued);
         $read = $this->repository->get($queued->id());
         $read->started(new \DateTimeImmutable('2026-12-15T10:00:01Z'));
-        $read->listed(1503, new \DateTimeImmutable('2026-12-15T10:00:05Z'));
-        $read->playlistsRead(612, new \DateTimeImmutable('2026-12-15T10:04:00Z'));
-        $read->likedSongsRead(new \DateTimeImmutable('2026-12-15T10:04:01Z'));
+        $read->listedPage(1500, 1500, new \DateTimeImmutable('2026-12-15T10:00:05Z'));
         $this->repository->save($read);
+        $this->entityManager()->clear();
+        $listing = $this->repository->get($read->id());
+        self::assertSame([1500, 1500, false], [$listing->listingOffset(), $listing->playlistsListed(), $listing->listingWhole()]);
+        $listing->listedPage(3, null, new \DateTimeImmutable('2026-12-15T10:00:06Z'));
+        $listing->playlistsRead(612, new \DateTimeImmutable('2026-12-15T10:04:00Z'));
+        $listing->likedSongsRead(new \DateTimeImmutable('2026-12-15T10:04:01Z'));
+        $this->repository->save($listing);
         $this->entityManager()->clear();
 
         $found = $this->repository->get($read->id());
 
+        self::assertSame([1500, 1503], [$found->listingOffset(), $found->playlistsListed()]);
         self::assertSame(1503, $found->playlistsTotal());
         self::assertSame(612, $found->playlistsDone());
         self::assertTrue($found->likedSongsDone());
         self::assertEquals(new \DateTimeImmutable('2026-12-15T10:04:01Z'), $found->updatedAt());
+    }
+
+    #[Test]
+    public function a_read_keeps_its_listing_until_it_is_saved_finished(): void
+    {
+        $queued = $this->queued();
+        $this->repository->add($queued);
+        $read = $this->repository->get($queued->id());
+        $read->started(new \DateTimeImmutable('2026-12-15T10:00:01Z'));
+        $listing = new DbalLibraryReadListing($this->connection());
+        $listing->keep($read->id(), 0, [new SourcePlaylist(new PlaylistReference(Source::Fake, 'one'), 'One', new SnapshotId('s1'), true, true, 1)]);
+        $this->repository->save($read);
+        self::assertCount(1, iterator_to_array($listing->from($read->id(), 0)), 'running: kept');
+
+        $read->failed('source_error', new \DateTimeImmutable('2026-12-15T10:00:02Z'));
+        $this->repository->save($read);
+
+        self::assertSame([], iterator_to_array($listing->from($read->id(), 0)));
     }
 
     #[Test]

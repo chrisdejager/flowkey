@@ -14,6 +14,8 @@
         <field name="finishedAt" column="finished_at" type="datetimetz_immutable" nullable="true"/>
         <field name="resumesAt" column="resumes_at" type="datetimetz_immutable" nullable="true"/>
         <field name="error" type="text" nullable="true"/>
+        <field name="listingOffset" column="listing_offset" type="integer"/>
+        <field name="playlistsListed" column="playlists_listed" type="integer"/>
         <field name="playlistsTotal" column="playlists_total" type="integer" nullable="true"/>
         <field name="playlistsDone" column="playlists_done" type="integer"/>
         <field name="likedSongsDone" column="liked_songs_done" type="boolean"/>

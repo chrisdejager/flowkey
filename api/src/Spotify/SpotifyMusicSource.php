@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Spotify;
 
+use App\Account\Application\AccessTokens;
 use App\Library\Application\Port\ChangeRefused;
 use App\Library\Application\Port\ItemsNotReadable;
 use App\Library\Application\Port\MusicSource;
 use App\Library\Application\Port\SourceItems;
 use App\Library\Application\Port\SourcePlaylist;
+use App\Library\Application\Port\SourcePlaylistPage;
 use App\Library\Domain\PlaylistReference;
 use App\Library\Domain\Position;
 use App\Library\Domain\SnapshotId;
@@ -26,15 +28,20 @@ final readonly class SpotifyMusicSource implements MusicSource
     private const int ITEMS_PER_PAGE = 100;
     private const int SAVED_TRACKS_PER_PAGE = 50;
 
-    public function __construct(private SpotifyApi $api)
+    public function __construct(private SpotifyApi $api, private AccessTokens $tokens)
     {
     }
 
-    public function playlists(): array
+    /** Her own playlists are told by her id at Spotify as her login stored it, so a page takes one call, not two. */
+    public function playlistPage(int $offset): SourcePlaylistPage
     {
-        $me = SpotifyJson::string($this->api->get('me'), 'id');
+        $page = $this->api->get('me/playlists', ['limit' => self::PLAYLISTS_PER_PAGE, 'offset' => $offset]);
+        $me = $this->tokens->accountId();
         $playlists = [];
-        foreach ($this->api->pages('me/playlists', ['limit' => self::PLAYLISTS_PER_PAGE]) as $playlist) {
+        foreach (SpotifyJson::entriesIn($page, 'items') as $playlist) {
+            if (null === $playlist) {
+                continue;
+            }
             $owner = SpotifyJson::string(SpotifyJson::objectIn($playlist, 'owner'), 'id');
             $playlists[] = new SourcePlaylist(
                 new PlaylistReference(Source::Spotify, SpotifyJson::string($playlist, 'id')),
@@ -46,8 +53,9 @@ final readonly class SpotifyMusicSource implements MusicSource
                 SpotifyJson::int(SpotifyJson::optionalObjectIn($playlist, 'items') ?? SpotifyJson::objectIn($playlist, 'tracks'), 'total'),
             );
         }
+        $next = null === SpotifyJson::optionalString($page, 'next') ? null : $offset + self::PLAYLISTS_PER_PAGE;
 
-        return $playlists;
+        return new SourcePlaylistPage($playlists, SpotifyJson::int($page, 'total'), $next);
     }
 
     public function items(PlaylistReference $playlist): SourceItems

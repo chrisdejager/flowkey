@@ -8,6 +8,7 @@ use App\Library\Application\Port\AudioFeatureProvider;
 use App\Library\Application\Port\ItemsNotReadable;
 use App\Library\Application\Port\MusicSource;
 use App\Library\Application\Port\SourceItems;
+use App\Library\Application\Port\SourcePlaylistPage;
 use App\Library\Application\Port\RecordingLookup;
 use App\Library\Application\Sync\AudioFeatureFill;
 use App\Library\Application\Sync\PlaylistIndexSync;
@@ -676,9 +677,9 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
             {
             }
 
-            public function playlists(): array
+            public function playlistPage(int $offset): SourcePlaylistPage
             {
-                return $this->inner->playlists();
+                return $this->inner->playlistPage($offset);
             }
 
             public function items(Reference $playlist): SourceItems

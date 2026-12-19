@@ -23,10 +23,10 @@ final readonly class DbalLibraryReadQuery implements LibraryReadQuery
     {
         /**
          * @var array{state: 'queued'|'running'|'waiting'|'done'|'failed', playlists_done: int, playlists_total: int|null,
-         *     liked_songs_done: bool, finished_at: string|null, error: string|null, resumes_at: string|null}|false $row
+         *     playlists_listed: int, liked_songs_done: bool, finished_at: string|null, error: string|null, resumes_at: string|null}|false $row
          */
         $row = $this->connection->fetchAssociative(<<<'SQL'
-            SELECT CASE WHEN stalled THEN 'failed' ELSE state END AS state, playlists_done, playlists_total, liked_songs_done,
+            SELECT CASE WHEN stalled THEN 'failed' ELSE state END AS state, playlists_done, playlists_total, playlists_listed, liked_songs_done,
                 to_char(finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS finished_at,
                 CASE WHEN stalled THEN 'stalled' ELSE error END AS error,
                 CASE WHEN stalled THEN NULL ELSE to_char(resumes_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') END AS resumes_at
@@ -41,7 +41,7 @@ final readonly class DbalLibraryReadQuery implements LibraryReadQuery
         ], ['stalled_before' => Types::DATETIMETZ_IMMUTABLE]);
 
         return false === $row ? null : new LibraryReadView($row['state'], $row['playlists_done'], $row['playlists_total'],
-            $row['liked_songs_done'], $row['finished_at'], $row['error'], $row['resumes_at']);
+            $row['playlists_listed'], $row['liked_songs_done'], $row['finished_at'], $row['error'], $row['resumes_at']);
     }
 
     public function hasFinishedOnce(UserId $user): bool

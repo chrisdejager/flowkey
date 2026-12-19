@@ -61,6 +61,7 @@ describe('waitingText', () => {
     state,
     playlistsDone: 120,
     playlistsTotal: 10000,
+    playlistsListed: 10000,
     likedSongs: false,
     finishedAt: null,
     error: null,

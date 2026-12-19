@@ -9,6 +9,7 @@ use App\Library\Application\Port\MusicSource;
 use App\Library\Application\Port\OtherEntry;
 use App\Library\Application\Port\SourceItems;
 use App\Library\Application\Port\SourcePlaylist;
+use App\Library\Application\Port\SourcePlaylistPage;
 use App\Library\Application\Port\SourceTrack;
 use App\Library\Domain\PlaylistReference;
 use App\Library\Domain\Position;
@@ -42,6 +43,8 @@ final class FakeMusicSource implements MusicSource
         private readonly FakeSourceStore $store,
         private readonly LoggerInterface $logger,
         private readonly ClockInterface $clock = new NativeClock(),
+        /** As many as Spotify hands out per page; tests list in smaller pages. */
+        private readonly int $playlistsPerPage = 50,
     ) {
     }
 
@@ -67,9 +70,10 @@ final class FakeMusicSource implements MusicSource
         $this->refuseLoginNext = true;
     }
 
-    public function playlists(): array
+    public function playlistPage(int $offset): SourcePlaylistPage
     {
         $this->failWhenAsked();
+        $all = $this->store->load()->playlists;
         $playlists = array_map(static fn (FakePlaylist $playlist): SourcePlaylist => new SourcePlaylist(
             new PlaylistReference(Source::Fake, $playlist->id),
             $playlist->name,
@@ -77,11 +81,12 @@ final class FakeMusicSource implements MusicSource
             $playlist->editable,
             true, // the fake holds the items of every playlist
             \count($playlist->items),
-        ), $this->store->load()->playlists);
+        ), \array_slice($all, $offset, $this->playlistsPerPage));
+        $next = $offset + $this->playlistsPerPage;
 
-        $this->logger->info('fake_source.playlists', ['count' => \count($playlists)]);
+        $this->logger->info('fake_source.playlists', ['offset' => $offset, 'count' => \count($playlists), 'total' => \count($all)]);
 
-        return $playlists;
+        return new SourcePlaylistPage($playlists, \count($all), $next < \count($all) ? $next : null);
     }
 
     public function items(PlaylistReference $playlist): SourceItems

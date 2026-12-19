@@ -42,31 +42,19 @@ final class SpotifyApiTest extends TestCase
     }
 
     #[Test]
-    public function pages_follow_the_next_links_until_there_is_none(): void
+    public function entries_follow_the_next_links_until_there_is_none_and_keep_an_empty_entry(): void
     {
         $urls = [];
         $api = SpotifyTesting::api(static function (string $method, string $url) use (&$urls): MockResponse {
             $urls[] = $url;
 
-            return SpotifyTesting::json(1 === \count($urls) ? 'playlists-1' : 'playlists-2');
+            return 1 === \count($urls)
+                ? SpotifyTesting::json(['items' => [['id' => 'a'], null], 'next' => 'https://api.spotify.com/v1/x?offset=2&limit=2'])
+                : SpotifyTesting::json(['items' => [['id' => 'b']], 'next' => null]);
         });
 
-        $names = array_map(static fn (array $playlist): mixed => $playlist['name'], iterator_to_array($api->pages('me/playlists', ['limit' => 50])));
-
-        self::assertSame(['Friday Flow 2026-12', 'Warm-ups together', 'Deep Listening (by another DJ)'], $names);
-        self::assertSame(['https://api.spotify.com/v1/me/playlists?limit=50', 'https://api.spotify.com/v1/me/playlists?offset=50&limit=50'], $urls);
-    }
-
-    #[Test]
-    public function entries_follow_the_next_links_and_keep_an_empty_entry_where_pages_leave_it_out(): void
-    {
-        $api = static fn (): SpotifyApi => SpotifyTesting::api([
-            SpotifyTesting::json(['items' => [['id' => 'a'], null], 'next' => 'https://api.spotify.com/v1/x?offset=2']),
-            SpotifyTesting::json(['items' => [['id' => 'b']], 'next' => null]),
-        ]);
-
-        self::assertSame([['id' => 'a'], null, ['id' => 'b']], iterator_to_array($api()->entries('x'), false));
-        self::assertSame([['id' => 'a'], ['id' => 'b']], iterator_to_array($api()->pages('x'), false));
+        self::assertSame([['id' => 'a'], null, ['id' => 'b']], iterator_to_array($api->entries('x', ['limit' => 2]), false));
+        self::assertSame(['https://api.spotify.com/v1/x?limit=2', 'https://api.spotify.com/v1/x?offset=2&limit=2'], $urls);
     }
 
     /** @return iterable<string, array{string}> */
@@ -90,7 +78,7 @@ final class SpotifyApiTest extends TestCase
         });
 
         try {
-            iterator_to_array($api->pages('me/playlists'));
+            iterator_to_array($api->entries('me/playlists'));
             self::fail('A foreign next link should be refused.');
         } catch (UnexpectedSpotifyAnswer $e) {
             self::assertSame('Spotify\'s next link leaves https://api.spotify.com/v1/.', $e->getMessage());
@@ -227,7 +215,7 @@ final class SpotifyApiTest extends TestCase
                 : SpotifyTesting::json(['items' => [], 'next' => null, 'snapshot_id' => 's2']);
         }, pacer: new CallPacer($clock, 1000));
 
-        iterator_to_array($api->pages('me/playlists'));
+        iterator_to_array($api->entries('me/playlists'));
         $api->send('POST', 'playlists/p1/items', []);
         $api->put('me/player/pause');
 

@@ -38,7 +38,7 @@ sequenceDiagram
 - Every command through the `CommandBus` logs one line, `command handled` or `command failed`, with `command`,
   `payload`, `outcome`, `duration_ms` (and `exception` when it failed) — `CommandLoggingMiddleware`. With the payload
   a command can be replayed.
-- The fake adapters log every call at info (`fake_source.playlists`, `fake_source.items`, `fake_source.liked_songs`,
+- The fake adapters log every call at info (`fake_source.playlists` per page with `offset`, `count` and `total`, `fake_source.items`, `fake_source.liked_songs`,
   `fake_source.insert` and `fake_source.remove` with position, track and new snapshot, `fake_source.refused` with the reason,
   `fake_source.busy` when a test made it answer as a rate-limited Spotify;
   `fake_player.play` with source, reference, position and the playlist it plays in (`null` on its own), `fake_player.pause`, `fake_player.seek`, `fake_player.refused`
@@ -65,8 +65,16 @@ sequenceDiagram
   `playlists_total`, `liked_songs`), at the end `library_read.done` (`read`, `user`, `trigger`, `playlists`, `seconds`)
   or `library_read.failed` (`read`, `user`, `trigger`, `exception`), or `library_read.login_required` (`read`,
   `user`, `trigger`, a warning) when Spotify no longer accepts her login. The run itself is a `sync_run` row with its
-  progress (`make psql`, then `select state, playlists_done, playlists_total, liked_songs_done, updated_at, error from
-  sync_run order by queued_at desc limit 5`); `GET /api/sync` shows the same. A failed one says `source_busy` (Spotify
+  progress (`make psql`, then `select state, listing_offset, playlists_listed, playlists_done, playlists_total,
+  liked_songs_done, updated_at, error from sync_run order by queued_at desc limit 5`); `GET /api/sync` shows the same.
+  A read lists her playlists once, a page of 50 per call, over its first steps (`index.playlists_listed` per page:
+  `offset`, `count`, `total` as Spotify says it, `ms`), and keeps the listing in `sync_run_playlist` until it ends:
+  `select count(*), max(n) from sync_run_playlist where sync_run_id = '<read>'` shows how far the listing got, and
+  `listing_offset` where the next page starts (also after a wait: the listing goes on there). While it lists,
+  `playlists_total` is null and the header says "Listing your playlists: N" (`playlists_listed`); once the last page
+  is in, `playlists_total` is that count and the steps read the kept listing from `playlists_done` on. A finished read
+  (done, failed, taken over) has no rows there any more. A playlist she adds or deletes in Spotify while the listing is
+  under way shifts Spotify's offsets, so that read may list one playlist twice or miss one; the next read sees it. A failed one says `source_busy` (Spotify
   still rate-limited after three waits of at most a minute; a longer wait pauses the read instead, *A read that waits*
   below) or `source_error` and is not retried; "Refresh" queues a new one, which skips
   what was read. One that says `login_required` stopped because Spotify refused her login (the refresh of her token,
@@ -138,7 +146,7 @@ sequenceDiagram
   a preview): `delete from cache_items`.
 - The index sync logs its progress at info, so a long refresh is visibly not hung: `index.playlist_synced` per playlist
   that was added or changed (context `n`, `total`, `playlist` (its id in the source, never its name), `outcome`, `ms`;
-  an unchanged playlist logs it at debug: every step walks past the playlists read before),
+  an unchanged playlist logs it at debug: a read walks past the playlists that are current),
   `index.liked_songs_synced` and `index.audio_features_filled` (`count`, `ms`).
   `docker compose logs -f worker | grep index\.` follows a refresh; the last `n` shows where a stopped run got to, and the
   next step or run continues there (a playlist is committed whole). On fakes a whole read is one step of a few seconds; a

@@ -8,6 +8,7 @@ use App\Library\Application\Port\ChangeRefused;
 use App\Library\Application\Port\OtherEntry;
 use App\Library\Application\Port\OtherEntryKind;
 use App\Library\Application\Port\SourcePlaylist;
+use App\Library\Application\Port\SourcePlaylistPage;
 use App\Library\Application\Port\SourceTrack;
 use App\Library\Domain\PlaylistReference;
 use App\Library\Domain\Position;
@@ -60,11 +61,39 @@ final class FakeMusicSourceTest extends TestCase
     #[Test]
     public function lists_the_playlists_of_its_state_as_the_fake_source_and_logs_the_call(): void
     {
-        self::assertEquals([
+        self::assertEquals(new SourcePlaylistPage([
             new SourcePlaylist(new PlaylistReference(Source::Fake, 'flowing_2025'), 'Flowing 2025', new SnapshotId('s1'), true, true, 3),
             new SourcePlaylist(new PlaylistReference(Source::Fake, 'afterglow'), 'Afterglow', new SnapshotId('s2'), false, true, 0),
-        ], $this->source->playlists());
-        $this->assertLogged('fake_source.playlists', ['count' => 2]);
+        ], 2, null), $this->source->playlistPage(0));
+        $this->assertLogged('fake_source.playlists', ['offset' => 0, 'count' => 2, 'total' => 2]);
+    }
+
+    #[Test]
+    public function lists_its_playlists_a_page_at_a_time_from_an_offset(): void
+    {
+        $playlists = array_map(static fn (int $n): FakePlaylist => new FakePlaylist('p'.$n, 'P'.$n, true, 's1', []), range(1, 5));
+        $this->store->save(new FakeSourceState($playlists, [], []));
+        $source = new FakeMusicSource($this->store, new Logger('test', [$this->log]), $this->clock, playlistsPerPage: 2);
+
+        $pages = [$source->playlistPage(0), $source->playlistPage(2), $source->playlistPage(4)];
+
+        self::assertSame([['p1', 'p2'], ['p3', 'p4'], ['p5']], array_map(static fn (SourcePlaylistPage $page): array => array_map(
+            static fn (SourcePlaylist $playlist): string => $playlist->reference->externalId, $page->playlists), $pages));
+        self::assertSame([[5, 2], [5, 4], [5, null]], array_map(static fn (SourcePlaylistPage $page): array => [$page->total, $page->nextOffset], $pages));
+        self::assertEquals(new SourcePlaylistPage([], 5, null), $source->playlistPage(5), 'past the end: an empty last page');
+        $this->assertLogged('fake_source.playlists', ['offset' => 2, 'count' => 2, 'total' => 5]);
+    }
+
+    #[Test]
+    public function fifty_playlists_make_a_page_unless_told_otherwise(): void
+    {
+        $playlists = array_map(static fn (int $n): FakePlaylist => new FakePlaylist('p'.$n, 'P'.$n, true, 's1', []), range(1, 51));
+        $this->store->save(new FakeSourceState($playlists, [], []));
+
+        $page = $this->source->playlistPage(0);
+
+        self::assertSame([50, 50], [\count($page->playlists), $page->nextOffset]);
+        self::assertSame(['p51'], array_map(static fn (SourcePlaylist $playlist): string => $playlist->reference->externalId, $this->source->playlistPage(50)->playlists));
     }
 
     #[Test]
@@ -273,7 +302,7 @@ final class FakeMusicSourceTest extends TestCase
     /** @return iterable<string, array{\Closure(FakeMusicSource): mixed}> */
     public static function calls(): iterable
     {
-        yield 'playlists' => [static fn (FakeMusicSource $source): mixed => $source->playlists()];
+        yield 'playlists' => [static fn (FakeMusicSource $source): mixed => $source->playlistPage(0)];
         yield 'items' => [static fn (FakeMusicSource $source): mixed => $source->items(self::flowing())];
         yield 'liked songs' => [static fn (FakeMusicSource $source): mixed => $source->likedSongs()];
         yield 'snapshot' => [static fn (FakeMusicSource $source): mixed => $source->snapshotOf(self::flowing())];
@@ -308,7 +337,7 @@ final class FakeMusicSourceTest extends TestCase
         $this->source->busyNext($until);
 
         try {
-            $this->source->playlists();
+            $this->source->playlistPage(0);
             self::fail('The call should be busy.');
         } catch (SourceBusy $busy) {
             self::assertSame($until, $busy->retryAt);
@@ -316,14 +345,14 @@ final class FakeMusicSourceTest extends TestCase
         }
         $this->source->busyNext(new \DateTimeImmutable('2026-12-19T11:59:00+00:00'));
         try {
-            $this->source->playlists();
+            $this->source->playlistPage(0);
             self::fail('The call should be busy.');
         } catch (SourceBusy $busy) {
             self::assertSame(1, $busy->retryAfterSeconds);
         }
         $this->source->busyNext();
         try {
-            $this->source->playlists();
+            $this->source->playlistPage(0);
             self::fail('The call should be busy.');
         } catch (SourceBusy $busy) {
             self::assertNull($busy->retryAt);

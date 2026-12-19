@@ -15,8 +15,11 @@ use App\Library\Domain\TrackReference;
  */
 interface MusicSource
 {
-    /** @return list<SourcePlaylist> every playlist of the current user in this source */
-    public function playlists(): array;
+    /**
+     * One page of the current user's playlists in this source, in its order, from $offset on (0 = the first page); the
+     * page says where the next one starts. A library read lists them page by page, one call each.
+     */
+    public function playlistPage(int $offset): SourcePlaylistPage;
 
     /**
      * The playlist's tracks in order, with their added at, and how many entries the source holds that are no track of

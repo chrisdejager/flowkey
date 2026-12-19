@@ -89,27 +89,8 @@ final readonly class SpotifyApi
     }
 
     /**
-     * Every item of a paged list, page after page; an empty (null) entry is left out.
-     *
-     * @param array<string, mixed> $query
-     *
-     * @return \Generator<int, array<string, mixed>>
-     *
-     * @throws SourceBusy
-     * @throws SpotifyRefused
-     * @throws NotLoggedIn
-     */
-    public function pages(string $path, array $query = []): \Generator
-    {
-        foreach ($this->entries($path, $query) as $entry) {
-            if (null !== $entry) {
-                yield $entry;
-            }
-        }
-    }
-
-    /**
-     * As pages, with an empty (null) entry kept: in a playlist it still takes a position.
+     * Every entry of a paged list, page after page over its `next` links; an empty (null) entry is kept: in a playlist it
+     * still takes a position.
      *
      * @param array<string, mixed> $query
      *

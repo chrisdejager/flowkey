@@ -26,6 +26,7 @@ describe('ReadingPageComponent', () => {
     state,
     playlistsDone: 0,
     playlistsTotal: null,
+    playlistsListed: 0,
     likedSongs: false,
     finishedAt: null,
     error,
