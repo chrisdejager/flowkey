@@ -11,8 +11,20 @@ use App\Shared\Domain\UserId;
 
 interface PlaylistsQuery
 {
-    /** @return list<PlaylistSummary> the user's indexed playlists, by name (case-insensitive) */
-    public function forUser(UserId $user): array;
+    /**
+     * A page of the user's indexed playlists, by name (case-insensitive), from $offset on: those whose name holds
+     * $search (case-insensitive; '' for all). The index holds a playlist only once it is read with its items.
+     */
+    public function page(UserId $user, string $search, int $offset, int $limit): PlaylistPage;
+
+    /**
+     * Her playlists with these ids, in the order given; an id that is not one of hers is left out.
+     *
+     * @param list<PlaylistId> $ids
+     *
+     * @return list<PlaylistSummary>
+     */
+    public function byIds(UserId $user, array $ids): array;
 
     /**
      * How the source knows one of her playlists: what playing in that playlist needs (PlayController).

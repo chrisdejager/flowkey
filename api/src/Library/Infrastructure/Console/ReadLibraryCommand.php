@@ -15,7 +15,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
  * A whole read of one user's library in the foreground, with its log on the console: to reproduce what the worker
- * does (docs/debugging.md). It records no run; her reading screen and "Refresh" follow only the worker's reads.
+ * does (docs/debugging.md). It records no run; the header follows only the worker's reads.
  */
 #[AsCommand('flowkey:library:read', 'Read a user\'s whole library from the source into the index, in the foreground')]
 final readonly class ReadLibraryCommand

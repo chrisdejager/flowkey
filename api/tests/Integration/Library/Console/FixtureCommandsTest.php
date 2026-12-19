@@ -22,25 +22,25 @@ final class FixtureCommandsTest extends DatabaseTestCase
     private const string SAMPLE = '../fixtures/exportify-sample';
 
     #[Test]
-    public function seed_then_read_indexes_the_twelve_sample_playlists_and_a_rerun_changes_nothing(): void
+    public function seed_then_read_indexes_the_sample_playlists_and_the_twelve_extra_and_a_rerun_changes_nothing(): void
     {
         $seed = $this->command('flowkey:fake-source:seed');
         $read = $this->command('flowkey:library:read');
 
         self::assertSame(0, $seed->execute(['directory' => self::SAMPLE]));
-        self::assertStringContainsString('The fake source holds the 12 playlists of ../fixtures/exportify-sample.', self::oneLine($seed));
+        self::assertStringContainsString('The fake source holds the 24 playlists of ../fixtures/exportify-sample.', self::oneLine($seed));
         $store = self::getContainer()->get(FakeSourceStore::class);
         self::assertInstanceOf(FakeSourceStore::class, $store);
-        self::assertCount(12, $store->load()->playlists);
+        self::assertCount(24, $store->load()->playlists);
 
         self::assertSame(0, $read->execute(['user' => TestUser::ID]));
-        self::assertStringContainsString('Read 12 playlists (12 new, 0 changed) and 29 Liked songs.', self::oneLine($read));
+        self::assertStringContainsString('Read 24 playlists (24 new, 0 changed) and 29 Liked songs.', self::oneLine($read));
         $versions = $this->connection()->fetchFirstColumn('SELECT version FROM playlist ORDER BY id');
 
         self::assertSame(0, $read->execute(['user' => TestUser::ID]));
-        self::assertStringContainsString('Read 12 playlists (0 new, 0 changed) and 29 Liked songs.', self::oneLine($read));
+        self::assertStringContainsString('Read 24 playlists (0 new, 0 changed) and 29 Liked songs.', self::oneLine($read));
         self::assertSame($versions, $this->connection()->fetchFirstColumn('SELECT version FROM playlist ORDER BY id'));
-        self::assertSame(12, $this->connection()->fetchOne('SELECT count(*) FROM playlist'));
+        self::assertSame(24, $this->connection()->fetchOne('SELECT count(*) FROM playlist'));
     }
 
     /**
@@ -123,7 +123,7 @@ final class FixtureCommandsTest extends DatabaseTestCase
         self::assertLessThanOrEqual(time() + 301, $until->getTimestamp());
         self::assertSame('000000', $until->format('u'), 'a whole second');
         self::assertStringContainsString(\sprintf('The fake source is busy until %s', $until->format(\DATE_ATOM)), self::oneLine($busy));
-        self::assertCount(12, $store->load()->playlists, 'the library stays as it is');
+        self::assertCount(24, $store->load()->playlists, 'the library stays as it is');
 
         self::assertSame(0, $busy->execute(['seconds' => '0']));
         self::assertNull($store->load()->busyUntil);

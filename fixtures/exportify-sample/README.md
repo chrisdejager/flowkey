@@ -10,3 +10,5 @@ music, is what matters here.
 - Cases on purpose: a classic in `Flowing 2023` and `Flowing 2026`; "Basalt Choir" under a second Spotify id with the
   same ISRC in `Perjantaitanssit 12.9.2025`; a track twice in that set; "Moss & Ember" without any Added At and not
   liked; "Unknown Signal" without key and BPM, "Half Light" without BPM; "Drift, Return" with a comma in its title and two artists.
+- `extra-playlists.json` (read by `flowkey:fake-source:seed`, not by the tests that import the CSVs) adds twelve empty
+  playlists, `Warm-up 01` to `Warm-up 12`, so `make e2e` has more than one page of 20 in the picker ("More").

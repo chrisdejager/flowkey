@@ -13,6 +13,7 @@ import {
   PlayCommand,
   PlaylistDetail,
   PlaylistOfTrack,
+  PlaylistPage,
   PlaylistSummary,
   RefreshSourcePlaylist,
   RemoveTrack,
@@ -21,13 +22,22 @@ import {
   SuggestionsQuery,
 } from './types';
 
+/** How many playlists a page of GET /api/playlists holds: the picker's first page, and each "More". */
+export const PLAYLIST_PAGE_SIZE = 20;
+
 /** The one place that knows the API's URLs. Every call is a promise: one request, one answer. */
 @Injectable({ providedIn: 'root' })
 export class FlowkeyApi {
   private readonly http = inject(HttpClient);
 
-  playlists(): Promise<readonly PlaylistSummary[]> {
-    return firstValueFrom(this.http.get<readonly PlaylistSummary[]>('/api/playlists'));
+  /** A page of her playlists whose name holds the query (all for ''), by name, from the offset on. */
+  playlists(query: string, offset: number, limit: number = PLAYLIST_PAGE_SIZE): Promise<PlaylistPage> {
+    return firstValueFrom(this.http.get<PlaylistPage>('/api/playlists', { params: { q: query, offset, limit } }));
+  }
+
+  /** Her playlists with these ids (at most 20), in that order; an id that is not one of hers is left out. */
+  async playlistsById(ids: readonly string[]): Promise<readonly PlaylistSummary[]> {
+    return (await firstValueFrom(this.http.get<PlaylistPage>('/api/playlists', { params: { ids: ids.join(',') } }))).items;
   }
 
   playlist(id: string): Promise<PlaylistDetail> {

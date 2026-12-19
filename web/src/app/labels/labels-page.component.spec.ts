@@ -45,12 +45,22 @@ describe('LabelsPageComponent', () => {
   const rows = (): string[] => Array.from(root().querySelectorAll('ul.labels > li'), words);
   const search = (row: number): HTMLInputElement =>
     root().querySelectorAll<HTMLElement>('ul.labels > li').item(row).querySelector<HTMLInputElement>('input[role=searchbox]')!;
+  /** Types into a label's search field; the server answers with her playlists whose name holds the query. */
   const type = async (row: number, query: string): Promise<void> => {
     const field = search(row);
     field.value = query;
     field.dispatchEvent(new Event('input'));
     await fixture.whenStable();
+    answerSearches();
+    await settle();
   };
+  function answerSearches(): void {
+    for (const request of http.match((candidate) => candidate.url === '/api/playlists')) {
+      const q = (request.request.params.get('q') ?? '').toLowerCase();
+      const hits = playlists.filter((playlist) => playlist.name.toLowerCase().includes(q));
+      request.flush({ items: hits, total: hits.length });
+    }
+  }
   const hitRows = (row: number): string[] =>
     Array.from(root().querySelectorAll('ul.labels > li').item(row).querySelectorAll('app-link-playlists .hits li'), words);
   const checkboxes = (row: number): HTMLInputElement[] =>
@@ -68,7 +78,6 @@ describe('LabelsPageComponent', () => {
 
   async function open(labels: readonly Label[] = [flowing, lyrisch]): Promise<void> {
     http.expectOne({ method: 'GET', url: '/api/labels' }).flush(labels);
-    http.expectOne({ method: 'GET', url: '/api/playlists' }).flush(playlists);
     await settle();
   }
 
@@ -81,7 +90,6 @@ describe('LabelsPageComponent', () => {
   it('says it is loading until the labels arrive', () => {
     expect(text('p')).toBe('Loading your labels…');
     http.expectOne('/api/labels');
-    http.expectOne('/api/playlists');
   });
 
   it('lists the labels in the order of the API with their playlists, and offers the playlists that are not linked yet', async () => {
@@ -115,6 +123,7 @@ describe('LabelsPageComponent', () => {
 
     expect(search(1).getAttribute('aria-label')).toBe('Search playlists to link to Lyrisch');
     expect(hitRows(1)).toEqual([]);
+    http.expectNone((request) => request.url === '/api/playlists');
   });
 
   it('searching shows the hits, the linked ones as linked and not selectable, and says when nothing matches', async () => {
@@ -124,8 +133,12 @@ describe('LabelsPageComponent', () => {
     expect(hitRows(0)).toEqual(['Flowing 2025 linked', 'Flowing 2026 4 tracks']);
     expect(checkboxes(0).map((box) => [box.checked, box.disabled])).toEqual([[true, true], [false, false]]);
 
-    await type(0, 'zzz');
+    await type(0, ' zzz ');
     expect(text('ul.labels > li app-link-playlists p')).toBe('No playlists match “zzz”.');
+
+    await type(0, '  ');
+    expect(hitRows(0)).toEqual([]);
+    expect(text('ul.labels > li app-link-playlists p')).toBe('');
   });
 
   it('does not take the focus, a box can be unchecked again, Deselect all touches the hits only', async () => {
@@ -160,7 +173,7 @@ describe('LabelsPageComponent', () => {
     checkboxes(0)[0]?.click();
     await type(0, 'zzz');
 
-    expect(chips()).toEqual(['Flowing 2025 ×', 'Flowing 2026 ×']);
+    expect(chips()).toEqual(['Flowing 2026 ×', 'Flowing 2025 ×']);
     expect(text('.chosen')).toContain('2 chosen');
     root().querySelector<HTMLButtonElement>('button[aria-label="Remove Flowing 2025"]')?.click();
     await fixture.whenStable();
@@ -217,17 +230,54 @@ describe('LabelsPageComponent', () => {
     buttonNamed(0, /^Link 2/).click();
     await fixture.whenStable();
     const first = http.expectOne({ method: 'POST', url: '/api/commands/link-label-playlist' });
-    expect(first.request.body).toEqual({ labelId: 'l-2', playlistId: 'p-1' });
+    expect(first.request.body).toEqual({ labelId: 'l-2', playlistId: 'p-2' });
     expect(buttonNamed(0, /^Link/).disabled).toBe(true);
     first.flush(null, noContent);
     await settle();
     const second = http.expectOne({ method: 'POST', url: '/api/commands/link-label-playlist' });
-    expect(second.request.body).toEqual({ labelId: 'l-2', playlistId: 'p-2' });
+    expect(second.request.body).toEqual({ labelId: 'l-2', playlistId: 'p-1' });
     second.flush(null, noContent);
     await reload([flowing, { ...lyrisch, playlists: playlists.map(({ id, name }) => ({ id, name })) }]);
 
     expect(hitRows(1)).toEqual(['Flowing 2025 linked', 'Flowing 2026 linked']);
     expect(words(buttonNamed(1, /^Link/))).toBe('Link 0 playlists');
+  });
+
+  it('shows the first 20 hits, More the next, and Select all takes the hits shown', async () => {
+    await open([lyrisch]);
+    const many = Array.from({ length: 21 }, (_, i) => ({ id: `s-${i + 1}`, name: `Set ${i + 1}`, trackCount: 1, editable: true }));
+    const field = search(0);
+    field.value = 'set';
+    field.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    http.expectOne('/api/playlists?q=set&offset=0&limit=20').flush({ items: many.slice(0, 20), total: 21 });
+    await settle();
+    expect(hitRows(0)).toHaveLength(20);
+
+    buttonNamed(0, /^More$/).click();
+    await fixture.whenStable();
+    expect(buttonNamed(0, /^More$/).disabled).toBe(true);
+    http.expectOne('/api/playlists?q=set&offset=20&limit=20').flush({ items: many.slice(20), total: 21 });
+    await settle();
+    expect(hitRows(0)).toHaveLength(21);
+    expect(buttonNamed(0, /^More$/)).toBeUndefined();
+
+    buttonNamed(0, /Select all/).click();
+    await fixture.whenStable();
+    expect(words(buttonNamed(0, /^Link/))).toBe('Link 21 playlists');
+  });
+
+  it('shows a failed search with its request id', async () => {
+    await open([lyrisch]);
+    const field = search(0);
+    field.value = 'set';
+    field.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    http.expectOne('/api/playlists?q=set&offset=0&limit=20').flush({ error: 'boom', requestId: 'r-4' }, { status: 500, statusText: 'Server Error' });
+    await settle();
+
+    expect(text('app-link-playlists [role=alert]')).toBe('Could not search your playlists. Request id: r-4');
+    expect(hitRows(0)).toEqual([]);
   });
 
   it('says there are no labels yet', async () => {
@@ -238,7 +288,6 @@ describe('LabelsPageComponent', () => {
 
   it('shows the request id when the labels cannot be loaded', async () => {
     http.expectOne('/api/labels').flush({ error: 'x', requestId: 'r-1' }, { status: 500, statusText: 'Error' });
-    http.expectOne('/api/playlists').flush(playlists);
     await settle();
 
     expect(text('[role=alert]')).toBe('Could not load your labels. Request id: r-1');
@@ -246,7 +295,6 @@ describe('LabelsPageComponent', () => {
 
   it('says only that it could not load when there is no request id', async () => {
     http.expectOne('/api/labels').flush(null, { status: 502, statusText: 'Bad Gateway' });
-    http.expectOne('/api/playlists').flush(playlists);
     await settle();
 
     expect(text('[role=alert]')).toBe('Could not load your labels.');

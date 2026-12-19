@@ -2,15 +2,17 @@
 
 declare(strict_types=1);
 
-namespace App\Spotify;
+namespace App\Shared\Infrastructure;
 
 use Symfony\Component\Clock\ClockInterface;
 
 /**
- * Keeps at least $intervalMs between two calls to Spotify from this process (SPOTIFY_CALL_INTERVAL_MS): a library read
- * of 10,000 playlists sent its calls back to back and Spotify blocked the whole app. Set on the worker only (1000 ms);
- * 0 in the php container, so her actions stay quick, and in tests. It waits on the clock (ClockInterface::sleep), so a
- * test's clock moves on instead. A handled stop signal can end the wait early: at worst one call goes a little sooner.
+ * Keeps at least $intervalMs between two calls to a music source from this process. SpotifyApi's pacer
+ * (SPOTIFY_CALL_INTERVAL_MS): a library read of 10,000 playlists sent its calls back to back and Spotify blocked the
+ * whole app; set on the worker only (1000 ms), 0 in the php container, so her actions stay quick, and in tests. The
+ * fake source has one too (FAKE_SOURCE_CALL_INTERVAL_MS, FakeMusicSource): 0 but in `make e2e`. It waits on the clock
+ * (ClockInterface::sleep), so a test's clock moves on instead. A handled stop signal can end the wait early: at worst
+ * one call goes a little sooner.
  */
 final class CallPacer
 {

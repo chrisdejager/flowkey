@@ -24,7 +24,9 @@ use App\Library\Infrastructure\Fake\FakeTrack;
 use App\Library\Infrastructure\Fake\InMemoryFakeSourceStore;
 use App\Shared\Application\LoginNoLongerAccepted;
 use App\Shared\Application\SourceBusy;
+use App\Shared\Infrastructure\CallPacer;
 use App\Tests\Support\FakeSource;
+use App\Tests\Support\SleepingClock;
 use Monolog\Handler\TestHandler;
 use Monolog\Level;
 use Monolog\Logger;
@@ -66,6 +68,22 @@ final class FakeMusicSourceTest extends TestCase
             new SourcePlaylist(new PlaylistReference(Source::Fake, 'afterglow'), 'Afterglow', new SnapshotId('s2'), false, true, 0),
         ], 2, null), $this->source->playlistPage(0));
         $this->assertLogged('fake_source.playlists', ['offset' => 0, 'count' => 2, 'total' => 2]);
+    }
+
+    #[Test]
+    public function paces_the_calls_of_a_read_when_given_a_pacer_but_not_her_changes(): void
+    {
+        $clock = new SleepingClock('2026-12-19T12:00:00+00:00');
+        $source = new FakeMusicSource($this->store, new Logger('test', [$this->log]), $clock, pacer: new CallPacer($clock, 1500));
+        $flowing = new PlaylistReference(Source::Fake, 'flowing_2025');
+
+        $source->playlistPage(0);
+        $source->items($flowing);
+        $source->likedSongs();
+        $source->snapshotOf($flowing);
+        $source->insert($flowing, new Position(0), new TrackReference(Source::Fake, 't2'));
+
+        self::assertEquals([1.5, 1.5], $clock->slept);
     }
 
     #[Test]

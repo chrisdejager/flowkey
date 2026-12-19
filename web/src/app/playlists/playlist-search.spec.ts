@@ -1,21 +1,4 @@
-import { PlaylistSummary } from '../api/types';
-import { matchPlaylists, recentPlaylistIds, rememberPlaylist } from './playlist-search';
-
-const playlist = (name: string): PlaylistSummary => ({ id: name, name, trackCount: 1, editable: true });
-
-describe('matchPlaylists', () => {
-  const all = ['Flowing 2025', 'flowing 2026', 'Stilte'].map(playlist);
-
-  it('matches a substring of the name, ignoring case and surrounding spaces, in the given order', () => {
-    expect(matchPlaylists(all, ' FLOW ').map((p) => p.name)).toEqual(['Flowing 2025', 'flowing 2026']);
-    expect(matchPlaylists(all, 'ilt').map((p) => p.name)).toEqual(['Stilte']);
-  });
-
-  it('matches nothing for an empty query', () => {
-    expect(matchPlaylists(all, '')).toEqual([]);
-    expect(matchPlaylists(all, '   ')).toEqual([]);
-  });
-});
+import { recentPlaylistIds, rememberPlaylist } from './playlist-search';
 
 describe('recent playlists', () => {
   let store: Map<string, string>;

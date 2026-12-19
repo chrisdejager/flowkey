@@ -28,7 +28,7 @@ export function limitedText(retryAt: Date, now: Date = new Date()): string {
 }
 
 /**
- * What the header and the reading screen say while Spotify asks a library read to wait: when it goes on, on her clock
+ * What the header says while Spotify asks a library read to wait: when it goes on, on her clock
  * as `limitedText` names it; null for a read that does not wait, or none (no answer yet).
  */
 export function waitingText(read: LibraryReadStatus | null, now: Date = new Date()): string | null {

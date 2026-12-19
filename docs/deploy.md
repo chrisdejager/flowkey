@@ -42,7 +42,8 @@ flowchart LR
   The worker alone sets `SPOTIFY_CALL_INTERVAL_MS` (the least time between two calls to Spotify, `CallPacer`):
   `${SPOTIFY_CALL_INTERVAL_MS:-1000}`, so it can be tuned in the repo's one `.env` below without a commit (a redeploy
   picks it up); in an instance file it has no effect, as `environment:` overrides `env_file`. php keeps 0 from
-  `api/.env`.
+  `api/.env`. On fakes the worker also takes `FAKE_SOURCE_CALL_INTERVAL_MS` (the fake source's pace for a read, default
+  0; `make e2e` sets 1000), the same way.
 - **Settings**, two kinds (compose-deploy's `docs/reference.md`, *Configuration per app*):
   - `/var/apps/deploy-config/flowkey/.env`: the repo's one `.env`, shared by `main` and every preview, passed with
     `--env-file`, so `compose.deploy.yml` can use its values (`${DB_PASSWORD}`, `${SPOTIFY_CALL_INTERVAL_MS}`). Only what

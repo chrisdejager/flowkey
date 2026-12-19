@@ -126,7 +126,7 @@ flowchart LR
   (Symfony's `doctrine_dbal` adapter, table `cache_items`, shared by `php` and `worker`), and until then `SpotifyApi`
   sends no call at all, not even her token's refresh (`SourceBusy` with the seconds left and `retryAt`), so Flowkey's
   own calls never make a block longer. Every request waits for the interval since the one before from the same process
-  (`CallPacer`, `SPOTIFY_CALL_INTERVAL_MS`: 1000 ms on the `worker`, 0 in `php` so her actions stay quick), so a read
+  (`CallPacer` in `Shared\Infrastructure`, `SPOTIFY_CALL_INTERVAL_MS`: 1000 ms on the `worker`, 0 in `php` so her actions stay quick), so a read
   never sends its calls back to back (about one call a second: a first read of 10,000 playlists takes about three
   hours); a call the block holds back waits for nothing, and a call that waited is checked against the block again
   (php may have met a `429` meanwhile). The login's own calls (`SpotifyIdentityProvider`: the code exchange and the
@@ -231,9 +231,9 @@ the protection against cross-site requests, as a cross-site form cannot send JSO
 | `GET /api/auth/login` | Starts the login: a new `state` and PKCE verifier in the session, `302` to the source's authorize page (fake: straight to the callback with code `fake:fake-dj`) |
 | `GET /api/auth/callback?code&state` | `CallbackAuthenticator`: checks `state`, `LogIn` (exchange, profile, user and source account), logs in with remember-me, queues the first library read unless one is done (or, after that, a read again when her latest stopped with `login_required`), `302 /`. A refusal goes `302 /login?error=not_allowed` (not an allowed tester) or `?error=login_failed` |
 | `POST /api/auth/logout` | Ends the session and the remember-me cookie; `204`. Records `app_user.logged_out_at`, which is in the remember-me signature and in `SecurityUser::isEqualTo`, so every other cookie and session of hers from before ends too |
-| `GET /api/me` | `{name, testData, library: reading\|ready}`: who is logged in, whether this runs on fakes (the banner), whether her first read is done |
-| `GET /api/sync` | Her latest library read `{state: queued\|running\|waiting\|done\|failed, playlistsDone, playlistsTotal, playlistsListed, likedSongs, finishedAt, error, resumesAt}` (`playlistsTotal` null until the listing of her playlists is whole, `playlistsListed` how many it holds so far; `error` `source_error`, `source_busy`, `stalled` or `login_required`; `resumesAt`, ISO 8601 in UTC, when a `waiting` read goes on); a read that has stalled shows as `failed` / `stalled`, so the screens offer "Try again". `404` before the first. The reading screen and "Refresh" ask every 2 s while one is on its way (queued, running or waiting); the header says "Listing your playlists: N" while it lists, "Reading N of M playlists" after, and "Spotify asks Flowkey to wait; reading goes on at HH:MM." while it waits |
-| `GET /api/playlists` | Her playlists to open as source playlist (name, track count, editable) |
+| `GET /api/me` | `{name, testData}`: who is logged in, whether this runs on fakes (the banner) |
+| `GET /api/sync` | Her latest library read `{state: queued\|running\|waiting\|done\|failed, playlistsDone, playlistsTotal, playlistsListed, likedSongs, finishedAt, error, resumesAt}` (`playlistsTotal` null until the listing of her playlists is whole, `playlistsListed` how many it holds so far; `error` `source_error`, `source_busy`, `stalled` or `login_required`; `resumesAt`, ISO 8601 in UTC, when a `waiting` read goes on); a read that has stalled shows as `failed` / `stalled`, so the header offers "Try again". `404` before the first. The header asks every 2 s while one is queued or running, and while it waits once a minute or at `resumesAt` when that is sooner (`readPollMs`); it says "Listing your playlists: N" while it lists, "Reading N of M playlists" after, and "Spotify asks Flowkey to wait; reading goes on at HH:MM." while it waits |
+| `GET /api/playlists?q=&offset=&limit=` | `{items, total}`: a page of her playlists (name, track count, editable), by name (case-insensitive, then name and id), those whose name holds `q` (case-insensitive, taken literally; none for all), from `offset` (default 0), `limit` 1–100 (default 20); `total` counts all that match. `?ids=a,b` (at most 20) gives those instead, in that order, leaving out what is not hers (the picker's recently opened ones). A bad value answers `400 invalid_query`. Plain SQL (`DbalPlaylistsQuery`); the index holds a playlist only once it is read with its items. Serves the picker and a label's link choice |
 | `GET /api/playlists/{id}` | One playlist with its snapshot id, `editable` (Flowkey may insert and remove) and `holdsOtherEntries` (hers, but read-only for a local file, an episode or a track Spotify removed), every item (position, its `sourcePosition` in Spotify, title, artists, key, BPM, duration, labels, found year, source reference) and its `otherEntries` (`sourcePosition`, `kind` `local_file`/`episode`/`unavailable`, `name`, `by`), shown as greyed rows between the items. Serves the source playlist and an opened playlist in mode Playlists |
 | `GET /api/playlists/{id}/items/{position}/suggestions?labels=…&sort=found\|release\|bpm` | Matches for the track at that position (Matching rules), each with its duration; a bad `labels` or `sort` answers `400 invalid_query` |
 | `GET /api/playlists/{id}/items/{position}/playlists` | The other playlists containing that track: name, first position (and its `sourcePosition`), track count, alphabetical |
@@ -531,13 +531,17 @@ tracks, other entries and editable flag (`sameVersion` in `SetStore`; the snapsh
 The source playlist and an opened playlist show their items and other entries in Spotify's order (`playlistRows`,
 `web/src/app/set/playlist-rows.ts`), numbered by `sourcePosition`; an opened playlist's window counts tracks and keeps
 the other entries between them (`playlistWindow`). `refresh-index` answers
-`204` once the read is queued; the header asks `GET /api/sync` every 2 s until it is done, showing the playlists listed
+`204` once the read is queued; the header asks `GET /api/sync` until it is done (every 2 s, rarely while it waits: `readPollMs`), showing the playlists listed
 so far while the read lists them, then the playlists read of all (`IndexStore.read`), or, while Spotify asks the read to wait, when it goes on (`waitingText`, her local
 time rounded up to the minute, with the date when not today), then reads `GET /api/index` (`{tracks, withKeyAndBpm}`).
-When the app loads, `IndexStore.load()` asks `GET /api/sync` too and follows a read that is queued, running or waiting
-the same way, so after a
-reload the header still shows how far her refresh is. A read that ends `failed` / `login_required`, or that had ended so
-when the app loads, sends her to the login screen (`waitsForLogin`, in the header and on the reading screen), as a
+When the app loads, once she is known (`App`; never on the login screen), `IndexStore.load()` asks `GET /api/sync` too
+and follows a read that is queued, running or waiting the same way: her first read after her first login (she lands in
+the picker at once; there is no waiting screen), or her refresh after a reload. A read that failed, then or before she
+came, shows "Reading your library did not work." in the header, and the Refresh button says "Try again" (it queues a
+read, which takes over a stalled one). While a read runs, the picker loads its first page again when `playlistsDone`
+has moved or the read has ended (`PlaylistPages`, at most every 10 s, not while she searches or has loaded more than
+the first page), so it fills as her playlists are read. A read that ends `failed` / `login_required`, or that had ended so
+when the app loads, sends her to the login screen (`waitsForLogin`), as a
 `401 not_logged_in` on any request does (`notLoggedInInterceptor`); her next login reads again. The login screen asks
 nothing itself, so it cannot send her there again. While that status says none of her tracks has a key and BPM
 (`withKeyAndBpm = 0`, her real library until phase 3 brings a provider), `IndexStore.noKeyOrBpm` is true: mode
@@ -571,8 +575,8 @@ sequenceDiagram
     Library->>DB: sync_run queued + ReadLibrary in messenger_messages (one transaction)
     Auth->>DJ: 302 / with session and remember-me cookie
     Web->>Auth: GET /api/me
-    Auth-->>Web: library reading
-    Web->>DJ: /reading, playlists read of all and a progress bar
+    Auth-->>Web: her name
+    Web->>DJ: the picker at once, the header says how far the read is
     loop a step of about a minute, until her library is read
         Worker->>DB: ReadLibrary(runId), acting user = hers, run running
         opt the listing is not whole yet
@@ -591,10 +595,11 @@ sequenceDiagram
     end
     Worker->>Worker: last step: Liked songs, fill
     Worker->>DB: run done, its listing deleted
-    loop every 2 s while reading
+    loop every 2 s while it runs (once a minute while it waits)
         Web->>Auth: GET /api/sync
+        Web->>Library: GET /api/playlists (first page again when playlists_done moved, at most every 10 s)
     end
-    Web->>DJ: the picker
+    Web->>DJ: the header says nothing more, the picker shows the first 20 of all
 ```
 
 A read Spotify asks to wait longer than a minute is not failed: it waits (`waiting`, `resumes_at`) and its next step
@@ -693,8 +698,10 @@ adapters, the fixture format, the host nginx config and the deploy.
    under `var/fake-source/`, seeded by `make fixtures`, so the app she tries survives restarts and inserts persist;
    tests use the same class on an in-memory store. Its busy mode (`busyUntil` in that state, set by `bin/console
    flowkey:fake-source:busy <seconds>`) answers every call as busy until then, in every process, as Spotify's block:
-   a preview shows a read that waits. Alternative: fake tables in PostgreSQL, which would mix the fake Spotify with
-   our own index.
+   a preview shows a read that waits. On the worker it can pace a read's calls as `SpotifyApi` does
+   (`FAKE_SOURCE_CALL_INTERVAL_MS`, the same `CallPacer`, `Shared\Infrastructure`): 0, but 1000 in `make e2e`, whose
+   first login watches the picker fill while the read runs. Alternative: fake tables in PostgreSQL, which would mix the
+   fake Spotify with our own index.
 3. The fixtures are loaded through the real index sync (fake source → sync 1 → index), so phase 1 already exercises
    the sync that phase 2 runs against Spotify. Alternative: SQL fixtures straight into the index, which skips that
    code.
@@ -718,7 +725,8 @@ adapters, the fixture format, the host nginx config and the deploy.
 9. The spike lived in `spike/`, outside `make quality`; `plans/phase-1-interaction/spike.md` is the record.
    Removed at the end of phase 2 (Chris, 2026-12-16), later than planned.
 10. Opening a source playlist: a plain list of her editable playlists (`GET /api/playlists`), not mocked at Gate 1 —
-    the smallest screen that lets her pick one.
+    the smallest screen that lets her pick one. Changed in the phase 2 follow-up (F4, Chris, 2026-12-19): paged and
+    searched by the server, the first 20 and "More", also while searching (libraries of 10,000 playlists).
 11. She tries phase 1 on the VPS behind basic auth (Chris, 2026-11-23), so a minimal deploy moves forward from phase 3:
     the nginx already on the VPS (Chris) does HTTPS and basic auth, `make deploy` by hand. Alternative: an own
     proxy container (Caddy), which would compete with the host nginx for ports 80 and 443. Phase 2's Spotify login

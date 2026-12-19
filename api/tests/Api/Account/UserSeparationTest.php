@@ -98,8 +98,10 @@ final class UserSeparationTest extends ApiTestCase
     private function playlistNames(): array
     {
         $this->client->request('GET', '/api/playlists');
+        $items = $this->json()['items'];
+        self::assertIsArray($items);
 
-        return array_column($this->json(), 'name');
+        return array_column($items, 'name');
     }
 
     /** @return list<mixed> */

@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Library\Application\Query;
 
 /**
- * Where her latest library read is (GET /api/sync); the reading screen and "Refresh" follow it. A read that has
- * stalled shows as failed with error stalled, though its row still says queued, running or waiting: the screens then
- * offer "Try again", and that request takes it over (QueueLibraryRead). A waiting read says when it goes on; a read that
+ * Where her latest library read is (GET /api/sync); the header follows it (her first read and "Refresh"). A read that
+ * has stalled shows as failed with error stalled, though its row still says queued, running or waiting: the header then
+ * offers "Try again", and that request takes it over (QueueLibraryRead). A waiting read says when it goes on; a read that
  * still lists her playlists says how many it has listed.
  */
 final readonly class LibraryReadView

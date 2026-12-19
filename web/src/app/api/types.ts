@@ -1,12 +1,18 @@
 /** The response and command types of the Flowkey API (the controllers in api/src/<Context>/UI/Http). */
 
-/** One line of GET /api/playlists. */
+/** One playlist of GET /api/playlists. */
 export interface PlaylistSummary {
   readonly id: string;
   readonly name: string;
   readonly trackCount: number;
   /** She owns it or collaborates on it and it holds only tracks, so Flowkey may insert and remove. */
   readonly editable: boolean;
+}
+
+/** GET /api/playlists: a page of her playlists (by name, those that match `q`), and how many match in all. */
+export interface PlaylistPage {
+  readonly items: readonly PlaylistSummary[];
+  readonly total: number;
 }
 
 /** GET /api/playlists/{id}: one playlist with every item. */
@@ -210,13 +216,11 @@ export interface IndexStatus {
   readonly withKeyAndBpm: number;
 }
 
-/** GET /api/me: who is logged in (else 401 not_logged_in), whether this runs on test data, and whether her library was read once. */
+/** GET /api/me: who is logged in (else 401 not_logged_in) and whether this runs on test data. */
 export interface Me {
   readonly name: string;
   /** The app runs on the fake source: the test-data banner shows. */
   readonly testData: boolean;
-  /** `reading` until her first library read is done: the reading screen shows until then. */
-  readonly library: 'reading' | 'ready';
 }
 
 /** GET /api/sync: her latest library read (404 before the first). */

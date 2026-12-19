@@ -5,15 +5,22 @@ import { requestIdOf } from '../api/request-id';
 import { IndexStatus, LibraryReadStatus } from '../api/types';
 import { waitsForLogin } from '../session/login-required';
 
-/** How often a library read on its way is asked after: the reading screen asks as often. */
+/** How often a library read on its way is asked after while it is queued or runs, so the header moves with it. */
 export const READ_POLL_MS = 2000;
+/** How often a read that waits for Spotify is asked after, at most: such a wait can last hours. */
+export const WAITING_POLL_MS = 60_000;
+
+/** What the header says went wrong: her library read failed (in the worker), or a request of hers did. */
+export type IndexFailure = { readonly kind: 'read' } | { readonly kind: 'request'; readonly requestId: string | null };
 
 /**
  * The header's index: how many of her tracks have a key and BPM, and the Refresh button (a read of her whole library,
  * all her playlists and Liked songs, by the worker). While a refresh follows its read, `read` is the latest answer, so
- * the header shows how far it is; a read already on its way when the app loads is followed the same way. `refreshes`
- * counts the finished refreshes, so the set page can read again what it shows. A read stopped because Spotify no
- * longer accepts her login sends her to the login screen, as any other screen goes there then.
+ * the header shows how far it is; a read already on its way when the app loads (her first read after her first login,
+ * or a refresh she started before she reloaded) is followed the same way, and one that failed shows as failed, so she
+ * can try again. `refreshes` counts the finished reads it followed, so the set page and the picker can read again
+ * what they show. A read stopped because Spotify no longer accepts her login sends her to the login screen, as any
+ * other screen goes there then.
  */
 @Injectable({ providedIn: 'root' })
 export class IndexStore {
@@ -21,7 +28,7 @@ export class IndexStore {
   private readonly router = inject(Router);
   private readonly statusState = signal<IndexStatus | null>(null);
   private readonly refreshingState = signal(false);
-  private readonly errorState = signal<{ readonly requestId: string | null } | null>(null);
+  private readonly errorState = signal<IndexFailure | null>(null);
   private readonly refreshesState = signal(0);
   private readonly readState = signal<LibraryReadStatus | null>(null);
 
@@ -40,9 +47,9 @@ export class IndexStore {
   readonly read = this.readState.asReadonly();
 
   /**
-   * Loads the status, then asks how her latest read is: one that is on its way (a refresh she started before she
-   * reloaded the app) is followed as a refresh is, so the header shows how far it is; one that waits for her login
-   * sends her to the login screen. App calls this once she is known with a ready library, never on the login screen.
+   * Loads the status, then asks how her latest read is: one that is on its way is followed as a refresh is, so the
+   * header shows how far it is; one that failed shows as failed ("Try again"); one that waits for her login sends her
+   * to the login screen. App calls this once she is known, never on the login screen.
    */
   async load(): Promise<void> {
     await this.loadStatus();
@@ -58,12 +65,19 @@ export class IndexStore {
       void this.router.navigateByUrl('/login');
       return;
     }
-    if (this.refreshingState() || !onItsWay(latest)) {
+    if (this.refreshingState()) {
+      return;
+    }
+    if (latest.state === 'failed') {
+      this.errorState.set({ kind: 'read' });
+      return;
+    }
+    if (!onItsWay(latest)) {
       return;
     }
     await this.follow(async () => {
       this.readState.set(latest);
-      await pause();
+      await pause(latest);
     });
   }
 
@@ -95,13 +109,13 @@ export class IndexStore {
       }
       if (read.state !== 'done') {
         // The read failed in the worker: no request of hers failed, so there is no request id to show.
-        this.errorState.set({ requestId: null });
+        this.errorState.set({ kind: 'read' });
         return;
       }
       await this.loadStatus();
       this.refreshesState.update((count) => count + 1);
     } catch (failure: unknown) {
-      this.errorState.set({ requestId: requestIdOf(failure) });
+      this.errorState.set({ kind: 'request', requestId: requestIdOf(failure) });
     } finally {
       this.refreshingState.set(false);
       this.readState.set(null);
@@ -116,7 +130,7 @@ export class IndexStore {
       if (!onItsWay(read)) {
         return read;
       }
-      await pause();
+      await pause(read);
     }
   }
 }
@@ -126,6 +140,20 @@ function onItsWay(read: LibraryReadStatus): boolean {
   return read.state === 'queued' || read.state === 'running' || read.state === 'waiting';
 }
 
-function pause(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, READ_POLL_MS));
+/**
+ * How long until a read on its way is asked after again: READ_POLL_MS while it is queued or runs; while it waits for
+ * Spotify, until the moment it goes on, but at least READ_POLL_MS and at most WAITING_POLL_MS (a later "Refresh" or a
+ * stall still shows within a minute).
+ */
+export function readPollMs(read: LibraryReadStatus, now: number = Date.now()): number {
+  if (read.state !== 'waiting') {
+    return READ_POLL_MS;
+  }
+  // String(null) parses as no date, like any moment it cannot read.
+  const untilItGoesOn = Date.parse(String(read.resumesAt)) - now;
+  return Number.isNaN(untilItGoesOn) ? WAITING_POLL_MS : Math.min(WAITING_POLL_MS, Math.max(READ_POLL_MS, untilItGoesOn));
+}
+
+function pause(read: LibraryReadStatus): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, readPollMs(read)));
 }

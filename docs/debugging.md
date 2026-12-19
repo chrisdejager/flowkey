@@ -121,7 +121,10 @@ sequenceDiagram
   since the one before from that process (`CallPacer`), so the `spotify.call` lines of a read are about a second apart
   (their `duration_ms` excludes the wait); in php it is 0, so her actions are not slowed. A call the block holds back
   waits for nothing. The value is the worker's environment (`compose.yaml`, `compose.deploy.yml`):
-  `docker compose exec worker printenv SPOTIFY_CALL_INTERVAL_MS`.
+  `docker compose exec worker printenv SPOTIFY_CALL_INTERVAL_MS`. The fake source paces a read's calls the same way
+  with `FAKE_SOURCE_CALL_INTERVAL_MS` on the worker (0; `make e2e` starts its preview with 1000, so the first login
+  watches the picker fill while the read runs; to try it on the local preview:
+  `FAKE_SOURCE_CALL_INTERVAL_MS=1000 docker compose -f compose.deploy.yml up -d worker`).
 - **Spotify blocks Flowkey.** Spotify's rate limit is per app, not per user: a `429` blocks every user, and the worker
   and php alike, until the moment its `Retry-After` names, rounded up to a whole second (a `429` that names no wait, or
   `0`, or a date: 30 s, Spotify's rolling window; `spotify.call` then has no `retry_after`, as Spotify sent none, and

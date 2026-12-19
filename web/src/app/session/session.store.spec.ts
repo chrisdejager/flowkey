@@ -21,15 +21,15 @@ describe('SessionStore', () => {
 
   it('loads and keeps who is logged in', async () => {
     const loading = store.load();
-    http.expectOne({ method: 'GET', url: '/api/me' }).flush({ name: 'Test DJ', testData: true, library: 'ready' });
+    http.expectOne({ method: 'GET', url: '/api/me' }).flush({ name: 'Test DJ', testData: true });
 
-    expect(await loading).toEqual({ name: 'Test DJ', testData: true, library: 'ready' });
-    expect(store.me()).toEqual({ name: 'Test DJ', testData: true, library: 'ready' });
+    expect(await loading).toEqual({ name: 'Test DJ', testData: true });
+    expect(store.me()).toEqual({ name: 'Test DJ', testData: true });
   });
 
   it('gives null for a 401 and forgets who was logged in', async () => {
     const first = store.load();
-    http.expectOne('/api/me').flush({ name: 'Test DJ', testData: true, library: 'ready' });
+    http.expectOne('/api/me').flush({ name: 'Test DJ', testData: true });
     await first;
 
     const loading = store.load();
@@ -41,7 +41,7 @@ describe('SessionStore', () => {
 
   it('throws any other failure and keeps who it knew', async () => {
     const first = store.load();
-    http.expectOne('/api/me').flush({ name: 'Test DJ', testData: true, library: 'ready' });
+    http.expectOne('/api/me').flush({ name: 'Test DJ', testData: true });
     await first;
 
     const loading = store.load();
@@ -53,7 +53,7 @@ describe('SessionStore', () => {
 
   it('logs out and forgets who was logged in', async () => {
     const first = store.load();
-    http.expectOne('/api/me').flush({ name: 'Test DJ', testData: true, library: 'ready' });
+    http.expectOne('/api/me').flush({ name: 'Test DJ', testData: true });
     await first;
 
     const leaving = store.logout();

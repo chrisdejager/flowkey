@@ -7,7 +7,7 @@ namespace App\Tests\Unit\Spotify;
 use App\Account\Application\Port\LoginRefused;
 use App\Shared\Application\LoginNoLongerAccepted;
 use App\Shared\Application\SourceBusy;
-use App\Spotify\CallPacer;
+use App\Shared\Infrastructure\CallPacer;
 use App\Spotify\SpotifyApi;
 use App\Spotify\SpotifyBlock;
 use App\Spotify\SpotifyRefused;

@@ -71,6 +71,8 @@ services:
       # sent its calls back to back and Spotify blocked the app. Tunable without a commit in the repo's one .env on the
       # server (docs/deploy.md); not in the instance file, which `environment:` overrides.
       SPOTIFY_CALL_INTERVAL_MS: "${SPOTIFY_CALL_INTERVAL_MS:-1000}"
+      # On fakes only: the fake source's pace for a read (0; make e2e sets 1000, so a first read takes a while).
+      FAKE_SOURCE_CALL_INTERVAL_MS: "${FAKE_SOURCE_CALL_INTERVAL_MS:-0}"
     restart: unless-stopped
     stop_grace_period: 120s
     volumes:

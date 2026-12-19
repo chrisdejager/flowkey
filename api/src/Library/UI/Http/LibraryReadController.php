@@ -10,7 +10,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 
-/** Her latest library read, which the reading screen and "Refresh" poll every 2 s while it is on its way. */
+/** Her latest library read, which the header asks after while it is on its way (every 2 s, rarely while it waits). */
 #[Route('/api/sync', name: 'library_read', methods: ['GET'])]
 final readonly class LibraryReadController
 {

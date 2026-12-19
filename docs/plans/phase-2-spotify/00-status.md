@@ -9,14 +9,12 @@ Mode: autopilot (since 2026-12-15). Slices on the session branch `claude/modest-
 needs Chris's go-ahead in a cloud session).
 
 ## Resume here
-**Next: follow-up slice F4 (work during the read)** of [05-followup-large-libraries.md](05-followup-large-libraries.md),
-autopilot (*Follow-up slices*), on branch `phase-2-spotify/large-libraries` (one pull request to `main` after F4). F3
-done 2026-12-19: a read lists her playlists once, a page of 50 per call over its first steps, keeps the listing with
-the read (`sync_run_playlist`, deleted when it ends) and reads on from it; the header says "Listing your playlists: N"
-meanwhile. F2 done 2026-12-19: the worker paces its calls to Spotify (1 s), and a read Spotify asks to wait longer than
-a minute waits in the queue (`waiting`, `resumes_at`) and goes on by itself. F1 (PR 31) on its way to `main`: after its
-deploy, read the first `spotify.call` 429 lines for `retry_after` (missing = Spotify sent none, so the 30 s default)
-and `spotify.blocked`, to learn whether `QUOTA_EXCEEDED` is a short window or a daily quota (the plan's *Open*).
+**Next: the pull request of F2–F4 to `main`** (branch `phase-2-spotify/large-libraries`; deploy when no read runs,
+F3's *Known gaps*). Open: a daily call budget for reads (Spotify's quota), see the plan's *Open*; a possible F5 is
+being discussed with Chris. F4 done 2026-12-19: no waiting screen, she lands in the picker at once and it fills as the read goes on; the picker is paged
+and searched by the server (the first 20 and "More"); a failed read shows in the header with "Try again"; the header
+asks rarely while a read waits. F3 done 2026-12-19: a read lists her playlists once and reads on from that listing.
+F2 done 2026-12-19: pacing (1 s on the worker) and the read that waits in the queue. F1 (PR 31) on its way to `main`.
 
 Gates 1–4 approved. Slices 1–8 done, plus the pcntl follow-up and the preview's greyed-rows playlist. Closing review
 done (2026-12-16, approve with minor findings; Chris's answers in *Decisions*) and its fixes in
@@ -77,7 +75,7 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - [x] F1. See the block — [log](slices/f1-see-the-block.md)
 - [x] F2. Pacing and waiting — [log](slices/f2-pacing-and-waiting.md)
 - [x] F3. One listing per read — [log](slices/f3-one-listing-per-read.md)
-- [ ] F4. Work during the read
+- [x] F4. Work during the read — [log](slices/f4-work-during-the-read.md)
 
 ## Gate 1 inputs (Chris, 2026-12-10)
 1. Two users log in, each with their own Spotify account: Chris and her, on the `main` environment

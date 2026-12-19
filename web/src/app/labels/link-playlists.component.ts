@@ -1,15 +1,17 @@
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { PlaylistSummary } from '../api/types';
+import { PlaylistPages } from '../playlists/playlist-pages';
 import { PlaylistSearchComponent } from '../playlists/playlist-search.component';
-import { matchPlaylists } from '../playlists/playlist-search';
 
 /**
- * Links playlists to one label: a search field, a checkbox per hit (the ones already linked are shown as linked and
- * cannot be chosen), "Select all" / "Deselect all" over the hits, and one button for the chosen ones.
+ * Links playlists to one label: a search field (searched on the server, the first 20 hits and "More"), a checkbox per
+ * hit (the ones already linked are shown as linked and cannot be chosen), "Select all" / "Deselect all" over the hits
+ * shown, and one button for the chosen ones, which stay chosen across searches as chips.
  */
 @Component({
   selector: 'app-link-playlists',
   imports: [PlaylistSearchComponent],
+  providers: [PlaylistPages],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (chosenPlaylists().length > 0) {
@@ -19,14 +21,22 @@ import { matchPlaylists } from '../playlists/playlist-search';
           @for (playlist of chosenPlaylists(); track playlist.id) {
             <li>
               {{ playlist.name }}
-              <button type="button" class="x" [disabled]="busy()" [attr.aria-label]="'Remove ' + playlist.name" (click)="toggle(playlist.id)">×</button>
+              <button type="button" class="x" [disabled]="busy()" [attr.aria-label]="'Remove ' + playlist.name" (click)="toggle(playlist)">×</button>
             </li>
           }
         </ul>
       </div>
     }
     <app-playlist-search [(query)]="query" [label]="'Search playlists to link to ' + labelName()" />
-    @if (query().trim() !== '') {
+    @if (pages.failure(); as failure) {
+      <p class="alert" role="alert">
+        Could not search your playlists.
+        @if (failure.requestId; as requestId) {
+          Request id: {{ requestId }}
+        }
+      </p>
+    }
+    @if (trimmed() !== '') {
       @if (hits().length > 0) {
         <div class="bulk">
           <button type="button" class="btn ghost" [disabled]="busy()" (click)="selectAll()">Select all</button>
@@ -37,18 +47,21 @@ import { matchPlaylists } from '../playlists/playlist-search';
             <li>
               <label>
                 <input type="checkbox" [checked]="isLinked(playlist) || chosen().has(playlist.id)" [disabled]="isLinked(playlist) || busy()"
-                  (change)="toggle(playlist.id)" />
+                  (change)="toggle(playlist)" />
                 <span class="name">{{ playlist.name }}</span>
                 <span class="muted">{{ isLinked(playlist) ? 'linked' : playlist.trackCount + (playlist.trackCount === 1 ? ' track' : ' tracks') }}</span>
               </label>
             </li>
           }
         </ul>
+        @if (pages.hasMore()) {
+          <button type="button" class="btn ghost more" [disabled]="pages.loadingMore()" (click)="pages.more()">More</button>
+        }
         <button type="button" class="btn" [disabled]="busy() || count() === 0" (click)="link.emit(chosenIds())">
           Link {{ count() }} {{ count() === 1 ? 'playlist' : 'playlists' }}
         </button>
-      } @else {
-        <p class="muted">No playlists match “{{ query().trim() }}”.</p>
+      } @else if (pages.query() === trimmed()) {
+        <p class="muted">No playlists match “{{ trimmed() }}”.</p>
       }
     }
   `,
@@ -58,6 +71,7 @@ import { matchPlaylists } from '../playlists/playlist-search';
     .bulk { display: flex; gap: var(--space-2); margin-top: var(--space-2); }
     ul { list-style: none; margin: 0; padding: 0; }
     .hits { margin-bottom: var(--space-3); }
+    .more { display: block; margin-bottom: var(--space-3); }
     .hits li { border-bottom: 1px solid var(--border-row); font-size: var(--text-md); }
     label { display: flex; gap: var(--space-2); align-items: center; min-height: var(--touch); cursor: pointer; }
     .name { flex: 1; }
@@ -70,9 +84,8 @@ import { matchPlaylists } from '../playlists/playlist-search';
   `,
 })
 export class LinkPlaylistsComponent {
+  protected readonly pages = inject(PlaylistPages);
   readonly labelName = input.required<string>();
-  /** All her playlists. */
-  readonly playlists = input.required<readonly PlaylistSummary[]>();
   /** The ids of the playlists that feed this label already. */
   readonly linkedIds = input.required<ReadonlySet<string>>();
   readonly busy = input.required<boolean>();
@@ -80,35 +93,54 @@ export class LinkPlaylistsComponent {
   readonly link = output<readonly string[]>();
 
   protected readonly query = signal('');
-  private readonly picked = signal<ReadonlySet<string>>(new Set());
+  protected readonly trimmed = computed(() => this.query().trim());
+  /** Her picks by id, in the order she picked them. */
+  private readonly picked = signal<ReadonlyMap<string, PlaylistSummary>>(new Map());
 
-  protected readonly hits = computed(() => matchPlaylists(this.playlists(), this.query()));
-  /** Her choice, minus what got linked since. */
-  protected readonly chosen = computed<ReadonlySet<string>>(() => new Set([...this.picked()].filter((id) => !this.linkedIds().has(id))));
-  protected readonly chosenPlaylists = computed(() => this.playlists().filter((playlist) => this.chosen().has(playlist.id)));
-  /** Exactly what the chips show, in her playlist order. */
+  /** The hits shown: none without a query; while the next query is on its way, those of the one before. */
+  protected readonly hits = computed(() => (this.trimmed() === '' ? [] : this.pages.items()));
+  /** Her picks, minus what got linked since: the chips. */
+  protected readonly chosenPlaylists = computed(() => [...this.picked().values()].filter((playlist) => !this.linkedIds().has(playlist.id)));
+  protected readonly chosen = computed<ReadonlySet<string>>(() => new Set(this.chosenPlaylists().map((playlist) => playlist.id)));
+  /** Exactly what the chips show, in the order she picked them. */
   protected readonly chosenIds = computed(() => this.chosenPlaylists().map((playlist) => playlist.id));
   protected readonly count = computed(() => this.chosenPlaylists().length);
+
+  constructor() {
+    effect(() => {
+      const query = this.trimmed();
+      if (query !== '') {
+        untracked(() => this.pages.show(query));
+      }
+    });
+  }
 
   protected isLinked(playlist: PlaylistSummary): boolean {
     return this.linkedIds().has(playlist.id);
   }
 
-  protected toggle(id: string): void {
-    const next = new Set(this.picked());
-    if (!next.delete(id)) {
-      next.add(id);
+  protected toggle(playlist: PlaylistSummary): void {
+    const next = new Map(this.picked());
+    if (!next.delete(playlist.id)) {
+      next.set(playlist.id, playlist);
     }
     this.picked.set(next);
   }
 
   protected selectAll(): void {
-    // The linked ones in the hits are picked too, but `chosen` leaves them out.
-    this.picked.set(new Set([...this.picked(), ...this.hits().map((playlist) => playlist.id)]));
+    // The linked ones in the hits are picked too, but `chosenPlaylists` leaves them out.
+    const next = new Map(this.picked());
+    for (const playlist of this.hits()) {
+      next.set(playlist.id, playlist);
+    }
+    this.picked.set(next);
   }
 
   protected deselectAll(): void {
-    const hits = new Set(this.hits().map((playlist) => playlist.id));
-    this.picked.set(new Set([...this.picked()].filter((id) => !hits.has(id))));
+    const next = new Map(this.picked());
+    for (const playlist of this.hits()) {
+      next.delete(playlist.id);
+    }
+    this.picked.set(next);
   }
 }

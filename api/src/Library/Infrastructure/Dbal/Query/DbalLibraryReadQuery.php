@@ -7,7 +7,6 @@ namespace App\Library\Infrastructure\Dbal\Query;
 use App\Library\Application\Query\LibraryReadQuery;
 use App\Library\Application\Query\LibraryReadView;
 use App\Library\Domain\LibraryRead\LibraryRead;
-use App\Library\Domain\LibraryRead\ReadState;
 use App\Shared\Domain\UserId;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
@@ -42,13 +41,5 @@ final readonly class DbalLibraryReadQuery implements LibraryReadQuery
 
         return false === $row ? null : new LibraryReadView($row['state'], $row['playlists_done'], $row['playlists_total'],
             $row['playlists_listed'], $row['liked_songs_done'], $row['finished_at'], $row['error'], $row['resumes_at']);
-    }
-
-    public function hasFinishedOnce(UserId $user): bool
-    {
-        return true === $this->connection->fetchOne(
-            'SELECT EXISTS (SELECT 1 FROM sync_run WHERE user_id = :user AND state = :done)',
-            ['user' => $user->toString(), 'done' => ReadState::Done->value],
-        );
     }
 }

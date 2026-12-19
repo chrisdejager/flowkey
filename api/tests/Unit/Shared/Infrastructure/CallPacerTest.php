@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace App\Tests\Unit\Spotify;
+namespace App\Tests\Unit\Shared\Infrastructure;
 
-use App\Spotify\CallPacer;
+use App\Shared\Infrastructure\CallPacer;
 use App\Tests\Support\SleepingClock;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;

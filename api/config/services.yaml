@@ -56,9 +56,19 @@ services:
     # The least time between two calls to Spotify from one process: 1000 ms on the worker (compose.yaml,
     # compose.deploy.yml), so a library read never sends its calls back to back; 0 elsewhere (api/.env), so her actions
     # stay quick.
-    App\Spotify\CallPacer:
+    App\Shared\Infrastructure\CallPacer:
         arguments:
             $intervalMs: '%env(int:SPOTIFY_CALL_INTERVAL_MS)%'
+
+    # The fake source's own pace for a library read (FakeMusicSource): 0 but in make e2e, which sets it on the worker.
+    flowkey.fake_source.pacer:
+        class: App\Shared\Infrastructure\CallPacer
+        arguments:
+            $intervalMs: '%env(int:FAKE_SOURCE_CALL_INTERVAL_MS)%'
+
+    App\Library\Infrastructure\Fake\FakeMusicSource:
+        arguments:
+            $pacer: '@flowkey.fake_source.pacer'
 
     # Command handlers stay free of framework attributes; registering them for the command bus happens here.
     # Messenger reads the handled command from the type of __invoke().

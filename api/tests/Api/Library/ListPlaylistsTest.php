@@ -10,10 +10,12 @@ use App\Library\Infrastructure\Fake\FakeSourceState;
 use App\Library\Infrastructure\Fake\FakeSourceStore;
 use App\Tests\Api\ApiTestCase;
 use App\Tests\Support\FakeSource;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
- * GET /api/playlists: the playlists of the logged-in user, as indexed from the source by a library read.
+ * GET /api/playlists: the playlists of the logged-in user, as indexed from the source by a library read, a page at a
+ * time: `{ items, total }`, by name, searched on the name with `q`.
  */
 final class ListPlaylistsTest extends ApiTestCase
 {
@@ -31,7 +33,9 @@ final class ListPlaylistsTest extends ApiTestCase
         $this->client->request('GET', '/api/playlists');
 
         self::assertResponseIsSuccessful();
-        $playlists = $this->json();
+        self::assertSame(4, $this->json()['total']);
+        $playlists = $this->json()['items'];
+        self::assertIsArray($playlists);
         self::assertSame(
             [
                 ['name' => 'afterglow favourites', 'trackCount' => 1, 'editable' => false],
@@ -54,6 +58,96 @@ final class ListPlaylistsTest extends ApiTestCase
         $this->client->request('GET', '/api/playlists');
 
         self::assertResponseIsSuccessful();
-        self::assertSame([], $this->json());
+        self::assertSame(['items' => [], 'total' => 0], $this->json());
+    }
+
+    #[Test]
+    public function twenty_at_a_time_by_default_and_the_next_from_an_offset(): void
+    {
+        $this->givenPlaylists(23);
+
+        $this->client->request('GET', '/api/playlists');
+        self::assertSame(23, $this->json()['total']);
+        self::assertSame(array_map(self::setName(...), range(1, 20)), $this->names());
+
+        $this->client->request('GET', '/api/playlists?offset=20&limit=20');
+        self::assertSame(23, $this->json()['total']);
+        self::assertSame(['Set 21', 'Set 22', 'Set 23'], $this->names());
+
+        $this->client->request('GET', '/api/playlists?offset=1&limit=2');
+        self::assertSame(['Set 02', 'Set 03'], $this->names());
+    }
+
+    #[Test]
+    public function a_search_on_the_name_ignoring_case_counts_its_hits(): void
+    {
+        $this->givenPlaylists(23);
+
+        $this->client->request('GET', '/api/playlists?q=set%202&offset=1&limit=3');
+
+        self::assertResponseIsSuccessful();
+        self::assertSame(4, $this->json()['total']);
+        self::assertSame(['Set 21', 'Set 22', 'Set 23'], $this->names());
+    }
+
+    #[Test]
+    public function the_playlists_asked_by_id_in_that_order(): void
+    {
+        $this->givenPlaylists(3);
+        $first = $this->playlistId('Set 01');
+        $third = $this->playlistId('Set 03');
+
+        $this->client->request('GET', '/api/playlists?ids='.$third.',019ab0c0-1111-7000-8000-000000000009,'.$first);
+
+        self::assertResponseIsSuccessful();
+        self::assertSame(2, $this->json()['total']);
+        self::assertSame(['Set 03', 'Set 01'], $this->names());
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function badQueries(): iterable
+    {
+        yield 'offset below 0' => ['?offset=-1'];
+        yield 'offset no number' => ['?offset=x'];
+        yield 'limit 0' => ['?limit=0'];
+        yield 'limit over 100' => ['?limit=101'];
+        yield 'limit no number' => ['?limit=twenty'];
+        yield 'id that is no id' => ['?ids=stilte'];
+        yield 'empty ids' => ['?ids='];
+        yield 'trailing comma' => ['?ids=019ab0c0-1111-7000-8000-000000000001,'];
+        yield 'more than 20 ids' => ['?ids='.implode(',', array_fill(0, 21, '019ab0c0-1111-7000-8000-000000000001'))];
+    }
+
+    #[Test]
+    #[DataProvider('badQueries')]
+    public function a_bad_query_answers_400_invalid_query(string $query): void
+    {
+        $this->client->request('GET', '/api/playlists'.$query);
+
+        self::assertResponseStatusCodeSame(400);
+        self::assertSame('invalid_query', $this->json()['error']);
+    }
+
+    private function givenPlaylists(int $count): void
+    {
+        $this->service(FakeSourceStore::class)->save(new FakeSourceState(array_map(
+            static fn (int $n): FakePlaylist => new FakePlaylist('set_'.$n, self::setName($n), true, 'snap-'.$n, []),
+            range($count, 1, -1),
+        ), []));
+        $this->readLibrary();
+    }
+
+    private static function setName(int $n): string
+    {
+        return \sprintf('Set %02d', $n);
+    }
+
+    /** @return list<mixed> */
+    private function names(): array
+    {
+        $items = $this->json()['items'];
+        self::assertIsArray($items);
+
+        return array_column($items, 'name');
     }
 }

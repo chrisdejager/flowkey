@@ -11,7 +11,7 @@ use App\Account\Domain\SourceAccount;
 use App\Account\Domain\Tokens;
 use App\Account\Infrastructure\Fake\FakeIdentityProvider;
 use App\Shared\Application\ActingUser;
-use App\Spotify\CallPacer;
+use App\Shared\Infrastructure\CallPacer;
 use App\Spotify\SpotifyApi;
 use App\Spotify\SpotifyBlock;
 use App\Spotify\SpotifyCallLog;

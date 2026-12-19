@@ -19,6 +19,7 @@ use App\Library\Domain\Source;
 use App\Library\Domain\TrackReference;
 use App\Shared\Application\LoginNoLongerAccepted;
 use App\Shared\Application\SourceBusy;
+use App\Shared\Infrastructure\CallPacer;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Clock\NativeClock;
@@ -45,6 +46,11 @@ final class FakeMusicSource implements MusicSource
         private readonly ClockInterface $clock = new NativeClock(),
         /** As many as Spotify hands out per page; tests list in smaller pages. */
         private readonly int $playlistsPerPage = 50,
+        /**
+         * Paces the calls of a library read (playlists, items, Liked songs) as SpotifyApi paces its own: on the worker
+         * at FAKE_SOURCE_CALL_INTERVAL_MS (0 but in `make e2e`, whose first login watches a read that takes a while).
+         */
+        private readonly ?CallPacer $pacer = null,
     ) {
     }
 
@@ -73,6 +79,7 @@ final class FakeMusicSource implements MusicSource
     public function playlistPage(int $offset): SourcePlaylistPage
     {
         $this->failWhenAsked();
+        $this->pacer?->pace();
         $all = $this->store->load()->playlists;
         $playlists = array_map(static fn (FakePlaylist $playlist): SourcePlaylist => new SourcePlaylist(
             new PlaylistReference(Source::Fake, $playlist->id),
@@ -92,6 +99,7 @@ final class FakeMusicSource implements MusicSource
     public function items(PlaylistReference $playlist): SourceItems
     {
         $this->failWhenAsked();
+        $this->pacer?->pace();
         self::assertOwn($playlist);
         $state = $this->store->load();
         $entries = $state->playlist($playlist->externalId)->items;
@@ -112,6 +120,7 @@ final class FakeMusicSource implements MusicSource
     public function likedSongs(): array
     {
         $this->failWhenAsked();
+        $this->pacer?->pace();
         $state = $this->store->load();
         $likedSongs = $this->tracks($state, $state->likedSongs);
 
