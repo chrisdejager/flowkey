@@ -22,7 +22,8 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  * call again; a refused refresh or a second 401 is LoginNoLongerAccepted: Spotify no longer accepts her login (she
  * removed Flowkey's access in her account), so she has to log in again. Another refusal is SpotifyRefused. Every
  * request waits for the interval since the one before (CallPacer: SPOTIFY_CALL_INTERVAL_MS, on the worker only), so a
- * library read never sends its calls back to back; a call the block holds back waits for nothing.
+ * library read never sends its calls back to back; a call the block holds back waits for nothing, and a call that
+ * waited is checked against the block again.
  */
 final readonly class SpotifyApi
 {
@@ -147,13 +148,14 @@ final readonly class SpotifyApi
     /** @param array<string, mixed> $options */
     private function respond(string $method, string $path, array $options): ResponseInterface
     {
-        $this->block->check($method.' '.SpotifyCallLog::pathOf(str_starts_with($path, self::BASE) ? $path : self::BASE.$path));
+        $call = $method.' '.SpotifyCallLog::pathOf(str_starts_with($path, self::BASE) ? $path : self::BASE.$path);
+        $this->block->check($call);
         $token = $this->tokens->current();
-        $response = $this->requestWith($method, $path, $options, $token);
+        $response = $this->requestWith($method, $path, $options, $token, $call);
         if (401 === $response->getStatusCode()) {
             // Spotify can reject a token before it expires; a refresh tells whether it still accepts her login. A 401
             // applied nothing, so a change is safe to send once more.
-            $response = $this->requestWith($method, $path, $options, $this->tokens->refreshedAfter($token));
+            $response = $this->requestWith($method, $path, $options, $this->tokens->refreshedAfter($token), $call);
         }
         $status = $response->getStatusCode();
         SpotifyBusy::check($status, $response, $method.' '.SpotifyCallLog::path($response), $this->clock->now());
@@ -166,9 +168,12 @@ final readonly class SpotifyApi
     }
 
     /** @param array<string, mixed> $options */
-    private function requestWith(string $method, string $path, array $options, AccessToken $token): ResponseInterface
+    private function requestWith(string $method, string $path, array $options, AccessToken $token, string $call): ResponseInterface
     {
-        $this->pacer->pace();
+        if ($this->pacer->pace()) {
+            // Another process (php next to the worker) may have met a 429 while this one waited.
+            $this->block->check($call);
+        }
         $startedAt = $this->log->start();
         $response = $this->spotifyApi->request($method, $path, $options + ['auth_bearer' => $token->value]);
         $this->log->answered($method, $response, $startedAt);

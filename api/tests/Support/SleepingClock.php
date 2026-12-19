@@ -7,14 +7,17 @@ namespace App\Tests\Support;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Clock\MockClock;
 
-/** A MockClock that keeps every wait it was asked for: sleep() moves the clock on at once. */
+/**
+ * A MockClock that keeps every wait it was asked for: sleep() moves the clock on at once, after $duringSleep (what
+ * another process does meanwhile), when given.
+ */
 final class SleepingClock implements ClockInterface
 {
     /** @var list<float|int> */
     public array $slept = [];
     private MockClock $clock;
 
-    public function __construct(string $now)
+    public function __construct(string $now, private readonly ?\Closure $duringSleep = null)
     {
         $this->clock = new MockClock($now);
     }
@@ -27,6 +30,9 @@ final class SleepingClock implements ClockInterface
     public function sleep(float|int $seconds): void
     {
         $this->slept[] = $seconds;
+        if (null !== $this->duringSleep) {
+            ($this->duringSleep)();
+        }
         $this->clock->sleep($seconds);
     }
 

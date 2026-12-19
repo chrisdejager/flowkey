@@ -27,7 +27,8 @@ use Psr\Log\LoggerInterface;
  * PlaylistIndexSync::MAX_WAIT_SECONDS: Spotify's Retry-After) pauses the read: it waits until the moment the source
  * named (or its seconds from now, when it named no moment), and its next step is queued for then
  * (CommandBus::dispatchAfter), so the worker is free meanwhile and a deploy loses nothing; the step ends quietly. The
- * step queued for then runs the read again (LibraryRead::started).
+ * step queued for then runs the read again (LibraryRead::started); a step that comes before that moment (handed out
+ * again after its worker died) ends quietly with an info line, as the delayed step is on its way.
  *
  * Any other failing step marks the read failed (source_busy when the source stayed busy, else source_error) and goes
  * on to Messenger, which logs it and does not retry (max_retries 0): "Refresh" queues a new read, and the sync skips
@@ -66,6 +67,12 @@ final readonly class ReadLibraryHandler
             return;
         }
         $context = ['read' => $id->toString(), 'user' => $read->userId()->toString()];
+        if ($read->waitsStill($this->clock->now())) {
+            // Handed out again (its worker died after the pause committed, before the ack): the delayed step is queued.
+            $this->logger->info('library_read.early_step', $context + ['resumes_at' => $read->resumesAt()?->format(\DATE_ATOM)]);
+
+            return;
+        }
         $this->acting->actAs($read->userId());
 
         try {

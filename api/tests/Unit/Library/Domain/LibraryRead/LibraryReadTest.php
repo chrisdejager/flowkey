@@ -269,6 +269,17 @@ final class LibraryReadTest extends TestCase
     }
 
     #[Test]
+    public function a_waiting_read_waits_still_until_the_moment_it_resumes(): void
+    {
+        $read = self::running();
+        self::assertFalse($read->waitsStill(new \DateTimeImmutable('2026-12-15T10:05:00Z')), 'running');
+        $read->waitUntil(new \DateTimeImmutable('2026-12-15T11:30:00Z'), new \DateTimeImmutable('2026-12-15T10:05:00Z'));
+
+        self::assertTrue($read->waitsStill(new \DateTimeImmutable('2026-12-15T11:29:59Z')));
+        self::assertFalse($read->waitsStill(new \DateTimeImmutable('2026-12-15T11:30:00Z')));
+    }
+
+    #[Test]
     public function a_waiting_read_stalls_only_ten_minutes_after_the_moment_it_resumes(): void
     {
         $read = self::running();

@@ -222,6 +222,28 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
     }
 
     #[Test]
+    public function a_step_that_comes_before_the_moment_leaves_the_waiting_read_to_its_delayed_step(): void
+    {
+        // The worker was killed after the pause committed and before the step was acknowledged: the transport hands
+        // the step out again, while the delayed one is queued already.
+        $busyOnce = new FakeMusicSource($this->source, new NullLogger(), $this->clock);
+        $busyOnce->busyNext(new \DateTimeImmutable('2026-12-16T11:00:00Z'));
+        $handler = $this->handler(source: $busyOnce);
+        $this->step($handler);
+        $this->clock->modify('2026-12-16T10:59:59Z');
+
+        $handler(new ReadLibrary($this->readId));
+
+        self::assertSame(['state' => 'waiting', 'resumes_at' => '2026-12-16 11:00:00+00', 'error' => null, 'finished_at' => null], $this->waitRow());
+        self::assertSame([3_600_000], $this->delaysQueued(), 'one chain of steps');
+        self::assertSame([['read' => $this->readId, 'user' => TestUser::ID, 'resumes_at' => '2026-12-16T11:00:00+00:00']],
+            $this->logged('library_read.early_step'));
+        self::assertSame('INFO', $this->recordOf('library_read.early_step')->level->getName());
+        self::assertSame(0, $this->connection()->fetchOne('SELECT count(*) FROM playlist'), 'nothing read');
+        $this->assertNobodyActs();
+    }
+
+    #[Test]
     public function the_step_queued_for_the_moment_runs_the_read_again_and_reads_on(): void
     {
         $busyOnce = new FakeMusicSource($this->source, new NullLogger(), $this->clock);

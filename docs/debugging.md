@@ -95,12 +95,15 @@ sequenceDiagram
   `messenger_messages` until then (`select queue_name, available_at, delivered_at from messenger_messages`: one row,
   `available_at` = `resumes_at`, not delivered). `GET /api/sync` gives `state: waiting` and `resumesAt`, and the header
   says "Spotify asks Flowkey to wait; reading goes on at HH:MM." At `available_at` the worker takes the step, the run
-  goes back to `running` and reads on where it stopped. "Refresh" or a login meanwhile queue nothing new. A waiting read
+  goes back to `running` and reads on where it stopped. A step handed out again before that moment (its worker died
+  after the pause, before the step was acknowledged) logs `library_read.early_step` (info, `resumes_at`) and does
+  nothing: the delayed step is on its way. "Refresh" or a login meanwhile queue nothing new. A waiting read
   stalls only 10 minutes after `resumes_at` (no worker took its step: e.g. the row in `messenger_messages` was lost);
   the next "Refresh" then takes it over as usual. To go on sooner on a preview (only when the block is known to be
   over): `update messenger_messages set available_at = now()`.
-  **Trying it on fakes**: `docker compose exec php bin/console flowkey:fake-source:busy 120` (on a preview:
-  `docker compose -p flowkey-preview exec php …`, on the server the same through compose-deploy) makes the fake source
+  **Trying it on fakes** (only where `FLOWKEY_SOURCE=fake`: locally and on previews, never on `main`):
+  `docker compose exec php bin/console flowkey:fake-source:busy 120` (the local preview:
+  `docker compose -p flowkey-preview exec php …`; on the server, a preview instance through compose-deploy) makes the fake source
   answer every call as busy for two minutes, in php and the worker alike (`fake_source.busy` with `until`; her
   insert, remove, play and a playlist's refresh then show "Spotify is limiting Flowkey right now; try again after
   HH:MM."). Then "Refresh": the read's first call meets it and the read waits until then; `… busy 0` ends the busy mode

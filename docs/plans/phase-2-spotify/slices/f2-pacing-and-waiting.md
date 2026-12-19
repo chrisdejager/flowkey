@@ -81,6 +81,11 @@ row with `available_at` at that moment, and the read went on and ended `done` af
   `spotify.call` does not include the wait.
 - **`library_read.waiting` is a warning**: a read paused by Spotify is something to notice in the logs, like
   `login_required`.
+- **A step that comes before `resumes_at` does nothing** (review of F2): a redelivery after the worker died between
+  the pause's commit and the ack would otherwise meet the block and queue a second delayed step, two chains of steps
+  for one read. `LibraryRead::waitsStill(now)` tells; it logs `library_read.early_step` (info).
+- **The block is checked again after a paced wait** (review of F2): php can record a block while the worker waits its
+  interval; the first check stays before the pacer, so a held-back call waits for nothing.
 - **The busy mode is a moment in the fake's state, not a count of calls**: it is shared by php and the worker (as
   Spotify's block is), survives the dev worker's restart after every message, and needs no timing: switch it on, then
   "Refresh".
@@ -97,8 +102,15 @@ row with `available_at` at that moment, and the read went on and ended `done` af
 - A console command (`flowkey:fake-source:busy`) switches the fake's busy mode, rather than an env var: see
   *Decisions*.
 - `ReadState::Waiting` makes `done()`'s refusal say "is not running" instead of "has not started".
+- `CallPacer` waits on Symfony's `ClockInterface::sleep()` (`tests/Support/SleepingClock.php` in tests) instead of the
+  plan's `Sleeper` port: `Sleeper` waits whole seconds and belongs to `Library`'s application layer, the pacer needs
+  milliseconds in the Spotify adapter.
 
 ## Known gaps
+
+- The `/reading` screen's waiting line sits inside `@if (total !== null)`, so a read Spotify blocks while it is still
+  listing shows only "Listing your playlists…" there (the header says it). Not fixed (orchestrator, review of F2): F4
+  removes this screen on the same branch.
 
 - The header and the reading screen poll `GET /api/sync` every 2 s during a wait that can last hours (as they do during
   any read). Fine for one DJ; F4 reworks the header's polling.
@@ -112,7 +124,9 @@ holds back), `LibraryReadTest` (waiting, back to running, stalling from `resumes
 `DoctrineLibraryReadRepositoryTest` (saved with its moment, active, a second read not stored), `MessengerCommandBusTest`
 (`DelayStamp`, a past delay, failure unwrapped), `ReadLibraryHandlerTest` (a long wait pauses the read with a delayed
 step and the log line, the fallback moment, a short wait does not pause, the delayed step reads on), `LibraryReadsTest`
-(Refresh and login during a wait, take-over 10 minutes after `resumes_at`), `LibraryReadTest` and `RefreshIndexTest`
+(Refresh and login during a wait, take-over 10 minutes after `resumes_at`); after the review also
+`ReadLibraryHandlerTest` (an early step does nothing), `SpotifyApiTest` (a block recorded during a paced wait holds the
+call back), `LibraryReadTest` (`waitsStill`), `CallPacerTest` (whether it waited), `LibraryReadTest` and `RefreshIndexTest`
 (API: `resumesAt`), `FakeSourceStateTest`, `StoresTest`, `FakeMusicSourceTest` (the busy mode on every call),
 `FixtureCommandsTest` (the busy command), `WaitingReadsMigrationTest` (one read on its way, the check on `resumes_at`,
 taken back: waiting goes back to running; it found that `down()` left `resumes_at` set); Vitest `source-busy.spec.ts` (`waitingText`), `index.store.spec.ts`,

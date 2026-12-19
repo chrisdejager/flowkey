@@ -9,6 +9,7 @@ use App\Shared\Application\LoginNoLongerAccepted;
 use App\Shared\Application\SourceBusy;
 use App\Spotify\CallPacer;
 use App\Spotify\SpotifyApi;
+use App\Spotify\SpotifyBlock;
 use App\Spotify\SpotifyRefused;
 use App\Spotify\UnexpectedSpotifyAnswer;
 use App\Tests\Support\InMemorySourceAccounts;
@@ -231,6 +232,33 @@ final class SpotifyApiTest extends TestCase
         $api->put('me/player/pause');
 
         self::assertSame(['10:00:00.000000', '10:00:01.000000', '10:00:02.000000', '10:00:03.000000'], $sent);
+    }
+
+    #[Test]
+    public function a_block_another_process_records_while_a_call_waits_its_interval_holds_that_call_back(): void
+    {
+        $mock = new MockClock('2026-12-19T10:00:00+00:00');
+        $blocks = new ArrayAdapter(clock: $mock);
+        $until = new \DateTimeImmutable('2026-12-19T10:10:00+00:00');
+        // The php container meets a 429 while the worker waits its interval: it stores the block in the shared pool.
+        $clock = new SleepingClock('2026-12-19T10:00:00+00:00', static fn () => $blocks->save($blocks->getItem(SpotifyBlock::KEY)->set($until)->expiresAt($until)));
+        $sent = 0;
+        $api = SpotifyTesting::api(static function () use (&$sent): MockResponse {
+            ++$sent;
+
+            return SpotifyTesting::json('me');
+        }, clock: $mock, blocks: $blocks, pacer: new CallPacer($clock, 1000));
+        $api->get('me');
+
+        try {
+            $api->get('me');
+            self::fail('The call should be held back by the block recorded meanwhile.');
+        } catch (SourceBusy $busy) {
+            self::assertSame('2026-12-19T10:10:00+00:00', $busy->retryAt?->format(\DATE_ATOM));
+        }
+
+        self::assertSame(1, $sent);
+        self::assertCount(1, $clock->slept);
     }
 
     #[Test]

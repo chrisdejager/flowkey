@@ -14,23 +14,23 @@ use Symfony\Component\Clock\ClockInterface;
  */
 final class CallPacer
 {
-    /** When the last call went, in seconds since the epoch; null before the first. */
-    private ?float $lastCall = null;
+    /** When the last call went, in seconds since the epoch; before the first, long enough ago for any interval. */
+    private float $lastCall = -\INF;
 
     public function __construct(private readonly ClockInterface $clock, private readonly int $intervalMs)
     {
     }
 
-    /** Right before a call: waits for the rest of the interval since the last call, if any. */
-    public function pace(): void
+    /** Right before a call: waits for the rest of the interval since the last call, if any. True when it waited. */
+    public function pace(): bool
     {
-        if (null !== $this->lastCall) {
-            $wait = $this->lastCall + $this->intervalMs / 1000 - $this->seconds();
-            if ($wait > 0) {
-                $this->clock->sleep($wait);
-            }
+        $wait = $this->lastCall + $this->intervalMs / 1000 - $this->seconds();
+        if ($wait > 0) {
+            $this->clock->sleep($wait);
         }
         $this->lastCall = $this->seconds();
+
+        return $wait > 0;
     }
 
     private function seconds(): float

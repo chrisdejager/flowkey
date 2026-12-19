@@ -125,6 +125,12 @@ final class LibraryRead
         return null !== $this->finishedAt;
     }
 
+    /** Waiting, and the moment it goes on has not come yet: a step now is early (its delayed step is queued). */
+    public function waitsStill(\DateTimeImmutable $now): bool
+    {
+        return ReadState::Waiting === $this->state && $now < $this->resumesAt;
+    }
+
     /** Stopped because the source no longer accepts her login: her next login reads again (QueueLibraryReadHandler). */
     public function waitsForLogin(): bool
     {

@@ -95,7 +95,8 @@ flowchart LR
   `source_busy`. A longer `Retry-After` is waited out in the queue, not in the worker: the run goes to state `waiting`
   with `resumes_at` (the moment Spotify named, else its seconds from now), and its next step goes on the transport with
   a `DelayStamp` (`CommandBus::dispatchAfter`, Messenger's `available_at`), in one transaction, so the worker is free
-  meanwhile and a deploy loses nothing; that step runs it again. A waiting run is on its way ("Refresh" and a login
+  meanwhile and a deploy loses nothing; that step runs it again (a step that comes earlier, handed out again after its
+  worker died, ends at once: `library_read.early_step`). A waiting run is on its way ("Refresh" and a login
   queue nothing new) and stalls only 10 minutes after `resumes_at`. No scheduler container yet: the nightly read is
   phase 3.
 - Login: every `/api` route but `/api/auth/*` needs a session (Symfony Security, one firewall, remember-me for a
@@ -116,7 +117,8 @@ flowchart LR
   own calls never make a block longer. Every request waits for the interval since the one before from the same process
   (`CallPacer`, `SPOTIFY_CALL_INTERVAL_MS`: 1000 ms on the `worker`, 0 in `php` so her actions stay quick), so a read
   never sends its calls back to back (about one call a second: a first read of 10,000 playlists takes about three
-  hours); a call the block holds back waits for nothing. The login's own calls (`SpotifyIdentityProvider`: the code exchange and the
+  hours); a call the block holds back waits for nothing, and a call that waited is checked against the block again
+  (php may have met a `429` meanwhile). The login's own calls (`SpotifyIdentityProvider`: the code exchange and the
   profile) do not go through `SpotifyApi` and are not held back. The web shows "Spotify is limiting Flowkey right now; try again after
   HH:MM." with it. `SpotifyMusicSource` reads her playlists (editable when hers or
   collaborative), their items from `/playlists/{id}/items` only (a `403` is `ItemsNotReadable`: the playlist is indexed

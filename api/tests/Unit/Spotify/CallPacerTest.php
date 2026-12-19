@@ -17,7 +17,7 @@ final class CallPacerTest extends TestCase
     {
         $clock = new SleepingClock('2026-12-19T10:00:00+00:00');
 
-        new CallPacer($clock, 1000)->pace();
+        self::assertFalse(new CallPacer($clock, 1000)->pace(), 'it did not wait');
 
         self::assertSame([], $clock->slept);
     }
@@ -31,7 +31,7 @@ final class CallPacerTest extends TestCase
         $clock->sleep(0.3); // the call itself
         $clock->slept = [];
 
-        $pacer->pace();
+        self::assertTrue($pacer->pace(), 'it waited');
 
         self::assertEqualsWithDelta([0.7], $clock->slept, 0.000001);
         self::assertSame('2026-12-19 10:00:01.000000', $clock->now()->format('Y-m-d H:i:s.u'));
@@ -49,9 +49,9 @@ final class CallPacerTest extends TestCase
         $clock->sleep(1.0);
         $clock->slept = [];
 
-        $pacer->pace();
+        self::assertFalse($pacer->pace(), 'exactly the interval later');
         $clock->sleep(1.5);
-        $pacer->pace();
+        self::assertFalse($pacer->pace());
 
         self::assertSame([1.5], $clock->slept, 'only the call itself');
     }
