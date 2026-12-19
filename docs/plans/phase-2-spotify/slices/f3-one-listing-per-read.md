@@ -47,8 +47,8 @@ Backend (`api/`):
 - **`GET /api/sync`**: `playlistsListed`, how many playlists the listing holds so far.
 
 Frontend (`web/`): `LibraryReadStatus.playlistsListed`; the header (`app.ts`) says "Listing your playlists: 2,350"
-(no bar) while the read lists, "Reading N of M playlists" after, F2's waiting text while it waits, and "Reading your
-library…" only until the read's status is in. The `/reading` screen is unchanged (it says "Listing your playlists…"
+(no bar) while the read runs and lists, "Reading N of M playlists" after, F2's waiting text while it waits, and
+"Reading your library…" until the read's status is in and while it is queued. The `/reading` screen is unchanged (it says "Listing your playlists…"
 until the total is known); F4 removes it.
 
 Docs: `docs/architecture.md` (the worker bullet, the Spotify adapter, `GET /api/sync`, the ERD with `sync_run`'s new
@@ -69,6 +69,12 @@ header's listing text), `00-status.md`.
   stalled read all save the read, so none can forget it; the cascade covers the purge of fake data.
 - **A page and its counts commit together** (`Transaction`), so a step cut off mid-page leaves either both or neither;
   `keep` replaces a place kept before, so a page listed again does no harm either.
+- **A page reads the run afresh, its row locked** (`LibraryReadRepository::getLocked`, review of F3): no clear of the
+  unit of work comes between two pages, so the worker's copy of the run would still say running after a request took
+  it over as stalled, and its pages would land on a finished run. The copy is detached and loaded again with
+  `PESSIMISTIC_WRITE` (its readonly properties rule out `refresh`). The take-over then waits for the page, or the page
+  for the take-over, which deletes the listing.
+- **`save` of a read and the deletion of its listing are one transaction** (review of F3).
 - **Her Spotify id from her stored account** (`AccessTokens::accountId`) instead of `GET /me` per page: the id is the
   one her login read from `/me`, it does not change, and asking per page would double the listing's calls.
 - **A page listed counts as a step that moved** for the deadline: at one call a second a page is quick, but a step
@@ -94,6 +100,11 @@ header's listing text), `00-status.md`.
 
 ## Known gaps
 
+- `sync_run_listing_check` (`playlists_total` is null or the count listed, `Version20261219000003`) can fail the old
+  worker's step when a read runs during the deploy: the old code writes `playlists_total` with `playlists_listed` 0, so
+  that read fails `source_error`, and "Try again" or "Refresh" recovers. Not fixed (orchestrator, review of F3): deploy
+  when no read runs; the pull request says so.
+
 - The `/reading` screen still shows "Listing your playlists…" without the count (F4 removes the screen).
 - `InMemoryReadProgress` keeps a whole listing in memory for the console's `syncAll` (about 10,000 small objects at
   most): fine for one go.
@@ -112,7 +123,9 @@ page for a read taken over is refused and not kept), `PlaylistIndexSyncStepsTest
 step that moved, walking past current playlists, a playlist added after the listing is seen by the next read, steps
 end as one whole read), `ReadLibraryHandlerTest` (the listing kept and gone when done or failed, a wait while listing
 goes on at its page), `LibraryReadsTest` (a stalled read's listing goes with the take-over), `LibraryReadTest` (API:
-`playlistsListed`), `RefreshIndexTest`; Vitest `app.spec.ts` (the header's listing text).
+`playlistsListed`), `RefreshIndexTest`; Vitest `app.spec.ts` (the header's listing text). After the review: `LibraryReadProgressTest` (a page for a read taken
+over by another process is refused without a fresh entity manager), `DoctrineLibraryReadRepositoryTest` (`getLocked`
+reads afresh, an unknown read), `app.spec.ts` (a queued read says "Reading your library…").
 
 Fast checks during the slice: PHPUnit green, PHPStan max clean, CRAP all below 10, Infection 100% MSI on the changed
 files (641 mutants), Vitest 442, ng build and lint clean, Stryker logic 100%, the screens' changed lines all killed.

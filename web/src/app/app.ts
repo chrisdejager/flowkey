@@ -42,7 +42,7 @@ import { SessionStore } from './session/session.store';
             } @else if (total !== null) {
               <span class="muted sub reading" aria-live="polite">Reading {{ index.read()?.playlistsDone | number }} of {{ total | number }} playlists</span>
               <progress [max]="total || 1" [value]="total === 0 ? 1 : index.read()?.playlistsDone" aria-label="Playlists read"></progress>
-            } @else if (index.read(); as read) {
+            } @else if (listing(); as read) {
               <span class="muted sub reading" aria-live="polite">Listing your playlists: {{ read.playlistsListed | number }}</span>
             } @else {
               <span class="muted sub reading" aria-live="polite">Reading your library…</span>
@@ -84,6 +84,11 @@ export class App {
     ),
     { initialValue: { playlistId: null, from: null, bare: true } },
   );
+  /** The read she follows while it runs (it lists her playlists until its total is known); null while queued. */
+  protected readonly listing = computed(() => {
+    const read = this.index.read();
+    return read?.state === 'running' ? read : null;
+  });
   /** While Spotify asks the read she follows to wait: until when, in place of how far it is. */
   protected readonly waiting = computed(() => waitingText(this.index.read()));
   /** The playlist whose set screen is open, null on any other screen: pins the player bar. */

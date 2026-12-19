@@ -81,11 +81,14 @@ flowchart LR
   `library_reads`), the worker consumes it. A read goes in steps of about a minute (`PlaylistIndexSync::readStep`).
   It lists her playlists **once**, a page of 50 per call (`MusicSource::playlistPage`), over as many steps as that
   takes: each page is kept with the run (`sync_run_playlist`, through `LibraryReadListing`) together with the run's
-  `listing_offset` (where the next page starts) and `playlists_listed`, in one transaction; the last page sets
+  `listing_offset` (where the next page starts) and `playlists_listed`, in one transaction that reads the run afresh
+  with its row locked (`LibraryReadRepository::getLocked`: a run a request took over meanwhile refuses the page); the
+  last page sets
   `playlists_total`. Then the steps walk the kept listing from `playlists_done` on, past the playlists that are
   current, read the changed ones until the deadline, write the progress to the run after each playlist, and queue the
   next `ReadLibrary` for the same run; the last step reads her Liked songs and marks the run done. A run that ends
-  (done, failed, or taken over as stalled) keeps no listing: `DoctrineLibraryReadRepository::save` deletes it, and the
+  (done, failed, or taken over as stalled) keeps no listing: `DoctrineLibraryReadRepository::save` deletes it in the
+  run's own transaction, and the
   rows go with their run (`ON DELETE CASCADE`). What changes in Spotify during a read (a playlist added, removed or
   changed after its page was listed) is seen by the next read; `ensureCurrent` still checks a playlist right before
   every change. A playlist added or removed while the listing is under way shifts Spotify's offsets, so one playlist
@@ -572,14 +575,14 @@ sequenceDiagram
     Web->>DJ: /reading, playlists read of all and a progress bar
     loop a step of about a minute, until her library is read
         Worker->>DB: ReadLibrary(runId), acting user = hers, run running
-        alt the listing is not whole yet
+        opt the listing is not whole yet
             Worker->>Worker: PlaylistIndexSync.readStep: playlistPage(listing_offset), a page per call, until the deadline
-            Worker->>DB: each page into sync_run_playlist + listing_offset, playlists_listed (one transaction), the last sets playlists_total
-        else
-            Worker->>DB: the kept listing from playlists_done on
-            Worker->>Worker: PlaylistIndexSync.readStep: changed playlists until the deadline
-            Worker->>DB: playlists_done after each playlist
+            Worker->>DB: each page into sync_run_playlist + listing_offset, playlists_listed (one transaction, the run locked), the last sets playlists_total
         end
+        Note over Worker,DB: once the listing is whole, the same step goes on reading
+        Worker->>DB: the kept listing from playlists_done on
+        Worker->>Worker: PlaylistIndexSync.readStep: changed playlists until the deadline
+        Worker->>DB: playlists_done after each playlist
         alt Spotify asks to wait longer than a minute (Retry-After)
             Worker->>DB: run waiting until resumes_at + the next ReadLibrary(runId) delayed until then (one transaction)
         else

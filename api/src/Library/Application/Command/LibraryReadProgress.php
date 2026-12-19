@@ -17,8 +17,8 @@ use Psr\Clock\ClockInterface;
  * A read the worker runs in steps: its listing is kept in the database (LibraryReadListing), each page together with
  * the read's count and next offset, and its progress is written to the read right away, after each playlist's own
  * transaction, so GET /api/sync shows committed numbers and a next step goes on where this one stopped. The read is
- * loaded each time: the sync clears the unit of work after every playlist. A read that was taken over meanwhile
- * refuses (ReadFinished), which ends the step.
+ * loaded each time: the sync clears the unit of work after every playlist, and a page loads it afresh with its row
+ * locked. A read that was taken over meanwhile refuses (ReadFinished), which ends the step.
  */
 final readonly class LibraryReadProgress implements ReadProgress
 {
@@ -41,7 +41,9 @@ final readonly class LibraryReadProgress implements ReadProgress
     public function listedPage(SourcePlaylistPage $page): void
     {
         $this->transaction->run(function () use ($page): void {
-            $read = $this->reads->get($this->id);
+            // Afresh and locked: no clear of the unit of work comes between two pages, and a request may have taken the
+            // read over meanwhile; its listing must not be written onto a finished run.
+            $read = $this->reads->getLocked($this->id);
             $from = $read->playlistsListed();
             $read->listedPage(\count($page->playlists), $page->nextOffset, $this->clock->now());
             $this->reads->save($read);

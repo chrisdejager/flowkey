@@ -89,11 +89,14 @@ final class LibraryReadProgressTest extends DatabaseTestCase
     #[Test]
     public function a_page_for_a_read_taken_over_meanwhile_is_refused_and_not_kept(): void
     {
+        // A request (another process) took it over while this worker listed: the worker's entity manager still holds
+        // the run as running, so the page must read the run afresh.
+        $this->progress()->listedPage(new SourcePlaylistPage([self::listed('one')], 2, 1));
         $this->connection()->executeStatement("UPDATE sync_run SET state = 'failed', error = 'stalled', finished_at = updated_at");
-        $this->entityManager()->clear();
+        $this->connection()->executeStatement('DELETE FROM sync_run_playlist');
 
         try {
-            $this->progress()->listedPage(new SourcePlaylistPage([self::listed('one')], 1, null));
+            $this->progress()->listedPage(new SourcePlaylistPage([self::listed('two')], 2, null));
             self::fail('A finished read should refuse the page.');
         } catch (ReadFinished) {
         }

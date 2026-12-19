@@ -10,6 +10,8 @@ use App\Library\Domain\LibraryRead\LibraryReadRepository;
 use App\Library\Domain\LibraryRead\ReadState;
 use App\Library\Domain\LibraryRead\UnknownLibraryRead;
 use App\Shared\Domain\UserId;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\LockMode;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
@@ -35,6 +37,18 @@ final readonly class DoctrineLibraryReadRepository implements LibraryReadReposit
     public function get(LibraryReadId $id): LibraryRead
     {
         return $this->entityManager()->find(LibraryRead::class, $id) ?? throw new UnknownLibraryRead($id);
+    }
+
+    public function getLocked(LibraryReadId $id): LibraryRead
+    {
+        // Its properties are readonly, so the copy this process holds is let go (every save flushed it) instead of refreshed.
+        $entityManager = $this->entityManager();
+        $entityManager->detach($this->get($id));
+
+        $read = $entityManager->find(LibraryRead::class, $id, LockMode::PESSIMISTIC_WRITE);
+        \assert($read instanceof LibraryRead, 'get() found it in this transaction');
+
+        return $read;
     }
 
     public function add(LibraryRead $read): bool
@@ -88,15 +102,20 @@ final readonly class DoctrineLibraryReadRepository implements LibraryReadReposit
         );
     }
 
-    /** A finished read keeps no listing: its rows of sync_run_playlist go once it is saved done or failed. */
+    /**
+     * A finished read keeps no listing: its rows of sync_run_playlist go once it is saved done or failed, in the same
+     * transaction as the read.
+     */
     public function save(LibraryRead $read): void
     {
         $entityManager = $this->entityManager();
-        $entityManager->persist($read);
-        $entityManager->flush();
-        if ($read->isFinished()) {
-            $entityManager->getConnection()->executeStatement('DELETE FROM sync_run_playlist WHERE sync_run_id = :read', ['read' => $read->id()->toString()]);
-        }
+        $entityManager->getConnection()->transactional(static function (Connection $connection) use ($entityManager, $read): void {
+            $entityManager->persist($read);
+            $entityManager->flush();
+            if ($read->isFinished()) {
+                $connection->executeStatement('DELETE FROM sync_run_playlist WHERE sync_run_id = :read', ['read' => $read->id()->toString()]);
+            }
+        });
     }
 
     /**

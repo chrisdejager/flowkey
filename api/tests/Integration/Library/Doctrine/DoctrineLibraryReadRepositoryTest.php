@@ -82,6 +82,38 @@ final class DoctrineLibraryReadRepositoryTest extends DatabaseTestCase
     }
 
     #[Test]
+    public function a_locked_read_is_read_afresh_as_another_process_left_it(): void
+    {
+        $queued = $this->queued();
+        $this->repository->add($queued);
+        $held = $this->repository->get($queued->id());
+        $this->connection()->executeStatement("UPDATE sync_run SET state = 'failed', error = 'stalled', finished_at = updated_at");
+
+        $this->connection()->beginTransaction();
+        try {
+            $locked = $this->repository->getLocked($queued->id());
+        } finally {
+            $this->connection()->rollBack();
+        }
+
+        self::assertSame(ReadState::Queued, $held->state(), 'the copy held before');
+        self::assertSame(ReadState::Failed, $locked->state());
+        self::assertSame($locked, $this->repository->get($queued->id()), 'the fresh copy is the one this process holds now');
+    }
+
+    #[Test]
+    public function an_unknown_read_is_not_locked(): void
+    {
+        $this->connection()->beginTransaction();
+        try {
+            $this->expectException(UnknownLibraryRead::class);
+            $this->repository->getLocked(LibraryReadId::fromString('019ab0c0-4444-7000-8000-0000000000ff'));
+        } finally {
+            $this->connection()->rollBack();
+        }
+    }
+
+    #[Test]
     public function a_read_keeps_its_listing_until_it_is_saved_finished(): void
     {
         $queued = $this->queued();
