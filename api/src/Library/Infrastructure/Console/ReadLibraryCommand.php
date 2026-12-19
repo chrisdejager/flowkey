@@ -15,7 +15,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
  * A whole read of one user's library in the foreground, with its log on the console: to reproduce what the worker
- * does (docs/debugging.md). It records no run; the header follows only the worker's reads.
+ * does (docs/debugging.md). It records no run; the header follows only the worker's reads. Its calls are a library
+ * read's: they stop at the reads' daily ceiling (CallBudget) as the worker's do.
  */
 #[AsCommand('flowkey:library:read', 'Read a user\'s whole library from the source into the index, in the foreground')]
 final readonly class ReadLibraryCommand
@@ -34,7 +35,7 @@ final readonly class ReadLibraryCommand
             return Command::INVALID;
         }
 
-        $this->acting->actAs($id);
+        $this->acting->actAsLibraryRead($id);
         try {
             $report = $this->sync->syncAll($id);
         } finally {

@@ -9,6 +9,7 @@ use App\Library\Domain\LibraryRead\LibraryReadId;
 use App\Library\Domain\LibraryRead\ReadFinished;
 use App\Library\Domain\LibraryRead\ReadState;
 use App\Library\Domain\LibraryRead\ReadTrigger;
+use App\Library\Domain\LibraryRead\WaitReason;
 use App\Shared\Domain\UserId;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -291,10 +292,11 @@ final class LibraryReadTest extends TestCase
     public function a_running_read_waits_until_the_moment_the_source_named(): void
     {
         $read = self::running();
-        $read->waitUntil(new \DateTimeImmutable('2026-12-15T11:30:00Z'), new \DateTimeImmutable('2026-12-15T10:05:00Z'));
+        $read->waitUntil(new \DateTimeImmutable('2026-12-15T11:30:00Z'), WaitReason::Budget, new \DateTimeImmutable('2026-12-15T10:05:00Z'));
 
         self::assertSame(ReadState::Waiting, $read->state());
         self::assertEquals(new \DateTimeImmutable('2026-12-15T11:30:00Z'), $read->resumesAt());
+        self::assertSame(WaitReason::Budget, $read->waitReason());
         self::assertEquals(new \DateTimeImmutable('2026-12-15T10:05:00Z'), $read->updatedAt());
         self::assertFalse($read->isFinished());
     }
@@ -303,11 +305,12 @@ final class LibraryReadTest extends TestCase
     public function a_step_after_the_wait_runs_it_again_from_its_first_start(): void
     {
         $read = self::running();
-        $read->waitUntil(new \DateTimeImmutable('2026-12-15T11:30:00Z'), new \DateTimeImmutable('2026-12-15T10:05:00Z'));
+        $read->waitUntil(new \DateTimeImmutable('2026-12-15T11:30:00Z'), WaitReason::SourceBusy, new \DateTimeImmutable('2026-12-15T10:05:00Z'));
         $read->started(new \DateTimeImmutable('2026-12-15T11:30:01Z'));
 
         self::assertSame(ReadState::Running, $read->state());
         self::assertNull($read->resumesAt());
+        self::assertNull($read->waitReason());
         self::assertEquals(new \DateTimeImmutable('2026-12-15T10:00:01Z'), $read->startedAt());
         self::assertEquals(new \DateTimeImmutable('2026-12-15T11:30:01Z'), $read->updatedAt());
     }
@@ -317,6 +320,7 @@ final class LibraryReadTest extends TestCase
     {
         self::assertNull(self::queued()->resumesAt());
         self::assertNull(self::running()->resumesAt());
+        self::assertNull(self::running()->waitReason());
     }
 
     #[Test]
@@ -324,7 +328,7 @@ final class LibraryReadTest extends TestCase
     {
         $read = self::running();
         self::assertFalse($read->waitsStill(new \DateTimeImmutable('2026-12-15T10:05:00Z')), 'running');
-        $read->waitUntil(new \DateTimeImmutable('2026-12-15T11:30:00Z'), new \DateTimeImmutable('2026-12-15T10:05:00Z'));
+        $read->waitUntil(new \DateTimeImmutable('2026-12-15T11:30:00Z'), WaitReason::SourceBusy, new \DateTimeImmutable('2026-12-15T10:05:00Z'));
 
         self::assertTrue($read->waitsStill(new \DateTimeImmutable('2026-12-15T11:29:59Z')));
         self::assertFalse($read->waitsStill(new \DateTimeImmutable('2026-12-15T11:30:00Z')));
@@ -334,7 +338,7 @@ final class LibraryReadTest extends TestCase
     public function a_waiting_read_stalls_only_ten_minutes_after_the_moment_it_resumes(): void
     {
         $read = self::running();
-        $read->waitUntil(new \DateTimeImmutable('2026-12-15T13:00:00Z'), new \DateTimeImmutable('2026-12-15T10:05:00Z'));
+        $read->waitUntil(new \DateTimeImmutable('2026-12-15T13:00:00Z'), WaitReason::SourceBusy, new \DateTimeImmutable('2026-12-15T10:05:00Z'));
 
         self::assertFalse($read->hasStalled(new \DateTimeImmutable('2026-12-15T13:10:00Z')));
         self::assertTrue($read->hasStalled(new \DateTimeImmutable('2026-12-15T13:10:01Z')));
@@ -344,11 +348,12 @@ final class LibraryReadTest extends TestCase
     public function a_waiting_read_taken_over_fails_and_resumes_nowhere(): void
     {
         $read = self::running();
-        $read->waitUntil(new \DateTimeImmutable('2026-12-15T13:00:00Z'), new \DateTimeImmutable('2026-12-15T10:05:00Z'));
+        $read->waitUntil(new \DateTimeImmutable('2026-12-15T13:00:00Z'), WaitReason::SourceBusy, new \DateTimeImmutable('2026-12-15T10:05:00Z'));
         $read->failed('stalled', new \DateTimeImmutable('2026-12-15T13:10:01Z'));
 
         self::assertSame(ReadState::Failed, $read->state());
         self::assertNull($read->resumesAt());
+        self::assertNull($read->waitReason());
         self::assertFalse($read->hasStalled(new \DateTimeImmutable('2026-12-15T14:00:00Z')));
     }
 
@@ -358,7 +363,7 @@ final class LibraryReadTest extends TestCase
         $this->expectException(ReadFinished::class);
         $this->expectExceptionMessage(\sprintf('Library read %s is not running.', self::ID));
 
-        self::queued()->waitUntil(new \DateTimeImmutable('2026-12-15T13:00:00Z'), new \DateTimeImmutable('2026-12-15T10:05:00Z'));
+        self::queued()->waitUntil(new \DateTimeImmutable('2026-12-15T13:00:00Z'), WaitReason::SourceBusy, new \DateTimeImmutable('2026-12-15T10:05:00Z'));
     }
 
     #[Test]
@@ -369,14 +374,14 @@ final class LibraryReadTest extends TestCase
 
         $this->expectException(ReadFinished::class);
         $this->expectExceptionMessage(\sprintf('Library read %s is finished already.', self::ID));
-        $read->waitUntil(new \DateTimeImmutable('2026-12-15T13:00:00Z'), new \DateTimeImmutable('2026-12-15T10:05:00Z'));
+        $read->waitUntil(new \DateTimeImmutable('2026-12-15T13:00:00Z'), WaitReason::SourceBusy, new \DateTimeImmutable('2026-12-15T10:05:00Z'));
     }
 
     #[Test]
     public function a_waiting_read_is_not_done_before_a_step_runs_it_again(): void
     {
         $read = self::running();
-        $read->waitUntil(new \DateTimeImmutable('2026-12-15T13:00:00Z'), new \DateTimeImmutable('2026-12-15T10:05:00Z'));
+        $read->waitUntil(new \DateTimeImmutable('2026-12-15T13:00:00Z'), WaitReason::SourceBusy, new \DateTimeImmutable('2026-12-15T10:05:00Z'));
 
         $this->expectException(ReadFinished::class);
         $read->done(new \DateTimeImmutable('2026-12-15T10:06:00Z'));

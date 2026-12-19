@@ -35,6 +35,8 @@ final class LibraryRead
     private ?\DateTimeImmutable $finishedAt = null;
     /** When a waiting read goes on; null in every other state. */
     private ?\DateTimeImmutable $resumesAt = null;
+    /** Set exactly while it waits, as resumesAt. */
+    private ?WaitReason $waitReason = null;
     /** A code (source_error, source_busy, stalled, login_required), never content from the source. */
     private ?string $error = null;
     /** Where the listing of her playlists goes on in the source (0: the first page), until it is whole. */
@@ -68,15 +70,20 @@ final class LibraryRead
         $this->startedAt ??= $now;
         $this->state = ReadState::Running;
         $this->resumesAt = null;
+        $this->waitReason = null;
         $this->updatedAt = $now;
     }
 
-    /** The source asks Flowkey to wait until $resumesAt: the read pauses, and its next step is queued for then. */
-    public function waitUntil(\DateTimeImmutable $resumesAt, \DateTimeImmutable $now): void
+    /**
+     * The source asks Flowkey to wait until $resumesAt, or the reads' budget has room again then: the read pauses, and its
+     * next step is queued for then.
+     */
+    public function waitUntil(\DateTimeImmutable $resumesAt, WaitReason $reason, \DateTimeImmutable $now): void
     {
         $this->refuseUnlessRunning();
         $this->state = ReadState::Waiting;
         $this->resumesAt = $resumesAt;
+        $this->waitReason = $reason;
         $this->updatedAt = $now;
     }
 
@@ -131,6 +138,7 @@ final class LibraryRead
         $this->state = ReadState::Failed;
         $this->error = $code;
         $this->resumesAt = null;
+        $this->waitReason = null;
         $this->finishedAt = $now;
         $this->updatedAt = $now;
     }
@@ -201,6 +209,11 @@ final class LibraryRead
     public function resumesAt(): ?\DateTimeImmutable
     {
         return $this->resumesAt;
+    }
+
+    public function waitReason(): ?WaitReason
+    {
+        return $this->waitReason;
     }
 
     public function error(): ?string

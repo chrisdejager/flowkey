@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Spotify;
 
 use App\Account\Application\Port\LoginRefused;
 use App\Shared\Application\LoginNoLongerAccepted;
+use App\Shared\Application\ReadBudgetUsed;
 use App\Shared\Application\SourceBusy;
 use App\Shared\Infrastructure\CallPacer;
 use App\Spotify\SpotifyApi;
@@ -13,6 +14,7 @@ use App\Spotify\SpotifyBlock;
 use App\Spotify\SpotifyRefused;
 use App\Spotify\UnexpectedSpotifyAnswer;
 use App\Tests\Support\InMemorySourceAccounts;
+use App\Tests\Support\InMemorySourceCalls;
 use App\Tests\Support\SleepingClock;
 use App\Tests\Support\SpotifyTesting;
 use Monolog\Handler\TestHandler;
@@ -201,6 +203,93 @@ final class SpotifyApiTest extends TestCase
 
         $clock->sleep(2400);
         self::assertSame('her-spotify-id', $other->get('me')['id']);
+    }
+
+    #[Test]
+    public function every_request_sent_counts_in_the_window_the_retry_after_a_401_too_but_no_call_the_block_holds_back(): void
+    {
+        $clock = new MockClock('2026-12-15T10:00:00+00:00');
+        $calls = new InMemorySourceCalls();
+        $answers = [
+            SpotifyTesting::json(['items' => [], 'next' => SpotifyTesting::API.'me/tracks?offset=50']),
+            SpotifyTesting::json(['items' => [], 'next' => null]),
+            SpotifyTesting::json([], 401),
+            SpotifyTesting::json('me'),
+            SpotifyTesting::json([], 429, ['retry-after' => '60']),
+        ];
+        $api = SpotifyTesting::api($answers, clock: $clock, tokens: SpotifyTesting::accessTokens('fake-refresh:her'), budget: SpotifyTesting::budget($calls, $clock));
+
+        iterator_to_array($api->entries('me/tracks'));
+        $api->get('me');
+        foreach ([1, 2] as $attempt) {
+            try {
+                $api->put('me/player/pause');
+                self::fail(\sprintf('Call %d should be SourceBusy.', $attempt));
+            } catch (SourceBusy) {
+            }
+        }
+
+        self::assertCount(5, $calls->calls, 'two pages, a 401 and its retry, the 429; not the call the block held back');
+    }
+
+    #[Test]
+    public function a_library_read_s_call_goes_under_the_ceiling_and_at_it_waits_without_a_request(): void
+    {
+        $clock = new MockClock('2026-12-15T10:00:00+00:00');
+        $calls = new InMemorySourceCalls();
+        $sent = 0;
+        $api = SpotifyTesting::api(static function () use (&$sent): MockResponse {
+            ++$sent;
+
+            return SpotifyTesting::json('me');
+        }, clock: $clock, budget: SpotifyTesting::budget($calls, $clock, libraryRead: true, ceiling: 2));
+        $api->get('me');
+        $clock->sleep(60);
+        $api->get('me');
+
+        try {
+            $api->get('me/playlists');
+            self::fail('A read at the ceiling should wait.');
+        } catch (ReadBudgetUsed $used) {
+            self::assertSame('2026-12-16T10:00:00+00:00', $used->retryAt?->format(\DATE_ATOM), 'when the first call leaves the window');
+            self::assertStringContainsString('GET /v1/me/playlists is not sent', $used->getMessage());
+        }
+
+        self::assertSame(2, $sent);
+        self::assertCount(2, $calls->calls);
+    }
+
+    #[Test]
+    public function a_library_read_at_the_ceiling_does_not_refresh_her_expired_token(): void
+    {
+        $clock = new MockClock('2026-12-15T10:00:00+00:00');
+        $calls = new InMemorySourceCalls();
+        $calls->record($clock->now(), $clock->now()->modify('-1 day'));
+        $accounts = new InMemorySourceAccounts();
+        $expired = SpotifyTesting::accessTokens('fake-refresh:her', $accounts, '2026-12-15T09:00:00+00:00');
+
+        try {
+            SpotifyTesting::api([], clock: $clock, tokens: $expired, budget: SpotifyTesting::budget($calls, $clock, libraryRead: true, ceiling: 1))->get('me');
+            self::fail('A read at the ceiling should wait.');
+        } catch (ReadBudgetUsed) {
+        }
+
+        self::assertSame(0, $accounts->locks, 'no refresh at the accounts service');
+    }
+
+    #[Test]
+    public function her_own_calls_go_at_and_above_the_ceiling(): void
+    {
+        $clock = new MockClock('2026-12-15T10:00:00+00:00');
+        $calls = new InMemorySourceCalls();
+        $api = SpotifyTesting::api(static fn (): MockResponse => SpotifyTesting::json(['snapshot_id' => 's2']), clock: $clock,
+            budget: SpotifyTesting::budget($calls, $clock, ceiling: 1));
+
+        $api->get('me');
+        $api->send('POST', 'playlists/p1/items', []);
+        $api->put('me/player/pause');
+
+        self::assertCount(3, $calls->calls);
     }
 
     #[Test]

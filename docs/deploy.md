@@ -43,10 +43,16 @@ flowchart LR
   `${SPOTIFY_CALL_INTERVAL_MS:-1000}`, so it can be tuned in the repo's one `.env` below without a commit (a redeploy
   picks it up); in an instance file it has no effect, as `environment:` overrides `env_file`. php keeps 0 from
   `api/.env`. On fakes the worker also takes `FAKE_SOURCE_CALL_INTERVAL_MS` (the fake source's pace for a read, default
-  0; `make e2e` sets 1000), the same way.
+  0; `make e2e` sets 1000), the same way. php and the worker both take `SPOTIFY_READ_CEILING` (`CallBudget`: a library
+  read calls Spotify only while all calls of the last 24 hours stay under it, so the rest of the daily quota stays free
+  for her actions): `${SPOTIFY_READ_CEILING:-600}`, tunable in the repo's one `.env` the same way. The worker's reads
+  use it, and php's `flowkey:library:read`; set it in the shared `.env`, so both get the same value (previews too: on
+  fakes it only matters with `flowkey:read-budget:fill`). How to read the real quota from the log:
+  `docs/debugging.md`, *The daily budget*.
 - **Settings**, two kinds (compose-deploy's `docs/reference.md`, *Configuration per app*):
   - `/var/apps/deploy-config/flowkey/.env`: the repo's one `.env`, shared by `main` and every preview, passed with
-    `--env-file`, so `compose.deploy.yml` can use its values (`${DB_PASSWORD}`, `${SPOTIFY_CALL_INTERVAL_MS}`). Only what
+    `--env-file`, so `compose.deploy.yml` can use its values (`${DB_PASSWORD}`, `${SPOTIFY_CALL_INTERVAL_MS}`,
+    `${SPOTIFY_READ_CEILING}`). Only what
     is the same everywhere.
   - `/var/apps/deploy-config/flowkey/<instance>.env` (`${DEPLOY_CONFIG}/${DEPLOY_NAME}.env`, e.g. `flowkey--main.env`):
     optional, loaded into php and the worker (`env_file`, `required: false`). Only `main` has one, so every preview

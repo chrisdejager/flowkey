@@ -110,8 +110,11 @@ flowchart LR
   a `DelayStamp` (`CommandBus::dispatchAfter`, Messenger's `available_at`), in one transaction, so the worker is free
   meanwhile and a deploy loses nothing; that step runs it again (a step that comes earlier, handed out again after its
   worker died, ends at once: `library_read.early_step`). A waiting run is on its way ("Refresh" and a login
-  queue nothing new) and stalls only 10 minutes after `resumes_at`. No scheduler container yet: the nightly read is
-  phase 3.
+  queue nothing new) and stalls only 10 minutes after `resumes_at`. A read also waits for its **daily budget**: a step
+  acts for her as a library read (`ActingUser::actAsLibraryRead`), and at the reads' ceiling its call is not sent
+  (`ReadBudgetUsed`, a `SourceBusy`; see the Spotify adapter below); it waits in the step or in the queue the same way,
+  with `wait_reason` `budget` instead of `source_busy`, and a full budget never fails a read (after three short waits
+  it waits in the queue). No scheduler container yet: the nightly read is phase 3.
 - Login: every `/api` route but `/api/auth/*` needs a session (Symfony Security, one firewall, remember-me for a
   year; both cookies `Secure` when `FLOWKEY_COOKIE_SECURE` is true, on `main`). On `main`, "Log in with Spotify" goes
   to Spotify's authorize page (Authorization Code with PKCE, no client secret) and back to `/api/auth/callback`; on
@@ -131,7 +134,16 @@ flowchart LR
   (`CallPacer` in `Shared\Infrastructure`, `SPOTIFY_CALL_INTERVAL_MS`: 1000 ms on the `worker`, 0 in `php` so her actions stay quick), so a read
   never sends its calls back to back (about one call a second: a first read of 10,000 playlists takes about three
   hours); a call the block holds back waits for nothing, and a call that waited is checked against the block again
-  (php may have met a `429` meanwhile). The login's own calls (`SpotifyIdentityProvider`: the code exchange and the
+  (php may have met a `429` meanwhile). Spotify's quota is also **per 24 hours**, per app (2026-12-19: about 850 calls,
+  then `429 QUOTA_EXCEEDED` until 24 hours after the window's first call), so every request `SpotifyApi` sends counts in
+  a rolling 24-hour window (`CallBudget` in `Shared\Infrastructure`, table `source_call`, shared by `php` and `worker`,
+  pruned as it goes; not a call the block holds back): a library read's call is not sent while the window holds
+  `SPOTIFY_READ_CEILING` (600) calls or more (`ReadBudgetUsed` with `retryAt` the moment enough calls have left the
+  window), her own calls always are, so the rest of the quota stays free for her actions, Chris's login and a
+  playlist's refresh. Which calls are a read's is said by the acting user (`ActingUser::actAsLibraryRead`, set by
+  `ReadLibraryHandler` and `flowkey:library:read` and forgotten after the step), not by a second set of adapters. Count
+  and send are not one transaction: a call from php in between takes the window at most one call over the ceiling.
+  The login's own calls (`SpotifyIdentityProvider`: the code exchange and the
   profile) do not go through `SpotifyApi` and are not held back. The web shows "Spotify is limiting Flowkey right now; try again after
   HH:MM." with it. `SpotifyMusicSource` reads her playlists a page at a time (`GET me/playlists?limit=50&offset=`,
   one call; editable when hers, told by her Spotify id as her login stored it (`AccessTokens::accountId`), or
@@ -234,7 +246,7 @@ the protection against cross-site requests, as a cross-site form cannot send JSO
 | `GET /api/auth/callback?code&state` | `CallbackAuthenticator`: checks `state`, `LogIn` (exchange, profile, user and source account), logs in with remember-me, queues the first library read unless one is done (or, after that, a read again when her latest stopped with `login_required`), `302 /`. A refusal goes `302 /login?error=not_allowed` (not an allowed tester) or `?error=login_failed` |
 | `POST /api/auth/logout` | Ends the session and the remember-me cookie; `204`. Records `app_user.logged_out_at`, which is in the remember-me signature and in `SecurityUser::isEqualTo`, so every other cookie and session of hers from before ends too |
 | `GET /api/me` | `{name, testData}`: who is logged in, whether this runs on fakes (the banner) |
-| `GET /api/sync` | Her latest library read `{state: queued\|running\|waiting\|done\|failed, playlistsDone, playlistsTotal, playlistsListed, likedSongs, finishedAt, error, resumesAt}` (`playlistsTotal` null until the listing of her playlists is whole, `playlistsListed` how many it holds so far; `error` `source_error`, `source_busy`, `stalled` or `login_required`; `resumesAt`, ISO 8601 in UTC, when a `waiting` read goes on); a read that has stalled shows as `failed` / `stalled`, so the header offers "Try again". `404` before the first. The header asks every 2 s while one is queued or running, and while it waits once a minute or at `resumesAt` when that is sooner (`readPollMs`); it says "Listing your playlists: N" while it lists, "Reading N of M playlists" after, and "Spotify asks Flowkey to wait; reading goes on at HH:MM." while it waits |
+| `GET /api/sync` | Her latest library read `{state: queued\|running\|waiting\|done\|failed, playlistsDone, playlistsTotal, playlistsListed, likedSongs, finishedAt, error, resumesAt, waitReason}` (`playlistsTotal` null until the listing of her playlists is whole, `playlistsListed` how many it holds so far; `error` `source_error`, `source_busy`, `stalled` or `login_required`; `resumesAt`, ISO 8601 in UTC, when a `waiting` read goes on, and `waitReason`, why: `source_busy` or `budget`); a read that has stalled shows as `failed` / `stalled`, so the header offers "Try again". `404` before the first. The header asks every 2 s while one is queued or running, and while it waits once a minute or at `resumesAt` when that is sooner (`readPollMs`); it says "Listing your playlists: N" while it lists, "Reading N of M playlists" after, and "Spotify asks Flowkey to wait; reading goes on at HH:MM." while it waits for Spotify, "Daily Spotify budget used; reading goes on at HH:MM." while it waits for its budget (the date too when not today) |
 | `GET /api/playlists?q=&offset=&limit=` | `{items, total}`: a page of her playlists (name, track count, editable), in her library's order (`source_position`, her place in the latest read's listing; playlists no read placed yet last, by name ignoring case, then name and id), those whose name holds `q` (case-insensitive, taken literally; none for all), from `offset` (default 0), `limit` 1–100 (default 20); `total` counts all that match. A `q` that is no UTF-8 or holds a NUL byte answers `400 invalid_query`. `?ids=a,b` (at most 20) gives those instead, in that order, leaving out what is not hers (the picker's recently opened ones). A bad value answers `400 invalid_query`. Plain SQL (`DbalPlaylistsQuery`); the index holds a playlist only once it is read with its items. Serves the picker and a label's link choice |
 | `GET /api/playlists/{id}` | One playlist with its snapshot id, `editable` (Flowkey may insert and remove) and `holdsOtherEntries` (hers, but read-only for a local file, an episode or a track Spotify removed), every item (position, its `sourcePosition` in Spotify, title, artists, key, BPM, duration, labels, found year, source reference) and its `otherEntries` (`sourcePosition`, `kind` `local_file`/`episode`/`unavailable`, `name`, `by`), shown as greyed rows between the items. Serves the source playlist and an opened playlist in mode Playlists |
 | `GET /api/playlists/{id}/items/{position}/suggestions?labels=…&sort=found\|release\|bpm` | Matches for the track at that position (Matching rules), each with its duration; a bad `labels` or `sort` answers `400 invalid_query` |
@@ -329,6 +341,7 @@ erDiagram
         timestamptz started_at "nullable"
         timestamptz finished_at "set when done or failed"
         timestamptz resumes_at "set when waiting"
+        text wait_reason "source_busy or budget, set when waiting"
         text error "set when failed"
         int listing_offset "where the next page starts in the source"
         int playlists_listed "how many the pages so far hold"
@@ -465,7 +478,9 @@ adapter (migration `Version20261219000001`, the adapter's own columns), for the 
 holding the moment the last block ends (`SpotifyBlock`); once it has passed the adapter no longer hands it out (it
 filters expired rows on read), and the row stays until the next block replaces it. A `sync_run` row is the `LibraryRead` aggregate;
 `sync_run_playlist` is its listing while it runs (plain SQL, `DbalLibraryReadListing`): what `SourcePlaylist` holds,
-by place, written page by page and deleted when the run ends.
+by place, written page by page and deleted when the run ends. `source_call` holds one row per call to the music source
+(`called_at`, indexed; migration `Version20261219000005`, plain SQL in `DbalSourceCalls`): the rolling 24-hour window
+of `CallBudget`, shared by `php` and `worker`; each call deletes what left the window, so it holds about a day of calls.
 
 ## Flow
 
@@ -590,8 +605,8 @@ sequenceDiagram
         Worker->>DB: the kept listing from playlists_done on
         Worker->>Worker: PlaylistIndexSync.readStep: changed playlists until the deadline
         Worker->>DB: each playlist's source_position + playlists_done after each playlist
-        alt Spotify asks to wait longer than a minute (Retry-After)
-            Worker->>DB: run waiting until resumes_at + the next ReadLibrary(runId) delayed until then (one transaction)
+        alt Spotify asks to wait longer than a minute (Retry-After), or the reads' daily budget is used
+            Worker->>DB: run waiting until resumes_at (wait_reason source_busy or budget) + the next ReadLibrary(runId) delayed until then (one transaction)
         else
             Worker->>DB: the next ReadLibrary(runId)
         end
@@ -606,7 +621,8 @@ sequenceDiagram
 ```
 
 A read Spotify asks to wait longer than a minute is not failed: it waits (`waiting`, `resumes_at`) and its next step
-comes at that moment, logged as `library_read.waiting`. A failed read is marked `failed` with `error = source_busy`
+comes at that moment, logged as `library_read.waiting`; so does a read whose daily budget is used, until enough calls
+have left the 24-hour window (`wait_reason` `budget`). A failed read is marked `failed` with `error = source_busy`
 (the source stayed busy after three waits of at most a minute) or `source_error` and logged; the message is not retried (`max_retries: 0`), "Try again" or "Refresh" queues a new one,
 which skips the playlists already read. A read the source stops because it no longer accepts her login
 (`LoginNoLongerAccepted`) is marked `failed` with `error = login_required`, without an error for Messenger; any
@@ -619,14 +635,16 @@ other `NotLoggedIn` (nobody acting) is a programming error and fails as `source_
   it went to the worker's transport). The worker logs `index.playlists_listed` per page of the listing (`offset`,
   `count`, `total` as the source says, `ms`), `library_read.step` per step (read id, user, playlists done of
   all, Liked songs), `library_read.done` (read id, user, trigger, playlists, seconds), `library_read.failed` or
-  `library_read.login_required`, `library_read.waiting` (warning: read id, user, `resumes_at`, when Spotify asks it to
-  wait longer than a minute), `library_read.gone` (info: the read was deleted while its step was queued, as the
+  `library_read.login_required`, `library_read.waiting` (warning: read id, user, `resumes_at`, `reason`: `source_busy` when
+  Spotify asks it to wait longer than a minute, `budget` when the reads' daily budget is used), `library_read.gone` (info: the read was deleted while its step was queued, as the
   purge of fake data does), and `index.source_busy` per wait inside a step; `make worker-logs` follows it.
 - The fake adapters log every call at `info` (`fake_source.insert`, `fake_player.play`), so a session shows what
   Spotify would have received. The Spotify adapter logs every call as `spotify.call` (method, path with ids and query,
   status, `duration_ms`, on a `429` or `5xx` Spotify's `retry_after` in seconds when it sends them); never a token, title
-  or name. A block logs `spotify.blocked` (`until`, `seconds`, `default`: true for the 30 s of a `429` without a wait) once, and each call it holds back `spotify.call_skipped` (`call`,
-  `blocked_until`).
+  or name. A block logs `spotify.blocked` (`until`, `seconds`, `default`: true for the 30 s of a `429` without a wait,
+  `calls_in_window`: the calls Flowkey sent in the last 24 hours, so Spotify's daily quota) once, and each call it holds back `spotify.call_skipped` (`call`,
+  `blocked_until`). A library read's call held back at the ceiling logs `read_budget.full` (`call`, `calls_in_window`,
+  `ceiling`, `room_at`).
 - Xdebug in trigger mode, on by default in dev; how to debug is in `docs/debugging.md`.
 - A problem is reproduced locally from the fixtures: `make fixtures` resets the fake source to the fixture state. On
   the VPS, `compose-deploy logs flowkey <branch>` (`main` for hers) with the request id from the error message finds
@@ -703,7 +721,9 @@ adapters, the fixture format, the host nginx config and the deploy.
    flowkey:fake-source:busy <seconds>`) answers every call as busy until then, in every process, as Spotify's block:
    a preview shows a read that waits. On the worker it can pace a read's calls as `SpotifyApi` does
    (`FAKE_SOURCE_CALL_INTERVAL_MS`, the same `CallPacer`, `Shared\Infrastructure`): 0, but 1000 in `make e2e`, whose
-   first login watches the picker fill while the read runs. Alternative: fake tables in PostgreSQL, which would mix the
+   first login watches the picker fill while the read runs. Every call counts in the daily window as Spotify's do
+   (`CallBudget`), so a read waits at the reads' ceiling on fakes too: `bin/console flowkey:read-budget:fill <seconds>`
+   fills the window up to the ceiling with calls that leave it after that long. Alternative: fake tables in PostgreSQL, which would mix the
    fake Spotify with our own index.
 3. The fixtures are loaded through the real index sync (fake source → sync 1 → index), so phase 1 already exercises
    the sync that phase 2 runs against Spotify. Alternative: SQL fixtures straight into the index, which skips that

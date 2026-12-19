@@ -17,6 +17,7 @@ final class WaitingReadsMigrationTest extends MigrationTestCase
     #[Test]
     public function a_waiting_read_is_on_its_way_and_goes_back_to_running_when_the_migration_is_taken_back(): void
     {
+        $this->migrate(WaitReasonMigrationTest::BEFORE);
         $this->insertRead('019ab0c0-4444-7000-8000-000000000001', "'waiting'", "now() + interval '1 hour'");
 
         self::assertSame(0, $this->connection()->executeStatement(<<<'SQL'
@@ -34,6 +35,7 @@ final class WaitingReadsMigrationTest extends MigrationTestCase
     #[Test]
     public function only_a_waiting_read_has_a_moment_to_go_on(): void
     {
+        $this->migrate(WaitReasonMigrationTest::BEFORE);
         foreach ([["'waiting'", 'null'], ["'running'", 'now()']] as $n => [$state, $resumesAt]) {
             try {
                 $this->insertRead(\sprintf('019ab0c0-4444-7000-8000-00000000001%d', $n), $state, $resumesAt);

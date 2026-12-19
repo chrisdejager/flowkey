@@ -302,6 +302,7 @@ describe('IndexStore', () => {
       finishedAt: null,
       error: null,
       resumesAt,
+      waitReason: 'source_busy',
     });
 
     it('asks every 2 s while a read is queued or runs', () => {

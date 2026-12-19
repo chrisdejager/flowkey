@@ -13,6 +13,7 @@
         <field name="startedAt" column="started_at" type="datetimetz_immutable" nullable="true"/>
         <field name="finishedAt" column="finished_at" type="datetimetz_immutable" nullable="true"/>
         <field name="resumesAt" column="resumes_at" type="datetimetz_immutable" nullable="true"/>
+        <field name="waitReason" column="wait_reason" type="string" enum-type="App\Library\Domain\LibraryRead\WaitReason" nullable="true"/>
         <field name="error" type="text" nullable="true"/>
         <field name="listingOffset" column="listing_offset" type="integer"/>
         <field name="playlistsListed" column="playlists_listed" type="integer"/>

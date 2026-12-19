@@ -10,9 +10,11 @@ use App\Library\Domain\LibraryRead\LibraryRead;
 use App\Library\Domain\LibraryRead\LibraryReadId;
 use App\Library\Domain\LibraryRead\LibraryReadRepository;
 use App\Library\Domain\LibraryRead\UnknownLibraryRead;
+use App\Library\Domain\LibraryRead\WaitReason;
 use App\Shared\Application\ActingUser;
 use App\Shared\Application\CommandBus;
 use App\Shared\Application\LoginNoLongerAccepted;
+use App\Shared\Application\ReadBudgetUsed;
 use App\Shared\Application\SourceBusy;
 use App\Shared\Application\Transaction;
 use Psr\Clock\ClockInterface;
@@ -31,6 +33,11 @@ use Psr\Log\LoggerInterface;
  * (CommandBus::dispatchAfter), so the worker is free meanwhile and a deploy loses nothing; the step ends quietly. The
  * step queued for then runs the read again (LibraryRead::started); a step that comes before that moment (handed out
  * again after its worker died) ends quietly with an info line, as the delayed step is on its way.
+ *
+ * A step acts for her as a library read (ActingUser::actAsLibraryRead), so its calls count against the reads' daily
+ * ceiling: at the ceiling a call is not sent (ReadBudgetUsed) and the read waits in the same way, until enough calls
+ * have left the 24-hour window, with the reason `budget`; a full budget never fails a read, also when its short waits
+ * in the step did not see room (her own calls may take it first).
  *
  * Any other failing step marks the read failed (source_busy when the source stayed busy, else source_error) and goes
  * on to Messenger, which logs it and does not retry (max_retries 0): "Refresh" queues a new read, and the sync skips
@@ -76,7 +83,7 @@ final readonly class ReadLibraryHandler
 
             return;
         }
-        $this->acting->actAs($read->userId());
+        $this->acting->actAsLibraryRead($read->userId());
 
         try {
             $read->started($this->clock->now());
@@ -125,7 +132,7 @@ final readonly class ReadLibraryHandler
 
             return;
         }
-        if ($failure instanceof SourceBusy && $failure->retryAfterSeconds > PlaylistIndexSync::MAX_WAIT_SECONDS) {
+        if ($failure instanceof ReadBudgetUsed || ($failure instanceof SourceBusy && $failure->retryAfterSeconds > PlaylistIndexSync::MAX_WAIT_SECONDS)) {
             $this->wait($read, $failure, $context);
 
             return;
@@ -154,13 +161,14 @@ final readonly class ReadLibraryHandler
     {
         $now = $this->clock->now();
         $resumesAt = $busy->retryAt ?? self::wholeSecondAfter($now, $busy->retryAfterSeconds);
-        $this->transaction->run(function () use ($read, $resumesAt, $now): void {
-            $read->waitUntil($resumesAt, $now);
+        $reason = $busy instanceof ReadBudgetUsed ? WaitReason::Budget : WaitReason::SourceBusy;
+        $this->transaction->run(function () use ($read, $resumesAt, $reason, $now): void {
+            $read->waitUntil($resumesAt, $reason, $now);
             $this->reads->save($read);
             $this->bus->dispatchAfter(new ReadLibrary($read->id()->toString()),
                 (int) ceil((float) $resumesAt->format('U.u') - (float) $now->format('U.u')));
         });
-        $this->logger->warning('library_read.waiting', $context + ['resumes_at' => $resumesAt->format(\DATE_ATOM)]);
+        $this->logger->warning('library_read.waiting', $context + ['resumes_at' => $resumesAt->format(\DATE_ATOM), 'reason' => $reason->value]);
     }
 
     /** $seconds after $now, rounded up to a whole second, as the moments a source names are. */

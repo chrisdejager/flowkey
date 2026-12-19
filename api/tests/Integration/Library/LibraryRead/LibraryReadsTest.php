@@ -79,7 +79,7 @@ final class LibraryReadsTest extends DatabaseTestCase
         // Spotify asked Flowkey to wait until long after the read last moved: neither "Refresh" nor a login queues
         // another read meanwhile; the waiting one goes on by itself.
         $this->queue('first_login');
-        $this->connection()->executeStatement("UPDATE sync_run SET state = 'waiting', started_at = date_trunc('second', now()) - interval '3 hours',
+        $this->connection()->executeStatement("UPDATE sync_run SET state = 'waiting', wait_reason = 'source_busy', started_at = date_trunc('second', now()) - interval '3 hours',
             updated_at = date_trunc('second', now()) - interval '3 hours', resumes_at = date_trunc('second', now()) - interval '9 minutes'");
         $this->queue('refresh');
         $this->queue('first_login');

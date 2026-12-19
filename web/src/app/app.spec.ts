@@ -238,6 +238,25 @@ describe('App', () => {
     }
   });
 
+  it('says in the header when a read that used its daily budget goes on', async () => {
+    const fixture = await openAs('/');
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne(FIRST_PAGE).flush({ items: [], total: 0 });
+    vi.useFakeTimers();
+    try {
+      http.expectOne('/api/index').flush({ tracks: 10083, withKeyAndBpm: 7412 });
+      await vi.advanceTimersByTimeAsync(0);
+      http.expectOne('/api/sync').flush({ state: 'waiting', playlistsDone: 550, playlistsTotal: 1540, playlistsListed: 1540, likedSongs: false,
+        finishedAt: null, error: null, resumesAt: new Date(new Date().setHours(23, 59, 0, 0)).toISOString(), waitReason: 'budget' });
+      await vi.advanceTimersByTimeAsync(0);
+      fixture.detectChanges();
+
+      expect((fixture.nativeElement as HTMLElement).querySelector('header .reading')?.textContent.trim()).toBe('Daily Spotify budget used; reading goes on at 23:59.');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('counts in the header the playlists a read has listed so far, before it reads them', async () => {
     const fixture = await openAs('/');
     const http = TestBed.inject(HttpTestingController);

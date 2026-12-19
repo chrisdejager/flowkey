@@ -7,6 +7,7 @@ namespace App\Tests\Integration\Library\Doctrine;
 use App\Library\Domain\LibraryRead\LibraryRead;
 use App\Library\Domain\LibraryRead\LibraryReadId;
 use App\Library\Domain\LibraryRead\ReadState;
+use App\Library\Domain\LibraryRead\WaitReason;
 use App\Library\Domain\LibraryRead\ReadTrigger;
 use App\Library\Domain\LibraryRead\UnknownLibraryRead;
 use App\Library\Application\Port\SourcePlaylist;
@@ -163,7 +164,7 @@ final class DoctrineLibraryReadRepositoryTest extends DatabaseTestCase
         $this->repository->add($queued);
         $read = $this->repository->get($queued->id());
         $read->started(new \DateTimeImmutable('2026-12-15T10:00:01Z'));
-        $read->waitUntil(new \DateTimeImmutable('2026-12-15T13:30:00Z'), new \DateTimeImmutable('2026-12-15T10:02:00Z'));
+        $read->waitUntil(new \DateTimeImmutable('2026-12-15T13:30:00Z'), WaitReason::Budget, new \DateTimeImmutable('2026-12-15T10:02:00Z'));
         $this->repository->save($read);
         $this->entityManager()->clear();
 
@@ -171,6 +172,7 @@ final class DoctrineLibraryReadRepositoryTest extends DatabaseTestCase
 
         self::assertSame(ReadState::Waiting, $found->state());
         self::assertEquals(new \DateTimeImmutable('2026-12-15T13:30:00Z'), $found->resumesAt());
+        self::assertSame(WaitReason::Budget, $found->waitReason());
         self::assertSame($read->id()->toString(), $this->repository->active(TestUser::id())?->id()->toString());
         self::assertFalse($this->repository->add($this->queued()), 'a "Refresh" while it waits queues nothing new');
     }

@@ -297,7 +297,7 @@ describe('PlaylistPickerComponent', () => {
 
   describe('while her library is read', () => {
     const reading = (playlistsDone: number): LibraryReadStatus => ({
-      state: 'running', playlistsDone, playlistsTotal: 47, playlistsListed: 47, likedSongs: false, finishedAt: null, error: null, resumesAt: null,
+      state: 'running', playlistsDone, playlistsTotal: 47, playlistsListed: 47, likedSongs: false, finishedAt: null, error: null, resumesAt: null, waitReason: null,
     });
 
     /** Renders under fake timers, where whenStable waits for timers that never run. */

@@ -19,6 +19,7 @@ use App\Library\Domain\Source;
 use App\Library\Domain\TrackReference;
 use App\Shared\Application\LoginNoLongerAccepted;
 use App\Shared\Application\SourceBusy;
+use App\Shared\Infrastructure\CallBudget;
 use App\Shared\Infrastructure\CallPacer;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
@@ -31,7 +32,9 @@ use Symfony\Component\Clock\NativeClock;
  * asked for it (refuseNextChange). A test can make it busy for one call (busyNext), as Spotify is when rate limited, or
  * refuse her login for one call (refuseLoginNext), as Spotify does once she removed Flowkey's access. In its busy mode
  * (FakeSourceState::$busyUntil, switched by flowkey:fake-source:busy) every call is busy until a moment, in every
- * process, as while Spotify blocks Flowkey: a preview shows a read that waits, and her actions refused meanwhile.
+ * process, as while Spotify blocks Flowkey: a preview shows a read that waits, and her actions refused meanwhile. Every
+ * call counts in the window of the source's daily quota as Spotify's calls do (CallBudget), so a library read waits at
+ * the reads' ceiling on fakes too (flowkey:read-budget:fill reaches it in a preview).
  */
 final class FakeMusicSource implements MusicSource
 {
@@ -51,6 +54,8 @@ final class FakeMusicSource implements MusicSource
          * at FAKE_SOURCE_CALL_INTERVAL_MS (0 but in `make e2e`, whose first login watches a read that takes a while).
          */
         private readonly ?CallPacer $pacer = null,
+        /** Counts every call, and holds a library read's call back at the reads' ceiling, as SpotifyApi does. */
+        private readonly ?CallBudget $budget = null,
     ) {
     }
 
@@ -78,8 +83,7 @@ final class FakeMusicSource implements MusicSource
 
     public function playlistPage(int $offset): SourcePlaylistPage
     {
-        $this->failWhenAsked();
-        $this->pacer?->pace();
+        $this->call('playlists', paced: true);
         $all = $this->store->load()->playlists;
         $playlists = array_map(static fn (FakePlaylist $playlist): SourcePlaylist => new SourcePlaylist(
             new PlaylistReference(Source::Fake, $playlist->id),
@@ -98,8 +102,7 @@ final class FakeMusicSource implements MusicSource
 
     public function items(PlaylistReference $playlist): SourceItems
     {
-        $this->failWhenAsked();
-        $this->pacer?->pace();
+        $this->call('items', paced: true);
         self::assertOwn($playlist);
         $state = $this->store->load();
         $entries = $state->playlist($playlist->externalId)->items;
@@ -119,8 +122,7 @@ final class FakeMusicSource implements MusicSource
 
     public function likedSongs(): array
     {
-        $this->failWhenAsked();
-        $this->pacer?->pace();
+        $this->call('liked songs', paced: true);
         $state = $this->store->load();
         $likedSongs = $this->tracks($state, $state->likedSongs);
 
@@ -131,7 +133,7 @@ final class FakeMusicSource implements MusicSource
 
     public function snapshotOf(PlaylistReference $playlist): SnapshotId
     {
-        $this->failWhenAsked();
+        $this->call('snapshot');
         self::assertOwn($playlist);
 
         return new SnapshotId($this->store->load()->playlist($playlist->externalId)->snapshot);
@@ -139,7 +141,7 @@ final class FakeMusicSource implements MusicSource
 
     public function insert(PlaylistReference $playlist, Position $at, TrackReference $track): SnapshotId
     {
-        $this->failWhenAsked();
+        $this->call('insert');
         self::assertOwn($playlist);
         try {
             $state = $this->store->change(function (FakeSourceState $state) use ($playlist, $at, $track): FakeSourceState {
@@ -163,7 +165,7 @@ final class FakeMusicSource implements MusicSource
 
     public function remove(PlaylistReference $playlist, Position $at, TrackReference $track, SnapshotId $expected): SnapshotId
     {
-        $this->failWhenAsked();
+        $this->call('remove');
         self::assertOwn($playlist);
         try {
             $state = $this->store->change(function (FakeSourceState $state) use ($playlist, $at, $track, $expected): FakeSourceState {
@@ -183,6 +185,20 @@ final class FakeMusicSource implements MusicSource
             'snapshot' => $snapshot]);
 
         return new SnapshotId($snapshot);
+    }
+
+    /**
+     * Before every call, in SpotifyApi's order: refused as asked, held back at the reads' ceiling, paced when it is a
+     * read's (playlists, items, Liked songs), counted.
+     */
+    private function call(string $call, bool $paced = false): void
+    {
+        $this->failWhenAsked();
+        $this->budget?->check('fake '.$call);
+        if ($paced) {
+            $this->pacer?->pace();
+        }
+        $this->budget?->called();
     }
 
     /** @throws SourceBusy once after busyNext, and on every call in its busy mode */

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Spotify;
 
 use App\Shared\Application\SourceBusy;
+use App\Shared\Infrastructure\CallBudget;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
@@ -17,13 +18,15 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  * table cache_items, made by a migration); until then SpotifyApi sends nothing (check), so Flowkey's own calls never
  * make a block longer. Once the moment has passed the pool no longer hands it out (its row stays until the next block
  * replaces it). A shorter block does not end a longer one; the read and the save are not atomic, so two 429s at the
- * same moment in php and the worker can, at worst, let the shorter win: one call too early.
+ * same moment in php and the worker can, at worst, let the shorter win: one call too early. The log line of a block says
+ * how many calls Flowkey sent in the last 24 hours (CallBudget): Spotify's quota is per 24 hours, so that is the quota.
  */
 final readonly class SpotifyBlock
 {
     public const string KEY = 'spotify_blocked_until';
 
-    public function __construct(private CacheItemPoolInterface $spotifyBlockCache, private ClockInterface $clock, private LoggerInterface $logger)
+    public function __construct(private CacheItemPoolInterface $spotifyBlockCache, private ClockInterface $clock, private LoggerInterface $logger,
+        private CallBudget $budget)
     {
     }
 
@@ -63,7 +66,8 @@ final readonly class SpotifyBlock
             return;
         }
         $this->spotifyBlockCache->save($this->spotifyBlockCache->getItem(self::KEY)->set($until)->expiresAt($until));
-        $this->logger->info('spotify.blocked', ['until' => $until->format(\DATE_ATOM), 'seconds' => $seconds, 'default' => $default]);
+        $this->logger->info('spotify.blocked', ['until' => $until->format(\DATE_ATOM), 'seconds' => $seconds, 'default' => $default,
+            'calls_in_window' => $this->budget->callsInWindow()]);
     }
 
     /** The end of the block while it lasts, else null. */

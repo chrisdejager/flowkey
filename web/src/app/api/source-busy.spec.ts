@@ -57,7 +57,7 @@ describe('limitedText', () => {
 
 describe('waitingText', () => {
   const now = new Date(2026, 11, 19, 12, 15, 0);
-  const read = (state: LibraryReadStatus['state'], resumesAt: string | null): LibraryReadStatus => ({
+  const read = (state: LibraryReadStatus['state'], resumesAt: string | null, waitReason: LibraryReadStatus['waitReason'] = state === 'waiting' ? 'source_busy' : null): LibraryReadStatus => ({
     state,
     playlistsDone: 120,
     playlistsTotal: 10000,
@@ -66,11 +66,17 @@ describe('waitingText', () => {
     finishedAt: null,
     error: null,
     resumesAt,
+    waitReason,
   });
 
   it('says until when Spotify asks a read to wait, on her clock', () => {
     expect(waitingText(read('waiting', new Date(2026, 11, 19, 14, 30, 0).toISOString()), now)).toBe('Spotify asks Flowkey to wait; reading goes on at 14:30.');
     expect(waitingText(read('waiting', new Date(2026, 11, 19, 14, 30, 1).toISOString()), now)).toBe('Spotify asks Flowkey to wait; reading goes on at 14:31.');
+  });
+
+  it('says when a read that used its daily budget goes on', () => {
+    expect(waitingText(read('waiting', new Date(2026, 11, 19, 14, 30, 1).toISOString(), 'budget'), now)).toBe('Daily Spotify budget used; reading goes on at 14:31.');
+    expect(waitingText(read('waiting', new Date(2026, 11, 20, 12, 7, 49).toISOString(), 'budget'), now)).toBe('Daily Spotify budget used; reading goes on at 12:08 on 20 Dec.');
   });
 
   it('adds the date when the read goes on another day', () => {

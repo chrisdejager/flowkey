@@ -95,14 +95,14 @@ sequenceDiagram
   Spotify named and the worker is free meanwhile. The worker's log then has, instead of `library_read.failed`:
 
   ```text
-  library_read.waiting {"read":"019b…","user":"019a…","resumes_at":"2026-12-19T13:14:57+00:00"}
+  library_read.waiting {"read":"019b…","user":"019a…","resumes_at":"2026-12-19T13:14:57+00:00","reason":"source_busy"}
   ```
 
   (a warning), and `command queued` for the next step. In the database the run says `waiting` with `resumes_at`
-  (`select state, resumes_at, updated_at from sync_run order by queued_at desc limit 1`), and its next step waits in
+  (`select state, resumes_at, wait_reason, updated_at from sync_run order by queued_at desc limit 1`), and its next step waits in
   `messenger_messages` until then (`select queue_name, available_at, delivered_at from messenger_messages`: one row,
-  `available_at` = `resumes_at`, not delivered). `GET /api/sync` gives `state: waiting` and `resumesAt`, and the header
-  says "Spotify asks Flowkey to wait; reading goes on at HH:MM." At `available_at` the worker takes the step, the run
+  `available_at` = `resumes_at`, not delivered). `GET /api/sync` gives `state: waiting`, `resumesAt` and `waitReason`, and the
+  header says "Spotify asks Flowkey to wait; reading goes on at HH:MM." (`budget`: see *The daily budget*, below) At `available_at` the worker takes the step, the run
   goes back to `running` and reads on where it stopped. A step handed out again before that moment (its worker died
   after the pause, before the step was acknowledged) logs `library_read.early_step` (info, `resumes_at`) and does
   nothing: the delayed step is on its way. "Refresh" or a login meanwhile queue nothing new. A waiting read
@@ -117,6 +117,35 @@ sequenceDiagram
   HH:MM."). Then "Refresh": the read's first call meets it and the read waits until then; `… busy 0` ends the busy mode
   early (the waiting read still goes on at its moment), and `make fixtures` resets it too. Up to 60 s a read waits
   inside the step instead, as above.
+- **The daily budget.** Spotify's quota is per 24 hours, per app (2026-12-19: blocked with `retry_after: 73503`,
+  until exactly 24 hours after the day's first call, after about 850 calls). Every call `SpotifyApi` sends counts for
+  24 hours (`CallBudget`, table `source_call`, one row per call, php's and the worker's together; a call the block
+  holds back does not count, nor the login's calls to the accounts service and its one `/v1/me`). A library read's call
+  is not sent while the window holds `SPOTIFY_READ_CEILING` (600) calls or more; her own actions, a login and a
+  playlist's refresh always go, so the rest of the quota stays free for them. A read at the ceiling logs, in the
+  worker:
+
+  ```text
+  read_budget.full {"call":"GET /v1/me/playlists","calls_in_window":600,"ceiling":600,"room_at":"2026-12-20T12:07:49+00:00"}
+  library_read.waiting {"read":"019b…","user":"019a…","resumes_at":"2026-12-20T12:07:49+00:00","reason":"budget"}
+  ```
+
+  `room_at` is when enough calls have left the window for the read to call again (with yesterday's read at a call a
+  second, room comes back a call a second too, and a read waits it out in the step). The run is `waiting` with
+  `wait_reason = 'budget'`, `GET /api/sync` gives `waitReason: budget` and the header says "Daily Spotify budget used;
+  reading goes on at HH:MM." (the date too when not today). The window in the database (`make psql`, or on the server
+  through the instance's db container): `select count(*), min(called_at), max(called_at) from source_call where
+  called_at > now() - interval '24 hours'`; the calls per hour: `select date_trunc('hour', called_at), count(*) from
+  source_call group by 1 order by 1`. **The real quota**: when Spotify blocks Flowkey, `spotify.blocked` carries
+  `calls_in_window`, the calls Flowkey sent in the 24 hours before (`grep spotify.blocked`); that is about Spotify's
+  quota, so the ceiling can be set from it (leave her actions a few hundred: 600 against about 850). **Changing the
+  ceiling on the server**: `SPOTIFY_READ_CEILING` in the repo's one `.env` (`docs/deploy.md`), then a redeploy of
+  `main`; `docker compose exec worker printenv SPOTIFY_READ_CEILING` shows the value in use. **Trying it on fakes**
+  (the fake source counts its calls the same way): `docker compose exec php bin/console flowkey:read-budget:fill 120`
+  fills the window up to the ceiling with calls that leave it two minutes from now; then "Refresh": the read waits for
+  its budget until then (over 60 s in the queue, up to 60 s inside the step) and goes on by itself. Her actions go on
+  meanwhile (they only add to the window). The filled calls leave by themselves; to undo at once: `delete from
+  source_call`.
 - **Pacing.** On the worker every call to Spotify waits until at least `SPOTIFY_CALL_INTERVAL_MS` (1000) has passed
   since the one before from that process (`CallPacer`), so the `spotify.call` lines of a read are about a second apart
   (their `duration_ms` excludes the wait); in php it is 0, so her actions are not slowed. A call the block holds back
@@ -132,7 +161,7 @@ sequenceDiagram
 
   ```text
   spotify.call {"method":"GET","path":"/v1/me/playlists?limit=50","status":429,"duration_ms":81,"reason":"QUOTA_EXCEEDED","retry_after":3600}
-  spotify.blocked {"until":"2026-12-19T13:14:57+00:00","seconds":3600,"default":false}
+  spotify.blocked {"until":"2026-12-19T13:14:57+00:00","seconds":3600,"default":false,"calls_in_window":851}
   ```
 
   Until that moment `SpotifyApi` sends no call to Spotify, from either container, not even her token's refresh: each

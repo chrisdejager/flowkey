@@ -37,10 +37,13 @@ use App\Shared\Application\ActingUser;
 use App\Shared\Application\CommandBus;
 use App\Shared\Application\LoginNoLongerAccepted;
 use App\Shared\Application\NotLoggedIn;
+use App\Shared\Application\ReadBudgetUsed;
 use App\Shared\Application\SourceBusy;
+use App\Shared\Infrastructure\CallBudget;
 use App\Shared\Infrastructure\DbalTransaction;
 use App\Tests\Integration\DatabaseTestCase;
 use App\Tests\Support\FakeSource;
+use App\Tests\Support\InMemorySourceCalls;
 use App\Tests\Support\RecordingSleeper;
 use App\Tests\Support\TestUser;
 use Doctrine\DBAL\Connection;
@@ -217,13 +220,50 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
         $this->step($this->handler(source: $busy, sleeper: $sleeper));
 
         self::assertSame([], $sleeper->slept, 'the worker does not wait it out');
-        self::assertSame(['state' => 'waiting', 'resumes_at' => '2026-12-16 11:00:00+00', 'error' => null, 'finished_at' => null], $this->waitRow());
+        self::assertSame(['state' => 'waiting', 'resumes_at' => '2026-12-16 11:00:00+00', 'wait_reason' => 'source_busy', 'error' => null, 'finished_at' => null], $this->waitRow());
         self::assertSame([3_600_000], $this->delaysQueued());
-        self::assertSame([['read' => $this->readId, 'user' => TestUser::ID, 'resumes_at' => '2026-12-16T11:00:00+00:00']],
+        self::assertSame([['read' => $this->readId, 'user' => TestUser::ID, 'resumes_at' => '2026-12-16T11:00:00+00:00', 'reason' => 'source_busy']],
             $this->logged('library_read.waiting'));
         self::assertSame('WARNING', $this->recordOf('library_read.waiting')->level->getName());
         self::assertSame([], $this->logged('library_read.failed'));
         $this->assertNobodyActs();
+    }
+
+    #[Test]
+    public function a_read_at_the_reads_ceiling_waits_for_the_budget_until_the_oldest_call_leaves_the_window(): void
+    {
+        $calls = new InMemorySourceCalls();
+        $calls->record(new \DateTimeImmutable('2026-12-15T11:00:00Z'), new \DateTimeImmutable('2026-12-15T00:00:00Z'));
+        $calls->record(new \DateTimeImmutable('2026-12-15T12:00:00Z'), new \DateTimeImmutable('2026-12-15T00:00:00Z'));
+        // The handler's acting context marks the calls as a library read's: the fake, as SpotifyApi, holds them back.
+        $budget = new CallBudget($calls, $this->service(ActingUser::class), $this->clock, new NullLogger(), 2);
+        $sleeper = new RecordingSleeper();
+
+        $this->step($this->handler(source: new FakeMusicSource($this->source, new NullLogger(), $this->clock, budget: $budget), sleeper: $sleeper));
+
+        self::assertSame([], $sleeper->slept);
+        self::assertSame(['state' => 'waiting', 'resumes_at' => '2026-12-16 11:00:00+00', 'wait_reason' => 'budget', 'error' => null, 'finished_at' => null], $this->waitRow());
+        self::assertSame([3_600_000], $this->delaysQueued());
+        self::assertSame([['read' => $this->readId, 'user' => TestUser::ID, 'resumes_at' => '2026-12-16T11:00:00+00:00', 'reason' => 'budget']],
+            $this->logged('library_read.waiting'));
+        self::assertCount(2, $calls->calls, 'no call sent');
+        $this->assertNobodyActs();
+        self::assertFalse($this->service(ActingUser::class)->readsLibrary(), 'the step forgets that it reads');
+    }
+
+    #[Test]
+    public function a_budget_still_full_after_three_short_waits_pauses_the_read_rather_than_failing_it(): void
+    {
+        // Her own calls took the room each time it came: the read waits on, it did not fail.
+        $sleeper = new RecordingSleeper();
+        $full = $this->sourceThat(items: static fn () => throw new ReadBudgetUsed(2, new \DateTimeImmutable('2026-12-16T10:00:02Z'), 'The library reads used their calls.'));
+
+        $this->step($this->handler(source: $full, sleeper: $sleeper));
+
+        self::assertSame([2, 2, 2], $sleeper->slept);
+        self::assertSame(['state' => 'waiting', 'resumes_at' => '2026-12-16 10:00:02+00', 'wait_reason' => 'budget', 'error' => null, 'finished_at' => null], $this->waitRow());
+        self::assertSame([2_000], $this->delaysQueued());
+        self::assertSame([], $this->logged('library_read.failed'));
     }
 
     #[Test]
@@ -265,7 +305,7 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
 
         $handler(new ReadLibrary($this->readId));
 
-        self::assertSame(['state' => 'waiting', 'resumes_at' => '2026-12-16 11:00:00+00', 'error' => null, 'finished_at' => null], $this->waitRow());
+        self::assertSame(['state' => 'waiting', 'resumes_at' => '2026-12-16 11:00:00+00', 'wait_reason' => 'source_busy', 'error' => null, 'finished_at' => null], $this->waitRow());
         self::assertSame([3_600_000], $this->delaysQueued(), 'one chain of steps');
         self::assertSame([['read' => $this->readId, 'user' => TestUser::ID, 'resumes_at' => '2026-12-16T11:00:00+00:00']],
             $this->logged('library_read.early_step'));
@@ -503,7 +543,7 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
     private function waitRow(): array
     {
         $run = $this->connection()->fetchAssociative(<<<'SQL'
-            SELECT state, to_char(resumes_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS"+00"') AS resumes_at, error, finished_at
+            SELECT state, to_char(resumes_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS"+00"') AS resumes_at, wait_reason, error, finished_at
             FROM sync_run
             SQL);
         self::assertIsArray($run);

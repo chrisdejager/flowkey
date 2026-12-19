@@ -23,10 +23,13 @@ use App\Library\Infrastructure\Fake\FakeSourceState;
 use App\Library\Infrastructure\Fake\FakeTrack;
 use App\Library\Infrastructure\Fake\InMemoryFakeSourceStore;
 use App\Shared\Application\LoginNoLongerAccepted;
+use App\Shared\Application\ReadBudgetUsed;
 use App\Shared\Application\SourceBusy;
 use App\Shared\Infrastructure\CallPacer;
 use App\Tests\Support\FakeSource;
+use App\Tests\Support\InMemorySourceCalls;
 use App\Tests\Support\SleepingClock;
+use App\Tests\Support\SpotifyTesting;
 use Monolog\Handler\TestHandler;
 use Monolog\Level;
 use Monolog\Logger;
@@ -84,6 +87,49 @@ final class FakeMusicSourceTest extends TestCase
         $source->insert($flowing, new Position(0), new TrackReference(Source::Fake, 't2'));
 
         self::assertEquals([1.5, 1.5], $clock->slept);
+    }
+
+    /** @param \Closure(FakeMusicSource): mixed $call */
+    #[Test]
+    #[\PHPUnit\Framework\Attributes\DataProvider('calls')]
+    public function counts_every_call_in_the_window_of_the_daily_quota_as_spotify_s_calls_count(\Closure $call): void
+    {
+        $calls = new InMemorySourceCalls();
+        $calls->record(new \DateTimeImmutable('2026-12-19T09:00:00+00:00'), new \DateTimeImmutable('2026-12-18T00:00:00+00:00'));
+        $source = new FakeMusicSource($this->store, new Logger('test', [$this->log]), $this->clock, budget: SpotifyTesting::budget($calls, $this->clock, ceiling: 1));
+
+        $call($source);
+
+        self::assertEquals([new \DateTimeImmutable('2026-12-19T09:00:00+00:00'), $this->clock->now()], $calls->calls, 'her own call goes above the ceiling');
+    }
+
+    /** @return iterable<string, array{\Closure(FakeMusicSource): mixed}> */
+    public static function readCalls(): iterable
+    {
+        yield 'playlists' => [static fn (FakeMusicSource $source): mixed => $source->playlistPage(0)];
+        yield 'items' => [static fn (FakeMusicSource $source): mixed => $source->items(self::flowing())];
+        yield 'liked songs' => [static fn (FakeMusicSource $source): mixed => $source->likedSongs()];
+    }
+
+    /** @param \Closure(FakeMusicSource): mixed $call */
+    #[Test]
+    #[\PHPUnit\Framework\Attributes\DataProvider('readCalls')]
+    public function a_library_read_s_call_at_the_ceiling_waits_for_room_and_is_not_counted(\Closure $call): void
+    {
+        $calls = new InMemorySourceCalls();
+        $calls->record(new \DateTimeImmutable('2026-12-19T09:00:00+00:00'), new \DateTimeImmutable('2026-12-18T00:00:00+00:00'));
+        $source = new FakeMusicSource($this->store, new Logger('test', [$this->log]), $this->clock,
+            budget: SpotifyTesting::budget($calls, $this->clock, libraryRead: true, ceiling: 1));
+
+        try {
+            $call($source);
+            self::fail('A read at the ceiling should wait.');
+        } catch (ReadBudgetUsed $used) {
+            self::assertEquals(new \DateTimeImmutable('2026-12-20T09:00:00+00:00'), $used->retryAt);
+        }
+
+        self::assertCount(1, $calls->calls);
+        self::assertSame([], array_values(array_filter($this->log->getRecords(), static fn ($record): bool => str_starts_with($record->message, 'fake_source.'))));
     }
 
     #[Test]

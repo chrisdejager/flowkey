@@ -28,12 +28,17 @@ export function limitedText(retryAt: Date, now: Date = new Date()): string {
 }
 
 /**
- * What the header says while Spotify asks a library read to wait: when it goes on, on her clock
- * as `limitedText` names it; null for a read that does not wait, or none (no answer yet).
+ * What the header says while a library read waits: why (Spotify asks Flowkey to wait, or the reads used their daily
+ * budget) and when it goes on, on her clock as `limitedText` names it; null for a read that does not wait, or none (no
+ * answer yet).
  */
 export function waitingText(read: LibraryReadStatus | null, now: Date = new Date()): string | null {
   const resumesAt = read?.state === 'waiting' && read.resumesAt !== null ? momentOf(read.resumesAt) : null;
-  return resumesAt === null ? null : `Spotify asks Flowkey to wait; reading goes on at ${momentText(resumesAt, now)}.`;
+  if (resumesAt === null) {
+    return null;
+  }
+  const why = read?.waitReason === 'budget' ? 'Daily Spotify budget used' : 'Spotify asks Flowkey to wait';
+  return `${why}; reading goes on at ${momentText(resumesAt, now)}.`;
 }
 
 function momentOf(iso: string): Date | null {

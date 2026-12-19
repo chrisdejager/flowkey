@@ -60,6 +60,15 @@ services:
         arguments:
             $intervalMs: '%env(int:SPOTIFY_CALL_INTERVAL_MS)%'
 
+    # Every call to the music source counts for 24 hours (table source_call, shared by php and the worker); a library
+    # read's call waits while the window holds SPOTIFY_READ_CEILING calls (600, api/.env; compose.deploy.yml takes it
+    # from the server's .env), so the rest of the daily quota stays free for her own actions. The fake source counts the
+    # same way.
+    App\Shared\Infrastructure\SourceCalls: '@App\Shared\Infrastructure\DbalSourceCalls'
+    App\Shared\Infrastructure\CallBudget:
+        arguments:
+            $readCeiling: '%env(int:SPOTIFY_READ_CEILING)%'
+
     # The fake source's own pace for a library read (FakeMusicSource): 0 but in make e2e, which sets it on the worker.
     flowkey.fake_source.pacer:
         class: App\Shared\Infrastructure\CallPacer
@@ -69,6 +78,7 @@ services:
     App\Library\Infrastructure\Fake\FakeMusicSource:
         arguments:
             $pacer: '@flowkey.fake_source.pacer'
+            $budget: '@App\Shared\Infrastructure\CallBudget'
 
     # Command handlers stay free of framework attributes; registering them for the command bus happens here.
     # Messenger reads the handled command from the type of __invoke().

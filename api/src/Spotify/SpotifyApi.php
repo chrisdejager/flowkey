@@ -9,6 +9,7 @@ use App\Account\Domain\AccessToken;
 use App\Shared\Application\LoginNoLongerAccepted;
 use App\Shared\Application\NotLoggedIn;
 use App\Shared\Application\SourceBusy;
+use App\Shared\Infrastructure\CallBudget;
 use App\Shared\Infrastructure\CallPacer;
 use Psr\Clock\ClockInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -24,7 +25,9 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  * removed Flowkey's access in her account), so she has to log in again. Another refusal is SpotifyRefused. Every
  * request waits for the interval since the one before (CallPacer: SPOTIFY_CALL_INTERVAL_MS, on the worker only), so a
  * library read never sends its calls back to back; a call the block holds back waits for nothing, and a call that
- * waited is checked against the block again.
+ * waited is checked against the block again. Every request sent counts for 24 hours (CallBudget, Spotify's quota is per
+ * day): a library read's call is not sent while those reach the reads' ceiling (ReadBudgetUsed, checked after the block,
+ * before her token), her own calls always are.
  */
 final readonly class SpotifyApi
 {
@@ -37,6 +40,7 @@ final readonly class SpotifyApi
         private SpotifyCallLog $log,
         private SpotifyBlock $block,
         private CallPacer $pacer,
+        private CallBudget $budget,
         private ClockInterface $clock,
     ) {
     }
@@ -47,7 +51,7 @@ final readonly class SpotifyApi
      *
      * @return array<string, mixed>
      *
-     * @throws SourceBusy
+     * @throws SourceBusy     ReadBudgetUsed too, for a library read's call at the ceiling
      * @throws SpotifyRefused
      * @throws NotLoggedIn
      */
@@ -132,6 +136,7 @@ final readonly class SpotifyApi
     {
         $call = $method.' '.SpotifyCallLog::pathOf(str_starts_with($path, self::BASE) ? $path : self::BASE.$path);
         $this->block->check($call);
+        $this->budget->check($call);
         $token = $this->tokens->current();
         $response = $this->requestWith($method, $path, $options, $token, $call);
         if (401 === $response->getStatusCode()) {
@@ -159,6 +164,7 @@ final readonly class SpotifyApi
         $startedAt = $this->log->start();
         $response = $this->spotifyApi->request($method, $path, $options + ['auth_bearer' => $token->value]);
         $this->log->answered($method, $response, $startedAt);
+        $this->budget->called();
         $this->block->answered($response);
 
         return $response;

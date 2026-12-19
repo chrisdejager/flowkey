@@ -227,7 +227,7 @@ export interface Me {
 export interface LibraryReadStatus {
   /**
    * A read that stalled (its worker died) comes as failed with error `stalled`: "Try again" takes it over. A read
-   * Spotify asked to wait is `waiting` until `resumesAt`, then goes on by itself.
+   * Spotify asked to wait, or one whose daily budget is used, is `waiting` until `resumesAt`, then goes on by itself.
    */
   readonly state: 'queued' | 'running' | 'waiting' | 'done' | 'failed';
   /** How many of her playlists are read: the first n of the listing. */
@@ -242,6 +242,11 @@ export interface LibraryReadStatus {
   readonly finishedAt: string | null;
   /** Why it failed: `source_error`, `source_busy`, `stalled` or `login_required` (waitsForLogin); null unless failed. */
   readonly error: string | null;
-  /** ISO 8601 in UTC: when a waiting read goes on (Spotify's Retry-After); null unless waiting. */
+  /** ISO 8601 in UTC: when a waiting read goes on (Spotify's Retry-After, or room in the reads' budget); null unless waiting. */
   readonly resumesAt: string | null;
+  /**
+   * Why a waiting read waits: Spotify asked Flowkey to wait (`source_busy`), or the reads used their share of the day's
+   * calls to Spotify (`budget`), which keeps the rest free for her own actions; null unless waiting.
+   */
+  readonly waitReason: 'source_busy' | 'budget' | null;
 }
