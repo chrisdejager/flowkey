@@ -18,8 +18,8 @@ Left, in Chris's order (2026-12-19):
 1. **After the deploy** (Chris, on `main`): read `calls_in_window` of the next `spotify.blocked` (the real quota;
    tune `SPOTIFY_READ_CEILING` in the server's shared `.env`) and check that `me/playlists` comes in her library's
    order, newest first (`docs/debugging.md`, *The daily budget*).
-2. **Made-up sample library**, needed by both of the next two: `fixtures/library-sample` is an export of her real
-   playlists (also in the history).
+2. **Made-up sample library**: done in F6 (`tools/library-sample`, `make library-sample`); her real export is still in
+   the history (4).
 3. **Demo**: `demo-flowkey.chrisdejager.nl` on fakes with the made-up library, deployed from the latest release tag
    (a release workflow; semver from `v0.1.0`, the first release once the made-up library is in), one shared demo
    reset every night; `flowkey.chrisdejager.nl` stays for invitees.
@@ -57,8 +57,8 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
   approved 2026-12-19 — [log](slices/f5-daily-budget.md)
 
 ## Follow-up F6 (made-up sample library)
-- [ ] F6. Made-up sample library — plan [07-followup-sample-library.md](07-followup-sample-library.md), approved
-  2026-12-20
+- [x] F6. Made-up sample library — plan [07-followup-sample-library.md](07-followup-sample-library.md), approved
+  2026-12-20 — [log](slices/f6-sample-library.md)
 
 ## Gate 1 inputs (Chris, 2026-12-10)
 1. Two users log in, each with their own Spotify account: Chris and her, on the `main` environment
@@ -136,6 +136,9 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - 2026-12-19 (Chris, F4 review): the picker (its list and its search hits) follows her library's order, Spotify's
   listing, as she works most with her recent sets; each read keeps every listed playlist's place
   (`playlist.source_position`), a playlist no longer listed keeps its last place.
+
+- 2026-12-20 (Chris, F6 review): an accidental match with a real artist name in the made-up sample does not matter; no
+  check for it.
 
 ## Assumptions and open questions
 - Assumption (orchestrator, F5 review, 2026-12-19, reversible): a read waiting for its daily budget goes on once the
