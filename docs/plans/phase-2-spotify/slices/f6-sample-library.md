@@ -128,9 +128,8 @@ The independent review approved F6 with three findings:
 2. **`writeFiles` removed every file it did not write**, so `node generate.mjs .` in the repository would have removed
    the Makefile and the rest. Fixed: it refuses a directory whose name is not `library-sample`, with a clear message
    (`generate.mjs` prints it and exits 2, no stack trace); a test checks the refusal leaves the files there.
-3. **`AGENTS.md`** should name `make library-sample-check` among what `make quality` includes. Not edited in this
-   slice: the file is the project's agent instructions (`CLAUDE.md` imports it), so the change waits for Chris's own
-   go-ahead. The line to add is in the report.
+3. **`AGENTS.md`** should name `make library-sample-check` among what `make quality` includes. Edited after Chris's
+   go-ahead (2026-12-20), in *Commands the skills leave to the project* and *Quality gates*.
 
 ## Deviations from the plan
 
