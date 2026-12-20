@@ -203,30 +203,6 @@ test('nothing real: no URL in any file', () => {
   for (const [name, content] of files) assert.doesNotMatch(content, /:\/\/|scdn|www\./, name);
 });
 
-// Real acts of the scene the word lists could build by accident ("Blue Stone" came out of adjective + noun once).
-const REAL_ACTS = [
-  'Blue Stone', 'Deep Forest', 'Pale Waves', 'Enigma', 'Karunesh', 'Desert Dwellers', 'Nitin Sawhney', 'Bonobo',
-  'Nils Frahm', 'Ólafur Arnalds', 'Tycho', 'Thievery Corporation', 'Beautiful Chorus', 'Ayla Nereo', 'Trevor Hall',
-  'East Forest', 'Rising Appalachia', 'Liquid Bloom', 'Slow Meadow', 'Hidden Orchestra', 'Quiet Village', 'Sacred Earth',
-  'Kalya Scintilla', 'Poranguí', 'Bluetech', 'Shpongle', 'Emancipator', 'Dirtwire', 'The Polish Ambassador',
-  'Random Rab', 'Peia', 'Mose', 'Ott', 'Moby', 'Garth Stevenson', 'Deva Premal', 'Snatam Kaur', 'Ludovico Einaudi',
-  'Hammock', 'Burning Spear', 'Nahko', 'Mamuse', 'Bliss n Eso', 'Klangkarussell', 'Acid Pauli', 'Nicola Cruz',
-  'Satori', 'Sabo', 'Be Svendsen', 'Ziggy Funk', 'Polo & Pan', 'Bob Moses', 'Gaudi', 'Nightmares on Wax', 'Zero 7',
-  'Air', 'Thomas Newman', 'Ásgeir', 'Sigur Rós', 'Hania Rani', 'Kiasmos', 'Rodrigo y Gabriela', 'Tinariwen',
-  'Mari Boine', 'Wardruna', 'Heilung', 'Tuuletar', 'Värttinä',
-].map((name) => name.toLowerCase());
-
-test('nothing real: no artist, album or playlist named after a known real act', () => {
-  const real = new Set(REAL_ACTS);
-  const names = new Set([
-    ...allRows.flatMap((row) => [
-      ...row['Artist Name(s)'].split(/(?<!\\), /), ...row['Album Artist Name(s)'].split(/(?<!\\), /), row['Album Name'],
-    ]),
-    ...manifest.map((p) => p.Name),
-  ].map((name) => name.replaceAll('\\,', ',').toLowerCase()));
-  assert.deepEqual([...names].filter((name) => real.has(name)), []);
-});
-
 test('the README states the shape it was written from', () => {
   const readme = files.get('README.md');
   assert.match(readme, /made up/i);

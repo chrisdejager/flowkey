@@ -55,7 +55,7 @@ are in `12.9.2025` and in their 2025 rhythm playlist. `Perjantaitanssit 26.9.202
 
 ## Tests
 
-`node --test` in `tools/library-sample` (23 tests, run by `make library-sample-check`), reading the files back with
+`node --test` in `tools/library-sample` (22 tests, run by `make library-sample-check`), reading the files back with
 their own RFC 4180 reader (`parse-csv.mjs`), not the writer:
 
 - determinism (two runs, same files; another seed, other files);
@@ -71,9 +71,6 @@ their own RFC 4180 reader (`parse-csv.mjs`), not the writer:
   last fifth less than the first);
 - names read back from file names, no two alike; `extra-playlists.json` exactly as `ExtraPlaylists` reads it, its
   tracks in `12_9_2025.csv`, its id no CSV; no `://`, `scdn` or `www.` in any file; the README states the shape;
-- no artist, album artist, album or playlist named, case-insensitively, after one of about 70 real acts of the scene
-  (`REAL_ACTS`: Blue Stone, Deep Forest, Pale Waves, Enigma, Karunesh, Desert Dwellers, Bonobo, Nils Frahm, Liquid
-  Bloom, Slow Meadow, Rising Appalachia, East Forest, …) (review);
 - `disk.mjs`: writes and removes, refuses a directory not named `library-sample` (and leaves its files), finds no
   difference in what it wrote, names a changed, missing and extra file, a missing directory.
 
@@ -97,8 +94,8 @@ and 7, its tracks in the export).
 Checked once against the old (real) sample before it left the tree, by a scratch script: no artist name in common,
 no Spotify id in common, and no playlist name in common except the names the plan keeps (Liked Songs, the seven set
 dates, the ten rhythm playlists; "Latin", which a word list had, is gone). Five titles and a few album names are the
-same single common words (Spiral, Echo, Ritual, Thunder, Horizon; Dawn, Clay, Bloom…): built from plain words, as the
-plan allows. That check only knows her library; real acts she never had are what the `REAL_ACTS` test is for.
+same single common words (Spiral, Echo, Ritual, Thunder, Horizon; Amber, Dawn, Clay…): built from plain words, as the
+plan allows.
 
 ## Decisions
 
@@ -115,28 +112,25 @@ plan allows. That check only knows her library; real acts she never had are what
 - **Rows added by others** follow the old sample: followed playlists by `curator1`…`3`, read-only small ones by
   `curator4`…`9`; Liked songs have no Added By.
 - **ISRCs start with `XX`**, a country code nobody has, so no made-up ISRC is a real one.
+- **Real artist names by accident don't matter** (Chris, 2026-12-20): a name built from the word lists may match a
+  real act; there is no check for it, and the word lists stay as they are.
 - **Release dates** come before the track's first Added At (a set only reuses tracks released by then), mostly to
   the day, now and then only the year or the month, as Spotify writes them.
 
-## Review fixes
+## Review findings
 
-The independent review approved F6 with three findings, fixed on this branch:
+The independent review approved F6 with three findings:
 
-1. **A real act's name.** "Blue Stone" (a real chill-out act) came out of the adjective + noun template, and "Deep
-   Forest" could (there was an album "Deep Forests"). Test first: `REAL_ACTS` in `sample.test.mjs` (red on
-   "blue stone"). Fix: `deep`, `blue`, `pale`, `liquid` and `meadow` left the word lists (they build Deep Forest,
-   Blue Stone, Pale Waves, Liquid Bloom, Slow Meadow), with a note in `words.mjs`; the curated playlist "Deep forest
-   journey" became "Old forest journey". The fixtures were regenerated: the same shape, counts and cases (the cases set
-   still `12.9.2025`, 63 of 1,895 tracks without key and BPM), some names changed.
+1. **Real acts' names.** "Blue Stone" (a real chill-out act) comes out of the adjective + noun template, and "Deep
+   Forest" can (there is an album "Deep Forests"). Left as they are, by Chris's decision above: no denylist test, no
+   change to the word lists, "Deep forest journey" stays. (A denylist and a word-list change were made and then undone
+   on that decision; the fixtures are byte for byte those of `7f2deb4`.)
 2. **`writeFiles` removed every file it did not write**, so `node generate.mjs .` in the repository would have removed
-   the Makefile and the rest. It now refuses a directory whose name is not `library-sample`, with a clear message
+   the Makefile and the rest. Fixed: it refuses a directory whose name is not `library-sample`, with a clear message
    (`generate.mjs` prints it and exits 2, no stack trace); a test checks the refusal leaves the files there.
-3. **`AGENTS.md`** should name `make library-sample-check` among what `make quality` includes. Not edited here: the
-   file is the project's agent instructions (`CLAUDE.md` imports it), and a change to it needs Chris's own go-ahead;
-   the line is in the report.
-
-After the fixes: `make fixtures` on a reset stack (159 playlists), the greyed-rows set as before (local file,
-episode and unavailable track at 2, 5 and 8, between tracks of `12.9.2025`).
+3. **`AGENTS.md`** should name `make library-sample-check` among what `make quality` includes. Not edited in this
+   slice: the file is the project's agent instructions (`CLAUDE.md` imports it), so the change waits for Chris's own
+   go-ahead. The line to add is in the report.
 
 ## Deviations from the plan
 
