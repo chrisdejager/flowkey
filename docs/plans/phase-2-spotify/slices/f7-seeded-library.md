@@ -160,4 +160,8 @@ Infection's first run marked the 15 mutants of `ReadForTestDjCommand` *skipped*:
 10 s timeout under coverage (a test seeded and read twice). The failing-read test now watches an empty transport and
 the purge test seeds an export only; see the full run below.
 
-Full run: (filled in at the end).
+Full run on `1508fba` (`make quality INFECTION_BASE=1ace283`, `make test`, `make e2e`), all green: PHPStan no
+errors; PHPUnit 1020 tests, 11740 assertions; CRAP all 785 methods below 10; Infection 121 mutants in the 7 changed
+files outside `Fake/Sample`, all killed (MSI 100%, none skipped); Behat 15 scenarios, 67 steps; `ng build` and
+`ng lint` clean; Stryker nothing to mutate (no TypeScript changed); Mermaid 21 diagrams in 57 files parse; Vitest 34
+files, 462 tests; `make e2e` 3 passed.
