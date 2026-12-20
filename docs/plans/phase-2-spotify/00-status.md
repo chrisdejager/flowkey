@@ -59,7 +59,7 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 ## Follow-up F6–F7 (made-up sample library)
 - [x] F6. Made-up sample library — plan [07-followup-sample-library.md](07-followup-sample-library.md), approved
   2026-12-20 — [log](slices/f6-sample-library.md)
-- [ ] F7. Straight in, on a made-up library made at seed time — plan
+- [ ] F7. A made-up library made at seed time, read ready — plan
   [08-followup-straight-in.md](08-followup-straight-in.md), waiting for Chris's approval (2026-12-20)
 
 ## Gate 1 inputs (Chris, 2026-12-10)
