@@ -56,6 +56,10 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - [x] F5. Daily call budget for reads — plan addition [06-followup-daily-budget.md](06-followup-daily-budget.md),
   approved 2026-12-19 — [log](slices/f5-daily-budget.md)
 
+## Follow-up F6 (made-up sample library)
+- [ ] F6. Made-up sample library — plan [07-followup-sample-library.md](07-followup-sample-library.md), waiting for
+  Chris's approval (2026-12-20)
+
 ## Gate 1 inputs (Chris, 2026-12-10)
 1. Two users log in, each with their own Spotify account: Chris and her, on the `main` environment
    (`flowkey.chrisdejager.nl`). Development Mode allows at most 5.
