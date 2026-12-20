@@ -1,8 +1,9 @@
 #!/bin/sh
 # Start of the prod image (compose.deploy.yml): migrate the database and, on the fake source (FLOWKEY_SOURCE=fake,
-# previews and the local preview), seed it from the fixtures the first time (its state lives in a volume, so her
-# inserts and removes survive a redeploy), on any other source purge the fake data, then run the command. Her library is read by the worker after she logs in,
-# not here. Idempotent: a redeploy runs only new migrations.
+# previews and the local preview), seed it with the made-up library the first time and read that for Test DJ, so the
+# demo login lands in a library that is ready (its state lives in a volume, so her inserts and removes survive a
+# redeploy), on any other source purge the fake data, then run the command. Every later read of her library is the
+# worker's. Idempotent: a redeploy runs only new migrations.
 set -eu
 if [ -z "${APP_SECRET:-}" ]; then
     # It signs the remember-me cookie. Off fakes it must come from the instance's own settings file on the server
@@ -27,8 +28,9 @@ fi
 bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration
 if [ "${FLOWKEY_SOURCE:-fake}" = "fake" ]; then
     if [ ! -f var/fake-source/state.json ]; then
-        echo "prod-entrypoint: no fake source state yet, seeding it from the fixtures"
-        bin/console flowkey:fake-source:seed ../fixtures/library-sample
+        echo "prod-entrypoint: no fake source state yet, seeding the made-up library and reading it for Test DJ"
+        bin/console flowkey:fake-source:seed
+        bin/console flowkey:fake-source:read-for-test-dj
     fi
 else
     # Off fakes the fixtures must never mix with her library: whatever the fake source left goes, every start

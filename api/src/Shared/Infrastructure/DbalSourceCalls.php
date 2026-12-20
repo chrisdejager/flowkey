@@ -46,6 +46,11 @@ final readonly class DbalSourceCalls implements SourceCalls
         return \is_string($calledAt) ? new \DateTimeImmutable($calledAt) : null;
     }
 
+    public function forgetAll(): void
+    {
+        $this->connection->executeStatement('DELETE FROM source_call');
+    }
+
     /** To the microsecond: Doctrine's datetimetz type drops them, and calls a second apart are common. */
     private static function moment(\DateTimeImmutable $at): string
     {

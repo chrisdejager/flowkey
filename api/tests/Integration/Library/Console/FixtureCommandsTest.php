@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Library\Console;
 
-use App\Library\Application\Port\OtherEntryKind;
-use App\Library\Infrastructure\Fake\FakeItem;
+use App\Account\Application\LogIn;
+use App\Account\Infrastructure\Fake\FakeIdentityProvider;
 use App\Library\Infrastructure\Fake\FakeSourceStore;
 use App\Tests\Integration\DatabaseTestCase;
 use App\Tests\Support\TestUser;
@@ -14,8 +14,9 @@ use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
- * `make fixtures` seeds the fake source from the sample export; `flowkey:library:read` reads it for a user in the
- * foreground, as the worker does.
+ * `make fixtures` seeds the fake source with the made-up library (and then reads it for Test DJ:
+ * ReadForTestDjCommandTest); the tests and make e2e seed it from the sample export; `flowkey:library:read` reads it for
+ * a user in the foreground, as the worker does.
  */
 final class FixtureCommandsTest extends DatabaseTestCase
 {
@@ -43,27 +44,38 @@ final class FixtureCommandsTest extends DatabaseTestCase
         self::assertSame(24, $this->connection()->fetchOne('SELECT count(*) FROM playlist'));
     }
 
-    /**
-     * The preview's sample: the export plus extra-playlists.json, one set with a local file, an episode and a track
-     * Spotify removed, each between tracks of the export (slice 8's greyed rows).
-     */
+    /** Without a directory: the made-up library (SampleLibrary), which make fixtures then reads for Test DJ. */
     #[Test]
-    public function seed_adds_the_extra_playlist_with_other_entries_to_the_library_sample(): void
+    public function seed_without_a_directory_holds_the_made_up_library(): void
     {
         $seed = $this->command('flowkey:fake-source:seed');
 
-        self::assertSame(0, $seed->execute(['directory' => '../fixtures/library-sample']));
-        self::assertStringContainsString('The fake source holds the 159 playlists of ../fixtures/library-sample.', self::oneLine($seed));
-        $store = self::getContainer()->get(FakeSourceStore::class);
-        self::assertInstanceOf(FakeSourceStore::class, $store);
-        $state = $store->load();
-        $friday = $state->playlist('perjantaitanssit_26_9_2025');
-        self::assertSame('Perjantaitanssit 26.9.2025', $friday->name);
-        $kinds = array_map(static fn (FakeItem $item): ?OtherEntryKind => $item->other, $friday->items);
-        self::assertSame([1 => OtherEntryKind::LocalFile, 4 => OtherEntryKind::Episode, 7 => OtherEntryKind::Unavailable], array_filter($kinds));
-        foreach (array_diff_key($friday->items, array_filter($kinds)) as $track) {
-            self::assertTrue($state->hasTrack($track->track), $track->track.' is a track of the export');
-        }
+        self::assertSame(0, $seed->execute([]));
+
+        self::assertStringContainsString('The fake source holds the 159 playlists of the made-up library.', self::oneLine($seed));
+        self::assertCount(159, $this->store()->load()->playlists);
+        self::assertSame(0, $this->connection()->fetchOne('SELECT count(*) FROM sync_run'), 'nobody has read it yet');
+    }
+
+    /** A seed starts the fake source over: what anyone read from the state before goes, and so do the fake users. */
+    #[Test]
+    public function every_seed_removes_what_was_read_from_the_fake_source_before_and_its_users(): void
+    {
+        $this->command('flowkey:fake-source:seed')->execute(['directory' => self::SAMPLE]);
+        $this->command('flowkey:library:read')->execute(['user' => TestUser::ID]);
+        $logIn = self::getContainer()->get(LogIn::class);
+        self::assertInstanceOf(LogIn::class, $logIn);
+        $logIn(FakeIdentityProvider::codeOf(FakeIdentityProvider::TEST_DJ), 'verifier');
+
+        $this->command('flowkey:fake-source:seed')->execute([]);
+
+        self::assertSame(0, $this->connection()->fetchOne('SELECT count(*) FROM playlist'));
+        self::assertSame(0, $this->connection()->fetchOne('SELECT count(*) FROM source_account'), 'Test DJ logs in for the first time again');
+
+        $this->command('flowkey:library:read')->execute(['user' => TestUser::ID]);
+        $this->command('flowkey:fake-source:seed')->execute(['directory' => self::SAMPLE]);
+
+        self::assertSame(0, $this->connection()->fetchOne('SELECT count(*) FROM playlist'));
     }
 
     #[Test]
@@ -138,6 +150,14 @@ final class FixtureCommandsTest extends DatabaseTestCase
 
         self::assertSame(1, $busy->execute(['seconds' => '-1']));
         self::assertStringContainsString('Seconds from 0 on', self::oneLine($busy));
+    }
+
+    private function store(): FakeSourceStore
+    {
+        $store = self::getContainer()->get(FakeSourceStore::class);
+        self::assertInstanceOf(FakeSourceStore::class, $store);
+
+        return $store;
     }
 
     private function command(string $name): CommandTester

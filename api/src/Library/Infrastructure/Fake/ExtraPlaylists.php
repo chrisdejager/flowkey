@@ -9,8 +9,8 @@ use App\Library\Application\Port\OtherEntryKind;
 /**
  * Playlists an Exportify export cannot hold, added after the imported ones (`flowkey:fake-source:seed`): the export
  * leaves out local files and episodes, and a track Spotify removed is no row at all. Read from extra-playlists.json in
- * the export's directory when it is there (fixtures/library-sample: one set with all three, for slice 8's greyed rows).
- * Its tracks are ids of tracks in the export, so their details, key and BPM are the import's.
+ * the export's directory when it is there (fixtures/exportify-sample has one; the made-up library, SampleLibrary, holds
+ * such a set itself). Its tracks are ids of tracks in the export, so their details, key and BPM are the import's.
  *
  * Shape: {"playlists": [{"id", "name", "editable", "items": [{"track": id} | {"other": "local_file" | "episode",
  * "name", "by"?} | {"other": "unavailable"}]}]}; every entry in playlist order.
