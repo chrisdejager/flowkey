@@ -11,5 +11,10 @@ if (dir === undefined) {
   process.exit(2);
 }
 const files = sampleFiles();
-writeFiles(dir, files);
+try {
+  writeFiles(dir, files);
+} catch (error) {
+  console.error(error.message);
+  process.exit(2);
+}
 console.log(`Wrote ${files.size} files to ${dir}.`);

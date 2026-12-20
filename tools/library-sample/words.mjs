@@ -1,6 +1,8 @@
 // Word lists for the made-up library: invented syllables for names, plain English and Finnish words for titles and
 // playlists. No real artist, title or playlist name is picked from here; a built name can still match a real one by
-// accident, so the lists leave out famous names and nothing in the sample claims to be real.
+// accident, so the lists leave out famous names and nothing in the sample claims to be real. Words that build the name
+// of a real act of the scene are left out too (deep, blue, pale, liquid, meadow: "Deep Forest", "Blue Stone", "Pale
+// Waves", "Liquid Bloom", "Slow Meadow"); sample.test.mjs checks the names against a list of real acts.
 
 // Syllables an invented name is built from (two or three of them): "Selirami", "Kova", "Anuel".
 export const SYLLABLES = [
@@ -11,7 +13,7 @@ export const SYLLABLES = [
 
 export const NOUNS = [
   'river', 'ember', 'moss', 'tide', 'cedar', 'lantern', 'salt', 'willow', 'copper', 'drift', 'echo', 'stone',
-  'feather', 'harbor', 'meadow', 'smoke', 'thunder', 'root', 'seed', 'horizon', 'dune', 'canyon', 'orchard', 'ash',
+  'feather', 'harbor', 'smoke', 'thunder', 'root', 'seed', 'horizon', 'dune', 'canyon', 'orchard', 'ash',
   'bloom', 'lake', 'fern', 'ridge', 'current', 'prayer', 'heartbeat', 'circle', 'spiral', 'mirror', 'ocean', 'dawn',
   'dusk', 'valley', 'forest', 'fire', 'rain', 'wind', 'moon', 'shadow', 'breath', 'pulse', 'wave', 'honey', 'amber',
   'jade', 'coral', 'garden', 'temple', 'threshold', 'lullaby', 'hymn', 'ritual', 'footstep', 'tremor', 'ripple',
@@ -20,9 +22,9 @@ export const NOUNS = [
 ];
 
 export const ADJECTIVES = [
-  'slow', 'golden', 'quiet', 'wild', 'soft', 'deep', 'open', 'silver', 'warm', 'endless', 'hidden', 'gentle', 'bright',
-  'low', 'hollow', 'distant', 'tender', 'restless', 'sacred', 'barefoot', 'humble', 'liquid', 'velvet', 'rising',
-  'falling', 'northern', 'burning', 'sleeping', 'waking', 'blue', 'green', 'little', 'old', 'pale', 'early', 'late',
+  'slow', 'golden', 'quiet', 'wild', 'soft', 'open', 'silver', 'warm', 'endless', 'hidden', 'gentle', 'bright',
+  'low', 'hollow', 'distant', 'tender', 'restless', 'sacred', 'barefoot', 'humble', 'velvet', 'rising',
+  'falling', 'northern', 'burning', 'sleeping', 'waking', 'green', 'little', 'old', 'early', 'late',
   'secret', 'swaying', 'dusty', 'salty', 'woven', 'spinning', 'circling', 'patient', 'brave', 'ancient', 'tiny',
 ];
 
@@ -72,7 +74,7 @@ export const KEY_MOODS = [
 
 // Names of playlists other curators made, which she follows or got shared (read-only).
 export const CURATED = [
-  'Barefoot wave', 'Sacred movement sundays', 'Night river journey', 'Organic house finds', 'Deep forest journey',
+  'Barefoot wave', 'Sacred movement sundays', 'Night river journey', 'Organic house finds', 'Old forest journey',
   'Sunday morning sanctuary', 'Handpan and voice', 'Slow motion tribal', 'Cacao ceremony vol 2', 'Breathwork waves',
   'Ecstatic warm-ups', 'Melodic downtempo', 'Nordic folk dance', 'Desert grooves',
 ];
