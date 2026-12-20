@@ -158,3 +158,6 @@ PHPUnit 1009 tests, 8695 assertions; CRAP all 705 methods below 10; Infection an
 TypeScript in `api/src` or `web/src` changed); Behat 15 scenarios, 67 steps; `ng build` and `ng lint` clean; Vitest 34
 files, 462 tests; Mermaid 21 diagrams in 55 files parse; `library-sample-check` 21 tests and the fixtures as written.
 `make e2e` not run: it seeds `fixtures/exportify-sample`, which this slice does not touch, and no flow changed.
+
+After the review: full run on `857259b` (`make quality INFECTION_BASE=6432ac6`, then `make test`), both green, the
+same counts as above with `library-sample-check` at 22 tests; `FixtureCommandsTest` 7 tests (159 playlists).
