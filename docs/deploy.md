@@ -68,12 +68,14 @@ flowchart LR
     leaves the fakes* below. Off fakes the entrypoint refuses to start without any of these. Locally neither file
     exists: the defaults of `api/.env` in the image (fakes, plain HTTP, a fixed token key for the fake source's fake
     tokens).
-- **Start of php** (`docker/php/prod-entrypoint.sh`): migrations; then, on fakes, the fake source seeded from
-  `fixtures/library-sample` (with the greyed-rows set of its `extra-playlists.json`) the first time only, and on any other source `flowkey:fake-data:purge`, every start: it
-  removes whatever the fake source left (users who only logged in on fakes with all their rows, the fake references,
-  recordings no source knows any more), so the fixtures never mix with her library; a no-op once it is gone. It reads
-  no library: the first login queues that read for the worker. So her inserts and removes survive a redeploy;
-  removing the preview resets them.
+- **Start of php** (`docker/php/prod-entrypoint.sh`): migrations; then, on fakes, the first time only (no
+  `var/fake-source/state.json` in its volume yet), the fake source seeded with the made-up library
+  (`flowkey:fake-source:seed`, made in PHP from a fixed seed: the same library on every preview) and read for Test DJ
+  in the foreground (`flowkey:fake-source:read-for-test-dj`, a few seconds, before php-fpm starts), so the demo login
+  lands in a library that is ready; on any other source `flowkey:fake-data:purge`, every start: it removes whatever
+  the fake source left (users who only logged in on fakes with all their rows, the fake references, recordings no
+  source knows any more), so the fixtures never mix with her library; a no-op once it is gone. Every later read is
+  the worker's ("Refresh"). So her inserts and removes survive a redeploy; removing the preview resets them.
 - **Before a deploy of `main`**, compose-deploy dumps the database with the `dump` service in `compose.deploy.yml`
   (`pg_dump -Fc`) to
   `/var/apps/deploy-backups/flowkey--main/`; a failed dump stops the deploy. Her labels are real work, so this is the

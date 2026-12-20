@@ -25,7 +25,7 @@ use Symfony\Component\Console\Output\BufferedOutput;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Messenger\MessageBusInterface;
-use Symfony\Component\Messenger\Transport\Receiver\ReceiverInterface;
+use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 
 /**
  * `make fixtures` after the seed: Test DJ logs in and her library is read in the foreground, as a finished read, so her
@@ -74,11 +74,13 @@ final class ReadForTestDjCommandTest extends DatabaseTestCase
         self::assertSame(0, $this->connection()->fetchOne('SELECT count(*) FROM source_account'));
     }
 
-    /** A read that does not end done (here: the read model says it failed) fails the command, and says how it ended. */
+    /**
+     * A read that does not end done (here: the read model says it failed; nothing on the queue this process watches)
+     * fails the command, and says how it ended.
+     */
     #[Test]
     public function it_fails_when_her_read_does_not_end_done(): void
     {
-        $this->command('flowkey:fake-source:seed')->execute([]);
         $failed = new LibraryReadView('failed', 3, 159, 159, false, '2026-12-20T12:00:00+00:00', 'source_error', null, null);
         $reads = new class($failed) implements LibraryReadQuery {
             public function __construct(private readonly LibraryReadView $view)
@@ -90,11 +92,9 @@ final class ReadForTestDjCommandTest extends DatabaseTestCase
                 return $this->view;
             }
         };
-        $queue = self::getContainer()->get('messenger.transport.library_reads');
         $messenger = self::getContainer()->get('command.bus');
-        self::assertInstanceOf(ReceiverInterface::class, $queue);
         self::assertInstanceOf(MessageBusInterface::class, $messenger);
-        $read = new TestDjRead(self::service(LogIn::class), self::service(CommandBus::class), $reads, $queue, $messenger, new NullLogger(), 1);
+        $read = new TestDjRead(self::service(LogIn::class), self::service(CommandBus::class), $reads, new InMemoryTransport(), $messenger, new NullLogger(), 1);
         $output = new BufferedOutput();
 
         $code = new ReadForTestDjCommand($read, self::service(SourceCalls::class), 'fake')(new SymfonyStyle(new ArrayInput([]), $output));

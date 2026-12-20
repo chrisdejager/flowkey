@@ -39,7 +39,8 @@ services:
       SPOTIFY_READ_CEILING: "${SPOTIFY_READ_CEILING:-600}"
       # A read waiting for that budget goes on once there is room for this many calls again.
       SPOTIFY_READ_RESUME_MARGIN: "${SPOTIFY_READ_RESUME_MARGIN:-50}"
-    # The entrypoint migrates and seeds before PHP-FPM listens; nginx and the worker wait for that.
+    # The entrypoint migrates and, on fakes the first time, seeds the made-up library and reads it for Test DJ (seconds)
+    # before PHP-FPM listens; nginx and the worker wait for that.
     healthcheck:
       test: ["CMD-SHELL", "php -r 'exit(@fsockopen(\"127.0.0.1\", 9000) ? 0 : 1);'"]
       # Only for starting: every 2s (start_interval) until healthy, so nginx can start; start_period covers the
@@ -58,7 +59,7 @@ services:
         condition: service_healthy
 
   # Reads her library in the background (ReadLibrary from the table messenger_messages): the first read after her
-  # first login, and "Refresh". The same image; it starts once php is healthy, so the migrations have run. A read goes
+  # first login, and "Refresh" (on fakes Test DJ's first read is the entrypoint's, before this starts). The same image; it starts once php is healthy, so the migrations have run. A read goes
   # in steps of about a minute, each its own message. A deploy stops the worker: with pcntl in the image
   # messenger:consume finishes the step it is on and stops, and the next worker carries on with the next step at once.
   # stop_grace_period covers a step (its 60 s budget and the playlist it is on) plus a wait or two for a busy Spotify

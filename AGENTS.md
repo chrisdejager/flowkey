@@ -17,7 +17,7 @@ harmonic key and BPM, sees which earlier sets a track was in, and inserts tracks
   work as they are (`docs/debugging.md`, *Claude cloud sessions*).
 - **Commands the skills leave to the project.** Tests: `make test` (narrowest: `make phpunit`, `make fe-test`, or
   the tool with a filter inside the container). Quality gates: `make quality`, which includes the docs check
-  (`make docs-check`) and the sample library check (`make library-sample-check`). End-to-end: `make e2e`, when a change touches a flow. Mutation testing on changed code compares
+  (`make docs-check`). End-to-end: `make e2e`, when a change touches a flow. Mutation testing on changed code compares
   with `INFECTION_BASE` (default `HEAD`: uncommitted changes); a slice passes its base branch:
   `make quality INFECTION_BASE=origin/<base>`.
 - **Quality gates run locally, not in CI** (2026-12-01: the free Actions minutes ran out). `quality.yml` is a manual
@@ -68,8 +68,7 @@ harmonic key and BPM, sees which earlier sets a track was in, and inserts tracks
   optimistic updates and rollback only when the product asks for it.
 - **Quality gates** (`make quality`): PHPStan at max level, PHPUnit coverage with CRAP per method (Xdebug,
   `XDEBUG_MODE=coverage`), Infection on the changed code, `make fe-quality` (strict `ng build`, `angular-eslint`
-  with typed rules, Stryker on the changed code: logic 100%, changed lines of screen components reported, incremental), `make docs-check`, `make library-sample-check` (`fixtures/library-sample` is what
-  `tools/library-sample` writes). Stryker cannot go through `ng test`, so it
+  with typed rules, Stryker on the changed code: logic 100%, changed lines of screen components reported, incremental), `make docs-check`. Stryker cannot go through `ng test`, so it
   drives plain Vitest with `@analogjs/vite-plugin-angular` (ahead-of-time compile: in JIT `viewChild()`/`input()`
   stay unset) and a setup that mirrors Angular's builder.
 - **Debugging.** Monolog to stderr with the request id on every line; a command-logging middleware (name, payload,

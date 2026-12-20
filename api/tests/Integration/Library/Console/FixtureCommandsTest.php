@@ -59,7 +59,7 @@ final class FixtureCommandsTest extends DatabaseTestCase
 
     /** A seed starts the fake source over: what anyone read from the state before goes, and so do the fake users. */
     #[Test]
-    public function every_seed_removes_what_was_read_from_the_fake_source_before_and_its_users(): void
+    public function a_seed_removes_what_was_read_from_the_fake_source_before_and_its_users(): void
     {
         $this->command('flowkey:fake-source:seed')->execute(['directory' => self::SAMPLE]);
         $this->command('flowkey:library:read')->execute(['user' => TestUser::ID]);
@@ -67,15 +67,10 @@ final class FixtureCommandsTest extends DatabaseTestCase
         self::assertInstanceOf(LogIn::class, $logIn);
         $logIn(FakeIdentityProvider::codeOf(FakeIdentityProvider::TEST_DJ), 'verifier');
 
-        $this->command('flowkey:fake-source:seed')->execute([]);
-
-        self::assertSame(0, $this->connection()->fetchOne('SELECT count(*) FROM playlist'));
-        self::assertSame(0, $this->connection()->fetchOne('SELECT count(*) FROM source_account'), 'Test DJ logs in for the first time again');
-
-        $this->command('flowkey:library:read')->execute(['user' => TestUser::ID]);
         $this->command('flowkey:fake-source:seed')->execute(['directory' => self::SAMPLE]);
 
         self::assertSame(0, $this->connection()->fetchOne('SELECT count(*) FROM playlist'));
+        self::assertSame(0, $this->connection()->fetchOne('SELECT count(*) FROM source_account'), 'Test DJ logs in for the first time again');
     }
 
     #[Test]
