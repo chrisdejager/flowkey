@@ -135,3 +135,9 @@ plan allows.
 
 Fast checks: `node --test` (21 pass), `make library-sample-check` green and red on a hand edit (a changed, a missing
 and an extra file named), `FixtureCommandsTest` (7 tests), `make docs-check`.
+
+Full run on `8dbcd1b` (`make quality INFECTION_BASE=6432ac6`, then `make test`), both green: PHPStan no errors;
+PHPUnit 1009 tests, 8695 assertions; CRAP all 705 methods below 10; Infection and Stryker nothing to mutate (no PHP or
+TypeScript in `api/src` or `web/src` changed); Behat 15 scenarios, 67 steps; `ng build` and `ng lint` clean; Vitest 34
+files, 462 tests; Mermaid 21 diagrams in 55 files parse; `library-sample-check` 21 tests and the fixtures as written.
+`make e2e` not run: it seeds `fixtures/exportify-sample`, which this slice does not touch, and no flow changed.
