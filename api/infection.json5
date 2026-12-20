@@ -3,8 +3,13 @@
     "$schema": "vendor/infection/infection/resources/schema.json",
     "source": {
         "directories": ["src"],
-        // Symfony skeleton boot code, not ours to test.
-        "excludes": ["Kernel.php"]
+        "excludes": [
+            // Symfony skeleton boot code, not ours to test.
+            "Kernel.php",
+            // The made-up library's generator: word lists and random choices give equivalent mutants, and its tests are
+            // light by decision (Chris, 2026-12-20, phase 2 F7). PHPStan max and CRAP still apply.
+            "Library/Infrastructure/Fake/Sample"
+        ]
     },
     "testFramework": "phpunit",
     "tmpDir": "var/infection/tmp",

@@ -22,5 +22,12 @@ of the phase. The whole v1 scope is in [`spec.md`](spec.md).
 
 ## Later (after v1)
 
-Drag and drop and reordering, other sources (streaming services, local files), more users, manual key/BPM entry,
+- **Other streaming services** (Chris, 2026-12-20: it will happen). The model is ready for it: a *recording* is the
+  track itself with a *source reference* per service, key, BPM and labels belong to the recording, and everything that
+  talks to a service sits behind one adapter per source (`MusicSource`, `Player`, `IdentityProvider`). What it will
+  take then: an adapter per service; choosing the source per account instead of per installation (`FLOWKEY_SOURCE`
+  today), if one installation should offer several; texts that name the source ("Log in with Spotify", "Daily
+  Spotify budget"); pacing and call budgets per service. Open: one source per installation, or several side by side.
+
+Also: drag and drop and reordering, local files as a source, more users, manual key/BPM entry,
 half/double tempo matches, a live assistant ("this plays now, I want to go to label X"), suggesting new label playlists during sync, label groups.

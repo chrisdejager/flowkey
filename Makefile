@@ -28,14 +28,16 @@ help: ## Show this list
 # Idempotent: on a fresh clone and after every pull (new packages, migrations, Dockerfile changes). Dependencies are
 # installed in throw-away containers before the stack starts, so the dev server finds node_modules. web is stopped
 # first: npm ci replaces node_modules and must not do that under a running dev server. The dev database is migrated
-# (its data stays), the test database rebuilt.
-setup: php-image ## Fresh clone or after a pull: get the php image, install dependencies, start, migrate both databases
+# (its data stays), the test database rebuilt. The fake source is seeded the first time only (no state yet), as a
+# preview's first start does: after a pull her inserts and removes stay; make fixtures starts it over.
+setup: php-image ## Fresh clone or after a pull: get the php image, install dependencies, start, migrate both databases, seed the fake source once
 	docker compose stop web
 	docker compose run --rm --no-deps php composer install --no-interaction
 	docker compose run --rm --no-deps web npm ci --no-audit --no-fund
 	docker compose run --rm --no-deps -w /tools/docs-check web npm ci --no-audit --no-fund
 	docker compose up -d --wait
 	@$(MAKE) --no-print-directory db-migrate db-test-reset
+	@test -f api/var/fake-source/state.json || $(MAKE) --no-print-directory fixtures
 
 # --wait: returns once every container runs and db passes its healthcheck, so a command right after up (a migration,
 # a test) does not hit a database that is still starting.
@@ -62,10 +64,12 @@ logs: ## Follow the logs of all containers (JSON lines from Symfony, access line
 psql: ## psql on the dev database
 	docker compose exec db psql -U flowkey flowkey
 
-# Resets the fake source to the fixture state (var/fake-source/state.json). Her library is read from it by the worker
-# after she logs in ("Log in" on the login screen, as Test DJ), and again by "Refresh" in the header.
-fixtures: ## Reset the fake source to fixtures/library-sample (log in, or Refresh, to read it)
-	docker compose exec php bin/console flowkey:fake-source:seed ../fixtures/library-sample
+# Starts the fake source over (var/fake-source/state.json, and every user, index and read of the fake source) with the
+# made-up library (App\Library\Infrastructure\Fake\Sample), then reads it for Test DJ right away, in the foreground, so
+# "Log in" on the login screen lands in a library that is ready. "Refresh" in the header reads it again.
+fixtures: ## Start the fake source over: the made-up library, already read for Test DJ (her changes, labels and reads go)
+	docker compose exec php bin/console flowkey:fake-source:seed
+	docker compose exec php bin/console flowkey:fake-source:read-for-test-dj
 
 worker-logs: ## Follow the worker's log: the library reads (docs/debugging.md)
 	docker compose logs -f worker
@@ -107,9 +111,10 @@ INFECTION := docker compose exec php php -d memory_limit=512M vendor/bin/infecti
 # The changed files are found with git on the host: the php container has no git and only sees api/. Changed = added
 # or modified since the merge base with INFECTION_BASE (committed or not), plus new files git does not track yet.
 # --with-uncovered --min-msi=100: changed code must be covered by PHPUnit too, so a new file without a test fails.
+# Left out as in infection.json5: Kernel.php and the made-up library's generator (Fake/Sample: light tests by decision).
 infection: coverage ## Mutation testing on the PHP files changed since INFECTION_BASE (default: uncommitted): every mutant must be killed
 	@files=$$( { git diff --name-only --diff-filter=AM $$(git merge-base $(INFECTION_BASE) HEAD) -- api/src; \
-		git ls-files --others --exclude-standard -- api/src; } | grep '\.php$$' | grep -v '^api/src/Kernel\.php$$' \
+		git ls-files --others --exclude-standard -- api/src; } | grep '\.php$$' | grep -v -e '^api/src/Kernel\.php$$' -e '^api/src/Library/Infrastructure/Fake/Sample/' \
 		| sed 's|^api/||' | sort -u ); \
 	if [ -z "$$files" ]; then echo "No changed PHP files in api/src since $(INFECTION_BASE): nothing to mutate."; exit 0; fi; \
 	echo "Mutating the files changed since $(INFECTION_BASE):"; echo "$$files" | sed 's/^/  /'; \

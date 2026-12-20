@@ -60,7 +60,9 @@ sequenceDiagram
   `404` `NO_ACTIVE_DEVICE`, `GET /v1/me/player/devices`, `PUT /v1/me/player/play?device_id=…` `204`.
 - Library reads run in the `worker` container (`messenger:consume library_reads`), not in php: `make worker-logs`
   follows it. A read is queued by the first login, "Refresh", or the login after a read stopped with `login_required` (`command queued` with `outcome: queued` in php's log),
-  then the worker reads it in steps of about a minute, each a `ReadLibrary` message of its own (`command handled`, and
+  then the worker reads it (one exception, on fakes: `flowkey:fake-source:read-for-test-dj` after the seed, in `make
+  fixtures` and a preview's first start, logs Test DJ in and handles her first read's steps itself, in the foreground,
+  with the same lines on its console; the worker may take a step of it meanwhile) in steps of about a minute, each a `ReadLibrary` message of its own (`command handled`, and
   `command queued` for the next step). Per step it logs `library_read.step` (`read`, `user`, `playlists_done`,
   `playlists_total`, `liked_songs`), at the end `library_read.done` (`read`, `user`, `trigger`, `playlists`, `seconds`)
   or `library_read.failed` (`read`, `user`, `trigger`, `exception`), or `library_read.login_required` (`read`,
@@ -150,7 +152,8 @@ sequenceDiagram
   fills the window up to the ceiling with calls that leave it two minutes from now; then "Refresh": the read waits for
   its budget until then, in the queue, and goes on by itself. Her actions go on meanwhile (they only add to the window).
   The filled calls leave by themselves; to undo at once, on fakes only (on `main` it would wipe the real count):
-  `delete from source_call`.
+  `delete from source_call`. `make fixtures` does that too (`flowkey:fake-source:read-for-test-dj`, on fakes only), as
+  each one reads the whole library again (about 165 calls).
 - **Pacing.** On the worker every call to Spotify waits until at least `SPOTIFY_CALL_INTERVAL_MS` (1000) has passed
   since the one before from that process (`CallPacer`), so the `spotify.call` lines of a read are about a second apart
   (their `duration_ms` excludes the wait); in php it is 0, so her actions are not slowed. A call the block holds back
@@ -212,11 +215,15 @@ normal requests and test runs pay nothing.
 
 ## Reproduce a problem locally
 
-- `make fixtures` resets the fake source to `fixtures/library-sample/` (the real-shaped sample, plus the set
-  `Perjantaitanssit 26.9.2025` from its `extra-playlists.json`, with a local file, an episode and a removed track as
-  greyed rows; tests use `fixtures/exportify-sample/`); log in (the first login reads it) or click "Refresh" to read it into the index through
-  the real sync, so every session starts from the same state. Locally, "Log in with Spotify" logs in the fake
-  identity "Test DJ" (`FLOWKEY_SOURCE=fake` in `api/.env`).
+- `make fixtures` starts the fake source over: every user, index and read of the fake source goes, the fake source
+  becomes the made-up library (`App\Library\Infrastructure\Fake\Sample`, the same library from its fixed seed every
+  time, with the set `Perjantaitanssit 26.9.2025`: a local file, an episode and a removed track as greyed rows), and
+  Test DJ's library is read right away through the real sync (`flowkey:fake-source:read-for-test-dj`: her login and
+  first read as the callback does them, the read's steps handled in the foreground from the worker's queue; its log
+  is on the console). So every session starts from the same state, and "Log in" lands in a library that is ready.
+  Locally, "Log in with Spotify" logs in the fake identity "Test DJ" (`FLOWKEY_SOURCE=fake` in `api/.env`). Tests and
+  `make e2e` seed `fixtures/exportify-sample/` instead (`flowkey:fake-source:seed ../fixtures/exportify-sample`),
+  which nobody has read yet: the first login reads it.
 - The fake source's whole state is `api/var/fake-source/state.json`, readable JSON: look at it, or edit it and run
   `docker compose exec php bin/console flowkey:library:read <user id>` to see what the sync does with a change in the
   source.
@@ -259,7 +266,9 @@ normal requests and test runs pay nothing.
 - `make quality` runs every gate, cheapest first, and stops at the first red one: PHPStan (max), CRAP < 10 per
   method, Infection (every mutant killed in the PHP files changed since `INFECTION_BASE`, by default the uncommitted ones), the frontend gates
   (`make fe-quality`; Stryker kills every mutant in changed logic files and only reports the changed lines of screen
-  components, reusing earlier results: `STRYKER_ARGS=--force` reruns all) and `make docs-check`. Reports:
+  components, reusing earlier results: `STRYKER_ARGS=--force` reruns all) and `make docs-check`. Infection leaves out
+  the made-up library's generator (`api/src/Library/Infrastructure/Fake/Sample`: word lists and random choices, light
+  tests by decision); PHPStan and CRAP do not. Reports:
   `api/var/coverage/html`, `api/var/infection/`, `web/reports/mutation/` (`screens.html` for the screens).
 
 ## Claude cloud sessions

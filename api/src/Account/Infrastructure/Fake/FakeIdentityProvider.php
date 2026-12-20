@@ -33,7 +33,13 @@ final readonly class FakeIdentityProvider implements IdentityProvider
 
     public function authorizeUrl(string $state, string $codeChallenge): string
     {
-        return '/api/auth/callback?'.http_build_query(['code' => self::CODE.self::TEST_DJ, 'state' => $state]);
+        return '/api/auth/callback?'.http_build_query(['code' => self::codeOf(self::TEST_DJ), 'state' => $state]);
+    }
+
+    /** The code the source hands the callback for the account $id: what LogIn exchanges for her tokens. */
+    public static function codeOf(string $id): string
+    {
+        return self::CODE.$id;
     }
 
     public function exchange(string $code, string $codeVerifier): Tokens

@@ -9,53 +9,29 @@ Mode: autopilot (since 2026-12-15). Slices on the session branch `claude/modest-
 needs Chris's go-ahead in a cloud session).
 
 ## Resume here
-**Next: the pull request of F2–F5 to `main`** (branch `phase-2-spotify/large-libraries`; deploy when no read runs,
-F3's *Known gaps*; after the deploy, `SPOTIFY_READ_CEILING` can be tuned in the server's shared `.env` from
-`calls_in_window` of the next `spotify.blocked`, `docs/debugging.md`, *The daily budget*). F5 done 2026-12-19: reads
-stop when all calls to Spotify in the last 24 hours reach 600 and wait for room ("Daily Spotify budget used; reading
-goes on at HH:MM."); her own actions are never held back by it. F4 done 2026-12-19: no waiting screen, she lands in the picker at once and it fills as the read goes on; the picker is paged
-and searched by the server (the first 20 and "More"); a failed read shows in the header with "Try again"; the header
-asks rarely while a read waits. F3 done 2026-12-19: a read lists her playlists once and reads on from that listing.
-F2 done 2026-12-19: pacing (1 s on the worker) and the read that waits in the queue. F1 merged into `main` (PR 31) and deployed 2026-12-19.
+Phase 2 is on `main`: slices 1–8 (PR 30), follow-up F1 (PR 31) and F2–F5 (PR 32, merged and deployed 2026-12-19):
+large libraries read in steps from one listing, pacing, reads that wait in the queue, a daily call budget for reads
+(600 in 24 hours, her own use never held back), and the app usable during a read with a paged picker in her
+library's order. Logs per slice in `slices/`.
 
-Gates 1–4 approved. Slices 1–8 done, plus the pcntl follow-up and the preview's greyed-rows playlist. Closing review
-done (2026-12-16, approve with minor findings; Chris's answers in *Decisions*) and its fixes in
-([log](slices/closing-review.md); `make quality` and `make e2e` green on `2f8a0d0`); `docs/architecture.md` now
-describes the phase's architecture. Left to close the phase:
-1. Done 2026-12-16: the full mutation run (`make infection-all`, `make fe-mutation-all`, what `quality` with
-   `full=true` adds), locally. Backend 100% MSI on `18e4074` (one mutant in `SystemSleeper` was caught only half the
-   time, its test now calls twenty times; Infection gets 512M); frontend logic 100%, screens 98.8% (reported only).
-2. PR 30 merged into `main` on 2026-12-19. Before `main` runs on Spotify, Chris: the Spotify dashboard and
-   `flowkey--main.env` (`docs/deploy.md`, *Spotify, before `main` leaves the fakes*), then a redeploy of `main`.
-3. Basic auth (checked 2026-12-19): no htpasswd on the server, so `main` **and** every preview are public (200, no
-   prompt). Chris wants it on the previews and off on `main`, but compose-deploy installs its one htpasswd per repo
-   into every instance (`bin/compose-deploy` ~274, `docs/reference.md`: "every preview and environment"). Open:
-   per-environment auth in compose-deploy (its repo, `chrisdejager/compose-deploy`), or previews stay public. Then
-   fix `docs/deploy.md` (*Basic auth*, step 4), `docs/architecture.md` (basic-auth bullet), the header of
-   `compose.deploy.yml` and `docs/external/README.md`: they still say the htpasswd exists and covers `main`.
-
-4. Chris's points after the merge (2026-12-19), not started; order: the read failure first, then the list, then
-   open source and the demo together (both need a made-up sample library):
-   - **Read failure** (cause found in the logs: Spotify blocks the whole app, `429 QUOTA_EXCEEDED`; plan for Chris's
-     APPROVED 2026-12-19, autopilot: [05-followup-large-libraries.md](05-followup-large-libraries.md), slices under
-     *Follow-up slices*): reading her library fails (fine at first, not on the refresh after it; her girlfriend's
-     ~10,000 playlists fail fast); the frontend shows a general error. Chris pastes the worker's logs from `main`.
-     Suspects: every step lists all playlists again (200 calls per step at 10,000, so Spotify answers 429), or one
-     playlist Spotify returns in an unexpected shape (`UnexpectedSpotifyAnswer`, `source_error`).
-   - **Playlist list**: always the first 20 with "More", also while searching.
-   - **Open source**: no business model, so open source. Needs: a licence (MIT or AGPL), `fixtures/library-sample`
-     replaced (an export of her real playlists, also in the history: her consent, or made-up data and a clean history),
-     a README for others (each self-hoster brings their own Spotify app: Development Mode allows 5 users), a secrets
-     scan of the history.
-   - **Demo**: a public demo on the VPS, on fakes with made-up data; `flowkey.chrisdejager.nl` stays for invitees.
-     Chris, 2026-12-19: `demo-flowkey.chrisdejager.nl`, deployed from the latest release tag (no tags exist yet: a
-     release workflow comes with it), one shared demo reset every night. Chris, 2026-12-19: semver from `v0.1.0`,
-     the first release after F4 and the made-up data.
-   - **Player sync on focus**: when the window gets focus back, read once what Spotify plays and update the bar (no
-     polling; changes the "one-way remote control" rule in AGENTS.md). Open: a track not in the library (proposal: its
-     title and artist from Spotify, "Not in your library"), and whether a known playlist opens.
-   - **Error tracking**: Sentry later (SaaS, EU), for errors in Symfony and Angular with the request id; centralised
-     logs (Loki) only if needed, per server.
+Left, in Chris's order (2026-12-19):
+1. **After the deploy** (Chris, on `main`): read `calls_in_window` of the next `spotify.blocked` (the real quota;
+   tune `SPOTIFY_READ_CEILING` in the server's shared `.env`) and check that `me/playlists` comes in her library's
+   order, newest first (`docs/debugging.md`, *The daily budget*).
+2. **Made-up sample library**: done in F6–F7, made in PHP at seed time (`App\Library\Infrastructure\Fake\Sample`,
+   fixed seed) and read for Test DJ by `make fixtures`, the first `make setup` and a preview's first start; the fake
+   login is the demo login. Her real export is still in the history (4).
+3. **Demo**: `demo-flowkey.chrisdejager.nl` on fakes with the made-up library, deployed from the latest release tag
+   (a release workflow; semver from `v0.1.0`, the first release once the made-up library is in), one shared demo
+   reset every night; `flowkey.chrisdejager.nl` stays for invitees.
+4. **Open source**: a licence (MIT or AGPL, Chris to choose), the history without her real export (her consent, or a
+   clean history), a README for others (each self-hoster brings their own Spotify app: 5 users and a daily quota per
+   app), a secrets scan of the history.
+5. **Player sync on focus**: when the window gets focus back, read once what Spotify plays and update the bar (no
+   polling; changes the "one-way remote control" rule in AGENTS.md). Open (Chris): a track not in the library
+   (proposal: title and artist from Spotify, "Not in your library"), and whether a known playlist opens.
+6. **Later**: Sentry (SaaS, EU) for errors in Symfony and Angular with the request id; basic auth for the previews
+   only (*Assumptions and open questions*).
 
 Work goes in one git worktree on a local branch (`docs/debugging.md`, *A slice in a git worktree*); the orchestrator
 fast-forwards the session branch to it. In this cloud session `pecl` answers `426` through the proxy, so a local build
@@ -80,6 +56,12 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - [x] F4. Work during the read — [log](slices/f4-work-during-the-read.md)
 - [x] F5. Daily call budget for reads — plan addition [06-followup-daily-budget.md](06-followup-daily-budget.md),
   approved 2026-12-19 — [log](slices/f5-daily-budget.md)
+
+## Follow-up F6–F7 (made-up sample library)
+- [x] F6. Made-up sample library — plan [07-followup-sample-library.md](07-followup-sample-library.md), approved
+  2026-12-20 — [log](slices/f6-sample-library.md)
+- [x] F7. A made-up library made at seed time, read ready — plan
+  [08-followup-straight-in.md](08-followup-straight-in.md), approved 2026-12-20 — [log](slices/f7-seeded-library.md)
 
 ## Gate 1 inputs (Chris, 2026-12-10)
 1. Two users log in, each with their own Spotify account: Chris and her, on the `main` environment
@@ -157,6 +139,15 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - 2026-12-19 (Chris, F4 review): the picker (its list and its search hits) follows her library's order, Spotify's
   listing, as she works most with her recent sets; each read keeps every listed playlist's place
   (`playlist.source_position`), a playlist no longer listed keeps its last place.
+
+- 2026-12-20 (Chris, F6 review): an accidental match with a real artist name in the made-up sample does not matter; no
+  check for it.
+
+- 2026-12-20 (Chris, F7): the made-up library is made by a generator at seed time, not committed CSVs; the fake login
+  stays as the demo login (no automatic login); tests on fake code can be light, `Fake/Sample` is out of Infection.
+  Built so: every seed starts the fake source over (purge first), and the read for Test DJ clears the fake source's
+  call window (fakes only).
+- 2026-12-20 (Chris): other streaming services will follow; README and roadmap say so (*Later*).
 
 ## Assumptions and open questions
 - Assumption (orchestrator, F5 review, 2026-12-19, reversible): a read waiting for its daily budget goes on once the

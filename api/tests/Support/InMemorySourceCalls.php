@@ -38,6 +38,11 @@ final class InMemorySourceCalls implements SourceCalls
         return $calls[$n - 1] ?? null;
     }
 
+    public function forgetAll(): void
+    {
+        $this->calls = [];
+    }
+
     /** @return list<\DateTimeImmutable> */
     private function since(\DateTimeImmutable $since): array
     {
