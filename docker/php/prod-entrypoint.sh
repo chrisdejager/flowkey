@@ -30,7 +30,10 @@ if [ "${FLOWKEY_SOURCE:-fake}" = "fake" ]; then
     if [ ! -f var/fake-source/state.json ]; then
         echo "prod-entrypoint: no fake source state yet, seeding the made-up library and reading it for Test DJ"
         bin/console flowkey:fake-source:seed
-        bin/console flowkey:fake-source:read-for-test-dj
+        # Not fatal: php has no restart policy, and a preview that stays down helps nobody. Without a finished read
+        # her first (demo) login reads the library, as the command's own error says.
+        bin/console flowkey:fake-source:read-for-test-dj \
+            || echo "prod-entrypoint: reading the made-up library for Test DJ failed; the demo login reads it" >&2
     fi
 else
     # Off fakes the fixtures must never mix with her library: whatever the fake source left goes, every start

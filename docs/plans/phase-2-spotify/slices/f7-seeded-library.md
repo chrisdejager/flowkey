@@ -82,9 +82,10 @@ demo login. Built in the git worktree `../flowkey-slice` on `slice/f7-seeded-lib
   On fakes every call in the window is the fake source's. The seed itself does not do it, because it runs on any source.
 - **`make setup` seeds only the first time** (no state file), as a preview's first start: after a pull her changes on
   the fake source stay; `make fixtures` starts it over.
-- **A read that does not end done fails the command** (exit 1), also in the entrypoint: on a fresh preview that is a
-  bug worth a loud start. The state is saved by then, so a restart starts without seeding, and her first login reads
-  the library (no finished read yet).
+- **A read that does not end done fails the command** (exit 1), so `make fixtures` says so. In the entrypoint that
+  failure is not fatal (after the review): it logs "prod-entrypoint: reading the made-up library for Test DJ failed;
+  the demo login reads it" and php starts, because php has no restart policy and a preview would stay down until the
+  next push. Her first login then reads the library, as there is no finished read yet.
 - **No albums in the PHP generator.** `FakeTrack` has no album, so F6's album names and album artists had nothing to go
   into; a track's release date is its own, and the second id of a recording gets a release of its own before the
   original's. The output is not byte-identical to F6's CSVs (the plan allows it); the shape and the cases hold.
@@ -139,16 +140,33 @@ then removed Test DJ and the three flows passed (first login and first read as b
 
 ## Known gaps
 
+- **`make setup` on a stack set to `FLOWKEY_SOURCE=spotify` locally** (the recipe in `docs/debugging.md`) with no
+  state file fails on its last step: the seed runs, then `read-for-test-dj` refuses. The next `make setup` passes (the
+  state file exists by then).
+- **`TestDjRead`'s in-process `Worker` has a fresh `EventDispatcher`**, without Doctrine's clearing of the entity
+  manager after each message. A read that took more than one step, split between this process and the dev worker,
+  could hit a stale `LibraryRead` and fail on an optimistic lock. Not reachable now (one step of about 3 s); the fix,
+  if it ever matters, is to add `DoctrineClearEntityManagerWorkerSubscriber` to that dispatcher.
 - **The php dev image's tag changes** (`docker/php/prod-entrypoint.sh` is in `docker/php/`, though only the prod
-  stage copies it): until CI's `dev-image.yml` has built the new tag, `make php-image` (and so `make setup`) builds it
-  locally. In this cloud session that build failed (`pecl install xdebug`: no releases reachable) and GHCR refused the
-  pull; for the by-hand `make setup` the unchanged dev image of `1ace283` was tagged with the new tag (`docker tag`),
-  which is what CI's build would give.
+  stage copies it). Not a problem: CI's `dev-image.yml` builds the new tag on push (it ran on 12-16 and 12-19). In
+  this cloud session the local build failed (`pecl install xdebug`) and GHCR refused the pull; for the by-hand
+  `make setup` the unchanged dev image of `1ace283` was tagged with the new tag (`docker tag`).
 - **Previews seeded before this merge** keep their old state until removed (plan, *Not in this slice*).
 - `make fixtures` prints the read's whole log (about 330 JSON lines) before its success line: it is the debug log of
   a read, as `flowkey:library:read` prints it.
 - A seed while a read is running (the worker container in the middle of a "Refresh") removes that read's run; its step
   then fails on a run that is gone. Only on a local stack, by hand; the next `make fixtures` is clean.
+
+## Review
+
+The independent review approved F7 with minor findings:
+
+1. **The entrypoint stopped on a failed read** (`set -e`), and php in `compose.deploy.yml` has no restart policy, so a
+   preview would stay down until the next push. Fixed: the read is not fatal there; it logs one line and php starts
+   (*Decisions*).
+2. Recorded as known gaps, no code change: (a) `make setup` with `FLOWKEY_SOURCE=spotify` and no state file fails on
+   its last step; (b) the in-process `Worker` does not clear the entity manager after a message (not reachable with a
+   one-step read); (c) the dev image tag change is not a problem, `dev-image.yml` builds it on push.
 
 ## Proof
 
