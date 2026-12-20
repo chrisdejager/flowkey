@@ -18,8 +18,9 @@ Left, in Chris's order (2026-12-19):
 1. **After the deploy** (Chris, on `main`): read `calls_in_window` of the next `spotify.blocked` (the real quota;
    tune `SPOTIFY_READ_CEILING` in the server's shared `.env`) and check that `me/playlists` comes in her library's
    order, newest first (`docs/debugging.md`, *The daily budget*).
-2. **Made-up sample library**: done in F6 (`tools/library-sample`, `make library-sample`); her real export is still in
-   the history (4).
+2. **Made-up sample library**: done in F6–F7, made in PHP at seed time (`App\Library\Infrastructure\Fake\Sample`,
+   fixed seed) and read for Test DJ by `make fixtures`, the first `make setup` and a preview's first start; the fake
+   login is the demo login. Her real export is still in the history (4).
 3. **Demo**: `demo-flowkey.chrisdejager.nl` on fakes with the made-up library, deployed from the latest release tag
    (a release workflow; semver from `v0.1.0`, the first release once the made-up library is in), one shared demo
    reset every night; `flowkey.chrisdejager.nl` stays for invitees.
@@ -59,8 +60,8 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 ## Follow-up F6–F7 (made-up sample library)
 - [x] F6. Made-up sample library — plan [07-followup-sample-library.md](07-followup-sample-library.md), approved
   2026-12-20 — [log](slices/f6-sample-library.md)
-- [ ] F7. A made-up library made at seed time, read ready — plan
-  [08-followup-straight-in.md](08-followup-straight-in.md), approved 2026-12-20
+- [x] F7. A made-up library made at seed time, read ready — plan
+  [08-followup-straight-in.md](08-followup-straight-in.md), approved 2026-12-20 — [log](slices/f7-seeded-library.md)
 
 ## Gate 1 inputs (Chris, 2026-12-10)
 1. Two users log in, each with their own Spotify account: Chris and her, on the `main` environment
@@ -141,6 +142,12 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 
 - 2026-12-20 (Chris, F6 review): an accidental match with a real artist name in the made-up sample does not matter; no
   check for it.
+
+- 2026-12-20 (Chris, F7): the made-up library is made by a generator at seed time, not committed CSVs; the fake login
+  stays as the demo login (no automatic login); tests on fake code can be light, `Fake/Sample` is out of Infection.
+  Built so: every seed starts the fake source over (purge first), and the read for Test DJ clears the fake source's
+  call window (fakes only).
+- 2026-12-20 (Chris): other streaming services will follow; README and roadmap say so (*Later*).
 
 ## Assumptions and open questions
 - Assumption (orchestrator, F5 review, 2026-12-19, reversible): a read waiting for its daily budget goes on once the
