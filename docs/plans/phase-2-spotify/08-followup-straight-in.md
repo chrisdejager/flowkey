@@ -1,6 +1,6 @@
 # Follow-up F7 — a made-up library made at seed time, read ready
 
-An addition to phase 2, after F6 ([07-followup-sample-library.md](07-followup-sample-library.md)). Chris, 2026-12-20,
+An addition to phase 2, approved by Chris on 2026-12-20, after F6 ([07-followup-sample-library.md](07-followup-sample-library.md)). Chris, 2026-12-20,
 on PR 33: a made-up library should be ready to use ("straight in, read ready"), and it should not be ~160 committed
 CSV files but be made by a generator when the stack is set up. Then (same day): no automatic login, the fake login
 stays as the demo login, nothing else to build for it; tests on fake code can be light. Short plan, then autopilot; built on the session branch
