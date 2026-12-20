@@ -29,7 +29,7 @@ flowchart LR
     subgraph fakes[fake adapters, FLOWKEY_SOURCE=fake]
         src[FakeMusicSource<br/>state in var/fake-source/]
         player[FakePlayer<br/>logs commands]
-        feat[FakeAudioFeatureProvider<br/>key/BPM from fixtures]
+        feat[FakeAudioFeatureProvider<br/>key/BPM from its state]
         idp[FakeIdentityProvider<br/>logs in Test DJ]
     end
     subgraph spotifyAdapters[Spotify adapters, FLOWKEY_SOURCE=spotify on main]
@@ -37,7 +37,8 @@ flowchart LR
         spotifyPlayer[SpotifyPlayer<br/>remote control of her app]
         spotifyIdp[SpotifyIdentityProvider<br/>PKCE login, token refresh]
     end
-    fixtures[/fixtures/<br/>made-up Exportify exports/]
+    fixtures[/fixtures/exportify-sample<br/>made-up export: tests, make e2e/]
+    sample[SampleLibrary<br/>made-up library, fixed seed]
     spotify[(Spotify Web API<br/>and accounts service)]
 
     dj -- HTTPS --> edge
@@ -56,8 +57,9 @@ flowchart LR
     worker -- MusicSource --> spotifySource
     spotifyAdapters -- HTTPS, her token --> spotify
     dj -. "login: to accounts.spotify.com and back" .-> spotify
-    fixtures --> src
-    fixtures --> feat
+    fixtures -- seed --> src
+    sample -- seed --> src
+    feat -- reads --> src
 ```
 
 - On the VPS, compose-deploy runs `main` as an **environment** at `https://flowkey.chrisdejager.nl` (what she uses,
@@ -73,12 +75,14 @@ flowchart LR
 - Deploy: CI (`prod-images.yml`) builds the prod images on a push to `main` and on every push to a pull request,
   tagged with the commit, and compose-deploy's workflow tells the server to pull them and run `compose.deploy.yml`
   (`compose-deploy deploy flowkey <branch> <sha>` over ssh); nothing is built on the server. At start the
-  php container migrates and, on fakes, seeds the fake source from the fixtures the first time only; it reads no
-  library itself, as there is no user before the first login. The worker runs the same image. The fake source's
+  php container migrates and, on fakes, the first time only, seeds the fake source with the made-up library and reads
+  it for Test DJ in the foreground (`flowkey:fake-source:seed`, then `flowkey:fake-source:read-for-test-dj`), before
+  php-fpm starts, so the demo login lands in a library that is ready. The worker runs the same image. The fake source's
   state lives in a named volume, so it survives a redeploy; removing the preview resets it. `docs/deploy.md`.
 - The library read (all her playlists and Liked songs into the index) runs in the `worker` container: the first login
   and "Refresh" queue a `ReadLibrary` message on Messenger's Doctrine transport (table `messenger_messages`, queue
-  `library_reads`), the worker consumes it. A read goes in steps of about a minute (`PlaylistIndexSync::readStep`).
+  `library_reads`), the worker consumes it (on fakes, Test DJ's read right after the seed is consumed in the foreground
+  by `flowkey:fake-source:read-for-test-dj`, from the same queue). A read goes in steps of about a minute (`PlaylistIndexSync::readStep`).
   It lists her playlists **once**, a page of 50 per call (`MusicSource::playlistPage`), over as many steps as that
   takes: each page is kept with the run (`sync_run_playlist`, through `LibraryReadListing`) together with the run's
   `listing_offset` (where the next page starts) and `playlists_listed`, in one transaction that reads the run afresh
@@ -233,7 +237,9 @@ adapter also asks `Account`'s `AccessTokens` for the acting user's `AccessToken`
 not depend on each other, only their UI layers compose (the architecture test checks it). The security layer (`Account\UI\Security`) sets the acting
 user from the session on every request (`ActingUserSubscriber`); the worker sets it per run (`ReadLibraryHandler`).
 After a login, `CallbackAuthenticator` dispatches `Library`'s `QueueLibraryRead`: UI code may use any context's
-commands. Playback's UI reads only `Library`'s queries (`PlayController` reads a playlist's source reference with
+commands. On fakes `ReadForTestDjCommand` (`Account\UI\Console`, right after the seed) does the same for Test DJ, then
+handles her read's steps from the worker's queue in the foreground (`TestDjRead`, Messenger's `Worker`), watching
+`Library`'s `LibraryReadQuery` until it is finished. Playback's UI reads only `Library`'s queries (`PlayController` reads a playlist's source reference with
 `PlaylistsQuery`, with `CurrentUser` and `PlaylistId`).
 
 ## Endpoints
@@ -651,7 +657,8 @@ other `NotLoggedIn` (nobody acting) is a programming error and fails as `source_
   `blocked_until`). A library read's call held back at the ceiling logs `read_budget.full` (`call`, `calls_in_window`,
   `ceiling`, `room_at`); a count that failed `read_budget.count_failed` (warning).
 - Xdebug in trigger mode, on by default in dev; how to debug is in `docs/debugging.md`.
-- A problem is reproduced locally from the fixtures: `make fixtures` resets the fake source to the fixture state. On
+- A problem is reproduced locally on the made-up library: `make fixtures` starts the fake source over with it (the same
+  library from its fixed seed every time) and reads it for Test DJ. On
   the VPS, `compose-deploy logs flowkey <branch>` (`main` for hers) with the request id from the error message finds
   the request.
 
@@ -670,8 +677,9 @@ remember-me cookie, `SPOTIFY_CLIENT_ID`, `SPOTIFY_REDIRECT_URI`, and `TOKEN_ENCR
 `TOKEN_ENCRYPTION_CURRENT_KEY_ID`, the keys that seal her tokens; off fakes the entrypoint refuses to start without
 them); previews run on fakes, where the entrypoint makes an `APP_SECRET` when there is none and `api/.env`'s fixed
 token key seals the fake tokens. Off fakes every start purges the fake source's data
-(`flowkey:fake-data:purge`). Her Exportify export stays outside the repo: `fixtures/` holds made-up exports only,
-`exportify-sample` written by hand and `library-sample` by `tools/library-sample` (`make library-sample`).
+(`flowkey:fake-data:purge`). Her Exportify export stays outside the repo: `fixtures/` holds one made-up export,
+`exportify-sample`, written by hand; the made-up library is made in PHP when the fake source is seeded
+(`App\Library\Infrastructure\Fake\Sample`).
 
 The Spotify adapter for `Playback` (phase 2) maps Spotify's `404 NO_ACTIVE_DEVICE` to the port's `NoActiveDevice`.
 

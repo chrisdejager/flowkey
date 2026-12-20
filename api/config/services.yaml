@@ -81,6 +81,19 @@ services:
         arguments:
             $intervalMs: '%env(int:FAKE_SOURCE_CALL_INTERVAL_MS)%'
 
+    # Right after the seed, Test DJ's library is read, only on the fake source (flowkey:fake-source:read-for-test-dj),
+    # in the foreground from the worker's queue (TestDjRead), for 5 minutes at most.
+    App\Account\UI\Console\ReadForTestDjCommand:
+        arguments:
+            $source: '%env(FLOWKEY_SOURCE)%'
+    App\Account\UI\Console\TestDjRead:
+        arguments:
+            $queue: '@messenger.transport.library_reads'
+            $messenger: '@command.bus'
+            # Messenger's channel, as messenger:consume logs (left out of the dev log, config/packages/monolog.yaml).
+            $logger: '@monolog.logger.messenger'
+            $timeLimitSeconds: 300
+
     App\Library\Infrastructure\Fake\FakeMusicSource:
         arguments:
             $pacer: '@flowkey.fake_source.pacer'

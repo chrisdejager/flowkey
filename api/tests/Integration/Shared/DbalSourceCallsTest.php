@@ -43,6 +43,17 @@ final class DbalSourceCallsTest extends DatabaseTestCase
     }
 
     #[Test]
+    public function forget_all_forgets_every_call(): void
+    {
+        $calls = $this->calls();
+        $calls->record(self::at('10:00'), self::at('00:00'), 3);
+
+        $calls->forgetAll();
+
+        self::assertSame(0, $calls->countSince(self::at('00:00')));
+    }
+
+    #[Test]
     public function a_record_that_fails_inside_her_command_s_transaction_leaves_that_transaction_usable(): void
     {
         // CallBudget::called logs a failed count and goes on; the command's own transaction must still commit.

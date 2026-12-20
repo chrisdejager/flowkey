@@ -41,7 +41,8 @@ COPY --from=app api/config /app/config
 COPY --from=app api/migrations /app/migrations
 COPY --from=app api/public /app/public
 COPY --from=app api/src /app/src
-# Next to /app, as in compose.yaml: the seed reads ../fixtures/library-sample (tests use exportify-sample).
+# Next to /app, as in compose.yaml: make e2e seeds the preview with ../fixtures/exportify-sample (a preview's own
+# first start seeds the made-up library, which the seed makes in PHP).
 COPY --from=app fixtures /fixtures
 COPY prod-entrypoint.sh /usr/local/bin/prod-entrypoint.sh
 COPY php-fpm.d/zz-ondemand.conf /usr/local/etc/php-fpm.d/zz-ondemand.conf

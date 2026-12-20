@@ -18,4 +18,7 @@ interface SourceCalls
 
     /** When the $n-th newest call after $since was sent (1: the newest); null when fewer were. */
     public function newestSince(\DateTimeImmutable $since, int $n): ?\DateTimeImmutable;
+
+    /** Forgets every call: the fake source starts over (flowkey:fake-source:seed), its calls too. */
+    public function forgetAll(): void;
 }

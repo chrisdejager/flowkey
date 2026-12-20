@@ -1,9 +1,0 @@
-{
-  "name": "flowkey-library-sample",
-  "private": true,
-  "description": "make library-sample: writes fixtures/library-sample, a made-up DJ library in Exportify's format; no dependencies",
-  "type": "module",
-  "scripts": {
-    "test": "node --test"
-  }
-}
