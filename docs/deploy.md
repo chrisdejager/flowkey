@@ -72,7 +72,7 @@ flowchart LR
   `var/fake-source/state.json` in its volume yet), the fake source seeded with the made-up library
   (`flowkey:fake-source:seed`, made in PHP from a fixed seed: the same library on every preview) and read for Test DJ
   in the foreground (`flowkey:fake-source:read-for-test-dj`, a few seconds, before php-fpm starts), so the demo login
-  lands in a library that is ready; on any other source `flowkey:fake-data:purge`, every start: it removes whatever
+  lands in a library that is ready (a failed read logs one line and php starts anyway: the demo login then reads it); on any other source `flowkey:fake-data:purge`, every start: it removes whatever
   the fake source left (users who only logged in on fakes with all their rows, the fake references, recordings no
   source knows any more), so the fixtures never mix with her library; a no-op once it is gone. Every later read is
   the worker's ("Refresh"). So her inserts and removes survive a redeploy; removing the preview resets them.
