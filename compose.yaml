@@ -84,9 +84,11 @@ services:
       - "${FLOWKEY_WEB_PORT:-4300}:4200"
     volumes:
       - ./web:/app
-      # tools/docs-check runs in this container too (make docs-check), with docs/ read-only.
+      # tools/docs-check and tools/library-sample run in this container too (make docs-check, make library-sample),
+      # with docs/ read-only; library-sample writes fixtures/library-sample.
       - ./tools:/tools
       - ./docs:/docs:ro
+      - ./fixtures:/fixtures
     depends_on:
       - nginx
 

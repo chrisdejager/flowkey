@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 .PHONY: help setup up down sh logs psql php-image fixtures test phpunit behat phpstan coverage crap infection infection-all \
-	quality audit db-migrate db-test-reset docs-check worker-logs fe-sh fe-test fe-build fe-lint fe-mutation fe-mutation-all fe-quality \
+	quality audit db-migrate db-test-reset docs-check library-sample library-sample-check worker-logs fe-sh fe-test fe-build fe-lint fe-mutation fe-mutation-all fe-quality \
 	preview-images preview e2e
 
 # Containers run as the host user, so the files they create are yours.
@@ -123,8 +123,16 @@ infection-all: coverage ## Mutation testing on all of api/src (run now and then;
 docs-check: ## Check that every Mermaid diagram in docs/ parses with Mermaid's own parser
 	docker compose run --rm --no-deps -w /tools/docs-check web sh -c "node --test --test-reporter=dot && node check.mjs /docs"
 
+# The made-up sample library (tools/library-sample, plain Node without packages), run in the web container, which
+# mounts tools/ and fixtures/. The output is committed: the seed, the previews and make fixtures read it.
+library-sample: ## Regenerate fixtures/library-sample, the made-up sample library, with tools/library-sample
+	docker compose run --rm --no-deps -w /tools/library-sample web node generate.mjs /fixtures/library-sample
+
+library-sample-check: ## Check that fixtures/library-sample is what tools/library-sample writes (and run its tests)
+	docker compose run --rm --no-deps -w /tools/library-sample web sh -c "node --test --test-reporter=dot && node check.mjs /fixtures/library-sample"
+
 # Cheapest first; make stops at the first red gate.
-quality: phpstan crap infection behat fe-quality docs-check ## Every quality gate: backend (PHPStan max, CRAP < 10, MSI 100 on changed files, Behat), frontend (fe-quality), Mermaid parses
+quality: phpstan crap infection behat fe-quality docs-check library-sample-check ## Every quality gate: backend (PHPStan max, CRAP < 10, MSI 100 on changed files, Behat), frontend (fe-quality), Mermaid parses, sample library up to date
 
 # Not part of quality: it needs the internet and can turn red without a change of ours. Reads only the lock files, so
 # it runs in throw-away containers and needs no running stack. Both always run, so one report shows everything.

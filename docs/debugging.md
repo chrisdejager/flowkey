@@ -212,9 +212,9 @@ normal requests and test runs pay nothing.
 
 ## Reproduce a problem locally
 
-- `make fixtures` resets the fake source to `fixtures/library-sample/` (the real-shaped sample, plus the set
-  `Perjantaitanssit 26.9.2025` from its `extra-playlists.json`, with a local file, an episode and a removed track as
-  greyed rows; tests use `fixtures/exportify-sample/`); log in (the first login reads it) or click "Refresh" to read it into the index through
+- `make fixtures` resets the fake source to `fixtures/library-sample/` (the made-up, real-shaped sample that
+  `make library-sample` writes, plus the set `Perjantaitanssit 26.9.2025` from its `extra-playlists.json`, with a
+  local file, an episode and a removed track as greyed rows; tests use `fixtures/exportify-sample/`); log in (the first login reads it) or click "Refresh" to read it into the index through
   the real sync, so every session starts from the same state. Locally, "Log in with Spotify" logs in the fake
   identity "Test DJ" (`FLOWKEY_SOURCE=fake` in `api/.env`).
 - The fake source's whole state is `api/var/fake-source/state.json`, readable JSON: look at it, or edit it and run
@@ -259,7 +259,8 @@ normal requests and test runs pay nothing.
 - `make quality` runs every gate, cheapest first, and stops at the first red one: PHPStan (max), CRAP < 10 per
   method, Infection (every mutant killed in the PHP files changed since `INFECTION_BASE`, by default the uncommitted ones), the frontend gates
   (`make fe-quality`; Stryker kills every mutant in changed logic files and only reports the changed lines of screen
-  components, reusing earlier results: `STRYKER_ARGS=--force` reruns all) and `make docs-check`. Reports:
+  components, reusing earlier results: `STRYKER_ARGS=--force` reruns all), `make docs-check` and
+  `make library-sample-check` (the committed sample library is what its generator writes). Reports:
   `api/var/coverage/html`, `api/var/infection/`, `web/reports/mutation/` (`screens.html` for the screens).
 
 ## Claude cloud sessions
@@ -273,8 +274,9 @@ and CI never run it. On every start and resume it:
 - writes two git-ignored files: `compose.override.yaml` (the proxy's CA bundle in the `php` and `web` containers,
   for Composer and npm) and `local.mk`, which the Makefile includes when present: `UID`/`GID` 1000 and
   `BUILD_CA_CERTS`;
-- gives `api/`, `web/` and `tools/` to uid 1000, because the containers run as that uid: as root they would ignore
-  file permissions, and two `StoresTest` cases need a directory they cannot write to;
+- gives `api/`, `web/`, `tools/` and `fixtures/` to uid 1000, because the containers run as that uid (and
+  `make library-sample` writes `fixtures/library-sample`): as root they would ignore file permissions, and two
+  `StoresTest` cases need a directory they cannot write to;
 - runs `make setup`.
 
 `BUILD_CA_CERTS` is not cloud-specific: any machine behind a TLS-intercepting proxy can set it (in `local.mk` or on
@@ -298,7 +300,7 @@ green next to the running main stack.
 ```bash
 git worktree add -b slice/<nn>-<name> ../flowkey-slice HEAD
 cp local.mk compose.override.yaml ../flowkey-slice/
-cd ../flowkey-slice && chown -R 1000:1000 api web tools
+cd ../flowkey-slice && chown -R 1000:1000 api web tools fixtures
 FLOWKEY_HTTP_PORT=8081 FLOWKEY_WEB_PORT=4301 make setup
 ```
 

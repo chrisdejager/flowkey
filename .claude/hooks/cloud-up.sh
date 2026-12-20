@@ -29,10 +29,11 @@ fi
 
 # The session runs as root, and so would the containers (the Makefile runs them as the host user). Root ignores file
 # permissions, and two StoresTest cases need a directory it cannot write to; so the containers run as uid 1000 here
-# (local.mk below), and the directories they write in (vendor/, var/, node_modules/, caches, reports) belong to that
-# uid. The top-level directory stays root's: git refuses a repository owned by another user.
+# (local.mk below), and the directories they write in (vendor/, var/, node_modules/, caches, reports, the generated
+# fixtures/library-sample) belong to that uid. The top-level directory stays root's: git refuses a repository owned by
+# another user.
 UID_IN_CLOUD=1000
-chown -R "$UID_IN_CLOUD:$UID_IN_CLOUD" api web tools
+chown -R "$UID_IN_CLOUD:$UID_IN_CLOUD" api web tools fixtures
 
 # Containers reach the package registries (Packagist, npm) through the session's TLS-intercepting proxy, so they must
 # trust its CA. The bundle (the usual roots plus the proxy's) goes into the dev containers through

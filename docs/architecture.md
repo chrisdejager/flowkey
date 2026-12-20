@@ -37,7 +37,7 @@ flowchart LR
         spotifyPlayer[SpotifyPlayer<br/>remote control of her app]
         spotifyIdp[SpotifyIdentityProvider<br/>PKCE login, token refresh]
     end
-    fixtures[/fixtures/<br/>from her Exportify export/]
+    fixtures[/fixtures/<br/>made-up Exportify exports/]
     spotify[(Spotify Web API<br/>and accounts service)]
 
     dj -- HTTPS --> edge
@@ -670,8 +670,8 @@ remember-me cookie, `SPOTIFY_CLIENT_ID`, `SPOTIFY_REDIRECT_URI`, and `TOKEN_ENCR
 `TOKEN_ENCRYPTION_CURRENT_KEY_ID`, the keys that seal her tokens; off fakes the entrypoint refuses to start without
 them); previews run on fakes, where the entrypoint makes an `APP_SECRET` when there is none and `api/.env`'s fixed
 token key seals the fake tokens. Off fakes every start purges the fake source's data
-(`flowkey:fake-data:purge`). Her Exportify export stays outside the repo;
-a converter turns a chosen subset into `fixtures/`.
+(`flowkey:fake-data:purge`). Her Exportify export stays outside the repo: `fixtures/` holds made-up exports only,
+`exportify-sample` written by hand and `library-sample` by `tools/library-sample` (`make library-sample`).
 
 The Spotify adapter for `Playback` (phase 2) maps Spotify's `404 NO_ACTIVE_DEVICE` to the port's `NoActiveDevice`.
 
