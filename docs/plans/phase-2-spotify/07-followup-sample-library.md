@@ -1,6 +1,6 @@
 # Follow-up F6 — a made-up sample library
 
-An addition to phase 2 (*Resume here*, 2, in `00-status.md`): `fixtures/library-sample` is a subset of the DJ's real
+An addition to phase 2, approved by Chris on 2026-12-20 (*Resume here*, 2, in `00-status.md`): `fixtures/library-sample` is a subset of the DJ's real
 Exportify export (real titles, artists, albums, album art, her playlist names). The demo and the open-source release
 need a library that is nobody's. Chris, 2026-12-20: fully fictional, from a committed generator, the same shape as now,
 a short plan and then autopilot. Built as slice F6.
