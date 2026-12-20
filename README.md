@@ -4,6 +4,9 @@ A set-building companion for Ecstatic Dance DJs. Open a Spotify playlist, pick a
 from your Liked songs and playlists that fit by harmonic key (Camelot) and BPM — or shows the earlier sets the track was in, with
 what came before and after. Insert a track with one click; the change lands in Spotify immediately.
 
+Spotify is the first music source; other streaming services will follow. Flowkey's model does not depend on one
+service: a track, its key, BPM and labels are its own, and each service gets an adapter of its own.
+
 - What it does: [`docs/spec.md`](docs/spec.md)
 - Where it is going: [`docs/roadmap.md`](docs/roadmap.md)
 - How we work on it: [`AGENTS.md`](AGENTS.md)
