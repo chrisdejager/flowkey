@@ -22,7 +22,7 @@ Left, in Chris's order (2026-12-19):
    fixed seed) and read for Test DJ by `make fixtures`, the first `make setup` and a preview's first start; the fake
    login is the demo login. Her real export is still in the history (4).
 3. **Demo**: plan F8–F9 [09-followup-demo.md](09-followup-demo.md), waiting for Chris's approval and his answers
-   under *Open for Chris*. `demo-flowkey.chrisdejager.nl` on fakes with the made-up library, deployed from the latest release tag
+   under *Open for Chris* (basic auth, the reset time). `demo-flowkey.chrisdejager.nl` on fakes with the made-up library, deployed from the latest release tag
    (a release workflow; semver from `v0.1.0`, the first release once the made-up library is in), one shared demo
    reset every night; `flowkey.chrisdejager.nl` stays for invitees.
 4. **Open source**: a licence (MIT or AGPL, Chris to choose), the history without her real export (her consent, or a
@@ -154,6 +154,8 @@ Plan [09-followup-demo.md](09-followup-demo.md), not yet approved.
   Built so: every seed starts the fake source over (purge first), and the read for Test DJ clears the fake source's
   call window (fakes only).
 - 2026-12-20 (Chris): other streaming services will follow; README and roadmap say so (*Later*).
+- 2026-12-21 (Chris, F8–F9 plan): `symfony/scheduler` is the one way Flowkey runs scheduled tasks, in the worker:
+  the demo's nightly reset first, phase 3's nightly sync next. Not cron on the host or supercronic in the image.
 
 ## Assumptions and open questions
 - Assumption (orchestrator, F5 review, 2026-12-19, reversible): a read waiting for its daily budget goes on once the

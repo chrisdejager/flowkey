@@ -37,14 +37,19 @@ built on the session branch after F7.
 
   It refuses to run on any source other than `fake`. It runs locally too, for a check by hand. Next to the purge in
   `App\Shared\Infrastructure\FakeData`.
-- **Every night**: `symfony/scheduler` 8.1 (a **new dependency**, approved with this plan). One schedule, `demo`,
+- **Every night**: `symfony/scheduler` 8.1, a **new dependency** (Chris, 2026-12-21). It is **the one way Flowkey
+  runs scheduled tasks**, and the demo reset is the first. Later tasks come in the same way: phase 3's nightly sync
+  dispatches `ReadLibrary` from a schedule, `main` only. One schedule, `demo`,
   with one recurring message, `ResetDemo`, at `0 4 * * *` Europe/Helsinki; its handler runs the reset. The schedule is
   empty unless `FLOWKEY_DEMO=true`, so `main` and the previews never reset. The worker consumes it next to its reads
   (`messenger:consume library_reads scheduler_demo`). There is one worker, so a reset never runs at the same time as a
   read. The schedule is stateful (a cache pool), so a run missed while the worker restarts runs when it starts again.
+  Each instance turns tasks on through its environment, and the schedule's tests show which run where.
   Alternatives considered:
   - A cron line on the host: app-specific config on the server, against compose-deploy's rule that apps configure
-    nothing there except their config directory.
+    nothing there except their config directory, and it runs beside the worker's reads.
+  - supercronic in the php image, as a `cron` service: an extra container on every instance (`compose.deploy.yml` is
+    shared), and whether a task runs on an instance would be decided inside each command.
   - A service that sleeps until 04:00: it runs at the same time as the worker's reads.
 - **Banner**: `GET /api/me` gets `demo` (true when `FLOWKEY_DEMO=true`); the frontend shows the demo text from item 4
   when it is true and the test-data text otherwise.
@@ -74,8 +79,8 @@ built on the session branch after F7.
   row give the same state.
 - **PHPUnit, the schedule** (light, Chris on fake code): empty without `FLOWKEY_DEMO`, one `ResetDemo` at `0 4 * * *`
   Europe/Helsinki with it.
-- **PHPUnit, a read queued for Test DJ before a reset**: handled without an error once the reset has removed its user
-  and run, and it does not bring the old state back.
+- **PHPUnit, a read queued for Test DJ before a reset**: dropped as `library_read.gone` once the reset has removed
+  its run, as the worker already does for a deleted read; it does not bring the old state back.
 - **API test**: `GET /api/me` answers `demo: true` with `FLOWKEY_DEMO=true`, `false` without.
 - **Component test**: the demo banner text with `demo`, the test-data text without. Stryker covers it.
 - **`make e2e`**: unchanged.
@@ -99,13 +104,11 @@ built on the session branch after F7.
 
 ## Least confident
 
-1. `symfony/scheduler` in the worker, rather than a cron line on the host. It costs a new dependency. In return the
-   reset can't run at the same time as a read, and the server needs no configuration for flowkey.
-2. A compose-deploy environment with no git branch behind it (`demo`). This works because the server does not check
+1. A compose-deploy environment with no git branch behind it (`demo`). This works because the server does not check
    branches. The catch is the rule above: no git branch may be named `demo`.
-3. Reads waiting in the queue during a reset: whether the read's handler already drops a message whose run is gone,
-   or the reset must clear the fake source's waiting messages.
-4. A tag pushed right after a merge, before `prod-images.yml` has built that commit, fails the release. Re-run the job
+2. The schedule's state across a deploy: the cache pool lives in the worker container, which a deploy replaces. A
+   deploy at 04:00 could then skip that night's reset; the next night resets as usual.
+3. A tag pushed right after a merge, before `prod-images.yml` has built that commit, fails the release. Re-run the job
    once the images exist.
 
 ## Open for Chris
@@ -117,7 +120,6 @@ built on the session branch after F7.
    - **(b):** an `htpasswd` per environment in compose-deploy (a change there, a v2.x release). The demo and `main` are
      public, the previews stay behind the password.
 2. The reset at 04:00 Finnish time.
-3. `symfony/scheduler` as a new dependency (least confident, 1).
 
 ## Not in these slices
 
