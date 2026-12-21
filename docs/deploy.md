@@ -254,6 +254,56 @@ plan F8–F9. A tag on a pull request's head commit works too, as its images exi
 `main`. Version tags on the images and the version in the app come with open source
 (`docs/plans/phase-2-spotify/00-status.md`, *Resume here*).
 
+## A clean history for the public repository
+
+Once, before Flowkey goes public (plan O1–O4, `docs/plans/phase-2-spotify/10-followup-open-source.md`, way (b)): the
+old history holds her real Spotify export (`fixtures/library-sample`, from phase 1 slice 12 until F6), and GitHub
+keeps every closed pull request's commits reachable by sha, so rewriting this repository is not enough. The public
+repository gets a rewritten history instead, under the same name; this one becomes the private archive. The checks
+behind it (secrets, licences, where her data is) are in `docs/plans/phase-2-spotify/slices/o3-checks.md`.
+
+1. **Merge first.** Everything that should be public is on `main` on GitHub; only `main` goes to the new repository.
+2. **Rewrite**, on your own machine, into a new directory outside any checkout (needs git 2.36 or newer and python3;
+   it installs git-filter-repo in a throwaway venv, never pushes, and leaves the clone without a remote):
+
+   ```bash
+   tools/clean-history.sh git@github.com:chrisdejager/flowkey.git ~/flowkey-clean
+   ```
+
+   It drops `fixtures/library-sample` from every commit, then checks that no path of it is left and that none of her
+   Spotify ids and playlist names is in any file, file name or commit message, and prints the commit count and size
+   before and after. It stops with an error if anything is left.
+3. **Rename** this repository: Settings → *Repository name* `flowkey-archive` → **Rename**. It stays private, with
+   its pull requests. GitHub redirects the old name until step 4 creates a repository with it; from then on the old
+   URL is the new repository, so every existing clone's `origin` points there: clone again (or `git remote set-url
+   origin git@github.com:chrisdejager/flowkey-archive.git` in a clone that should keep the old history).
+4. **Create** a new private repository `chrisdejager/flowkey`, empty: no README, licence or `.gitignore`. Set the merge
+   button as in the archive (merge commits; git-workflow never squashes).
+5. **Variables and secret**, before the first push, which runs `prod-images.yml` and deploys `main` (*Once: server
+   and repository* above, the same values): `gh variable set PREVIEW_SSH_HOST`, `gh variable set
+   PREVIEW_SSH_KNOWN_HOSTS` and `gh secret set PREVIEW_SSH_KEY`, each with `-R chrisdejager/flowkey`. Or in the web:
+   Settings → *Secrets and variables* → *Actions*, tabs *Variables* and *Secrets*.
+6. **Package access**: the packages stay linked to the archive, so for each of `flowkey-php`, `flowkey-prod-php` and
+   `flowkey-prod-nginx`: your profile → *Packages* → the package → *Package settings* → *Manage Actions access* →
+   **Add repository** `flowkey`, role **Write** (the workflows push images).
+7. **Push** `main` only:
+
+   ```bash
+   cd ~/flowkey-clean
+   git remote add origin git@github.com:chrisdejager/flowkey.git
+   git push origin main
+   ```
+
+   The tag `v0.1.0` stays in the archive: its rewritten commit has no prod images, so `release.yml` would fail on it.
+   The first release of the public repository is `v0.2.0`. If the account has no Actions minutes left, the push's
+   `prod-images.yml` waits until the repository is public: then run it by hand (Actions → prod-images → Run
+   workflow, on `main`).
+8. **Packages public**, each of the three: *Package settings* → *Danger Zone* → **Change visibility** → *Public*. This
+   cannot be undone.
+9. **Repository public**: Settings → *Danger Zone* → **Change visibility** → *Public*.
+
+Commit shas change, so old links to commits and pull requests are in the archive.
+
 ## On the server
 
 `compose-deploy list`, `compose-deploy logs flowkey main` (grep for the request id from an error message),
