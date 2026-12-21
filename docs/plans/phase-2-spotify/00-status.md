@@ -21,7 +21,8 @@ Left, in Chris's order (2026-12-19):
 2. **Made-up sample library**: done in F6–F7, made in PHP at seed time (`App\Library\Infrastructure\Fake\Sample`,
    fixed seed) and read for Test DJ by `make fixtures`, the first `make setup` and a preview's first start; the fake
    login is the demo login. Her real export is still in the history (4).
-3. **Demo**: `demo-flowkey.chrisdejager.nl` on fakes with the made-up library, deployed from the latest release tag
+3. **Demo**: plan F8–F9 [09-followup-demo.md](09-followup-demo.md), waiting for Chris's approval and his answers
+   under *Open for Chris*. `demo-flowkey.chrisdejager.nl` on fakes with the made-up library, deployed from the latest release tag
    (a release workflow; semver from `v0.1.0`, the first release once the made-up library is in), one shared demo
    reset every night; `flowkey.chrisdejager.nl` stays for invitees.
 4. **Open source**: a licence (MIT or AGPL, Chris to choose), the history without her real export (her consent, or a
@@ -62,6 +63,11 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
   2026-12-20 — [log](slices/f6-sample-library.md)
 - [x] F7. A made-up library made at seed time, read ready — plan
   [08-followup-straight-in.md](08-followup-straight-in.md), approved 2026-12-20 — [log](slices/f7-seeded-library.md)
+
+## Follow-up F8–F9 (the demo)
+Plan [09-followup-demo.md](09-followup-demo.md), not yet approved.
+- [ ] F8. Demo instance with a nightly reset
+- [ ] F9. Release and deploy of the demo
 
 ## Gate 1 inputs (Chris, 2026-12-10)
 1. Two users log in, each with their own Spotify account: Chris and her, on the `main` environment
