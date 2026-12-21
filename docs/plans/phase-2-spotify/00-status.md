@@ -21,7 +21,12 @@ Left, in Chris's order (2026-12-19):
 2. **Made-up sample library**: done in F6–F7, made in PHP at seed time (`App\Library\Infrastructure\Fake\Sample`,
    fixed seed) and read for Test DJ by `make fixtures`, the first `make setup` and a preview's first start; the fake
    login is the demo login. Her real export is still in the history (4).
-3. **Demo**: plan F8–F9 [09-followup-demo.md](09-followup-demo.md), approved 2026-12-21; built in autopilot. `demo-flowkey.chrisdejager.nl` on fakes with the made-up library, deployed from the latest release tag
+3. **Demo**: plan F8–F9 [09-followup-demo.md](09-followup-demo.md), approved 2026-12-21; built in autopilot. F8 is
+   done ([log](slices/f8-demo-reset.md)): with `FLOWKEY_DEMO=true` the demo banner, and the reset every night at 04:00
+   Finnish time from the schedule `demo` in the worker (symfony/scheduler) or by hand (`flowkey:demo:reset`); no basic
+   auth anywhere (`docs/deploy.md`). **Next: F9**, the release workflow and its deploy of the demo, then Chris's steps
+   on the server (plan, *Then Chris, once*: the `environments` line, `flowkey--demo.env`, `rm` the `htpasswd`, DNS and
+   certificate, the tag `v0.1.0`). `demo-flowkey.chrisdejager.nl` on fakes with the made-up library, deployed from the latest release tag
    (a release workflow; semver from `v0.1.0`, the first release once the made-up library is in), one shared demo
    reset every night; `flowkey.chrisdejager.nl` stays for invitees.
 4. **Open source**: a licence (MIT or AGPL, Chris to choose), the history without her real export (her consent, or a
@@ -64,7 +69,7 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 
 ## Follow-up F8–F9 (the demo)
 Plan [09-followup-demo.md](09-followup-demo.md), approved 2026-12-21.
-- [ ] F8. Demo instance with a nightly reset
+- [x] F8. Demo instance with a nightly reset — [log](slices/f8-demo-reset.md)
 - [ ] F9. Release and deploy of the demo
 
 ## Gate 1 inputs (Chris, 2026-12-10)

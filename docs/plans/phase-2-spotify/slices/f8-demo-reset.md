@@ -154,14 +154,42 @@ library, which goes back to its seeded state every night. Built in the git workt
 - **A visitor's reset is not announced**: whoever has the demo open at 04:00 Finnish time gets a 401 on their next
   action and lands on the login screen (plan, *Product* 3).
 
+## Review
+
+The independent review approved F8 and found nothing serious; it judged the four deviations sound. Fixed after it
+(`69ccaca`):
+
+1. `DemoScheduleTest` showed only the schedule's settings. It now drives Symfony's `MessageGenerator` with a
+   `MockClock`, one generator per start of the worker, all sharing one pool. A first start resets nothing; 04:00 in
+   Helsinki resets once; a restart just after resets nothing; three nights down give one reset at the next start; on
+   the night summer time starts the reset is at 01:00 UTC.
+2. The header of `messenger.yaml` now says `ResetDemo` from `scheduler_demo` is handled in the worker too.
+3. The pace of the nightly reset is in `TestDjRead`'s docblock, in `deploy.md` (*The demo*) and in *Known gaps*.
+4. The exception is named in the architecture test's docblock and in `architecture.md`: the fake-data tooling (the
+   seed, like `FakeDataPurge`) may be used across contexts from a UI layer. This covers `DemoReset` using `Library`'s
+   `FakeSourceSeed`.
+
+The first full run then stopped at `make fe-mutation`: the only changed logic file was `web/src/app/api/types.ts`
+(interfaces, 0 mutants), Vitest found no related test, and Stryker refused a dry run with no tests. Fixed in
+`ce949e1`: `allowEmpty: true` in `web/tools/stryker/stryker.config.mjs`. A logic file with mutants and no tests still
+fails the 100% threshold, because its mutants count as NoCoverage.
+
 ## Proof
 
-Fast checks:
-- PHPUnit on the new and touched tests (`DailyAt`, `DemoSchedule`, `DemoScheduleWiring`, `DemoResetCommand`,
-  `DemoReset`, `MeTest`, `FixtureCommands`, `ReadForTestDj`, `TestDjRead`, the architecture test, `FakeDataPurge`,
-  `LoginTest`): green.
-- PHPStan max: no errors. Behat: 15 scenarios.
-- Infection on the 8 changed PHP files: 42 mutants, all killed, none skipped.
-- `make fe-test` (463 tests), `make fe-lint`, `make fe-build`, `make docs-check` (21 diagrams): green.
+Fast checks during the build:
+- PHPUnit on the new and touched tests: green.
+- PHPStan: no errors. Behat: green.
+- Infection on the changed PHP files: 42 mutants, all killed, none skipped.
+- `make fe-test`, `fe-lint`, `fe-build`, `docs-check`: green.
 
-Full run: after the review.
+Full run on `ce949e1` (`make quality INFECTION_BASE=claude/modest-davinci-uerrrt`, `make test`, `make e2e`), all green:
+- PHPStan: no errors.
+- PHPUnit: 1048 tests, 11923 assertions.
+- CRAP: all 799 methods below 10.
+- Infection: 52 mutants in the 11 changed files, all killed, none skipped (MSI 100%).
+- Behat: 15 scenarios, 67 steps.
+- `ng build` and `ng lint` clean. Vitest: 34 files, 463 tests.
+- Stryker: logic `api/types.ts` has no mutants; the screen component `app.ts:17-19` (template lines) has none either
+  ("n/a").
+- Mermaid: 21 diagrams in 59 files parse.
+- `make e2e`: 3 passed.
