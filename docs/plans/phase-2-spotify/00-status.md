@@ -21,8 +21,7 @@ Left, in Chris's order (2026-12-19):
 2. **Made-up sample library**: done in F6–F7, made in PHP at seed time (`App\Library\Infrastructure\Fake\Sample`,
    fixed seed) and read for Test DJ by `make fixtures`, the first `make setup` and a preview's first start; the fake
    login is the demo login. Her real export is still in the history (4).
-3. **Demo**: plan F8–F9 [09-followup-demo.md](09-followup-demo.md), waiting for Chris's approval and his answers
-   under *Open for Chris* (basic auth, the reset time). `demo-flowkey.chrisdejager.nl` on fakes with the made-up library, deployed from the latest release tag
+3. **Demo**: plan F8–F9 [09-followup-demo.md](09-followup-demo.md), approved 2026-12-21; built in autopilot. `demo-flowkey.chrisdejager.nl` on fakes with the made-up library, deployed from the latest release tag
    (a release workflow; semver from `v0.1.0`, the first release once the made-up library is in), one shared demo
    reset every night; `flowkey.chrisdejager.nl` stays for invitees.
 4. **Open source**: a licence (MIT or AGPL, Chris to choose), the history without her real export (her consent, or a
@@ -31,8 +30,7 @@ Left, in Chris's order (2026-12-19):
 5. **Player sync on focus**: when the window gets focus back, read once what Spotify plays and update the bar (no
    polling; changes the "one-way remote control" rule in AGENTS.md). Open (Chris): a track not in the library
    (proposal: title and artist from Spotify, "Not in your library"), and whether a known playlist opens.
-6. **Later**: Sentry (SaaS, EU) for errors in Symfony and Angular with the request id; basic auth for the previews
-   only (*Assumptions and open questions*).
+6. **Later**: Sentry (SaaS, EU) for errors in Symfony and Angular with the request id.
 
 Work goes in one git worktree on a local branch (`docs/debugging.md`, *A slice in a git worktree*); the orchestrator
 fast-forwards the session branch to it. In this cloud session `pecl` answers `426` through the proxy, so a local build
@@ -65,7 +63,7 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
   [08-followup-straight-in.md](08-followup-straight-in.md), approved 2026-12-20 — [log](slices/f7-seeded-library.md)
 
 ## Follow-up F8–F9 (the demo)
-Plan [09-followup-demo.md](09-followup-demo.md), not yet approved.
+Plan [09-followup-demo.md](09-followup-demo.md), approved 2026-12-21.
 - [ ] F8. Demo instance with a nightly reset
 - [ ] F9. Release and deploy of the demo
 
@@ -156,6 +154,9 @@ Plan [09-followup-demo.md](09-followup-demo.md), not yet approved.
 - 2026-12-20 (Chris): other streaming services will follow; README and roadmap say so (*Later*).
 - 2026-12-21 (Chris, F8–F9 plan): `symfony/scheduler` is the one way Flowkey runs scheduled tasks, in the worker:
   the demo's nightly reset first, phase 3's nightly sync next. Not cron on the host or supercronic in the image.
+- 2026-12-21 (Chris, F8–F9 plan): the `htpasswd` goes: the demo, `main` and the previews are all public (the previews
+  run on fakes like the demo, `main` has the Spotify login and the tester list); Chris removes the file on the server.
+  The demo resets at 04:00 Finnish time (Europe/Helsinki).
 
 ## Assumptions and open questions
 - Assumption (orchestrator, F5 review, 2026-12-19, reversible): a read waiting for its daily budget goes on once the
@@ -163,4 +164,4 @@ Plan [09-followup-demo.md](09-followup-demo.md), not yet approved.
   read started (items, Liked songs) finishes past the ceiling, only its first page is checked. Why: room coming back a
   call at a time made a list restart from page 1 on every try and never finish. Overshoot: at most one list, well
   inside the room above the ceiling.
-- Open (Chris): basic auth for the previews only — per-environment auth in compose-deploy, or previews stay public (*Resume here*, 3).
+- Closed 2026-12-21 (Chris): basic auth for the previews only. No basic auth anywhere (*Decisions*).
