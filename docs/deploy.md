@@ -161,6 +161,11 @@ run on any source other than `fake`. The schedule keeps its last run in the work
 worker restarted runs when it starts again; a deploy replaces the worker and its cache, so a deploy at 04:00 can skip
 that night's reset (the next night resets as usual).
 
+The nightly reset reads the made-up library in the worker, so the worker's pace for the fake source applies to it:
+keep `FAKE_SOURCE_CALL_INTERVAL_MS` at 0 (unset) in the shared `.env` on the server. An instance file cannot turn it
+off, as `environment:` overrides `env_file`. At 1000 ms the read of about 165 calls passes the reset's time limit of
+300 s: the worker logs `DemoResetFailed` and then finishes the read anyway.
+
 ### Spotify, before `main` leaves the fakes
 
 `main` runs on Spotify from phase 2 on. Before the first deploy of `main` with `FLOWKEY_SOURCE=spotify`, Chris:

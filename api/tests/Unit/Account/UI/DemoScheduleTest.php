@@ -9,7 +9,9 @@ use App\Account\UI\Schedule\ResetDemo;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Scheduler\Generator\MessageContext;
+use Symfony\Component\Scheduler\Generator\MessageGenerator;
 
 /**
  * The schedule `demo`, which the worker consumes (scheduler_demo): on the demo (FLOWKEY_DEMO=true) the reset every
@@ -38,16 +40,29 @@ final class DemoScheduleTest extends TestCase
         self::assertEquals([new ResetDemo()], [...$messages[0]->getMessages($context)]);
     }
 
-    /** A reset missed while the worker was down runs when it starts again, once however many nights it missed. */
+    /**
+     * The worker remembers the last run in the schedule's state (a cache pool), so a restart does not reset again, and a
+     * reset missed while the worker was down runs when it starts again, once however many nights it missed. Each start is
+     * a new generator, as each messenger:consume is; they share the pool.
+     */
     #[Test]
     public function it_remembers_its_last_run_and_catches_up_once(): void
     {
         $state = new ArrayAdapter();
+        $resets = static function (string $at) use ($state): int {
+            $generator = new MessageGenerator(new DemoSchedule(true, $state), 'demo', new MockClock(new \DateTimeImmutable($at)));
 
-        foreach ([false, true] as $demo) {
-            $schedule = new DemoSchedule($demo, $state)->getSchedule();
-            self::assertSame($state, $schedule->getState());
-            self::assertTrue($schedule->shouldProcessOnlyLastMissedRun());
-        }
+            return iterator_count($generator->getMessages());
+        };
+
+        self::assertSame(0, $resets('2026-12-21T10:00:00+00:00'), 'the first start: nothing due yet');
+        self::assertSame(0, $resets('2026-12-22T01:59:00+00:00'));
+        self::assertSame(1, $resets('2026-12-22T02:00:00+00:00'), '04:00 in Helsinki');
+        self::assertSame(0, $resets('2026-12-22T02:00:30+00:00'), 'a restart just after does not reset again');
+        self::assertSame(1, $resets('2026-12-25T12:00:00+00:00'), 'down for three nights: one reset when it starts');
+        self::assertSame(0, $resets('2026-12-25T13:00:00+00:00'));
+        self::assertSame(1, $resets('2027-03-27T02:00:00+00:00'));
+        self::assertSame(0, $resets('2027-03-28T00:59:00+00:00'));
+        self::assertSame(1, $resets('2027-03-28T01:00:00+00:00'), 'the night summer time starts: 04:00 is 01:00 UTC');
     }
 }

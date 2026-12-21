@@ -253,7 +253,9 @@ After a login, `CallbackAuthenticator` dispatches `Library`'s `QueueLibraryRead`
 commands. On fakes `ReadForTestDjCommand` (`Account\UI\Console`, right after the seed) does the same for Test DJ, then
 handles her read's steps from the worker's queue in the foreground (`TestDjRead`, Messenger's `Worker`), watching
 `Library`'s `LibraryReadQuery` until it is finished; the demo's reset (`DemoReset`, next to it) seeds the fake
-source first. Playback's UI reads only `Library`'s queries (`PlayController` reads a playlist's source reference with
+source first. That seed (`Library`'s `FakeSourceSeed`) is the one place a UI layer uses another context's
+infrastructure, on purpose: the fake-data tooling (the seed, like `FakeDataPurge`) is an operation on the fake source
+and the database, not a use case, so a UI layer may use it across contexts. Playback's UI reads only `Library`'s queries (`PlayController` reads a playlist's source reference with
 `PlaylistsQuery`, with `CurrentUser` and `PlaylistId`).
 
 ## Endpoints

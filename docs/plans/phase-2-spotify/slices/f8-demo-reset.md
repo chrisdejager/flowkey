@@ -146,6 +146,11 @@ library, which goes back to its seeded state every night. Built in the git workt
   made-up library (about 4 s, more under coverage), and Infection skipped all 19 mutants of the reset as too slow
   while those tests covered it. The parts are covered by `DemoResetCommandTest` (5 tests, about 8 s under coverage,
   under Infection's 10 s).
+- **The nightly reset is paced like the worker's reads of the fake source** (after the review):
+  `FAKE_SOURCE_CALL_INTERVAL_MS` comes from the shared `.env` and an instance file cannot override it. At 1000 ms the
+  reset's read of about 165 calls would pass `TestDjRead`'s 300 s limit, so the reset logs `DemoResetFailed`, while
+  the worker still finishes the read. Not fixed in code: `deploy.md` (*The demo*) says to keep it at 0 on the server,
+  and `TestDjRead`'s docblock says the same.
 - **A visitor's reset is not announced**: whoever has the demo open at 04:00 Finnish time gets a 401 on their next
   action and lands on the login screen (plan, *Product* 3).
 
