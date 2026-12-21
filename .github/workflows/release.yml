@@ -1,7 +1,8 @@
 # A release: Chris pushes a tag vX.Y.Z (git tag v0.1.0 <sha> && git push origin v0.1.0). It gets a GitHub release with
 # the pull requests merged since the previous one, and the demo (https://demo-flowkey.chrisdejager.nl, the
-# compose-deploy environment `demo`) is deployed at the tagged commit. Nothing is built: the commit's images come from
-# prod-images.yml (a push to main or a pull request), so a release costs a minute of Actions time. A push to main does
+# compose-deploy environment `demo`) is deployed at the tagged commit, and the commit's prod images get the tag's version
+# as a tag of their own. Nothing is built: the commit's images come from prod-images.yml (a push to main or a pull
+# request), so a release costs a minute of Actions time. A push to main does
 # not touch the demo. The tag must be on a commit that has this file, since GitHub runs the tagged commit's workflows.
 # docs/deploy.md, *The release*.
 name: release
@@ -60,6 +61,38 @@ jobs:
             exit 1
           fi
           echo "Prod images found for $SHA."
+
+  # The release's version as a tag on both prod images (flowkey-prod-php:v0.2.0 is the image of v0.2.0's commit), so a
+  # self-hoster runs a release by its version (docs/deploy.md, *Running your own*). It copies the manifest list in
+  # GHCR: nothing is built or pulled. A job of its own, so the check above stays read-only and the release and the
+  # demo's deploy wait for nothing but that check; a re-run sets the tag again to the same images. A moved git tag
+  # moves the image tag with it at its next run.
+  version-tags:
+    needs: images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Log in to GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      # An image tag allows only letters, digits, '_', '.' and '-' (no semver build metadata, '+').
+      - name: Tag the prod images with the version
+        env:
+          SHA: ${{ needs.images.outputs.sha }}
+        run: |
+          set -eu
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] \
+            || { echo "::error::$GITHUB_REF_NAME is not vX.Y.Z or vX.Y.Z-<pre-release>: no image tag"; exit 1; }
+          for image in php nginx; do
+            repo="ghcr.io/${GITHUB_REPOSITORY,,}-prod-$image"
+            docker buildx imagetools create -t "$repo:$GITHUB_REF_NAME" "$repo:$SHA"
+            echo "$repo:$GITHUB_REF_NAME = $repo:$SHA" >> "$GITHUB_STEP_SUMMARY"
+          done
 
   # Unless the tag already has a release (one made in GitHub's UI first, or a re-run after the deploy failed).
   release:

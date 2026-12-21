@@ -88,8 +88,10 @@ flowchart LR
   tagged with the commit, and compose-deploy's workflow tells the server to pull them and run `compose.deploy.yml`
   (`compose-deploy deploy flowkey <branch> <sha>` over ssh); nothing is built on the server. The demo is deployed
   only by a **release**: a pushed tag `vX.Y.Z` runs `release.yml`, which checks that the tagged commit's images are
-  already in GHCR, makes a GitHub release with generated notes and runs `compose-deploy deploy flowkey demo <sha>`
-  inline (the reusable workflow would take the tag as the branch). At start the
+  already in GHCR, tags those images with the version as well (`flowkey-prod-php:v0.2.0`, a manifest copy), makes a
+  GitHub release with generated notes and runs `compose-deploy deploy flowkey demo <sha>` inline (the reusable
+  workflow would take the tag as the branch). Anyone else runs a release with plain `docker compose`, the same
+  `compose.deploy.yml` and those version tags (*Running your own* in `docs/deploy.md`). At start the
   php container migrates and, on fakes, the first time only, seeds the fake source with the made-up library and reads
   it for Test DJ in the foreground (`flowkey:fake-source:seed`, then `flowkey:fake-source:read-for-test-dj`), before
   php-fpm starts, so the demo login lands in a library that is ready. The worker runs the same image. The fake source's
