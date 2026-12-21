@@ -64,7 +64,15 @@ tag `vX.Y.Z`, not whatever `main` is. Built in the git worktree `../flowkey-slic
   (SC2086 at line 62, the unquoted `$target` in the build loop, which is meant to split into `--target prod` or
   nothing). Left as it is: not this slice's.
 - `make docs-check`: 21 diagrams in 59 files parse.
-- Full run on the final commit: see the report to the orchestrator.
+- **Full run** on `2ef622e`, `make quality INFECTION_BASE=claude/modest-davinci-uerrrt`, green (exit 0):
+  - PHPStan: no errors.
+  - PHPUnit: OK, 1048 tests, 11923 assertions; CRAP: all 799 methods below 10.
+  - Behat: 15 scenarios, 67 steps passed.
+  - Infection: no changed PHP files, nothing to mutate.
+  - `fe-quality`: strict build and lint pass; Vitest 463 tests in 34 files pass; Stryker had no changed TypeScript
+    files, nothing to mutate.
+  - docs-check: 21 diagrams in 60 files parse.
+  - Reported without failing: nothing.
 
 ## Deviations from the plan
 
