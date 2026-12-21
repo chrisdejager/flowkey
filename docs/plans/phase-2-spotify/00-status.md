@@ -30,7 +30,8 @@ Left, in Chris's order (2026-12-19):
    `flowkey--demo.env`; check that DNS and the certificate cover `demo-flowkey.chrisdejager.nl`; then, after the merge,
    push the tag `v0.1.0` on `main` (`git tag v0.1.0 <sha> && git push origin v0.1.0`) and check the release page and
    `https://demo-flowkey.chrisdejager.nl`. Then item 4.
-4. **Open source**: the licence AGPL-3.0 (Chris, 2026-12-21, *Decisions*), the history without her real export (her consent, or a
+4. **Open source**: plan O1–O4 [10-followup-open-source.md](10-followup-open-source.md), waiting for Chris's
+   approval and his answers under *Open for Chris*. The licence AGPL-3.0 (Chris, 2026-12-21, *Decisions*), the history without her real export (her consent, or a
    clean history), a README for others (each self-hoster brings their own Spotify app: 5 users and a daily quota per
    app), a secrets scan of the history, version tags on the prod images (`flowkey-prod-php:v0.1.0`) for self-hosters
    and the version shown in the app (plan F8–F9, *Not in these slices*).
@@ -73,6 +74,13 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 Plan [09-followup-demo.md](09-followup-demo.md), approved 2026-12-21.
 - [x] F8. Demo instance with a nightly reset — [log](slices/f8-demo-reset.md)
 - [x] F9. Release and deploy of the demo — [log](slices/f9-release.md)
+
+## Follow-up O1–O4 (open source)
+Plan [10-followup-open-source.md](10-followup-open-source.md), not yet approved.
+- [ ] O1. Licence and source link
+- [ ] O2. Releases for others
+- [ ] O3. Checks before going public
+- [ ] O4. CI on pull requests
 
 ## Gate 1 inputs (Chris, 2026-12-10)
 1. Two users log in, each with their own Spotify account: Chris and her, on the `main` environment
