@@ -17,6 +17,10 @@ export default {
   // bootstrap code no unit test runs, like Kernel.php in Infection.
   // *.testing.ts: answers shared by specs, test code like the specs themselves.
   mutate: ['src/**/*.ts', '!src/**/*.spec.ts', '!src/**/*.testing.ts', '!src/main.ts'],
+  // A changed logic file can hold no mutants at all (an interface in api/types.ts): Vitest then finds no test related to
+  // it and the dry run runs none. That is not a failure (phase 2 F8): a file with mutants and no tests still fails the
+  // threshold below, as its mutants count as NoCoverage.
+  allowEmpty: true,
   // Every mutant must be killed, covered or not (a NoCoverage mutant counts against the score).
   thresholds: { high: 100, low: 100, break: 100 },
   reporters: ['clear-text', 'html'],

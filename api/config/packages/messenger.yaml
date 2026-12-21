@@ -1,8 +1,10 @@
 # Messenger is our command bus, behind App\Shared\Application\CommandBus. Every command is handled right away in the
 # same process (AGENTS.md: interactive actions answer synchronously), except ReadLibrary: a read of her whole library
 # takes minutes, so it is routed to the async Doctrine transport library_reads and handled by the worker container
-# (`bin/console messenger:consume library_reads`). Cross-cutting steps are the explicit middleware below, not
-# Doctrine hooks.
+# (`bin/console messenger:consume library_reads`). The worker also handles ResetDemo, which the schedule `demo`
+# (symfony/scheduler, Account\UI\Schedule\DemoSchedule) sends every night on the demo only; it comes from the transport
+# scheduler_demo (`messenger:consume library_reads scheduler_demo`) and goes through this same bus. Cross-cutting steps
+# are the explicit middleware below, not Doctrine hooks.
 framework:
     messenger:
         default_bus: command.bus

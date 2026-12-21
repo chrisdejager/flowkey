@@ -94,6 +94,23 @@ services:
             $logger: '@monolog.logger.messenger'
             $timeLimitSeconds: 300
 
+    # The demo instance (FLOWKEY_DEMO=true, docs/deploy.md): its nightly reset, by hand (flowkey:demo:reset) and from
+    # the schedule `demo` in the worker, refused unless on the fake source; /api/me tells the web to show the demo banner.
+    App\Account\UI\Console\DemoReset:
+        arguments:
+            $source: '%env(FLOWKEY_SOURCE)%'
+    App\Account\UI\Schedule\DemoSchedule:
+        arguments:
+            $demo: '%env(bool:FLOWKEY_DEMO)%'
+            # Its last run, so a reset missed while the worker was down runs when it starts again: the app's cache, a
+            # directory in the container (a deploy starts it empty; the first night after one is then not caught up).
+            $state: '@cache.app'
+    App\Account\UI\Schedule\ResetDemoHandler:
+        tags: [{ name: messenger.message_handler, bus: command.bus }]
+    App\Account\UI\Http\MeController:
+        arguments:
+            $demo: '%env(bool:FLOWKEY_DEMO)%'
+
     App\Library\Infrastructure\Fake\FakeMusicSource:
         arguments:
             $pacer: '@flowkey.fake_source.pacer'

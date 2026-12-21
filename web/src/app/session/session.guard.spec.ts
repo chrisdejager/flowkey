@@ -30,7 +30,7 @@ describe('sessionGuard', () => {
 
   it('lets her through once she is known, while her first read runs too, and then without asking again', async () => {
     const first = guard();
-    http.expectOne('/api/me').flush({ name: 'Test DJ', testData: true });
+    http.expectOne('/api/me').flush({ name: 'Test DJ', testData: true, demo: false });
     expect(await first).toBe(true);
 
     expect(await guard()).toBe(true);

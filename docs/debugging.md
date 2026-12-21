@@ -58,7 +58,7 @@ sequenceDiagram
   `SpotifyRefused` with its status and reason. `compose-deploy logs flowkey main | grep spotify.call` shows what Flowkey asked
   Spotify and how long each answer took. A play that woke her idle app shows as three lines: `PUT /v1/me/player/play`
   `404` `NO_ACTIVE_DEVICE`, `GET /v1/me/player/devices`, `PUT /v1/me/player/play?device_id=…` `204`.
-- Library reads run in the `worker` container (`messenger:consume library_reads`), not in php: `make worker-logs`
+- Library reads run in the `worker` container (`messenger:consume library_reads scheduler_demo`), not in php: `make worker-logs`
   follows it. A read is queued by the first login, "Refresh", or the login after a read stopped with `login_required` (`command queued` with `outcome: queued` in php's log),
   then the worker reads it (one exception, on fakes: `flowkey:fake-source:read-for-test-dj` after the seed, in `make
   fixtures` and a preview's first start, logs Test DJ in and handles her first read's steps itself, in the foreground,
@@ -249,6 +249,18 @@ normal requests and test runs pay nothing.
   `http://127.0.0.1:4300` (not `localhost`: the session cookie must come back to the host Spotify returns to). The
   tokens are sealed with `api/.env`'s fixed key, fine on your own machine. Your library and the fake one are kept
   apart by user; remove the lines to go back to fakes.
+- **The demo's reset** (`docs/deploy.md`, *The demo*): `docker compose exec php bin/console flowkey:demo:reset` does
+  what the schedule `demo` does every night at 04:00 Finnish time in the demo's worker: every user of the fake source
+  goes with all their rows (a browser that was logged in is logged out), the fake source becomes the made-up library
+  again, and Test DJ's library is read again in the foreground. It says "The demo is back to the made-up library: 159
+  playlists read for Test DJ." and logs `demo.reset` (`playlists`); in the worker the nightly one also logs `command
+  handled` for `ResetDemo` (its duration), or `command failed` and Messenger's error when it did not work. Off the
+  fake source it refuses ("The demo resets only on the fake source …") and changes nothing. A read queued just before
+  is dropped as `library_read.gone`. On the server: `compose-deploy logs flowkey demo | grep -E 'demo.reset|ResetDemo'`.
+  Whether an instance resets at all: `docker compose exec php bin/console debug:scheduler` lists the schedule `demo`,
+  with its next run when `FLOWKEY_DEMO=true` and "No recurring messages" otherwise. The local preview as the demo, to
+  see the banner: `mkdir -p /tmp/demo && echo FLOWKEY_DEMO=true > /tmp/demo/local.env && DEPLOY_CONFIG=/tmp/demo make
+  preview`, then `docker compose -p flowkey-preview exec php bin/console flowkey:demo:reset`.
 - On the VPS (a branch preview, `docs/deploy.md`): take the request id from the error message, then
   `compose-deploy logs flowkey <branch> | grep <id>` on the server shows the request and the command lines with their
   payload; replay them locally on the fixtures, or on the same build with `make preview`.

@@ -2,8 +2,9 @@
 # its own hostname, dumped before every deploy by the `dump` service below (compose-deploy,
 # .github/workflows/prod-images.yml, docs/deploy.md). On the server, `compose-deploy deploy` runs this file alone with
 # DEPLOY_SHA set to the pushed commit: the images are pulled from GHCR, never built there, and the host nginx in front
-# does HTTPS and basic auth (one htpasswd in /var/apps/deploy-config/flowkey/ for every preview and, until
-# compose-deploy can leave it out, main: docs/deploy.md, *Basic auth*). Locally `make preview`
+# does HTTPS (no basic auth: main, the demo and every preview are public, docs/deploy.md). The demo
+# (demo-flowkey) is an environment of its own with no branch behind it, deployed by a release tag
+# (.github/workflows/release.yml). Locally `make preview`
 # builds the same images with the tag `local` and starts this file as its own project, on FLOWKEY_PREVIEW_PORT;
 # `make e2e` runs Playwright against it.
 #
@@ -25,9 +26,9 @@ services:
     # Two kinds of settings (docs/deploy.md). compose-deploy passes the repo's one .env (/var/apps/deploy-config/
     # flowkey/.env, shared by main and every preview) with --env-file: only what is the same everywhere, like
     # ${DB_PASSWORD} below. What one instance needs (FLOWKEY_SOURCE, FLOWKEY_COOKIE_SECURE, APP_SECRET, the Spotify
-    # settings) goes in its own optional file ${DEPLOY_CONFIG}/${DEPLOY_NAME}.env, which only main has: previews and the
-    # local preview (no such variables, no such file) run on fakes with the defaults of api/.env in the image. Not in
-    # `environment:`, which would override the file.
+    # settings, FLOWKEY_DEMO) goes in its own optional file ${DEPLOY_CONFIG}/${DEPLOY_NAME}.env, which only main and the
+    # demo have: previews and the local preview (no such variables, no such file) run on fakes with the defaults of
+    # api/.env in the image. Not in `environment:`, which would override the file.
     env_file: &instance-settings
       - path: ${DEPLOY_CONFIG:-/nonexistent}/${DEPLOY_NAME:-local}.env
         required: false
@@ -66,11 +67,13 @@ services:
   # (Retry-After, usually up to 30 s); a step still waiting after that is killed, handed to the next worker after
   # 5 minutes (redeliver_timeout) and carries on where the index stopped, so a deploy only pauses a read. One replica
   # only: a step can outlast redeliver_timeout (waits for a busy Spotify), and a second worker would then take up the
-  # same step and read the run twice (docs/architecture.md).
+  # same step and read the run twice (docs/architecture.md). It also runs the scheduled tasks (symfony/scheduler): the
+  # schedule `demo` (scheduler_demo) resets the demo every night at 04:00 Finnish time, and is empty unless
+  # FLOWKEY_DEMO=true (the demo's instance file). One worker for both, so a reset never runs during a read.
   worker:
     image: ghcr.io/chrisdejager/flowkey-prod-php:${DEPLOY_SHA:-local}
     entrypoint: ["docker-php-entrypoint"]
-    command: ["bin/console", "messenger:consume", "library_reads", "--time-limit=3600", "--memory-limit=128M", "-v"]
+    command: ["bin/console", "messenger:consume", "library_reads", "scheduler_demo", "--time-limit=3600", "--memory-limit=128M", "-v"]
     env_file: *instance-settings
     environment:
       <<: *php-environment

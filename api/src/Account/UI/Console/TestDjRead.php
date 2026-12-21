@@ -26,9 +26,11 @@ use Symfony\Component\Messenger\Worker;
  * contexts (the login, then Library's QueueLibraryRead). Nothing of it is a second way of reading: she logs in as the
  * callback logs her in (LogIn with the fake code), her first read is queued as the callback queues it
  * (QueueLibraryRead, first_login), and its steps are handled by ReadLibraryHandler, taken from the library_reads queue
- * by Messenger's own Worker, as `messenger:consume` takes them, only in this process and in the foreground. The
- * php container does not pace the fake source (FAKE_SOURCE_CALL_INTERVAL_MS 0), so it takes seconds. The worker
- * container may take a step meanwhile (it shares the queue); this one then waits until the read is finished (GET
+ * by Messenger's own Worker, as `messenger:consume` takes them, only in this process and in the foreground. In the
+ * php container (make fixtures, a preview's first start) the fake source is not paced (FAKE_SOURCE_CALL_INTERVAL_MS
+ * 0), so it takes seconds; the demo's nightly reset runs it in the worker container (ResetDemoHandler), at the
+ * worker's pace, which is 0 too unless the server's shared .env sets it (about 165 calls: 1000 ms would pass the time
+ * limit, docs/deploy.md, *The demo*). The worker container may take a step meanwhile (it shares the queue); this one then waits until the read is finished (GET
  * /api/sync's view of it, the header's), at most $timeLimitSeconds. The run is recorded as any read is, so the header
  * says the library is ready and her demo login, a known account with a finished read, queues nothing
  * (QueueLibraryReadHandler::readAtLogin).

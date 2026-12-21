@@ -19,6 +19,7 @@
         "symfony/messenger": "8.1.11",
         "symfony/monolog-bundle": "4.1.0",
         "symfony/runtime": "8.1.11",
+        "symfony/scheduler": "8.1.15",
         "symfony/security-bundle": "8.1.14",
         "symfony/uid": "8.1.9",
         "symfony/yaml": "8.1.11"

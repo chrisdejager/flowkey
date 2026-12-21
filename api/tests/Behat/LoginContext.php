@@ -65,7 +65,7 @@ final class LoginContext implements Context
     {
         $this->browser->request('GET', '/api/me');
         $me = $this->json();
-        Assert::assertSame(['name' => 'Test DJ', 'testData' => true], $me);
+        Assert::assertSame(['name' => 'Test DJ', 'testData' => true, 'demo' => false], $me);
 
         $this->browser->request('GET', '/api/playlists');
         $page = $this->json();

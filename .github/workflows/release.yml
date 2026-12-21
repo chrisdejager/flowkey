@@ -1,0 +1,134 @@
+# A release: Chris pushes a tag vX.Y.Z (git tag v0.1.0 <sha> && git push origin v0.1.0). It gets a GitHub release with
+# the pull requests merged since the previous one, and the demo (https://demo-flowkey.chrisdejager.nl, the
+# compose-deploy environment `demo`) is deployed at the tagged commit. Nothing is built: the commit's images come from
+# prod-images.yml (a push to main or a pull request), so a release costs a minute of Actions time. A push to main does
+# not touch the demo. The tag must be on a commit that has this file, since GitHub runs the tagged commit's workflows.
+# docs/deploy.md, *The release*.
+name: release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
+
+jobs:
+  # Fails the release before anything happens when prod-images.yml has not built the tagged commit yet (a tag pushed
+  # right after a merge): re-run the workflow once that build is done.
+  images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      # Only compose.deploy.yml: the deploy needs nothing else, and the commit is read from git, so an annotated tag
+      # (whose own object has a sha of its own) gives the commit the images are tagged with.
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: compose.deploy.yml
+          sparse-checkout-cone-mode: false
+
+      - name: The tagged commit
+        id: commit
+        run: |
+          set -eu
+          [ -f compose.deploy.yml ] || { echo "::error::no compose.deploy.yml at $GITHUB_REF_NAME"; exit 1; }
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      # Reads the manifests only; nothing is pulled.
+      - name: Its prod images are in GHCR
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          set -u
+          missing=""
+          for image in php nginx; do
+            ref="ghcr.io/${GITHUB_REPOSITORY,,}-prod-$image:$SHA"
+            docker buildx imagetools inspect "$ref" >/dev/null 2>&1 || missing="$missing $ref"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::no prod images for $GITHUB_REF_NAME ($SHA):$missing. Tag a commit whose prod images are built (prod-images.yml on main or its pull request), or re-run this workflow once that build is done."
+            exit 1
+          fi
+          echo "Prod images found for $SHA."
+
+  # Unless the tag already has a release (one made in GitHub's UI first, or a re-run after the deploy failed).
+  release:
+    needs: images
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: GitHub release with generated notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          if gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "$GITHUB_REF_NAME already has a release: left as it is."
+          else
+            gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" \
+              --generate-notes
+          fi
+
+  # Inline, like compose-deploy's examples/ci-inline.yml, with the same server variables and key as prod-images.yml.
+  # Its reusable workflow cannot be used: it takes the branch from the event, which for a tag is the tag name, so each
+  # release would become a preview of its own. Skipped until PREVIEW_SSH_HOST is set (docs/deploy.md), as there.
+  deploy:
+    needs: images
+    if: ${{ vars.PREVIEW_SSH_HOST != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      statuses: write   # the 'deploy demo' link with the URL on the tagged commit
+    # One deploy of the demo at a time. A tag pushed while another deploys waits; a waiting one is replaced by a newer
+    # one, so the last tag pushed is what the demo runs.
+    concurrency:
+      group: release-deploy-demo
+      cancel-in-progress: false
+    env:
+      SHA: ${{ needs.images.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.SHA }}
+          sparse-checkout: compose.deploy.yml
+          sparse-checkout-cone-mode: false
+
+      - name: Set up SSH
+        env:
+          KEY: ${{ secrets.PREVIEW_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.PREVIEW_SSH_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf '%s\n' "$KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
+
+      # compose-deploy prints the URL on its last line.
+      - name: Deploy the demo
+        env:
+          HOST: ${{ vars.PREVIEW_SSH_HOST }}
+          REPO: ${{ github.event.repository.name }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          tar -czf - compose.deploy.yml \
+            | ssh -i ~/.ssh/deploy_key "$HOST" deploy "$REPO" demo "$SHA" \
+            | tee "$RUNNER_TEMP/deploy.out"
+          url=$(tail -n1 "$RUNNER_TEMP/deploy.out")
+          echo "### $GITHUB_REF_NAME deployed: $url" >> "$GITHUB_STEP_SUMMARY"
+          # Its own context: prod-images.yml's 'deploy' status on the same commit links main, and stays.
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=success -f context="deploy demo" \
+            -f target_url="$url" -f description="$GITHUB_REF_NAME: open ${url#https://}" >/dev/null \
+            || echo "::warning::no 'deploy demo' link on the commit"

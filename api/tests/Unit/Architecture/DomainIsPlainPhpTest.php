@@ -12,6 +12,9 @@ use PHPUnit\Framework\TestCase;
  * the edges only), and the contexts Library, Playback and Account do not depend on each other (architecture, decision
  * 1). Only UI layers compose: Account's (the login queues a library read, /api/me tells whether her library is read)
  * and Playback's, narrowly (playing in a playlist looks up the playlist's source reference with Library's queries).
+ * One exception, on purpose: the fake-data tooling (the fake source's seed, FakeSourceSeed, like FakeDataPurge) is an
+ * operation on the fake source and the database, not a use case, and a UI layer may use it from another context's
+ * Infrastructure: Account's DemoReset seeds the fake source before it reads it for Test DJ.
  */
 final class DomainIsPlainPhpTest extends TestCase
 {

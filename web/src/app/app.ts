@@ -14,7 +14,9 @@ import { SessionStore } from './session/session.store';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (!screen().bare) {
-      @if (session.me()?.testData) {
+      @if (session.me()?.demo) {
+        <p class="test-data" role="note"><strong>Demo</strong> — a made-up library. Everything you change goes back every night.</p>
+      } @else if (session.me()?.testData) {
         <p class="test-data" role="note"><strong>Test data</strong> — this is a sample library. flowkey.chrisdejager.nl runs on your Spotify.</p>
       }
       <header>

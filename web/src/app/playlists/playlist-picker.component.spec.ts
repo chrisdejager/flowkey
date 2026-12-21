@@ -239,7 +239,7 @@ describe('PlaylistPickerComponent', () => {
   }
 
   it('says how to load the sample when the test data holds no playlists', async () => {
-    await logIn({ name: 'Test DJ', testData: true });
+    await logIn({ name: 'Test DJ', testData: true, demo: false });
     await open();
     await answer({ items: [], total: 0 });
 
@@ -249,7 +249,7 @@ describe('PlaylistPickerComponent', () => {
   });
 
   it('says her playlists show once her library is read when she has none', async () => {
-    await logIn({ name: 'Ilse', testData: false });
+    await logIn({ name: 'Ilse', testData: false, demo: false });
     await open();
     await answer({ items: [], total: 0 });
 
