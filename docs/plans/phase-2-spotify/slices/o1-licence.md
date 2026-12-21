@@ -101,4 +101,7 @@ To check it again by hand: `curl -s https://www.gnu.org/licenses/agpl-3.0.txt | 
   changed PHP: 3 of 3 killed (MSI 100%); `make fe-test` 470 passed; `make fe-build` and `make fe-lint` clean;
   `make fe-mutation`: logic 100% (`source-link.ts` 8/8, `flowkey-api.ts` 66/66), screens reported
   (`source-footer.component.ts` 2/2, the changed lines of `app.ts` none); `make docs-check`: 21 diagrams parse.
-- Full run on the final commit: when the orchestrator asks.
+- Full run on `8923751` (base `claude/modest-davinci-uerrrt`): `make quality` green: PHPStan max no errors, PHPUnit
+  1050 tests (11,932 assertions), CRAP all 801 methods below 10, Infection MSI 100%, Behat 15 scenarios (67 steps),
+  `make fe-quality` (strict build, lint, Vitest 470, Stryker logic 74/74, screens 2/2), Mermaid 21 diagrams parse.
+  `make test` green (the same counts). `make e2e`: 3 passed. Reported, not failing: none.
