@@ -129,3 +129,12 @@ Result, each checked:
 
 - `FLOWKEY_PREVIEW_PORT` is the port a self-hoster's proxy uses too; the name is about `make preview`. Renaming it
   would touch the Makefile, `compose.deploy.yml` and the docs.
+
+## Proof
+
+- Fast checks: actionlint and the tag regex (*Tests*), `make docs-check` (21 diagrams parse), the by-hand self-host
+  start (above).
+- Full run on `e1f6098` (base `claude/modest-davinci-uerrrt`): `make quality` green: PHPStan max no errors, PHPUnit
+  1050 tests (11,932 assertions), CRAP all 801 methods below 10, Infection nothing to mutate (no PHP changed), Behat
+  15 scenarios (67 steps), `make fe-quality` (strict build, lint, Vitest 470, Stryker nothing to mutate), Mermaid 21
+  diagrams parse. No `make e2e`: no app code changed. Reported, not failing: none.
