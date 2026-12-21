@@ -30,7 +30,7 @@ Left, in Chris's order (2026-12-19):
    `flowkey--demo.env`; check that DNS and the certificate cover `demo-flowkey.chrisdejager.nl`; then, after the merge,
    push the tag `v0.1.0` on `main` (`git tag v0.1.0 <sha> && git push origin v0.1.0`) and check the release page and
    `https://demo-flowkey.chrisdejager.nl`. Then item 4.
-4. **Open source**: a licence (MIT or AGPL, Chris to choose), the history without her real export (her consent, or a
+4. **Open source**: the licence AGPL-3.0 (Chris, 2026-12-21, *Decisions*), the history without her real export (her consent, or a
    clean history), a README for others (each self-hoster brings their own Spotify app: 5 users and a daily quota per
    app), a secrets scan of the history, version tags on the prod images (`flowkey-prod-php:v0.1.0`) for self-hosters
    and the version shown in the app (plan F8–F9, *Not in these slices*).
@@ -164,6 +164,12 @@ Plan [09-followup-demo.md](09-followup-demo.md), approved 2026-12-21.
 - 2026-12-21 (Chris, F8–F9 plan): the `htpasswd` goes: the demo, `main` and the previews are all public (the previews
   run on fakes like the demo, `main` has the Spotify login and the tester list); Chris removes the file on the server.
   The demo resets at 04:00 Finnish time (Europe/Helsinki).
+- 2026-12-21 (Chris): the licence is AGPL-3.0. Why: open source, but a company that offers Flowkey as a service must
+  open its own changes, while Chris, the only author, keeps every right himself (his own commercial service, or a
+  separate commercial licence: dual licensing). So the copyright must stay his: no outside contributions for now; a CLA
+  first if that changes. Alignerr: a project he alone owns, so the licence should not matter there (to check with
+  them). Considered: MIT (anyone may make a closed service of it), GPL-3.0 (no network clause, so no protection for a
+  web app).
 
 ## Assumptions and open questions
 - Assumption (orchestrator, F5 review, 2026-12-19, reversible): a read waiting for its daily budget goes on once the
