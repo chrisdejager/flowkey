@@ -3,7 +3,8 @@
 Flowkey runs on the VPS through [compose-deploy](https://github.com/chrisdejager/compose-deploy). `main` is an
 **environment**: it is what she uses, at `https://flowkey.chrisdejager.nl`, dumped before every deploy and never
 removed by cleanup. The **demo** is a second environment, with no git branch behind it: a public demo on fakes at
-`https://demo-flowkey.chrisdejager.nl`, with the made-up library, reset every night (*The demo* below). Every pull
+`https://demo-flowkey.chrisdejager.nl`, with the made-up library, reset every night and deployed from the latest
+**release**, a tag `vX.Y.Z` (*The demo* and *The release* below). Every pull
 request gets a **preview** at `https://flowkey--<branch>-preview.chrisdejager.nl`, updated on each push to it and
 removed when it is closed. None of them asks for a password (*No basic auth* below). A branch without a pull request
 builds nothing, to save Actions minutes. Nothing is built on the server. How compose-deploy works (sockets,
@@ -15,6 +16,10 @@ flowchart LR
     ci -- "flowkey-prod-php:&lt;sha&gt;<br/>flowkey-prod-nginx:&lt;sha&gt;" --> ghcr[(GHCR)]
     ci --> job[preview job<br/>compose-deploy workflow]
     job -- "ssh: compose-deploy deploy flowkey &lt;branch&gt; &lt;sha&gt;<br/>+ compose.deploy.yml" --> server
+    tag([tag vX.Y.Z]) --> rel[release.yml]
+    rel -. "the commit's images built?" .-> ghcr
+    rel -- "GitHub release,<br/>generated notes" --> releases([releases page])
+    rel -- "ssh: compose-deploy deploy flowkey demo &lt;sha&gt;<br/>+ compose.deploy.yml" --> server
     subgraph server[VPS]
         host["host nginx: one server block<br/>flowkey.chrisdejager.nl<br/>demo-flowkey.chrisdejager.nl<br/>flowkey--branch-preview.chrisdejager.nl"] -- "unix socket<br/>(flowkey: a symlink to flowkey--main,<br/>demo-flowkey: to flowkey--demo)" --> nginx
         nginx[nginx<br/>built app + /api] --> php[php<br/>PHP-FPM, prod]
@@ -103,7 +108,8 @@ gh variable set PREVIEW_SSH_KNOWN_HOSTS -R chrisdejager/flowkey --body "$(ssh-ke
 gh secret   set PREVIEW_SSH_KEY         -R chrisdejager/flowkey < preview_key
 ```
 
-Until `PREVIEW_SSH_HOST` is set, `prod-images.yml` builds and pushes the images and skips the deploy.
+Until `PREVIEW_SSH_HOST` is set, `prod-images.yml` builds and pushes the images and skips the deploy, and
+`release.yml` makes the release and skips the demo's deploy.
 
 On the server, `main` as the environment `flowkey`, and the demo as the environment `demo-flowkey` (*The demo*
 below). How to dump is not set here: it is the `dump` service in `compose.deploy.yml`.
@@ -135,8 +141,17 @@ A public demo at `https://demo-flowkey.chrisdejager.nl` (plan F8–F9): the made
 ("Log in with Spotify" makes you "Test DJ"), one demo shared by every visitor. It is the compose-deploy environment
 `demo`, served under the label `demo-flowkey` with the same certificate and host nginx block as `main`; compose-deploy
 does not check that a git branch `demo` exists. **Rule: no git branch is named `demo`**, because a pull request from it
-would deploy its preview over the demo. It is deployed with `compose-deploy deploy flowkey demo <sha>` (a commit whose
-images are in GHCR); a push to `main` does not change it.
+would deploy its preview over the demo. It runs the latest release: a pushed tag `vX.Y.Z` deploys it at the tagged
+commit with `compose-deploy deploy flowkey demo <sha>` (*The release* below); a push to `main` does not change it.
+
+Once, for the demo (Chris, on the server, then in git):
+
+1. `htpasswd` removed (*No basic auth* above).
+2. The `environments` line `demo demo-flowkey` (*Once: server and repository* above; on a server that already has the
+   file: `printf 'demo demo-flowkey\n' >> /var/apps/deploy-config/flowkey/environments`).
+3. Its settings file `flowkey--demo.env` (below).
+4. DNS and the certificate cover `demo-flowkey.chrisdejager.nl` (compose-deploy's README, *Server setup*).
+5. The first release, `v0.1.0` on `main` (*The release* below). Until then nothing runs at the demo's address.
 
 Its settings file, once (a person writes it, so the secret never passes through git or CI). `FLOWKEY_SOURCE` stays
 unset: the demo runs on fakes. The fixed `APP_SECRET` keeps visitors logged in across a redeploy.
@@ -208,6 +223,36 @@ needs it (each sealed value starts with its key id: `SELECT convert_from(substri
 get_byte(refresh_token, 0)), 'UTF8') FROM source_account`). Tokens only a dropped key opened are not an error page:
 that user's next call answers `401 not_logged_in`, she logs in again and keeps her account and labels (the login only
 looks up who she is and seals new tokens; it never opens the old ones).
+
+## The release
+
+A release is a tag `vX.Y.Z` (semver; the first is `v0.1.0`). Chris tags a commit on `main` and pushes the tag:
+
+```bash
+git fetch origin && git tag v0.1.0 <sha> && git push origin v0.1.0
+```
+
+`.github/workflows/release.yml` then, in about a minute and without building anything:
+
+1. **Checks that the commit's prod images are in GHCR** (`docker buildx imagetools inspect
+   ghcr.io/chrisdejager/flowkey-prod-{php,nginx}:<sha>`, built by `prod-images.yml` on the push to `main` or on a
+   pull request). If they are not, the run fails with "no prod images for v0.1.0 (<sha>) … Tag a commit whose prod
+   images are built", and nothing else happens. This happens when the tag is pushed right after a merge, while
+   `prod-images.yml` still builds that commit: wait for that build, then **Re-run all jobs** on the failed release
+   run (Actions → release). A re-run runs for the same tag and commit.
+2. **Makes a GitHub release** for the tag, with GitHub's generated notes: the pull requests merged since the previous
+   release. A tag that already has a release (made in GitHub's UI first, or by an earlier run) keeps it as it is.
+3. **Deploys the demo** at the tagged commit: `compose-deploy deploy flowkey demo <sha>` over ssh with that commit's
+   `compose.deploy.yml`, the same `PREVIEW_SSH_*` variables and key as `prod-images.yml`, inline (compose-deploy's
+   reusable workflow takes the branch from the event, which for a tag is the tag name). The URL goes in the run's
+   summary and on the commit as the status `deploy demo` (its own context, so the commit's `deploy` link to `main`
+   stays). Skipped until `PREVIEW_SSH_HOST` is set. One deploy of the demo at a time: a tag pushed while another
+   deploys waits, so the last tag pushed is what the demo runs.
+
+The tag must be on a commit that has `release.yml` (GitHub runs the tagged commit's workflows), so on a commit after
+plan F8–F9. A tag on a pull request's head commit works too, as its images exist, but a release is meant to come from
+`main`. Version tags on the images and the version in the app come with open source
+(`docs/plans/phase-2-spotify/00-status.md`, *Resume here*).
 
 ## On the server
 

@@ -65,7 +65,7 @@ flowchart LR
 - On the VPS, compose-deploy runs `main` as an **environment** at `https://flowkey.chrisdejager.nl` (what she uses,
   dumped before every deploy, never removed by cleanup), the public **demo** as a second environment with no git branch
   behind it (`demo`, served as `https://demo-flowkey.chrisdejager.nl`: on fakes, `FLOWKEY_DEMO=true`, reset every
-  night) and every pull request as a **preview** at
+  night, deployed by a release) and every pull request as a **preview** at
   `https://flowkey--<branch>-preview.chrisdejager.nl`, removed when the pull request is closed; a branch without one
   gets nothing. Its host nginx terminates HTTPS and passes each instance to the stack's nginx over a unix socket. In
   the stack, that nginx serves the built `web/` and passes `/api` to PHP-FPM (`docker/nginx/prod.conf`). Locally, the
@@ -86,7 +86,10 @@ flowchart LR
   restarted runs once when it starts again.
 - Deploy: CI (`prod-images.yml`) builds the prod images on a push to `main` and on every push to a pull request,
   tagged with the commit, and compose-deploy's workflow tells the server to pull them and run `compose.deploy.yml`
-  (`compose-deploy deploy flowkey <branch> <sha>` over ssh); nothing is built on the server. At start the
+  (`compose-deploy deploy flowkey <branch> <sha>` over ssh); nothing is built on the server. The demo is deployed
+  only by a **release**: a pushed tag `vX.Y.Z` runs `release.yml`, which checks that the tagged commit's images are
+  already in GHCR, makes a GitHub release with generated notes and runs `compose-deploy deploy flowkey demo <sha>`
+  inline (the reusable workflow would take the tag as the branch). At start the
   php container migrates and, on fakes, the first time only, seeds the fake source with the made-up library and reads
   it for Test DJ in the foreground (`flowkey:fake-source:seed`, then `flowkey:fake-source:read-for-test-dj`), before
   php-fpm starts, so the demo login lands in a library that is ready. The worker runs the same image. The fake source's

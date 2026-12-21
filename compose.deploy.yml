@@ -3,7 +3,8 @@
 # .github/workflows/prod-images.yml, docs/deploy.md). On the server, `compose-deploy deploy` runs this file alone with
 # DEPLOY_SHA set to the pushed commit: the images are pulled from GHCR, never built there, and the host nginx in front
 # does HTTPS (no basic auth: main, the demo and every preview are public, docs/deploy.md). The demo
-# (demo-flowkey) is an environment of its own with no branch behind it. Locally `make preview`
+# (demo-flowkey) is an environment of its own with no branch behind it, deployed by a release tag
+# (.github/workflows/release.yml). Locally `make preview`
 # builds the same images with the tag `local` and starts this file as its own project, on FLOWKEY_PREVIEW_PORT;
 # `make e2e` runs Playwright against it.
 #

@@ -7,6 +7,8 @@ what came before and after. Insert a track with one click; the change lands in S
 Spotify is the first music source; other streaming services will follow. Flowkey's model does not depend on one
 service: a track, its key, BPM and labels are its own, and each service gets an adapter of its own.
 
+- Try it: the demo at [demo-flowkey.chrisdejager.nl](https://demo-flowkey.chrisdejager.nl), a made-up library that
+  goes back every night. It runs the latest release.
 - What it does: [`docs/spec.md`](docs/spec.md)
 - Where it is going: [`docs/roadmap.md`](docs/roadmap.md)
 - How we work on it: [`AGENTS.md`](AGENTS.md)
