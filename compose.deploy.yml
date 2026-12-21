@@ -9,7 +9,9 @@
 # `make e2e` runs Playwright against it.
 #
 # compose-deploy's rules: a service `nginx` on port 80, no bind mounts of code, no container_name. Published ports
-# are removed on the server.
+# are removed on the server. Without compose-deploy, on a server of your own, the same file runs with plain
+# `docker compose`, DEPLOY_SHA a release's version and a reverse proxy to the published port (docs/deploy.md,
+# *Running your own*).
 name: flowkey-preview
 
 services:
