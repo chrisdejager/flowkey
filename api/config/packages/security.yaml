@@ -31,4 +31,6 @@ security:
 
     access_control:
         - { path: ^/api/auth/, roles: PUBLIC_ACCESS }
+        # The source offer in the footer, on the login screen too (Shared\UI\Http\AboutController).
+        - { path: ^/api/about$, roles: PUBLIC_ACCESS }
         - { path: ^/api/, roles: ROLE_USER }

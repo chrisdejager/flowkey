@@ -3,13 +3,14 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, untracked
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRouteSnapshot, NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
+import { SourceFooterComponent } from './about/source-footer.component';
 import { waitingText } from './api/source-busy';
 import { IndexStore } from './index/index.store';
 import { PlayerBarComponent } from './player/player-bar.component';
 import { SessionStore } from './session/session.store';
 
 @Component({
-  imports: [DecimalPipe, RouterLink, RouterOutlet, PlayerBarComponent],
+  imports: [DecimalPipe, RouterLink, RouterOutlet, PlayerBarComponent, SourceFooterComponent],
   selector: 'app-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -66,6 +67,7 @@ import { SessionStore } from './session/session.store';
     @if (!screen().bare) {
       <app-player-bar [pinned]="openSet() !== null" />
     }
+    <app-source-footer />
   `,
   styles: `
     :host { display: flex; flex-direction: column; min-height: 100vh; }
@@ -103,8 +105,8 @@ export class App {
   protected readonly labelsFrom = computed(() => this.screen().playlistId ?? this.screen().from);
 
   constructor() {
-    // The header's index status and her latest read once she is known: before that every API call but /api/me
-    // answers 401. Her first read after her first login is followed from here, while she works.
+    // The header's index status and her latest read once she is known: before that every API call but /api/me and
+    // /api/about answers 401. Her first read after her first login is followed from here, while she works.
     effect(() => {
       if (this.session.me() !== null) {
         untracked(() => void this.index.load());
