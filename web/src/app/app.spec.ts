@@ -3,7 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { App } from './app';
 import { appConfig } from './app.config';
-import { Me } from './api/types';
+import { About, Me } from './api/types';
 import { PlayerStore } from './player/player.store';
 
 const TEST_DJ: Me = { name: 'Test DJ', testData: true, demo: false };
@@ -25,6 +25,53 @@ describe('App', () => {
     await fixture.whenStable();
     return fixture;
   }
+
+  /** Answers the footer's GET /api/about. */
+  async function answerAbout(fixture: ComponentFixture<App>, about: About): Promise<HTMLAnchorElement | null> {
+    TestBed.inject(HttpTestingController).expectOne('/api/about').flush(about);
+    await new Promise((resolve) => setTimeout(resolve));
+    await fixture.whenStable();
+    return (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>('app-source-footer footer a');
+  }
+
+  it('links the source of the commit that runs in the footer of the login screen, in a new tab', async () => {
+    const fixture = TestBed.createComponent(App);
+    const navigation = TestBed.inject(Router).navigateByUrl('/login');
+    await navigation;
+    await fixture.whenStable();
+
+    const link = await answerAbout(fixture, { sourceUrl: 'https://github.com/chrisdejager/flowkey', commit: '3f9c2e1a' });
+
+    expect((fixture.nativeElement as HTMLElement).querySelector('main app-login-page')).not.toBeNull();
+    expect(link?.textContent.trim()).toBe('Source code');
+    expect(link?.getAttribute('href')).toBe('https://github.com/chrisdejager/flowkey/tree/3f9c2e1a');
+    expect(link?.getAttribute('target')).toBe('_blank');
+    expect(link?.getAttribute('rel')).toBe('noopener');
+  });
+
+  it('links the repository itself in the footer under the player bar after login when the build is local', async () => {
+    const fixture = await openAs('/');
+    TestBed.inject(HttpTestingController).expectOne(FIRST_PAGE).flush({ items: [], total: 0 });
+
+    const link = await answerAbout(fixture, { sourceUrl: 'https://github.com/chrisdejager/flowkey', commit: 'local' });
+
+    expect(link?.textContent.trim()).toBe('Source code');
+    expect(link?.getAttribute('href')).toBe('https://github.com/chrisdejager/flowkey');
+    expect((fixture.nativeElement as HTMLElement).lastElementChild?.tagName).toBe('APP-SOURCE-FOOTER');
+    expect((fixture.nativeElement as HTMLElement).querySelector('app-player-bar + app-source-footer')).not.toBeNull();
+  });
+
+  it('shows no footer while it does not know where the source is', async () => {
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    expect((fixture.nativeElement as HTMLElement).querySelector('app-source-footer footer')).toBeNull();
+
+    TestBed.inject(HttpTestingController).expectOne('/api/about').flush({ error: 'internal', requestId: 'r-1' }, { status: 500, statusText: 'Server Error' });
+    await new Promise((resolve) => setTimeout(resolve));
+    await fixture.whenStable();
+
+    expect((fixture.nativeElement as HTMLElement).querySelector('app-source-footer footer')).toBeNull();
+  });
 
   it('before the first navigation shows neither banner, header nor player bar', async () => {
     const fixture = TestBed.createComponent(App);

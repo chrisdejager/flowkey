@@ -8,7 +8,8 @@ removed by cleanup. The **demo** is a second environment, with no git branch beh
 request gets a **preview** at `https://flowkey--<branch>-preview.chrisdejager.nl`, updated on each push to it and
 removed when it is closed. None of them asks for a password (*No basic auth* below). A branch without a pull request
 builds nothing, to save Actions minutes. Nothing is built on the server. How compose-deploy works (sockets,
-environments, dumps) is in its README; this page holds only what is flowkey's own.
+environments, dumps) is in its README; this page holds only what is flowkey's own. Running Flowkey on a server of your
+own, with plain `docker compose`: *Running your own* below.
 
 ```mermaid
 flowchart LR
@@ -18,6 +19,7 @@ flowchart LR
     job -- "ssh: compose-deploy deploy flowkey &lt;branch&gt; &lt;sha&gt;<br/>+ compose.deploy.yml" --> server
     tag([tag vX.Y.Z]) --> rel[release.yml]
     rel -. "the commit's images built?" .-> ghcr
+    rel -- "flowkey-prod-php:vX.Y.Z<br/>flowkey-prod-nginx:vX.Y.Z<br/>(the same images, a second tag)" --> ghcr
     rel -- "GitHub release,<br/>generated notes" --> releases([releases page])
     rel -- "ssh: compose-deploy deploy flowkey demo &lt;sha&gt;<br/>+ compose.deploy.yml" --> server
     subgraph server[VPS]
@@ -59,6 +61,13 @@ flowchart LR
   use it, and php's `flowkey:library:read`; set it in the shared `.env`, so both get the same value (previews too: on
   fakes it only matters with `flowkey:read-budget:fill`). How to read the real quota from the log:
   `docs/debugging.md`, *The daily budget*.
+- **The source link** (AGPL-3.0, section 13: whoever uses Flowkey over the network is offered its source): the footer
+  of every screen links "Source code" to `<FLOWKEY_SOURCE_URL>/tree/<FLOWKEY_COMMIT>` (`GET /api/about`, no login).
+  `compose.deploy.yml` gives php and the worker `FLOWKEY_COMMIT: ${DEPLOY_SHA:-local}`, so every deploy links exactly
+  the commit it runs (a release tag works the same); `local` (the local preview, the dev stack) links the repository
+  itself. `FLOWKEY_SOURCE_URL` defaults to `https://github.com/chrisdejager/flowkey`; a fork that runs its own changes
+  sets its own repository in the repo's one `.env` (`${FLOWKEY_SOURCE_URL}`; in an instance file it has no effect, as
+  `environment:` overrides `env_file`).
 - **Settings**, two kinds (compose-deploy's `docs/reference.md`, *Configuration per app*):
   - `/var/apps/deploy-config/flowkey/.env`: the repo's one `.env`, shared by `main`, the demo and every preview, passed with
     `--env-file`, so `compose.deploy.yml` can use its values (`${DB_PASSWORD}`, `${SPOTIFY_CALL_INTERVAL_MS}`,
@@ -232,7 +241,8 @@ A release is a tag `vX.Y.Z` (semver; the first is `v0.1.0`). Chris tags a commit
 git fetch origin && git tag v0.1.0 <sha> && git push origin v0.1.0
 ```
 
-`.github/workflows/release.yml` then, in about a minute and without building anything:
+`.github/workflows/release.yml` then, in about a minute and without building anything (2 to 4 side by side, once 1
+has passed):
 
 1. **Checks that the commit's prod images are in GHCR** (`docker buildx imagetools inspect
    ghcr.io/chrisdejager/flowkey-prod-{php,nginx}:<sha>`, built by `prod-images.yml` on the push to `main` or on a
@@ -240,9 +250,16 @@ git fetch origin && git tag v0.1.0 <sha> && git push origin v0.1.0
    images are built", and nothing else happens. This happens when the tag is pushed right after a merge, while
    `prod-images.yml` still builds that commit: wait for that build, then **Re-run all jobs** on the failed release
    run (Actions → release). A re-run runs for the same tag and commit.
-2. **Makes a GitHub release** for the tag, with GitHub's generated notes: the pull requests merged since the previous
+2. **Tags the commit's prod images with the version** (`docker buildx imagetools create -t
+   ghcr.io/chrisdejager/flowkey-prod-{php,nginx}:vX.Y.Z …:<sha>`, the job `version-tags`, the only one with
+   `packages: write`): it copies the manifest in GHCR, so `flowkey-prod-php:v0.2.0` is the same image as
+   `flowkey-prod-php:<sha>`, and a self-hoster runs a release by its version (*Running your own* below). From `v0.2.0`
+   on: a tag runs its own commit's `release.yml`, so `v0.1.0`'s images have no version tag. A tag that is
+   not `vX.Y.Z` or `vX.Y.Z-<pre-release>` (a docker tag allows no `+`) fails this job only. A re-run sets the tag again;
+   a tag moved to another commit moves the image tag with it.
+3. **Makes a GitHub release** for the tag, with GitHub's generated notes: the pull requests merged since the previous
    release. A tag that already has a release (made in GitHub's UI first, or by an earlier run) keeps it as it is.
-3. **Deploys the demo** at the tagged commit: `compose-deploy deploy flowkey demo <sha>` over ssh with that commit's
+4. **Deploys the demo** at the tagged commit: `compose-deploy deploy flowkey demo <sha>` over ssh with that commit's
    `compose.deploy.yml`, the same `PREVIEW_SSH_*` variables and key as `prod-images.yml`, inline (compose-deploy's
    reusable workflow takes the branch from the event, which for a tag is the tag name). The URL goes in the run's
    summary and on the commit as the status `deploy demo` (its own context, so the commit's `deploy` link to `main`
@@ -251,8 +268,58 @@ git fetch origin && git tag v0.1.0 <sha> && git push origin v0.1.0
 
 The tag must be on a commit that has `release.yml` (GitHub runs the tagged commit's workflows), so on a commit after
 plan F8–F9. A tag on a pull request's head commit works too, as its images exist, but a release is meant to come from
-`main`. Version tags on the images and the version in the app come with open source
-(`docs/plans/phase-2-spotify/00-status.md`, *Resume here*).
+`main`. The app shows no version of its own: the footer's "Source code" links the commit it runs (or the release
+tag, when `DEPLOY_SHA` is one).
+
+## A clean history for the public repository
+
+Once, before Flowkey goes public (plan O1–O4, `docs/plans/phase-2-spotify/10-followup-open-source.md`, way (b)): the
+old history holds her real Spotify export (`fixtures/library-sample`, from phase 1 slice 12 until F6), and GitHub
+keeps every closed pull request's commits reachable by sha, so rewriting this repository is not enough. The public
+repository gets a rewritten history instead, under the same name; this one becomes the private archive. The checks
+behind it (secrets, licences, where her data is) are in `docs/plans/phase-2-spotify/slices/o3-checks.md`.
+
+1. **Merge first.** Everything that should be public is on `main` on GitHub; only `main` goes to the new repository.
+2. **Rewrite**, on your own machine, into a new directory outside any checkout (needs git 2.36 or newer and python3;
+   it installs git-filter-repo in a throwaway venv, never pushes, and leaves the clone without a remote):
+
+   ```bash
+   tools/clean-history.sh git@github.com:chrisdejager/flowkey.git ~/flowkey-clean
+   ```
+
+   It drops `fixtures/library-sample` from every commit, then checks that no path of it is left and that none of her
+   Spotify ids and playlist names is in any file, file name or commit message, and prints the commit count and size
+   before and after. It stops with an error if anything is left.
+3. **Rename** this repository: Settings → *Repository name* `flowkey-archive` → **Rename**. It stays private, with
+   its pull requests. GitHub redirects the old name until step 4 creates a repository with it; from then on the old
+   URL is the new repository, so every existing clone's `origin` points there: clone again (or `git remote set-url
+   origin git@github.com:chrisdejager/flowkey-archive.git` in a clone that should keep the old history).
+4. **Create** a new private repository `chrisdejager/flowkey`, empty: no README, licence or `.gitignore`. Set the merge
+   button as in the archive (merge commits; git-workflow never squashes).
+5. **Variables and secret**, before the first push, which runs `prod-images.yml` and deploys `main` (*Once: server
+   and repository* above, the same values): `gh variable set PREVIEW_SSH_HOST`, `gh variable set
+   PREVIEW_SSH_KNOWN_HOSTS` and `gh secret set PREVIEW_SSH_KEY`, each with `-R chrisdejager/flowkey`. Or in the web:
+   Settings → *Secrets and variables* → *Actions*, tabs *Variables* and *Secrets*.
+6. **Package access**: the packages stay linked to the archive, so for each of `flowkey-php`, `flowkey-prod-php` and
+   `flowkey-prod-nginx`: your profile → *Packages* → the package → *Package settings* → *Manage Actions access* →
+   **Add repository** `flowkey`, role **Write** (the workflows push images).
+7. **Push** `main` only:
+
+   ```bash
+   cd ~/flowkey-clean
+   git remote add origin git@github.com:chrisdejager/flowkey.git
+   git push origin main
+   ```
+
+   The tag `v0.1.0` stays in the archive: its rewritten commit has no prod images, so `release.yml` would fail on it.
+   The first release of the public repository is `v0.2.0`. If the account has no Actions minutes left, the push's
+   `prod-images.yml` waits until the repository is public: then run it by hand (Actions → prod-images → Run
+   workflow, on `main`).
+8. **Packages public**, each of the three: *Package settings* → *Danger Zone* → **Change visibility** → *Public*. This
+   cannot be undone.
+9. **Repository public**: Settings → *Danger Zone* → **Change visibility** → *Public*.
+
+Commit shas change, so old links to commits and pull requests are in the archive.
 
 ## On the server
 
@@ -272,3 +339,100 @@ The same images, tagged `local`, as their own compose project next to the dev st
 - `make e2e`: the preview build from empty (its volumes removed: no user, no index), the fake source reset to the
   fixtures, then Playwright (`web/e2e/`), whose flows log in first.
 - Stop it: `docker compose -p flowkey-preview down` (add `--volumes` to drop its data).
+
+## Running your own
+
+Anyone may run Flowkey on a server of their own (AGPL-3.0, the README's *Licence*). compose-deploy is how Chris runs
+it, not a requirement: plain `docker compose` with a release's `compose.deploy.yml` and its images is enough. Each
+instance brings its **own Spotify app**: in Development Mode an app lets at most 5 Spotify accounts log in (its
+*User Management*) and has a daily quota of its own, so instances never share either. Needed: a Linux server with
+Docker (Compose v2), a hostname for it and a reverse proxy that does HTTPS.
+
+1. **The images.** A release `vX.Y.Z` tags both prod images with its version (*The release*, step 2):
+   `ghcr.io/chrisdejager/flowkey-prod-php:v0.2.0` and `ghcr.io/chrisdejager/flowkey-prod-nginx:v0.2.0`. Pulling them
+   without a login needs the GHCR packages to be public; until they are, or when you run changes of your own, build
+   them on the server from a checkout of the version (`make preview-images` builds both with the tag `local`, as
+   `prod-images.yml` does in CI) and give them the version as their tag:
+
+   ```bash
+   git clone --depth 1 --branch v0.2.0 https://github.com/chrisdejager/flowkey && cd flowkey
+   make preview-images
+   for image in php nginx; do
+     docker tag ghcr.io/chrisdejager/flowkey-prod-$image:local ghcr.io/chrisdejager/flowkey-prod-$image:v0.2.0
+   done
+   ```
+
+2. **A directory** with that version's `compose.deploy.yml`, the only file of the repository the server needs:
+
+   ```bash
+   mkdir -p /srv/flowkey && cd /srv/flowkey
+   curl -fsSLO https://raw.githubusercontent.com/chrisdejager/flowkey/v0.2.0/compose.deploy.yml
+   ```
+
+   and three files next to it. **`.env`**: `docker compose` reads it for the `${…}` in the compose files (the repo's
+   one `.env` of *Settings* above); it does not reach the containers. `DB_PASSWORD` is read only when the database is
+   created, and goes unescaped into a URL, so letters and digits only, set before the first start:
+
+   ```bash
+   cat > .env <<ENV
+   COMPOSE_FILE=compose.deploy.yml:compose.override.yml
+   COMPOSE_PROJECT_NAME=flowkey
+   DEPLOY_SHA=v0.2.0
+   DEPLOY_CONFIG=.
+   DEPLOY_NAME=flowkey
+   FLOWKEY_PREVIEW_PORT=8090
+   DB_PASSWORD=$(openssl rand -hex 16)
+   ENV
+   chmod 600 .env
+   ```
+
+   `DEPLOY_SHA` picks the images and is the commit the footer's "Source code" links (`FLOWKEY_COMMIT`); `DEPLOY_CONFIG`
+   and `DEPLOY_NAME` point the instance file below at `./flowkey.env`; nginx listens on `127.0.0.1:8090`
+   (`FLOWKEY_PREVIEW_PORT`), on the server only. **`compose.override.yml`**: in `compose.deploy.yml` only the worker
+   has a restart policy; with this, nginx, php and the database come back after a reboot or a crash too:
+
+   ```yaml
+   services:
+     nginx: { restart: unless-stopped }
+     php: { restart: unless-stopped }
+     db: { restart: unless-stopped }
+   ```
+
+   **`flowkey.env`**, the instance file, loaded into php and the worker: step 5. Without it Flowkey runs on fakes.
+
+3. **Start it**: `docker compose up -d --wait`. On fakes the login makes you "Test DJ" in the made-up library
+   (*Start of php* above): a check that everything runs before Spotify comes in. `docker compose logs php worker`
+   shows what it does; the request id of an error message is in every line (`docs/debugging.md`).
+4. **HTTPS**: a reverse proxy on the same server for your hostname, to `http://127.0.0.1:8090` (any will do; the
+   socket set-up of compose-deploy does not apply here). With Caddy, which gets the certificate itself, the whole
+   `Caddyfile` is:
+
+   ```text
+   flowkey.example.org {
+       reverse_proxy 127.0.0.1:8090
+   }
+   ```
+
+   Flowkey does not trust the proxy's `X-Forwarded-*` headers: `FLOWKEY_COOKIE_SECURE=true` (step 5) is what keeps
+   the cookies on HTTPS.
+5. **Spotify**: as *Spotify, before `main` leaves the fakes* above, with your own values:
+   - your own app in Spotify's dashboard (step 1 there), its *Redirect URI* exactly
+     `https://<your hostname>/api/auth/callback`, and up to 5 accounts in its *User Management* (step 2 there);
+   - `flowkey.env` as in step 3 there, written to `./flowkey.env` with your Client ID and redirect URI, `chmod 600`.
+     It holds `FLOWKEY_SOURCE=spotify`, `FLOWKEY_COOKIE_SECURE=true`, `APP_SECRET`, `SPOTIFY_CLIENT_ID`,
+     `SPOTIFY_REDIRECT_URI`, and the **token key**, `TOKEN_ENCRYPTION_KEYS` with `TOKEN_ENCRYPTION_CURRENT_KEY_ID`,
+     which seals the Spotify tokens in the database: keep a copy elsewhere, and rotate it as *Rotating the token key*
+     says;
+   - `docker compose up -d --wait` again. The first start off fakes removes the fake data.
+6. **The read budget**: a library read uses at most `SPOTIFY_READ_CEILING` (600) of the app's calls in any 24 hours,
+   so the rest of its daily quota stays free for inserts, removes and playback; a large library's first read can take
+   more than a day. Tune it in `.env` (*What runs* above; `docs/debugging.md`, *The daily budget*).
+7. **A new version**: back up first (`docker compose run --rm -T dump > flowkey-$(date +%F).dump`, the `dump`
+   service, `pg_dump -Fc`), then fetch the new version's `compose.deploy.yml` (step 2), set `DEPLOY_SHA` to it and run
+   `docker compose pull && docker compose up -d --wait` (images you built yourself: step 1, without the pull). php
+   runs the migrations when it starts.
+
+**Changes of your own** (AGPL-3.0, section 13): whoever uses your Flowkey over the network must be offered the source
+of what runs. Push your changes to a repository of yours, build the images from it (step 1, with a tag or commit of
+yours as `DEPLOY_SHA`), and add `FLOWKEY_SOURCE_URL=https://github.com/<you>/<your fork>` to `.env`: the footer's
+"Source code" then opens `<your repository>/tree/<DEPLOY_SHA>`.

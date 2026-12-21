@@ -15,7 +15,7 @@ service: a track, its key, BPM and labels are its own, and each service gets an 
 
 Status: phase 2 (Spotify) — closing the phase.
 
-## Run it
+## Run it locally
 
 Needs only Docker and make. Start the stack with make, not with `docker compose` directly: the Makefile sets the
 php image tag.
@@ -32,3 +32,22 @@ and every `make fixtures` read it); "Refresh" reads it again (the `worker` conta
 
 The php dev image is built in CI and pulled from GHCR (`ghcr.io/chrisdejager/flowkey-php`, private); without a GHCR
 login `make` builds it locally. See [`docs/external/`](docs/external/README.md).
+
+## Run your own
+
+Flowkey runs on any server with Docker: plain `docker compose` with a release's `compose.deploy.yml` and its images
+(`ghcr.io/chrisdejager/flowkey-prod-php:v0.2.0` and `-prod-nginx`, or built from that tag), behind an HTTPS proxy of
+your own. For Spotify you bring your own Spotify app: in Development Mode an app lets up to 5 Spotify accounts log in
+and has a daily quota of its own. Step by step: [`docs/deploy.md`, *Running your own*](docs/deploy.md#running-your-own).
+
+## Licence
+
+Copyright © 2026 Chris de Jager. Flowkey is free software under the GNU Affero General Public License, version 3 only
+(`AGPL-3.0-only`, [`LICENSE`](LICENSE)): you may use, change and share it, and whoever offers a changed Flowkey to
+others over a network must offer them the source of that version too. Flowkey does that itself: "Source code" in the
+footer of every screen opens the commit that runs (`FLOWKEY_SOURCE_URL`, [`docs/deploy.md`](docs/deploy.md)).
+
+A commercial licence without these terms is available on request (dual licensing): ask Chris de Jager
+([github.com/chrisdejager](https://github.com/chrisdejager)).
+
+Pull requests are not accepted for now; issues are welcome ([`CONTRIBUTING.md`](CONTRIBUTING.md)).

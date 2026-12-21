@@ -8,10 +8,10 @@ use App\Tests\Api\ApiTestCase;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Routing\RouterInterface;
 
-/** Without a session every /api route answers 401 not_logged_in, except the three of the login itself. */
+/** Without a session every /api route answers 401 not_logged_in, except the three of the login itself and the source offer (AboutTest). */
 final class LoginRequiredTest extends ApiTestCase
 {
-    private const array OPEN = ['/api/auth/login', '/api/auth/callback', '/api/auth/logout'];
+    private const array OPEN = ['/api/auth/login', '/api/auth/callback', '/api/auth/logout', '/api/about'];
 
     #[Test]
     public function every_api_route_but_the_login_needs_her_session(): void

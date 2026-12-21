@@ -216,6 +216,14 @@ export interface IndexStatus {
   readonly withKeyAndBpm: number;
 }
 
+/** GET /api/about, without a login: where the source of the version that runs is (the footer's "Source code"). */
+export interface About {
+  /** The repository (FLOWKEY_SOURCE_URL), e.g. https://github.com/chrisdejager/flowkey. */
+  readonly sourceUrl: string;
+  /** The commit that runs (FLOWKEY_COMMIT): a deploy's commit or release tag, `local` for a local build. */
+  readonly commit: string;
+}
+
 /** GET /api/me: who is logged in (else 401 not_logged_in), whether this runs on test data and whether it is the demo. */
 export interface Me {
   readonly name: string;

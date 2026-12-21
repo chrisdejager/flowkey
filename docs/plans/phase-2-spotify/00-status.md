@@ -30,10 +30,21 @@ Left, in Chris's order (2026-12-19):
    `flowkey--demo.env`; check that DNS and the certificate cover `demo-flowkey.chrisdejager.nl`; then, after the merge,
    push the tag `v0.1.0` on `main` (`git tag v0.1.0 <sha> && git push origin v0.1.0`) and check the release page and
    `https://demo-flowkey.chrisdejager.nl`. Then item 4.
-4. **Open source**: a licence (MIT or AGPL, Chris to choose), the history without her real export (her consent, or a
-   clean history), a README for others (each self-hoster brings their own Spotify app: 5 users and a daily quota per
-   app), a secrets scan of the history, version tags on the prod images (`flowkey-prod-php:v0.1.0`) for self-hosters
-   and the version shown in the app (plan F8–F9, *Not in these slices*).
+4. **Open source**: plan O1–O4 [10-followup-open-source.md](10-followup-open-source.md), approved 2026-12-21;
+   built in autopilot (O4 only once the repository is public). **O1 done** ([log](slices/o1-licence.md)): `LICENSE`
+   (AGPL-3.0, verbatim from gnu.org), `AGPL-3.0-only` in `composer.json` and `package.json`, the README's *Licence*
+   section, `CONTRIBUTING.md` (no pull requests for now, issues welcome), and "Source code" in the footer of every
+   screen (`GET /api/about`, no login: `FLOWKEY_SOURCE_URL`, and `FLOWKEY_COMMIT` from `DEPLOY_SHA`). **O2 done**
+   ([log](slices/o2-releases.md)): a release also tags both prod images with its version (`release.yml`'s job
+   `version-tags`, from `v0.2.0` on), the README's *Run your own*, and `docs/deploy.md`, *Running your own* (plain
+   `docker compose`, checked by hand on the local images). **O3 done**
+   ([log](slices/o3-checks.md)): no real secret in the history (gitleaks: 4 test or dev values), every dependency's
+   licence compatible with AGPL-3.0-only, and her real export only in `fixtures/library-sample` (4 commits, nowhere
+   else); `tools/clean-history.sh` makes the clean history on a fresh clone and checks it, never pushes. **Then Chris
+   goes public** (`docs/deploy.md`, *A clean history for the public repository*): everything merged to `main`, the
+   script on his machine, this repository renamed to `flowkey-archive`, a new private `flowkey` with its variables,
+   secret and package access, `main` pushed (not `v0.1.0`), then the packages and the repository public, and the tag
+   `v0.2.0`. **O4** (CI on pull requests) once the repository is public.
 5. **Player sync on focus**: when the window gets focus back, read once what Spotify plays and update the bar (no
    polling; changes the "one-way remote control" rule in AGENTS.md). Open (Chris): a track not in the library
    (proposal: title and artist from Spotify, "Not in your library"), and whether a known playlist opens.
@@ -73,6 +84,14 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 Plan [09-followup-demo.md](09-followup-demo.md), approved 2026-12-21.
 - [x] F8. Demo instance with a nightly reset — [log](slices/f8-demo-reset.md)
 - [x] F9. Release and deploy of the demo — [log](slices/f9-release.md)
+
+## Follow-up O1–O4 (open source)
+Plan [10-followup-open-source.md](10-followup-open-source.md), approved 2026-12-21. O4 waits for the public repository
+(a pull-request trigger on a private repository spends the minutes that ran out).
+- [x] O1. Licence and source link — [log](slices/o1-licence.md)
+- [x] O2. Releases for others — [log](slices/o2-releases.md)
+- [x] O3. Checks before going public — [log](slices/o3-checks.md)
+- [ ] O4. CI on pull requests
 
 ## Gate 1 inputs (Chris, 2026-12-10)
 1. Two users log in, each with their own Spotify account: Chris and her, on the `main` environment
@@ -164,6 +183,16 @@ Plan [09-followup-demo.md](09-followup-demo.md), approved 2026-12-21.
 - 2026-12-21 (Chris, F8–F9 plan): the `htpasswd` goes: the demo, `main` and the previews are all public (the previews
   run on fakes like the demo, `main` has the Spotify login and the tester list); Chris removes the file on the server.
   The demo resets at 04:00 Finnish time (Europe/Helsinki).
+- 2026-12-21 (Chris): the licence is AGPL-3.0. Why: open source, but a company that offers Flowkey as a service must
+  open its own changes, while Chris, the only author, keeps every right himself (his own commercial service, or a
+  separate commercial licence: dual licensing). So the copyright must stay his: no outside contributions for now; a CLA
+  first if that changes. Alignerr: a project he alone owns, so the licence should not matter there (to check with
+  them). Considered: MIT (anyone may make a closed service of it), GPL-3.0 (no network clause, so no protection for a
+  web app).
+- 2026-12-21 (Chris, O1–O4 plan): her data in the history goes: a clean history in a new repository (plan, *Open for
+  Chris* 1, way (b)), not her consent.
+- 2026-12-21 (Chris, O1–O4 plan approved): SPDX `AGPL-3.0-only` (Chris decides whether a later AGPL applies); CI back
+  on pull requests once the repository is public (O4).
 
 ## Assumptions and open questions
 - Assumption (orchestrator, F5 review, 2026-12-19, reversible): a read waiting for its daily budget goes on once the

@@ -9,7 +9,9 @@
 # `make e2e` runs Playwright against it.
 #
 # compose-deploy's rules: a service `nginx` on port 80, no bind mounts of code, no container_name. Published ports
-# are removed on the server.
+# are removed on the server. Without compose-deploy, on a server of your own, the same file runs with plain
+# `docker compose`, DEPLOY_SHA a release's version and a reverse proxy to the published port (docs/deploy.md,
+# *Running your own*).
 name: flowkey-preview
 
 services:
@@ -40,6 +42,11 @@ services:
       SPOTIFY_READ_CEILING: "${SPOTIFY_READ_CEILING:-600}"
       # A read waiting for that budget goes on once there is room for this many calls again.
       SPOTIFY_READ_RESUME_MARGIN: "${SPOTIFY_READ_RESUME_MARGIN:-50}"
+      # The "Source code" link in the footer (GET /api/about), the AGPL offer: the commit that runs, so the link opens
+      # exactly this version (`local` for the local preview: the repository itself), and the repository, which a fork
+      # that runs its own changes sets in the repo's one .env (not the instance file, which `environment:` overrides).
+      FLOWKEY_COMMIT: "${DEPLOY_SHA:-local}"
+      FLOWKEY_SOURCE_URL: "${FLOWKEY_SOURCE_URL:-https://github.com/chrisdejager/flowkey}"
     # The entrypoint migrates and, on fakes the first time, seeds the made-up library and reads it for Test DJ (seconds)
     # before PHP-FPM listens; nginx and the worker wait for that.
     healthcheck:

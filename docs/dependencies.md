@@ -35,3 +35,49 @@ either finds an advisory. It needs the internet and can turn red without a chang
 When it is red: update the affected package as above. When the fix is in a dependency of a dependency that has no
 release yet, pin the patched version with npm `overrides` (as `web/package.json` does for `minimatch` and `qs` under
 Stryker) or a Composer constraint, with a comment in the plan, and remove the pin once the parent package catches up.
+
+## Licences and secrets: before going public
+
+Two checks, done once before the repository went public (results: `docs/plans/phase-2-spotify/slices/o3-checks.md`)
+and worth repeating before a release that brings in new packages. Neither needs the stack, and nothing gets installed.
+
+**Licences.** Flowkey is AGPL-3.0-only, so every package, production and dev, must have a licence compatible with it:
+permissive ones (MIT, BSD, ISC, Apache-2.0, 0BSD, BlueOak-1.0.0, Unlicense, CC0-1.0), MPL-2.0 (allows the GPL as a
+secondary licence), or a choice that includes the GPL-3.0. Data under CC-BY-4.0 is fine for a build tool whose data
+never ships in the app (`caniuse-lite`, which the Angular build reads). Composer, from the lock file:
+
+```bash
+docker run --rm -v "$PWD/api:/app:ro" -w /app -e COMPOSER_HOME=/tmp \
+  ghcr.io/chrisdejager/flowkey-php:$(sh docker/php-image-tag.sh) composer licenses --locked --format=summary
+```
+
+npm, both lock files, from their `license` fields: it counts the licences and lists every package outside the plainly
+permissive ones, to judge by hand (a package without the field in the lock: read its own `LICENSE`).
+
+```bash
+docker run --rm -v "$PWD:/repo:ro" -w /repo node:24-alpine node -e '
+const plain = ["MIT", "ISC", "BSD-2-Clause", "BSD-3-Clause", "Apache-2.0", "0BSD", "MIT-0"];
+for (const lock of process.argv.slice(1)) {
+  const counts = {};
+  for (const [path, p] of Object.entries(require(`/repo/${lock}`).packages)) {
+    if (path === "") continue;
+    const licence = p.license ?? "(not in the lock)";
+    counts[licence] = (counts[licence] ?? 0) + 1;
+    if (!plain.includes(licence)) console.log(`  ${path.replace(/.*node_modules\//, "")} ${p.version}: ${licence}${p.dev ? " (dev)" : ""}`);
+  }
+  console.log(lock, JSON.stringify(counts));
+}' web/package-lock.json tools/docs-check/package-lock.json
+```
+
+**Secrets** in the whole history, every branch and tag, with [gitleaks](https://github.com/gitleaks/gitleaks); values
+redacted in the output. Run it in a fresh clone (`git clone --no-local . <directory>`), so it sees what a push would
+publish and not local leftovers:
+
+```bash
+docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:latest git /repo --log-opts="--all" --redact -v
+```
+
+Known findings, all test or dev values: the token keys in `api/tests/Integration/Account/AccessTokensTest.php` and
+`api/tests/Unit/Account/Infrastructure/TokenCipherTest.php`, and `APP_SECRET` in `api/.env.dev` (dev only; a
+deployed instance sets its own, `docs/deploy.md`). The fixed token key of the fake source in `api/.env` is a test value
+too. Anything else is a real secret: rotate it first, then decide about the history.
