@@ -178,6 +178,8 @@ Plan [10-followup-open-source.md](10-followup-open-source.md), not yet approved.
   first if that changes. Alignerr: a project he alone owns, so the licence should not matter there (to check with
   them). Considered: MIT (anyone may make a closed service of it), GPL-3.0 (no network clause, so no protection for a
   web app).
+- 2026-12-21 (Chris, O1–O4 plan): her data in the history goes: a clean history in a new repository (plan, *Open for
+  Chris* 1, way (b)), not her consent.
 
 ## Assumptions and open questions
 - Assumption (orchestrator, F5 review, 2026-12-19, reversible): a read waiting for its daily budget goes on once the
