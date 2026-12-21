@@ -34,12 +34,15 @@ Left, in Chris's order (2026-12-19):
    built in autopilot (O4 only once the repository is public). **O1 done** ([log](slices/o1-licence.md)): `LICENSE`
    (AGPL-3.0, verbatim from gnu.org), `AGPL-3.0-only` in `composer.json` and `package.json`, the README's *Licence*
    section, `CONTRIBUTING.md` (no pull requests for now, issues welcome), and "Source code" in the footer of every
-   screen (`GET /api/about`, no login: `FLOWKEY_SOURCE_URL`, and `FLOWKEY_COMMIT` from `DEPLOY_SHA`). **Next: O2**
-   (version tags on the images, the README for others, *Running your own*); **O3** (the checks before going public)
-   is in progress. The licence AGPL-3.0 (Chris, 2026-12-21, *Decisions*), the history without her real export (a
-   clean history in a new repository), a README for others (each self-hoster brings their own Spotify app: 5 users
-   and a daily quota per app), a secrets scan of the history, version tags on the prod images (`flowkey-prod-php:v0.1.0`) for self-hosters
-   and the version shown in the app (plan F8–F9, *Not in these slices*).
+   screen (`GET /api/about`, no login: `FLOWKEY_SOURCE_URL`, and `FLOWKEY_COMMIT` from `DEPLOY_SHA`). **O3 done**
+   ([log](slices/o3-checks.md)): no real secret in the history (gitleaks: 4 test or dev values), every dependency's
+   licence compatible with AGPL-3.0-only, and her real export only in `fixtures/library-sample` (4 commits, nowhere
+   else); `tools/clean-history.sh` makes the clean history on a fresh clone and checks it, never pushes. **O2 in
+   progress** (version tags on the images, the README for others, *Running your own*). **Then Chris goes public**
+   (`docs/deploy.md`, *A clean history for the public repository*): everything merged to `main`, the script on his
+   machine, this repository renamed to `flowkey-archive`, a new private `flowkey` with its variables, secret and
+   package access, `main` pushed (not `v0.1.0`), then the packages and the repository public, and the tag `v0.2.0`.
+   **O4** (CI on pull requests) once the repository is public.
 5. **Player sync on focus**: when the window gets focus back, read once what Spotify plays and update the bar (no
    polling; changes the "one-way remote control" rule in AGENTS.md). Open (Chris): a track not in the library
    (proposal: title and artist from Spotify, "Not in your library"), and whether a known playlist opens.
@@ -85,7 +88,7 @@ Plan [10-followup-open-source.md](10-followup-open-source.md), approved 2026-12-
 (a pull-request trigger on a private repository spends the minutes that ran out).
 - [x] O1. Licence and source link — [log](slices/o1-licence.md)
 - [ ] O2. Releases for others
-- [ ] O3. Checks before going public
+- [x] O3. Checks before going public — [log](slices/o3-checks.md)
 - [ ] O4. CI on pull requests
 
 ## Gate 1 inputs (Chris, 2026-12-10)

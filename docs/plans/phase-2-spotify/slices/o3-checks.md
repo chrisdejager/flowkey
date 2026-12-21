@@ -142,6 +142,17 @@ Steps 1–4 took about 5 s (the venv's pip install most of it).
   word, at least 8 characters, less the names the made-up library keeps and "Warming up (1)". Single words would match
   plain English and code.
 
+## Proof
+
+- Fast checks: shellcheck on `tools/clean-history.sh` clean; the script end to end from the local checkout and from
+  GitHub (section 4), its refusals, and its check against the history before the rewrite (all 7,247 ids found);
+  the documented licence commands run as written; `make docs-check`: 21 diagrams parse.
+- Full run on `e447a89` (the merge of the session branch with O1, base `claude/modest-davinci-uerrrt`): `make quality`
+  green: PHPStan max no errors, PHPUnit 1050 tests (11,932 assertions), CRAP all 801 methods below 10, Infection
+  nothing to mutate (no PHP changed), Behat 15 scenarios (67 steps), `make fe-quality` (strict build, lint, Vitest
+  470, Stryker nothing to mutate), Mermaid 21 diagrams in 63 files parse. `make e2e` not run: no flow changed (and O2
+  owns it). Reported, not failing: none.
+
 ## Not verified
 
 - Whether the GHCR packages "inherit access" from the old repository: if they do, *Manage Actions access* still needs
