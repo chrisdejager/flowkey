@@ -216,11 +216,13 @@ export interface IndexStatus {
   readonly withKeyAndBpm: number;
 }
 
-/** GET /api/me: who is logged in (else 401 not_logged_in) and whether this runs on test data. */
+/** GET /api/me: who is logged in (else 401 not_logged_in), whether this runs on test data and whether it is the demo. */
 export interface Me {
   readonly name: string;
   /** The app runs on the fake source: the test-data banner shows. */
   readonly testData: boolean;
+  /** The public demo (FLOWKEY_DEMO): the demo banner shows instead, since everything goes back every night. */
+  readonly demo: boolean;
 }
 
 /** GET /api/sync: her latest library read (404 before the first). */

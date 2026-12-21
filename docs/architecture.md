@@ -11,19 +11,19 @@ updated by every slice. Phase 2 is designed in `plans/phase-2-spotify/02-archite
 
 ## Fit
 
-Four containers in docker compose: web, api, the worker that reads her library, and the database. On the VPS, where
-she uses `main` and every pull request gets a preview, the host nginx of compose-deploy sits in front (phase 1
-decision 11). The API talks to four ports; `FLOWKEY_SOURCE` picks the adapters: `spotify` on `main`, `fake` everywhere
+Four containers in docker compose: web, api, the worker that reads her library and runs the scheduled tasks, and the
+database. On the VPS, where she uses `main`, the public demo runs and every pull request gets a preview, the host nginx
+of compose-deploy sits in front (phase 1 decision 11). The API talks to four ports; `FLOWKEY_SOURCE` picks the adapters: `spotify` on `main`, `fake` everywhere
 else (previews, local stacks, tests).
 
 ```mermaid
 flowchart LR
     dj([DJ in her browser])
-    edge[host nginx on the VPS<br/>compose-deploy: HTTPS + basic auth]
+    edge[host nginx on the VPS<br/>compose-deploy: HTTPS]
     subgraph compose[docker compose, on the VPS and locally]
         web[web<br/>Angular 22]
         api[api<br/>nginx + PHP-FPM, Symfony 8.1]
-        worker[worker<br/>messenger:consume library_reads]
+        worker[worker<br/>messenger:consume library_reads scheduler_demo]
         db[(db<br/>PostgreSQL 18)]
     end
     subgraph fakes[fake adapters, FLOWKEY_SOURCE=fake]
@@ -63,15 +63,27 @@ flowchart LR
 ```
 
 - On the VPS, compose-deploy runs `main` as an **environment** at `https://flowkey.chrisdejager.nl` (what she uses,
-  dumped before every deploy, never removed by cleanup) and every pull request as a **preview** at
+  dumped before every deploy, never removed by cleanup), the public **demo** as a second environment with no git branch
+  behind it (`demo`, served as `https://demo-flowkey.chrisdejager.nl`: on fakes, `FLOWKEY_DEMO=true`, reset every
+  night) and every pull request as a **preview** at
   `https://flowkey--<branch>-preview.chrisdejager.nl`, removed when the pull request is closed; a branch without one
   gets nothing. Its host nginx terminates HTTPS and passes each instance to the stack's nginx over a unix socket. In
   the stack, that nginx serves the built `web/` and passes `/api` to PHP-FPM (`docker/nginx/prod.conf`). Locally, the
-  Angular dev server serves `web/` and proxies `/api`; no basic auth.
-- Basic auth: the previews run on fakes with no login gate (the fake login lets anyone in as "Test DJ"), so they keep
-  it; on `main` the Spotify login and Spotify's tester list are the way in, so it is meant to be off there (Chris,
-  2026-12-16). compose-deploy has one `htpasswd` per repo for every preview and environment, so today it covers `main`
-  too; leaving it off on `main` alone needs per-environment auth in compose-deploy (`docs/deploy.md`, *Basic auth*).
+  Angular dev server serves `web/` and proxies `/api`.
+- No basic auth (Chris, 2026-12-21): `main`, the demo and the previews are public. The previews and the demo run on
+  fakes, where the fake login lets anyone in as "Test DJ" on the made-up library; on `main` the Spotify login and
+  Spotify's tester list are the way in. compose-deploy has one `htpasswd` per repo, so a password on the previews would
+  have covered the demo too (`docs/deploy.md`, *No basic auth*).
+- The demo (`docs/deploy.md`, *The demo*): `GET /api/me` answers `demo: true`, and the web shows the demo banner in
+  place of the test-data one. The worker consumes the schedule `demo` (symfony/scheduler, the one way Flowkey runs
+  scheduled tasks; transport `scheduler_demo`) next to its reads: on the demo only it sends `ResetDemo` every night at
+  04:00 Finnish time (`DailyAt`, `Shared\Infrastructure\Scheduler`: a time of day on a zone's clock, through summer
+  time), and `ResetDemoHandler` runs `DemoReset` (`Account\UI\Console`, also `flowkey:demo:reset` by hand): the fake
+  source starts over (`FakeSourceSeed`: `FakeDataPurge`, then the made-up library) and Test DJ's library is read in the
+  foreground (`TestDjRead`), as after `make fixtures`. One worker, so a reset never runs during a read; a read queued
+  before the reset finds its run gone (`library_read.gone`). Refused off the fake source. The schedule is stateful (its
+  last run in the cache pool `cache.app`, a directory in the worker container), so a reset missed while the worker
+  restarted runs once when it starts again.
 - Deploy: CI (`prod-images.yml`) builds the prod images on a push to `main` and on every push to a pull request,
   tagged with the commit, and compose-deploy's workflow tells the server to pull them and run `compose.deploy.yml`
   (`compose-deploy deploy flowkey <branch> <sha>` over ssh); nothing is built on the server. At start the
@@ -118,9 +130,10 @@ flowchart LR
   acts for her as a library read (`ActingUser::actAsLibraryRead`), and at the reads' ceiling its call is not sent
   (`ReadBudgetUsed`, a `SourceBusy`; see the Spotify adapter below); it waits in the queue as for a long `Retry-After`,
   with `wait_reason` `budget` instead of `source_busy`, never inside the step however soon the window has room, and a
-  full budget never fails a read. No scheduler container yet: the nightly read is phase 3.
+  full budget never fails a read. No nightly read yet: phase 3 dispatches `ReadLibrary` from a schedule in the worker,
+  as the demo's reset is (`main` only).
 - Login: every `/api` route but `/api/auth/*` needs a session (Symfony Security, one firewall, remember-me for a
-  year; both cookies `Secure` when `FLOWKEY_COOKIE_SECURE` is true, on `main`). On `main`, "Log in with Spotify" goes
+  year; both cookies `Secure` when `FLOWKEY_COOKIE_SECURE` is true, on `main` and the demo). On `main`, "Log in with Spotify" goes
   to Spotify's authorize page (Authorization Code with PKCE, no client secret) and back to `/api/auth/callback`; on
   fakes it logs in the fake identity "Test DJ" without leaving the app. Who a request or a worker run is for is the
   *acting user* (`Shared\Application\ActingUser`), which `Library`'s `CurrentUser` and `Account`'s `AccessTokens` read.
@@ -239,7 +252,8 @@ user from the session on every request (`ActingUserSubscriber`); the worker sets
 After a login, `CallbackAuthenticator` dispatches `Library`'s `QueueLibraryRead`: UI code may use any context's
 commands. On fakes `ReadForTestDjCommand` (`Account\UI\Console`, right after the seed) does the same for Test DJ, then
 handles her read's steps from the worker's queue in the foreground (`TestDjRead`, Messenger's `Worker`), watching
-`Library`'s `LibraryReadQuery` until it is finished. Playback's UI reads only `Library`'s queries (`PlayController` reads a playlist's source reference with
+`Library`'s `LibraryReadQuery` until it is finished; the demo's reset (`DemoReset`, next to it) seeds the fake
+source first. Playback's UI reads only `Library`'s queries (`PlayController` reads a playlist's source reference with
 `PlaylistsQuery`, with `CurrentUser` and `PlaylistId`).
 
 ## Endpoints
@@ -648,7 +662,8 @@ other `NotLoggedIn` (nobody acting) is a programming error and fails as `source_
   all, Liked songs), `library_read.done` (read id, user, trigger, playlists, seconds), `library_read.failed` or
   `library_read.login_required`, `library_read.waiting` (warning: read id, user, `resumes_at`, `reason`: `source_busy` when
   Spotify asks it to wait longer than a minute, `budget` when the reads' daily budget is used), `library_read.gone` (info: the read was deleted while its step was queued, as the
-  purge of fake data does), and `index.source_busy` per wait inside a step; `make worker-logs` follows it.
+  purge of fake data does), and `index.source_busy` per wait inside a step; `make worker-logs` follows it. On the
+  demo it logs the nightly reset as `command handled` for `ResetDemo` and `demo.reset` (`playlists`).
 - The fake adapters log every call at `info` (`fake_source.insert`, `fake_player.play`), so a session shows what
   Spotify would have received. The Spotify adapter logs every call as `spotify.call` (method, path with ids and query,
   status, `duration_ms`, on a `429` or `5xx` Spotify's `retry_after` in seconds when it sends them); never a token, title
@@ -664,15 +679,15 @@ other `NotLoggedIn` (nobody acting) is a programming error and fails as `source_
 
 ## External
 
-At runtime the host nginx of compose-deploy on the VPS; the basic auth lives in an htpasswd file on the server
-(`/var/apps/deploy-config/flowkey/htpasswd`, a hash, never the password itself), outside the repo. CI needs the
+At runtime the host nginx of compose-deploy on the VPS, without basic auth. CI needs the
 repository variables `PREVIEW_SSH_HOST` and `PREVIEW_SSH_KNOWN_HOSTS` and the secret `PREVIEW_SSH_KEY` (a key that may
 only run `compose-deploy ssh`), `docs/deploy.md`. The Spotify app in Spotify's developer dashboard holds the redirect
 URI of `main` and the tester list (Development Mode: at most 5), `docs/external/README.md`. No third-party API
 at runtime but Spotify on `main`: the accounts service (`accounts.spotify.com`, the login with PKCE and the token
 refresh) and the Web API (`api.spotify.com/v1`), through the scoped HTTP clients `spotify.accounts` and `spotify.api`;
-the test container's HTTP transport refuses every request, so no test reaches them. On the VPS only `main` has its own
-settings file (`flowkey--main.env`: `FLOWKEY_SOURCE`, `FLOWKEY_COOKIE_SECURE`, `APP_SECRET`, the key of the
+the test container's HTTP transport refuses every request, so no test reaches them. On the VPS only `main` and the
+demo have their own settings file (the demo's `flowkey--demo.env`: `FLOWKEY_DEMO=true`, `FLOWKEY_COOKIE_SECURE=true`
+and a fixed `APP_SECRET`; `main`'s `flowkey--main.env`: `FLOWKEY_SOURCE`, `FLOWKEY_COOKIE_SECURE`, `APP_SECRET`, the key of the
 remember-me cookie, `SPOTIFY_CLIENT_ID`, `SPOTIFY_REDIRECT_URI`, and `TOKEN_ENCRYPTION_KEYS` with
 `TOKEN_ENCRYPTION_CURRENT_KEY_ID`, the keys that seal her tokens; off fakes the entrypoint refuses to start without
 them); previews run on fakes, where the entrypoint makes an `APP_SECRET` when there is none and `api/.env`'s fixed
@@ -777,6 +792,8 @@ adapters, the fixture format, the host nginx config and the deploy.
     `compose.deploy.yml` (`docs/deploy.md`). Basic auth (Chris, 2026-12-16): off on `main`, where the Spotify login and
     Spotify's tester list are the way in; on every preview, which runs on fakes with no login gate. compose-deploy
     sets it per repo only, so until it can do so per environment the htpasswd covers `main` too.
+    Changed in phase 2 F8 (Chris, 2026-12-21): no basic auth anywhere. The public demo (`demo-flowkey`) is an
+    environment of the same repo, so the repo's one htpasswd would have asked its visitors for the previews' password.
 
 ## Decisions (phase 2)
 
@@ -816,3 +833,10 @@ From `plans/phase-2-spotify/02-architecture.md`, `03-program-design.md` and its 
 11. **pcntl in the php image** (Chris, 2026-12-16): `messenger:consume` then finishes the step it is on at a stop, so a
     deploy pauses a read for seconds instead of the 5-minute `redeliver_timeout`; a busy-wait is waited out whole
     and the worker's `stop_grace_period` is 120 s.
+12. **symfony/scheduler for every scheduled task** (Chris, 2026-12-21, phase 2 F8): schedules in the worker, each
+    instance turning its tasks on through its environment (the schedule `demo` is empty unless `FLOWKEY_DEMO=true`),
+    so a task never runs beside a read and the schedule's tests show which run where. The first is the demo's nightly
+    reset; phase 3's nightly read comes the same way. Its time is `DailyAt` (04:00 Europe/Helsinki through summer time),
+    not Symfony's `cron()`, which needs `dragonmantank/cron-expression`, a second package. Alternatives: a cron line on
+    the host (app config on the server, against compose-deploy's rule), supercronic in a `cron` container on every
+    instance, a service that sleeps until 04:00 (beside the worker's reads).

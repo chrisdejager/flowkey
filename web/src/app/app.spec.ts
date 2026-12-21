@@ -6,7 +6,7 @@ import { appConfig } from './app.config';
 import { Me } from './api/types';
 import { PlayerStore } from './player/player.store';
 
-const TEST_DJ: Me = { name: 'Test DJ', testData: true };
+const TEST_DJ: Me = { name: 'Test DJ', testData: true, demo: false };
 /** The picker's first page: the first 20 of all her playlists. */
 const FIRST_PAGE = '/api/playlists?q=&offset=0&limit=20';
 
@@ -48,8 +48,19 @@ describe('App', () => {
     expect(banner?.querySelector('strong')?.textContent).toBe('Test data');
   });
 
+  it('says on the demo that it is a made-up library that goes back every night, in place of the test-data note', async () => {
+    const root = (await openAs('/', { ...TEST_DJ, demo: true })).nativeElement as HTMLElement;
+    const banner = root.firstElementChild;
+
+    expect(banner?.getAttribute('role')).toBe('note');
+    expect(banner?.nextElementSibling?.tagName).toBe('HEADER');
+    expect(banner?.textContent.replace(/\s+/g, ' ').trim()).toBe('Demo — a made-up library. Everything you change goes back every night.');
+    expect(banner?.querySelector('strong')?.textContent).toBe('Demo');
+    expect(root.querySelectorAll('[role="note"]')).toHaveLength(1);
+  });
+
   it('shows no banner on her real library', async () => {
-    const root = (await openAs('/', { ...TEST_DJ, testData: false })).nativeElement as HTMLElement;
+    const root = (await openAs('/', { ...TEST_DJ, testData: false, demo: false })).nativeElement as HTMLElement;
 
     expect(root.querySelector('.test-data')).toBeNull();
     expect(root.firstElementChild?.tagName).toBe('HEADER');

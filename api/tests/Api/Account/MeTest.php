@@ -29,7 +29,28 @@ final class MeTest extends ApiTestCase
         $this->client->request('GET', '/api/me');
 
         self::assertResponseIsSuccessful();
-        self::assertSame(['name' => TestUser::NAME, 'testData' => true], $this->json());
+        self::assertSame(['name' => TestUser::NAME, 'testData' => true, 'demo' => false], $this->json());
+    }
+
+    /** FLOWKEY_DEMO: the public demo, whose banner says that it goes back every night. */
+    #[Test]
+    public function on_the_demo(): void
+    {
+        $before = $_ENV['FLOWKEY_DEMO'] ?? null;
+        $_ENV['FLOWKEY_DEMO'] = 'true';
+        try {
+            self::ensureKernelShutdown();
+            $this->client = static::createClient();
+            $this->logIn();
+
+            $this->client->request('GET', '/api/me');
+
+            self::assertResponseIsSuccessful();
+            self::assertSame(['name' => TestUser::NAME, 'testData' => true, 'demo' => true], $this->json());
+        } finally {
+            $_ENV['FLOWKEY_DEMO'] = $before;
+            self::ensureKernelShutdown();
+        }
     }
 
     #[Test]
