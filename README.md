@@ -32,3 +32,15 @@ and every `make fixtures` read it); "Refresh" reads it again (the `worker` conta
 
 The php dev image is built in CI and pulled from GHCR (`ghcr.io/chrisdejager/flowkey-php`, private); without a GHCR
 login `make` builds it locally. See [`docs/external/`](docs/external/README.md).
+
+## Licence
+
+Copyright © 2026 Chris de Jager. Flowkey is free software under the GNU Affero General Public License, version 3 only
+(`AGPL-3.0-only`, [`LICENSE`](LICENSE)): you may use, change and share it, and whoever offers a changed Flowkey to
+others over a network must offer them the source of that version too. Flowkey does that itself: "Source code" in the
+footer of every screen opens the commit that runs (`FLOWKEY_SOURCE_URL`, [`docs/deploy.md`](docs/deploy.md)).
+
+A commercial licence without these terms is available on request (dual licensing): ask Chris de Jager
+([github.com/chrisdejager](https://github.com/chrisdejager)).
+
+Pull requests are not accepted for now; issues are welcome ([`CONTRIBUTING.md`](CONTRIBUTING.md)).

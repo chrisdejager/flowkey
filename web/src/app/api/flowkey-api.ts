@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import {
+  About,
   CorrectBpm,
   CreateLabel,
   IndexStatus,
@@ -80,6 +81,11 @@ export class FlowkeyApi {
   /** Answers 204 without a body, whether or not the playlist changed; the caller reads it again after. */
   async refreshSourcePlaylist(command: RefreshSourcePlaylist): Promise<void> {
     await firstValueFrom(this.http.post('/api/commands/refresh-source-playlist', command));
+  }
+
+  /** Where the source of the version that runs is; needs no login. */
+  about(): Promise<About> {
+    return firstValueFrom(this.http.get<About>('/api/about'));
   }
 
   /** Who is logged in; 401 not_logged_in without a session. */

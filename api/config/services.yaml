@@ -110,6 +110,11 @@ services:
     App\Account\UI\Http\MeController:
         arguments:
             $demo: '%env(bool:FLOWKEY_DEMO)%'
+    # The "Source code" link in the footer (GET /api/about): the repository and the commit that runs (docs/deploy.md).
+    App\Shared\UI\Http\AboutController:
+        arguments:
+            $sourceUrl: '%env(FLOWKEY_SOURCE_URL)%'
+            $commit: '%env(FLOWKEY_COMMIT)%'
 
     App\Library\Infrastructure\Fake\FakeMusicSource:
         arguments:

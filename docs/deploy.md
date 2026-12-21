@@ -59,6 +59,13 @@ flowchart LR
   use it, and php's `flowkey:library:read`; set it in the shared `.env`, so both get the same value (previews too: on
   fakes it only matters with `flowkey:read-budget:fill`). How to read the real quota from the log:
   `docs/debugging.md`, *The daily budget*.
+- **The source link** (AGPL-3.0, section 13: whoever uses Flowkey over the network is offered its source): the footer
+  of every screen links "Source code" to `<FLOWKEY_SOURCE_URL>/tree/<FLOWKEY_COMMIT>` (`GET /api/about`, no login).
+  `compose.deploy.yml` gives php and the worker `FLOWKEY_COMMIT: ${DEPLOY_SHA:-local}`, so every deploy links exactly
+  the commit it runs (a release tag works the same); `local` (the local preview, the dev stack) links the repository
+  itself. `FLOWKEY_SOURCE_URL` defaults to `https://github.com/chrisdejager/flowkey`; a fork that runs its own changes
+  sets its own repository in the repo's one `.env` (`${FLOWKEY_SOURCE_URL}`; in an instance file it has no effect, as
+  `environment:` overrides `env_file`).
 - **Settings**, two kinds (compose-deploy's `docs/reference.md`, *Configuration per app*):
   - `/var/apps/deploy-config/flowkey/.env`: the repo's one `.env`, shared by `main`, the demo and every preview, passed with
     `--env-file`, so `compose.deploy.yml` can use its values (`${DB_PASSWORD}`, `${SPOTIFY_CALL_INTERVAL_MS}`,
