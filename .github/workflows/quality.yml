@@ -1,12 +1,15 @@
-# Every test and every quality gate, as a manual run only (Actions -> quality -> Run workflow): the gates run locally
-# before a pull request, and an automatic run on every pull request used up the free Actions minutes (code-quality
-# skill, user 2026-12-01). `make quality` mutates only the files changed since the base below;
-# PHPStan, lint, the strict build, CRAP and the Mermaid check always cover all code. A manual run with full=true
-# mutates everything (make infection-all, make fe-mutation-all), e.g. at the end of a phase, so a test removed or
-# weakened elsewhere cannot leave untouched code with surviving mutants unnoticed.
+# Every test and every quality gate, on every pull request and by hand (Actions -> quality -> Run workflow). Back on
+# pull requests since the repository went public (2026-12-23, O4): its Actions minutes are free; from 2026-12-01 until
+# then the gates ran locally only, as the private repository's free minutes had run out. The gates still run locally
+# before a push (AGENTS.md); this run is the check others see. `make quality` mutates only the files changed since the
+# base below; PHPStan, lint, the strict build, CRAP and the Mermaid check always cover all code. A manual run with
+# full=true mutates everything (make infection-all, make fe-mutation-all), e.g. at the end of a phase, so a test removed
+# or weakened elsewhere cannot leave untouched code with surviving mutants unnoticed.
 name: quality
 
 on:
+  # pull_request, never pull_request_target: a pull request from a fork runs with a read-only token and no secrets.
+  pull_request:
   workflow_dispatch:
     inputs:
       full:
@@ -14,7 +17,7 @@ on:
         type: boolean
         default: false
 
-# A newer push to the same branch replaces a run still going.
+# A newer push to the same branch or pull request replaces a run still going.
 concurrency:
   group: quality-${{ github.ref }}
   cancel-in-progress: true
@@ -32,17 +35,22 @@ jobs:
         with:
           fetch-depth: 0 # the mutation gates diff against a merge base
 
-      # What "changed" means for make infection / fe-mutation (INFECTION_BASE): on a branch origin/main, as locally,
-      # so its whole diff is mutated; on main there is no diff (HEAD), so use full=true there. (The push branch below
-      # is for when the workflow runs on push again, code-quality skill.)
+      # What "changed" means for make infection / fe-mutation (INFECTION_BASE). A pull request checks out its merge with
+      # the base branch, so the diff against origin/<base branch> is exactly its own change, also for a stacked pull
+      # request whose base is not main. A manual run on a branch: origin/main, as locally. On main there is no diff
+      # (HEAD), so use full=true there. (The push branch below is for when the workflow runs on push, code-quality
+      # skill.)
       - name: Choose the mutation base
         id: base
         env:
           REF: ${{ github.ref }}
           EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
           BEFORE: ${{ github.event.before }}
         run: |
-          if [ "$REF" != "refs/heads/main" ]; then
+          if [ "$EVENT" = "pull_request" ]; then
+            echo "base=origin/$BASE_REF" >> "$GITHUB_OUTPUT"
+          elif [ "$REF" != "refs/heads/main" ]; then
             echo "base=origin/main" >> "$GITHUB_OUTPUT"
           elif [ "$EVENT" = "push" ] && [ -n "$BEFORE" ] && ! echo "$BEFORE" | grep -q '^0*$'; then
             echo "base=$BEFORE" >> "$GITHUB_OUTPUT"
