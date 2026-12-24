@@ -37,9 +37,8 @@ Left, in Chris's order (2026-12-19):
    (`docs/deploy.md`, *A clean history for the public repository*, step 8) and check it on a laptop
    (`docker logout ghcr.io && docker pull ghcr.io/chrisdejager/flowkey-prod-nginx:v0.2.0`); see the first `quality`
    run on a pull request.
-5. **Player sync on focus**: when the window gets focus back, read once what Spotify plays and update the bar (no
-   polling; changes the "one-way remote control" rule in AGENTS.md). Open (Chris): a track not in the library
-   (proposal: title and artist from Spotify, "Not in your library"), and whether a known playlist opens.
+5. **Player sync on focus**: plan [11-followup-player-sync.md](11-followup-player-sync.md), gate by gate. Gate 1
+   (product, mockup `mockups/player-sync.html`): written 2026-12-24 with Chris's four choices, waiting for approval.
 6. **Later**: Sentry (SaaS, EU) for errors in Symfony and Angular with the request id.
 
 Work goes in one git worktree on a local branch (`docs/debugging.md`, *A slice in a git worktree*); the orchestrator
