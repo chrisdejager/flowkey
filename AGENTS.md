@@ -20,9 +20,10 @@ harmonic key and BPM, sees which earlier sets a track was in, and inserts tracks
   (`make docs-check`). End-to-end: `make e2e`, when a change touches a flow. Mutation testing on changed code compares
   with `INFECTION_BASE` (default `HEAD`: uncommitted changes); a slice passes its base branch:
   `make quality INFECTION_BASE=origin/<base>`.
-- **Quality gates run locally, not in CI** (2026-12-01: the free Actions minutes ran out). `quality.yml` is a manual
-  run only (Actions → quality → Run workflow), e.g. at the end of a phase with `full=true`. When more people work on
-  the project, bring CI back on pull requests: a self-hosted runner, or a public repo (free minutes).
+- **Quality gates run locally and in CI.** Run them locally before a push; `quality.yml` runs every test and gate on
+  every pull request (since 2026-12-23: the repository is public, so its Actions minutes are free; from 2026-12-01 the
+  gates ran locally only, as the private repository's minutes had run out). By hand (Actions → quality → Run
+  workflow) with `full=true` it mutates all code, e.g. at the end of a phase.
 - Pull requests: when creating one, start its body with `Preview: https://flowkey--<branch>-preview.chrisdejager.nl`
   (branch lowercased, every run of other characters one `-`: `phase-1-interaction/13-x` →
   `phase-1-interaction-13-x`).

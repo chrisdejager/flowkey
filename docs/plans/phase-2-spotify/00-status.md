@@ -17,42 +17,36 @@ library's order. Logs per slice in `slices/`.
 Left, in Chris's order (2026-12-19):
 1. **After the deploy** (Chris, on `main`): read `calls_in_window` of the next `spotify.blocked` (the real quota;
    tune `SPOTIFY_READ_CEILING` in the server's shared `.env`) and check that `me/playlists` comes in her library's
-   order, newest first (`docs/debugging.md`, *The daily budget*).
+   order, newest first (`docs/debugging.md`, *The daily budget*). 2026-12-23: no `spotify.blocked` since the deploy
+   (`compose-deploy logs flowkey main | grep spotify.blocked` is empty), so nothing to tune yet.
 2. **Made-up sample library**: done in F6–F7, made in PHP at seed time (`App\Library\Infrastructure\Fake\Sample`,
    fixed seed) and read for Test DJ by `make fixtures`, the first `make setup` and a preview's first start; the fake
    login is the demo login. Her real export is still in the history (4).
-3. **Demo**: plan F8–F9 [09-followup-demo.md](09-followup-demo.md), approved 2026-12-21; built in autopilot, F8–F9
-   done ([F8](slices/f8-demo-reset.md), [F9](slices/f9-release.md)). With `FLOWKEY_DEMO=true` the demo banner and a
-   reset every night at 04:00 Finnish time (the schedule `demo` in the worker, symfony/scheduler; by hand
-   `flowkey:demo:reset`); no basic auth anywhere; a pushed tag `vX.Y.Z` makes a GitHub release and deploys the demo at
-   that commit (`release.yml`, `docs/deploy.md`, *The release*). **Next, Chris once** (`docs/deploy.md`, *The demo*):
-   remove `/var/apps/deploy-config/flowkey/htpasswd`; add the `environments` line `demo demo-flowkey`; write
-   `flowkey--demo.env`; check that DNS and the certificate cover `demo-flowkey.chrisdejager.nl`; then, after the merge,
-   push the tag `v0.1.0` on `main` (`git tag v0.1.0 <sha> && git push origin v0.1.0`) and check the release page and
-   `https://demo-flowkey.chrisdejager.nl`. Then item 4.
-4. **Open source**: plan O1–O4 [10-followup-open-source.md](10-followup-open-source.md), approved 2026-12-21;
-   built in autopilot (O4 only once the repository is public). **O1 done** ([log](slices/o1-licence.md)): `LICENSE`
-   (AGPL-3.0, verbatim from gnu.org), `AGPL-3.0-only` in `composer.json` and `package.json`, the README's *Licence*
-   section, `CONTRIBUTING.md` (no pull requests for now, issues welcome), and "Source code" in the footer of every
-   screen (`GET /api/about`, no login: `FLOWKEY_SOURCE_URL`, and `FLOWKEY_COMMIT` from `DEPLOY_SHA`). **O2 done**
-   ([log](slices/o2-releases.md)): a release also tags both prod images with its version (`release.yml`'s job
-   `version-tags`, from `v0.2.0` on), the README's *Run your own*, and `docs/deploy.md`, *Running your own* (plain
-   `docker compose`, checked by hand on the local images). **O3 done**
-   ([log](slices/o3-checks.md)): no real secret in the history (gitleaks: 4 test or dev values), every dependency's
-   licence compatible with AGPL-3.0-only, and her real export only in `fixtures/library-sample` (4 commits, nowhere
-   else); `tools/clean-history.sh` makes the clean history on a fresh clone and checks it, never pushes. **Then Chris
-   goes public** (`docs/deploy.md`, *A clean history for the public repository*): everything merged to `main`, the
-   script on his machine, this repository renamed to `flowkey-archive`, a new private `flowkey` with its variables,
-   secret and package access, `main` pushed (not `v0.1.0`), then the packages and the repository public, and the tag
-   `v0.2.0`. **O4** (CI on pull requests) once the repository is public.
+3. **Demo**: done. Plan F8–F9 [09-followup-demo.md](09-followup-demo.md), built in autopilot
+   ([F8](slices/f8-demo-reset.md), [F9](slices/f9-release.md)): with `FLOWKEY_DEMO=true` the demo banner and a reset
+   every night at 04:00 Finnish time (the schedule `demo` in the worker; by hand `flowkey:demo:reset`); a pushed tag
+   `vX.Y.Z` makes a GitHub release and deploys the demo at that commit (`release.yml`, `docs/deploy.md`, *The
+   release*). Chris set up the server and released `v0.1.0` (now in `flowkey-archive`); `v0.2.0` (2026-12-23, on
+   `28820d9`) is the first release of the public repository and runs on `https://demo-flowkey.chrisdejager.nl`.
+4. **Open source**: done. Plan O1–O4 [10-followup-open-source.md](10-followup-open-source.md), built in autopilot:
+   [O1](slices/o1-licence.md) licence (AGPL-3.0-only) and the source link in every screen's footer,
+   [O2](slices/o2-releases.md) version tags on the release images and *Run your own*, [O3](slices/o3-checks.md) the
+   checks and `tools/clean-history.sh`, [O4](slices/o4-ci.md) `quality.yml` on every pull request again. Chris moved
+   to the clean history on 2026-12-22 (the old repository is `flowkey-archive`, with her export and `v0.1.0`) and made
+   the repository public on 2026-12-23. **Open (Chris)**: make the three GHCR packages public if not done yet
+   (`docs/deploy.md`, *A clean history for the public repository*, step 8) and check it on a laptop
+   (`docker logout ghcr.io && docker pull ghcr.io/chrisdejager/flowkey-prod-nginx:v0.2.0`); see the first `quality`
+   run on a pull request.
 5. **Player sync on focus**: when the window gets focus back, read once what Spotify plays and update the bar (no
    polling; changes the "one-way remote control" rule in AGENTS.md). Open (Chris): a track not in the library
    (proposal: title and artist from Spotify, "Not in your library"), and whether a known playlist opens.
 6. **Later**: Sentry (SaaS, EU) for errors in Symfony and Angular with the request id.
 
 Work goes in one git worktree on a local branch (`docs/debugging.md`, *A slice in a git worktree*); the orchestrator
-fast-forwards the session branch to it. In this cloud session `pecl` answers `426` through the proxy, so a local build
-of the php dev image needs the workaround in the [follow-up log](slices/followup-pcntl.md); CI builds it as it is.
+fast-forwards the session branch to it. A cloud session pulls the php dev image from GHCR (the environment's token,
+renewed 2026-12-23 after it expired). Only when CI has not pushed the tag yet does it build locally, and there `pecl`
+answers `426` through the proxy: the workaround is in the [follow-up log](slices/followup-pcntl.md), or run
+`dev-image.yml` by hand.
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
@@ -86,12 +80,12 @@ Plan [09-followup-demo.md](09-followup-demo.md), approved 2026-12-21.
 - [x] F9. Release and deploy of the demo — [log](slices/f9-release.md)
 
 ## Follow-up O1–O4 (open source)
-Plan [10-followup-open-source.md](10-followup-open-source.md), approved 2026-12-21. O4 waits for the public repository
-(a pull-request trigger on a private repository spends the minutes that ran out).
+Plan [10-followup-open-source.md](10-followup-open-source.md), approved 2026-12-21. O4 waited for the public repository
+(a pull-request trigger on a private repository spent the minutes that ran out); public since 2026-12-23.
 - [x] O1. Licence and source link — [log](slices/o1-licence.md)
 - [x] O2. Releases for others — [log](slices/o2-releases.md)
 - [x] O3. Checks before going public — [log](slices/o3-checks.md)
-- [ ] O4. CI on pull requests
+- [x] O4. CI on pull requests — [log](slices/o4-ci.md)
 
 ## Gate 1 inputs (Chris, 2026-12-10)
 1. Two users log in, each with their own Spotify account: Chris and her, on the `main` environment
