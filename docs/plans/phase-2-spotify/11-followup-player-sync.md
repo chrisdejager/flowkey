@@ -182,3 +182,155 @@ Spotify Web API, as in Gate 2 of phase 2; no new environment variable.
 ### One-way doors
 
 None: no stored data, no new scope, no contract outside the app. The device id is never stored.
+
+## Program design
+
+Signatures without bodies; names follow the code as it is. New files are marked *new*.
+
+### Backend: Playback
+
+```php
+// Application/Port/Player.php — gains four methods; its docblock states the new rule
+interface Player
+{
+    public function play(TrackReference $track, PositionMs $at, ?PlaylistContext $in = null): void; // as today
+    public function pause(): void;                                                                    // as today
+    public function seek(PositionMs $to): void;                                                       // as today
+    public function resume(): void;                                  // @throws NoActiveDevice
+    public function now(): ?NowPlaying;                              // null: nothing plays, or no device
+    /** @return list<Device> */
+    public function devices(): array;
+    public function playOn(string $deviceId): void;                  // @throws UnknownDevice, NoActiveDevice
+    public function setVolume(VolumePercent $to): void;              // @throws VolumeNotAllowed, NoActiveDevice
+}
+
+// Domain (new): value objects in source terms, no Library and no Spotify
+final readonly class NowPlaying { public function __construct(public PlayingItem $item, public PositionMs $at,
+    public bool $playing, public ?PlaylistContext $in, public ?Device $device) {} }
+final readonly class PlayingItem { public function __construct(public ?TrackReference $track, // null: episode, local file
+    public string $title, /** @var list<string> */ public array $artists, public int $durationMs) {} }
+final readonly class Device { public function __construct(public string $id, public string $name,
+    public DeviceKind $kind, public bool $active, public bool $takesCommands, public ?VolumePercent $volume) {} }
+//   $volume null: the device sets its own volume (Spotify's supports_volume false)
+enum DeviceKind: string { case Computer = 'computer'; case Phone = 'phone'; case Speaker = 'speaker';
+    case Tv = 'tv'; case Other = 'other'; }
+final readonly class VolumePercent { public function __construct(public int $value) {} } // 0..100, else InvalidValue
+
+// Application/Port (new): UnknownDevice, VolumeNotAllowed extends \RuntimeException
+// Application/Command (new): Resume + ResumeHandler; PlayOn(string $deviceId) + handler; SetVolume(int $percent) + handler
+// Application/Query (new): GetPlayerHandler → ?NowPlaying, GetDevicesHandler → list<Device> (query handlers, no bus)
+```
+
+```php
+// UI/Http (new): one invokable controller per endpoint
+final class GetPlayerController   // GET /api/player?reason=focus|track_end → PlayerView JSON
+{   public function __construct(Player $player, LibraryTrackQuery $tracks, PlaylistsQuery $playlists,
+        CurrentUser $user, LoggerInterface $logger) {} }
+final class GetDevicesController  // GET /api/player/devices → list<DeviceView>
+final class ResumeController      // POST /api/commands/resume → 204
+final class PlayOnController      // POST /api/commands/play-on {deviceId} → 204
+final class SetVolumeController   // POST /api/commands/set-volume {percent} → 204
+final readonly class PlayerView   // (new) the response: state, positionMs, track, playlist, device
+// PlaybackErrorCodes: + UnknownDevice → 404 unknown_device, VolumeNotAllowed → 409 volume_not_allowed
+```
+
+`GetPlayerController` composes in the UI layer, like `PlayController`: `Player::now()`, then
+`LibraryTrackQuery::byReference` for her view of the track and `PlaylistsQuery::byReference` for the context. The
+reason only feeds the log line (an unknown reason is 400 `invalid_command`).
+
+### Backend: Library (new read models)
+
+```php
+// Application/Query/LibraryTrackQuery.php (new) + Infrastructure/Dbal/DbalLibraryTrackQuery.php (new)
+interface LibraryTrackQuery { public function byReference(UserId $user, string $source, string $externalId): ?LibraryTrack; }
+final readonly class LibraryTrack { public function __construct(public string $recordingId, public string $title,
+    /** @var list<string> */ public array $artists, public ?string $key, public ?float $bpm, public float $bpmFactor,
+    public int $durationMs) {} }
+// PlaylistsQuery: + byReference(UserId $user, PlaylistReference $reference): ?PlaylistSummary
+```
+
+### Backend: adapters
+
+- `Spotify/SpotifyPlayer.php`: `resume()` → `PUT me/player/play` without a body; `now()` → `GET me/player`
+  (`additional_types=episode`), a 204 or an empty body is `null`; `devices()` → `GET me/player/devices`;
+  `playOn()` → `PUT me/player {device_ids: [id]}` (404 → `UnknownDevice`); `setVolume()` →
+  `PUT me/player/volume?volume_percent=` (403 `VOLUME_CONTROL_DISALLOW` → `VolumeNotAllowed`). The JSON is read with
+  `SpotifyJson`; a `context` of type `playlist` becomes a `PlaylistContext` (id from its uri), any other context
+  `null`; Spotify's device `type` folds into `DeviceKind`.
+- `Spotify/SpotifyApi.php`: `get()` answers `[]` for a 204 or an empty body (today it would fail decoding).
+- `Playback/Infrastructure/Fake/FakePlayer.php`: its state in a `CacheItemPoolInterface` (`cache.app`) per user:
+  `{track, context, title, artists, durationMs, positionMs, at, playing, deviceId, volume}`; the clock is Symfony's
+  `ClockInterface`, so tests move time. Its three devices are constants. `play` gets only a reference, so the fake's
+  `now()` answers the reference, an empty title and artists, duration 0, and a position that counts on with the clock;
+  on fakes every played track is in her library, so the controller fills title, artists and duration from Library.
+  The controller's rule "a position at or past the duration: nothing plays" (it never happens on Spotify) makes the
+  fake stop at the end of the track. This replaces "past the track's duration it answers nothing" under
+  *Architecture*, *The fake player*: same behaviour, decided in one place. Test hooks stay (`setActiveDevice`,
+  `commands()`, `playedIn()`), plus `volume()` and `deviceId()`.
+- `Account/UI/Console/ResetDemoCommand.php`: also clears the fake player's cache keys.
+
+### Frontend (`web/src/app/player/`)
+
+```ts
+// api/types.ts
+export type PlayerSnapshot = { state: 'playing' | 'paused' | 'nothing'; positionMs: number;
+  track: SyncedTrack | null; playlist: { id: string; name: string } | null; device: PlayerDevice | null };
+export type SyncedTrack = Pick<PlaylistItem, 'title' | 'artists' | 'durationMs' | 'source' | 'reference'> &
+  ({ inLibrary: true } & Pick<PlaylistItem, 'recordingId' | 'key' | 'bpm' | 'bpmFactor'> | { inLibrary: false });
+export type PlayerDevice = { id: string; name: string; kind: 'computer' | 'phone' | 'speaker' | 'tv' | 'other';
+  active: boolean; takesCommands: boolean; takesVolume: boolean; volumePercent: number | null };
+export type SyncReason = 'focus' | 'track_end';
+// PlayTrack: recordingId, key, bpm, bpmFactor become optional for a track not in her library; + inLibrary, + playlist
+
+// api/flowkey-api.ts: + player(reason: SyncReason): Observable<PlayerSnapshot>; + devices(): Observable<PlayerDevice[]>;
+//   + resume(); + playOn({deviceId}); + setVolume({percent})
+
+// player.store.ts
+export type PlayerState = 'stopped' | 'playing' | 'paused' | 'frozen' | 'ended' | 'checking';
+class PlayerStore {
+  readonly device: Signal<PlayerDevice | null>;
+  readonly devices: Signal<PlayerDevice[] | null>;   // the menu's list, loaded when it opens
+  sync(reason: SyncReason): void;    // focus back (state 'checking') or the clock at the duration (stays 'ended')
+  loadDevices(): void;               // GET /api/player/devices, once per opening
+  playOn(device: PlayerDevice): void;
+  setVolume(percent: number): void;  // on release (change event), not on input
+  // toggle(): paused → resume(); stopped/ended → play(track, at) as today
+}
+// device-menu.component.ts (new), volume-popup.component.ts (new): inside player-bar.component
+// player-labels.ts: + 'checking' → "Checking Spotify…", 'paused' → "Paused"
+```
+
+- `reset()` on focus becomes `sync('focus')`: the bar shows the frozen look with "Checking Spotify…"; the answer
+  applies the snapshot (`playing`: the clock starts at `positionMs`; `paused`: still at `positionMs`; `nothing` or a
+  failed request: today's `stopped`, an ended bar stays ended). A focus change while the request is out discards it
+  (the `focusEpoch` as today).
+- At the duration the clock sets `ended` and calls `sync('track_end')` once; a `playing` answer with another track
+  replaces the bar's track; anything else leaves it ended.
+- `set/set-page.component.ts` and `SetStore.open(id, select?)`: the query parameter `select=<source>:<reference>`
+  selects the first position with that reference after the playlist loads; then the parameter is dropped from the URL.
+
+### Test plan
+
+| Level | What |
+| --- | --- |
+| Unit (PHPUnit) | `SpotifyPlayerTest`: `now()` maps a playing track in a playlist, a paused one, an album context, an episode, a 204; `devices()` folds the kinds and reads `supports_volume`/`is_restricted`; `playOn` and `setVolume` send the right request and map 404 / `VOLUME_CONTROL_DISALLOW`; `resume` sends no body. `FakePlayerTest`: the state survives a new instance on the same cache, the position counts with the clock, the fake devices. `VolumePercentTest`. |
+| API (PHPUnit, real container, fakes) | `GetPlayerTest`: nothing plays; a position past the duration is nothing; a track of her library played in one of her playlists (her view, BPM correction, `playlist`); paused; a reference not in her library; another user's playlist is not hers (`playlist: null`); a bad `reason` → 400; the log line. `GetDevicesTest`, `ResumeTest`, `PlayOnTest` (unknown device 404, no active device 409), `SetVolumeTest` (400 out of range, 409 not allowed). `PlaylistsQuery`/`LibraryTrackQuery` through the Dbal tests with fixtures. |
+| Behat (`player.feature`, the DJ reads it) | "Back from Spotify, the bar shows what plays"; "Play on another device". |
+| Frontend (Vitest, TestBed, `HttpTestingController`) | `player.store.spec.ts`: focus back → one `GET /api/player?reason=focus` and `checking`; each answer (playing, paused, nothing, error) → its state; a focus change while it is out; at the duration exactly one `?reason=track_end`, its answers; still **no request on a timer** (the "30 seconds later" test stays and gains: no `GET /api/player` either); paused → `resume`. `player-bar.component.spec.ts`: "from <playlist>" link and its URL, "Not in your library", "Paused", "Checking Spotify…". `device-menu` and `volume-popup` specs: the list after one request, greyed devices, choosing one, the no-device text, the slider on release, disabled without volume. `set-page` spec: `?select=` selects the first occurrence. |
+| e2e (Playwright, preview build on fakes) | `set.spec.ts`: "play, lose focus, get it back" changes to: the bar shows the same track playing on (the fake keeps its state); a new flow: open the device menu, choose "Fake phone", the volume button is disabled. |
+
+### Least confident
+
+1. **Resume on a paused bar** instead of play-with-position: it changes what play does after pause (today a play with
+   the track and position). It keeps Spotify's context and queue, which is the point, but a bar paused in Flowkey
+   whose device went away now gets `no_active_device` without the wake-up `play` does (the wake-up could be added to
+   `resume` the same way).
+2. **The fake player in `cache.app`** (filesystem): fine for one preview and the demo; a second php container would
+   need a shared pool. Previews run one.
+3. **Episodes and local files** count as "not in your library", with their name; Flowkey's play on such a stopped bar
+   cannot start them again (no track reference), so its play button is disabled once stopped.
+4. **The first occurrence** of a track in the playlist is selected from the "from <playlist>" link; a set that holds a
+   track twice selects the first.
+5. **No wait at the end of a track**: `track_end` asks the moment the bar's clock reaches the duration; Spotify may
+   still report the old track for a second. Proposal if it shows: ask once more 2 s later if the answer is the same
+   track at its end (still at her moment, no polling).

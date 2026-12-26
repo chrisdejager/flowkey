@@ -40,7 +40,8 @@ Left, in Chris's order (2026-12-19):
 5. **Player sync on focus**: plan [11-followup-player-sync.md](11-followup-player-sync.md), gate by gate. Gate 1
    (product, mockups `player-sync.html`, `player-devices.html`): APPROVED 2026-12-26 (Chris), with the device choice and a
    volume slider, option B (icon buttons with popups; `docs/design.md`, the player bar). Gate 2 (architecture):
-   written 2026-12-26, waiting for approval.
+   APPROVED 2026-12-26 (Chris). Gate 3 (program design): written 2026-12-26,
+   waiting for approval.
 6. **Later**: Sentry (SaaS, EU) for errors in Symfony and Angular with the request id.
 
 Work goes in one git worktree on a local branch (`docs/debugging.md`, *A slice in a git worktree*); the orchestrator
