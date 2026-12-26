@@ -80,3 +80,14 @@ in the git worktree `../flowkey-slice` on `slice/player-sync`, from `6eabd8d`.
   (`make fe-mutation INFECTION_BASE=6eabd8d`): `player.store.ts` 257 mutants, 100%; screen components
   `player-bar.component.ts` 11 and `play-button.component.ts` 2 mutants on the changed lines, 0 survived.
 - Mermaid: 23 diagrams parse.
+
+## Full run (2026-12-26, on `9ccc935`, the review fixes; only this log changed after it)
+
+- `make quality INFECTION_BASE=6eabd8d`: green. PHPStan max no errors; PHPUnit 1129 tests OK; CRAP all 847 methods
+  below 10; Infection on the changed PHP files 104 mutants, all killed, MSI 100%; Behat 16/16; strict build, typed
+  lint, 527 Vitest tests; Stryker logic (`player.store.ts`, `types.ts`) 257 mutants, 100%; Mermaid 23 diagrams parse.
+- `make test`: green (PHPUnit 1129, Behat 16 scenarios, Vitest 527).
+- `make e2e`: green, 3 passed.
+- Reported, not failing: `player-bar.component.ts` (changed lines) 11 mutants, 0 survived; `play-button.component.ts`
+  2 mutants, 0 survived. The screens table also lists `set-page.component.ts` with 6 survivors: unchanged since
+  `6eabd8d`, a result reused from the incremental report, not this slice's.
