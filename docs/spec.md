@@ -83,6 +83,15 @@ seconds behind the bar: when it still plays the track that ran out with at most 
 just after that track's end in Spotify, and never more than that once per end; with more left (she plays it on repeat)
 the bar plays it on.
 
+On the right of the bar a device button shows the kind of device Spotify plays on (computer, phone, speaker, TV),
+named in its label "Play on: <name>", as Spotify said with its last answer. Clicking it asks Spotify once for her
+devices and lists them ("Play on"), the one it plays on checked; a device that takes no commands (some TVs and
+speakers) is greyed, "takes no commands". Choosing another one moves the music there, playing or paused as it was, and
+the bar shows it; with nothing playing it becomes the device the next play goes to (on the set screen also before
+anything was played). With no device at all: "No Spotify app is open. Open Spotify on a device, then try again." A
+device changed in Spotify meanwhile shows after the next question (focus back, the end of a track); while the app has
+no focus the button is frozen with the rest of the bar.
+
 A playlist can hold entries that are no Spotify track: a local file, an episode, or a track Spotify removed. Such a
 playlist is read-only in the app (she can copy it in Spotify to work on it), and every list of it shows those entries
 at their own positions as greyed rows: a local file or an episode with its name, an empty entry as "Unavailable track".
@@ -373,6 +382,14 @@ Scenario: A track not in her library
   Then the player bar shows "Sunday Bells" and "Ama Lindqvist · Not in your library" instead of key and BPM
   And play, pause, −10, +10 and the progress bar work
 
+Scenario: Play on another device
+  Given "Track A" is playing in Spotify on my laptop
+  When I click the device button in the player bar
+  Then I see my devices with my laptop checked, and my TV greyed as "takes no commands"
+  When I choose my phone
+  Then "Track A" plays on in Spotify on my phone, where it was
+  And the device button says "Play on: <my phone's name>"
+
 Scenario: Spotify open but idle
   Given Spotify is open on my laptop but has played nothing since it started
   When I click play on "Track A" in the source playlist
@@ -592,7 +609,7 @@ usable in the meantime with the tracks that already have key and BPM, and shows 
 | Spotify API | Audio features are closed to new apps; key/BPM always come from other providers. |
 | Playlist contents | Since February 2026 the API only returns the items of playlists she owns or collaborates on; followed playlists give metadata only. |
 | Spotify development mode | The app is registered with a Premium account; at most 5 test users. |
-| Playback | Remote control through the Web API player endpoints; the sound comes from her Spotify app. Needs Premium and an open Spotify app on one of her devices: when none is active (an app that is open but has played nothing since it started), the app asks Spotify once for her devices and plays on the first that takes commands. A track played from a playlist (the source playlist or an opened one) plays as part of that playlist, so the next track and her transition follow; a suggestion plays on its own. Play after a pause goes on where Spotify paused, in its own context and queue (also an album or a playlist the app does not know). The app reads Spotify's player only at her moments (once when the window gets focus back, once when a track runs out on the bar's clock, at most once more for that end when Spotify is a few seconds behind), never on a timer. If she pauses Spotify on another device while the app has focus, the player bar is wrong until her next action in the app or the next focus; accepted. |
+| Playback | Remote control through the Web API player endpoints; the sound comes from her Spotify app, on the device she chooses in the bar. Needs Premium and an open Spotify app on one of her devices: when none is active (an app that is open but has played nothing since it started), the app asks Spotify once for her devices and plays on the first that takes commands. A track played from a playlist (the source playlist or an opened one) plays as part of that playlist, so the next track and her transition follow; a suggestion plays on its own. Play after a pause goes on where Spotify paused, in its own context and queue (also an album or a playlist the app does not know). The app reads Spotify's player only at her moments (once when the window gets focus back, once when a track runs out on the bar's clock, at most once more for that end when Spotify is a few seconds behind, and her devices when she opens the device menu), never on a timer. If she pauses Spotify on another device while the app has focus, the player bar is wrong until her next action in the app or the next focus; accepted. |
 | Changes made in Spotify | Spotify has no webhooks; the app compares the playlist's snapshot id, its tracks in order and its other entries (local files, episodes, removed tracks: their positions, kinds and names) when focus returns, on the refresh button, and right before every insert or remove: Spotify caches the snapshot id for up to a minute after a change and ignores it on a write. A playlist changed in Spotify meanwhile is reloaded and the change refused ("try again"). |
 | Insert and remove | Only in playlists she owns or collaborates on; every change goes to Spotify immediately. A playlist that holds a local file, an episode or a track Spotify removed is read and shown, those entries as greyed rows at their positions, but not changed from the app, for now (Chris, 2026-12-16). Targeted changes only (insert one track at a position, remove one track), checked against Spotify's current tracks first; never replace the whole list, so the mix transitions of the other tracks stay. Removing by URI removes every occurrence: a duplicate track needs handling. |
 | Multiple users | v1 has one user; the data model separates global recording data from user data. |

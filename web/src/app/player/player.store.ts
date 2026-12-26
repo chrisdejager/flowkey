@@ -2,7 +2,7 @@ import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } f
 import { FlowkeyApi } from '../api/flowkey-api';
 import { errorCodeOf, requestIdOf } from '../api/request-id';
 import { retryAtOf } from '../api/source-busy';
-import { BpmFactor, PlayTrack, PlayableTrack, PlayerSnapshot, SyncReason, SyncedTrack } from '../api/types';
+import { BpmFactor, ListedDevice, PlayTrack, PlayableTrack, PlayerDevice, PlayerSnapshot, SyncReason, SyncedTrack } from '../api/types';
 import { FocusService } from './focus.service';
 import { clampMs, elapsedMs } from './player-clock';
 
@@ -29,15 +29,19 @@ interface Question {
 }
 
 /**
- * A refused or failed command: the API's error code (no_active_device, …), the request id, the track it was about, and
- * `retryAt` when Spotify limits Flowkey until that moment.
+ * A refused or failed command: the API's error code (no_active_device, unknown_device, …), the request id, the track
+ * in the bar it was about (none when she chose a device before anything played), and `retryAt` when Spotify limits
+ * Flowkey until that moment.
  */
 export interface PlayerFailure {
   readonly code: string | null;
   readonly requestId: string | null;
   readonly retryAt: Date | null;
-  readonly track: PlayTrack;
+  readonly track: PlayTrack | null;
 }
+
+/** The device menu's list: asked when it opens, then her devices (empty: no Spotify app is open), or failed. */
+export type DeviceList = readonly ListedDevice[] | 'loading' | 'failed';
 
 /** How often the shown position follows the clock. */
 const TICK_MS = 250;
@@ -58,7 +62,8 @@ const AFTER_ITS_END_MS = 1_000;
  * shows the next track when Spotify went on with one. Losing focus freezes the bar without a request. Getting it back
  * asks Spotify once what plays: the bar then plays or pauses at Spotify's position and counts on by itself; when nothing
  * plays or Spotify does not answer it stops at 0:00, an ended bar stays ended. One question per focus and per end of a
- * track, never a request on a timer (follow-up player sync).
+ * track, never a request on a timer (follow-up player sync). The device it plays on comes with each answer; her devices
+ * are asked only when she opens the device menu, and choosing one moves what plays there.
  */
 @Injectable({ providedIn: 'root' })
 export class PlayerStore {
@@ -69,6 +74,10 @@ export class PlayerStore {
   private readonly stateState = signal<PlayerState>('stopped');
   private readonly busyState = signal(false);
   private readonly errorState = signal<PlayerFailure | null>(null);
+  private readonly deviceState = signal<PlayerDevice | null>(null);
+  private readonly devicesState = signal<DeviceList>('loading');
+  /** Replaced at every opening of the device menu, so only the last opening's list is shown. */
+  private devicesAsked: symbol | null = null;
   /** Where the track was at `startedAt`; also the position while it does not play (0 when stopped). */
   private readonly offsetMs = signal(0);
   private readonly startedAt = signal(0);
@@ -87,6 +96,13 @@ export class PlayerStore {
   /** True while a command is on its way: the controls wait, so a second click sends nothing. */
   readonly busy = this.busyState.asReadonly();
   readonly error = this.errorState.asReadonly();
+  /**
+   * The device it plays on, as Spotify said at the last answer or as she chose it; null before Spotify named one, and
+   * when Spotify plays nothing on any device.
+   */
+  readonly device = this.deviceState.asReadonly();
+  /** The device menu's list, from the question asked when it opened last. */
+  readonly devices = this.devicesState.asReadonly();
   /** The length of the track in the bar; what the clock stops at. */
   private readonly durationMs = signal(0);
   /**
@@ -171,6 +187,31 @@ export class PlayerStore {
     const at = this.positionMs();
     const startedAt = Date.now();
     await this.command(track, () => this.api.resume(), () => this.begin(at, startedAt));
+  }
+
+  /** Asks Spotify for her devices: once each time the device menu opens. A failed question shows as `failed`. */
+  async loadDevices(): Promise<void> {
+    const asked = Symbol('devices');
+    this.devicesAsked = asked;
+    this.devicesState.set('loading');
+    let list: DeviceList = 'failed';
+    try {
+      list = await this.api.devices();
+    } catch {
+      // Shown in the menu: the list could not be asked.
+    }
+    if (this.devicesAsked === asked) {
+      this.devicesState.set(list);
+    }
+  }
+
+  /**
+   * Moves what plays to that device, playing or paused as it was (with nothing playing, the next play goes there); once
+   * Spotify accepted, the bar shows it. The track and its clock stay as they are. Refused, the bar keeps its device.
+   */
+  async playOn(device: ListedDevice): Promise<void> {
+    const { id, name, kind, takesVolume, volumePercent } = device;
+    await this.attempt(this.trackState(), () => this.api.playOn({ deviceId: id }), () => this.deviceState.set({ id, name, kind, takesVolume, volumePercent }));
   }
 
   /** Continues the current track from a position inside it, playing or paused. */
@@ -266,16 +307,13 @@ export class PlayerStore {
     }
   }
 
-  /** Sends one command; only when Spotify accepted it does `applied` change the bar. One at a time. */
+  /**
+   * Sends one command about what plays; only when Spotify accepted it does `applied` change the bar, and it is the later
+   * news than a question on its way.
+   */
   private async command(track: PlayTrack, send: () => Promise<void>, applied: () => void): Promise<void> {
-    if (this.busyState()) {
-      return;
-    }
-    this.busyState.set(true);
-    this.errorState.set(null);
     const focusEpoch = this.focusEpoch;
-    try {
-      await send();
+    await this.attempt(track, send, () => {
       applied();
       // Sent while the bar asked Spotify what plays (focus unchanged): the command is the later news, the answer on its
       // way is dropped. Focus moved while the request was on its way: the bar ends as the focus change left it, not as
@@ -288,6 +326,19 @@ export class PlayerStore {
         this.checking.from = this.goesBackTo();
         this.check();
       }
+    });
+  }
+
+  /** Sends one command; only when Spotify accepted it does `applied` change the bar. One at a time. */
+  private async attempt(track: PlayTrack | null, send: () => Promise<void>, applied: () => void): Promise<void> {
+    if (this.busyState()) {
+      return;
+    }
+    this.busyState.set(true);
+    this.errorState.set(null);
+    try {
+      await send();
+      applied();
     } catch (failure) {
       this.errorState.set({ code: errorCodeOf(failure), requestId: requestIdOf(failure), retryAt: retryAtOf(failure), track });
     } finally {
@@ -316,6 +367,9 @@ export class PlayerStore {
    * with more left is news (repeat, or a restart); paused, it stays ended.
    */
   private answered(snapshot: PlayerSnapshot | null, question: Question): void {
+    if (snapshot !== null) {
+      this.deviceState.set(snapshot.device);
+    }
     const shown = this.trackState();
     let news = snapshot;
     if (question.reason === 'track_end' && snapshot?.track && shown !== null && isSameTrack(snapshot.track, shown)) {

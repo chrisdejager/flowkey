@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Playback\Infrastructure;
 
 use App\Playback\Application\Port\NoActiveDevice;
+use App\Playback\Application\Port\UnknownDevice;
+use App\Playback\Domain\Device;
+use App\Playback\Domain\DeviceKind;
 use App\Playback\Domain\NowPlaying;
 use App\Playback\Domain\PlayingItem;
 use App\Playback\Domain\PlaylistContext;
 use App\Playback\Domain\PositionMs;
 use App\Playback\Domain\TrackReference;
+use App\Playback\Domain\VolumePercent;
 use App\Playback\Infrastructure\Fake\FakePlayer;
 use App\Playback\Infrastructure\Fake\FakePlayerState;
 use App\Shared\Application\ActingUser;
@@ -54,6 +58,7 @@ final class FakePlayerTest extends TestCase
         $player->seek(new PositionMs(80000));
         $player->pause();
         $player->resume();
+        $player->playOn(FakePlayer::PHONE);
         $player->play(new TrackReference('fake', 't2'), new PositionMs(0), new PlaylistContext('fake', 'flowing_2025'));
 
         self::assertSame([
@@ -61,9 +66,10 @@ final class FakePlayerTest extends TestCase
             ['fake_player.seek', ['position_ms' => 80000]],
             ['fake_player.pause', []],
             ['fake_player.resume', []],
+            ['fake_player.play_on', ['device' => 'fake-phone']],
             ['fake_player.play', ['source' => 'fake', 'reference' => 't2', 'position_ms' => 0, 'playlist' => 'flowing_2025']],
         ], $this->logged());
-        self::assertSame(['play', 'seek', 'pause', 'resume', 'play'], $player->commands());
+        self::assertSame(['play', 'seek', 'pause', 'resume', 'play_on', 'play'], $player->commands());
         self::assertEquals(new PlaylistContext('fake', 'flowing_2025'), $player->playedIn());
     }
 
@@ -77,6 +83,7 @@ final class FakePlayerTest extends TestCase
             static fn () => $player->pause(),
             static fn () => $player->seek(new PositionMs(1)),
             static fn () => $player->resume(),
+            static fn () => $player->playOn(FakePlayer::PHONE),
         ] as $command) {
             try {
                 $command();
@@ -88,7 +95,8 @@ final class FakePlayerTest extends TestCase
         self::assertSame([['fake_player.refused', ['command' => 'play', 'reason' => 'no_active_device']],
             ['fake_player.refused', ['command' => 'pause', 'reason' => 'no_active_device']],
             ['fake_player.refused', ['command' => 'seek', 'reason' => 'no_active_device']],
-            ['fake_player.refused', ['command' => 'resume', 'reason' => 'no_active_device']]], $this->logged());
+            ['fake_player.refused', ['command' => 'resume', 'reason' => 'no_active_device']],
+            ['fake_player.refused', ['command' => 'play_on', 'reason' => 'no_active_device']]], $this->logged());
         self::assertSame([], $player->commands(), 'a refused command was not played');
     }
 
@@ -114,7 +122,7 @@ final class FakePlayerTest extends TestCase
 
         $this->clock->sleep(60);
 
-        self::assertEquals(new NowPlaying(new PlayingItem(new TrackReference('fake', 't1'), 'Track One', ['Mika Holm'], 200000), new PositionMs(90000), true, new PlaylistContext('fake', 'flowing_2025')),
+        self::assertEquals(new NowPlaying(new PlayingItem(new TrackReference('fake', 't1'), 'Track One', ['Mika Holm'], 200000), new PositionMs(90000), true, new PlaylistContext('fake', 'flowing_2025'), device: self::laptop(true)),
             $this->player(true)->now(), 'the next request makes a new player');
     }
 
@@ -160,7 +168,7 @@ final class FakePlayerTest extends TestCase
         $player->resume();
         $this->clock->sleep(5);
 
-        self::assertEquals(new NowPlaying(new PlayingItem(new TrackReference('fake', 't1'), 'Track One', ['Mika Holm'], 200000), new PositionMs(45000), true, new PlaylistContext('fake', 'flowing_2025')),
+        self::assertEquals(new NowPlaying(new PlayingItem(new TrackReference('fake', 't1'), 'Track One', ['Mika Holm'], 200000), new PositionMs(45000), true, new PlaylistContext('fake', 'flowing_2025'), device: self::laptop(true)),
             $this->player(true)->now());
     }
 
@@ -222,8 +230,8 @@ final class FakePlayerTest extends TestCase
     /** @return iterable<string, array{mixed}> */
     public static function unreadable(): iterable
     {
-        $now = new FakePlayerState(new TrackReference('fake', 't1'), new PlaylistContext('fake', 'flowing_2025'), 0, 0, true)->toArray();
-        yield 'another version' => [['version' => 2] + $now];
+        $now = new FakePlayerState(new TrackReference('fake', 't1'), new PlaylistContext('fake', 'flowing_2025'), 0, 0, true, FakePlayer::LAPTOP)->toArray();
+        yield 'another version' => [['version' => 1] + $now];
         yield 'no version' => [array_diff_key($now, ['version' => true])];
         yield 'an object, as an older shape stored it' => [new \stdClass()];
         yield 'text' => ['t1'];
@@ -234,8 +242,8 @@ final class FakePlayerTest extends TestCase
     {
         $this->player(true)->play(new TrackReference('fake', 't1'), new PositionMs(30000), new PlaylistContext('fake', 'flowing_2025'));
 
-        self::assertSame(['version' => 1, 'track' => ['source' => 'fake', 'id' => 't1'], 'in' => ['source' => 'fake', 'id' => 'flowing_2025'],
-            'positionMs' => 30000, 'atMs' => 1798279200000, 'playing' => true], $this->cache->getItem(TestUser::ID)->get());
+        self::assertSame(['version' => 2, 'track' => ['source' => 'fake', 'id' => 't1'], 'in' => ['source' => 'fake', 'id' => 'flowing_2025'],
+            'positionMs' => 30000, 'atMs' => 1798279200000, 'playing' => true, 'deviceId' => 'fake-laptop'], $this->cache->getItem(TestUser::ID)->get());
     }
 
     /** The fake source names what it plays, as Spotify does, whether or not it is in her library; it may not know it. */
@@ -258,6 +266,99 @@ final class FakePlayerTest extends TestCase
         $player->forgetAll();
 
         self::assertNull($this->player(true)->now());
+    }
+
+    #[Test]
+    public function it_has_three_devices_and_plays_on_the_laptop_until_she_chooses_another(): void
+    {
+        $player = $this->player(true);
+
+        self::assertEquals([
+            self::laptop(true),
+            new Device('fake-phone', 'Fake phone', DeviceKind::Phone, false, true, null),
+            new Device('fake-tv', 'Fake TV', DeviceKind::Tv, false, false, null),
+        ], $player->devices());
+        self::assertSame('fake-laptop', $player->deviceId());
+    }
+
+    #[Test]
+    public function without_an_active_device_it_lists_none(): void
+    {
+        self::assertSame([], $this->player(false)->devices());
+    }
+
+    #[Test]
+    public function play_on_moves_what_plays_to_that_device_playing_or_paused_as_it_was(): void
+    {
+        $player = $this->player(true);
+        $player->play(new TrackReference('fake', 't1'), new PositionMs(30000));
+        $this->clock->sleep(10);
+        $player->pause();
+
+        $player->playOn(FakePlayer::PHONE);
+        $this->clock->sleep(5);
+
+        $now = $this->player(true)->now();
+        self::assertNotNull($now);
+        self::assertEquals(new Device('fake-phone', 'Fake phone', DeviceKind::Phone, true, true, null), $now->device);
+        self::assertFalse($now->playing);
+        self::assertEquals(new PositionMs(40000), $now->at);
+        self::assertSame([false, true, false], array_map(static fn (Device $device): bool => $device->active, $player->devices()));
+    }
+
+    #[Test]
+    public function playing_it_plays_on_there_without_a_jump(): void
+    {
+        $player = $this->player(true);
+        $player->play(new TrackReference('fake', 't1'), new PositionMs(0));
+        $this->clock->sleep(10);
+
+        $player->playOn(FakePlayer::PHONE);
+        $this->clock->sleep(5);
+
+        self::assertTrue($player->now()?->playing);
+        self::assertEquals(new PositionMs(15000), $player->now()->at);
+    }
+
+    #[Test]
+    public function with_nothing_played_the_next_play_goes_to_the_device_she_chose(): void
+    {
+        $player = $this->player(true);
+        $player->playOn(FakePlayer::PHONE);
+
+        self::assertNull($player->now(), 'choosing a device plays nothing');
+
+        $player->play(new TrackReference('fake', 't1'), new PositionMs(0));
+
+        self::assertSame('fake-phone', $this->player(true)->now()?->device?->id);
+    }
+
+    #[Test]
+    #[DataProvider('notToChoose')]
+    public function play_on_a_device_it_does_not_have_or_that_takes_no_commands_is_unknown_device(string $deviceId): void
+    {
+        $player = $this->player(true);
+
+        try {
+            $player->playOn($deviceId);
+            self::fail('Not a device to play on.');
+        } catch (UnknownDevice) {
+        }
+        self::assertSame([], $player->commands());
+        self::assertSame('fake-laptop', $player->deviceId());
+        self::assertSame([['fake_player.refused', ['command' => 'play_on', 'reason' => 'unknown_device', 'device' => $deviceId]]], $this->logged());
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function notToChoose(): iterable
+    {
+        yield 'the TV' => ['fake-tv'];
+        yield 'a device it does not have' => ['her-real-phone'];
+    }
+
+    private static function laptop(bool $active): Device
+    {
+        return new Device('fake-laptop', 'Fake laptop', DeviceKind::Computer, $active, true, new VolumePercent(70));
     }
 
     private function player(bool $active): FakePlayer

@@ -14,6 +14,8 @@ use App\Library\Domain\PlaylistId;
 use App\Library\Domain\PlaylistReference;
 use App\Playback\Application\Port\Player;
 use App\Playback\Application\Query\GetPlayerHandler;
+use App\Playback\Domain\Device;
+use App\Playback\Domain\DeviceKind;
 use App\Playback\Domain\NowPlaying;
 use App\Playback\Domain\PlayingItem;
 use App\Playback\Domain\PlaylistContext;
@@ -45,7 +47,7 @@ final class GetPlayerControllerTest extends TestCase
 
         $controller(new Request(['reason' => 'focus']));
 
-        self::assertSame([['reason' => 'focus'] + $logged + ['device_kind' => null]], array_map(static fn ($record): array => $record->context, $log->getRecords()));
+        self::assertSame([['reason' => 'focus'] + $logged + ['device_kind' => $now?->device?->kind->value]], array_map(static fn ($record): array => $record->context, $log->getRecords()));
     }
 
     /** @param array{id: string, name: string}|null $playlist */
@@ -159,6 +161,8 @@ final class GetPlayerControllerTest extends TestCase
         yield 'past its end: the bar is answered nothing' => [new NowPlaying($hers, new PositionMs(200000), true, null),
             ['state' => 'playing', 'in_library' => true, 'context' => 'none']];
         yield 'an episode' => [new NowPlaying($episode, new PositionMs(1), true, null, true), ['state' => 'playing', 'in_library' => false, 'context' => 'other']];
+        yield 'on her phone' => [new NowPlaying($hers, new PositionMs(1), true, null, device: new Device('phone-2', 'Her phone', DeviceKind::Phone, true, true, null)),
+            ['state' => 'playing', 'in_library' => true, 'context' => 'none']];
     }
 
     private static function playing(?NowPlaying $now): Player
@@ -187,6 +191,15 @@ final class GetPlayerControllerTest extends TestCase
             public function now(): ?NowPlaying
             {
                 return $this->now;
+            }
+
+            public function devices(): array
+            {
+                return [];
+            }
+
+            public function playOn(string $deviceId): void
+            {
             }
         };
     }

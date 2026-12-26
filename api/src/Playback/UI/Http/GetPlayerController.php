@@ -45,7 +45,7 @@ final readonly class GetPlayerController
             'state' => null === $now ? 'nothing' : ($now->playing ? 'playing' : 'paused'),
             'in_library' => null === $now ? null : null !== $track,
             'context' => self::context($now),
-            'device_kind' => null,
+            'device_kind' => $now?->device?->kind->value,
         ]);
 
         $view = PlayerView::of($now, $track);

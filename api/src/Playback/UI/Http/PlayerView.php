@@ -11,8 +11,8 @@ use App\Playback\Domain\NowPlaying;
 /**
  * GET /api/player: what her player plays, `playing` or `paused` at `positionMs`, and the playlist of hers it plays
  * from (null when it plays from anything else), or `nothing` (positionMs 0, no track, no playlist). The track is hers as
- * she sees it in her lists, or, not in her library (also an episode or a local file), as the source names it. Not yet
- * the device it plays on (always null).
+ * she sees it in her lists, or, not in her library (also an episode or a local file), as the source names it. The
+ * device it plays on whenever the source said one, also when the bar is answered `nothing` at the end of a track.
  */
 final readonly class PlayerView
 {
@@ -20,8 +20,8 @@ final readonly class PlayerView
         public string $state,
         public int $positionMs,
         public PlayerTrackView|PlayerSourceTrackView|null $track,
-        public ?PlayerPlaylistView $playlist = null,
-        public null $device = null,
+        public ?PlayerPlaylistView $playlist,
+        public ?PlayerDeviceView $device,
     ) {
     }
 
@@ -33,15 +33,16 @@ final readonly class PlayerView
     public static function of(?NowPlaying $now, ?LibraryTrack $hers): self
     {
         if (null === $now) {
-            return self::nothing();
+            return self::nothing(null);
         }
+        $device = null === $now->device ? null : PlayerDeviceView::of($now->device);
         $reference = $now->item->track;
         $track = null === $reference || null === $hers ? PlayerSourceTrackView::of($now->item) : PlayerTrackView::ofHers($reference, $hers);
         if ($now->at->value >= $track->durationMs) {
-            return self::nothing();
+            return self::nothing($device);
         }
 
-        return new self($now->playing ? 'playing' : 'paused', $now->at->value, $track);
+        return new self($now->playing ? 'playing' : 'paused', $now->at->value, $track, null, $device);
     }
 
     /** Whether something plays for the bar: only then does it play from a playlist. */
@@ -53,11 +54,11 @@ final readonly class PlayerView
     /** The same, from the playlist of hers it plays in, as Library found it (null: none of hers). */
     public function from(?PlaylistSummary $playlist): self
     {
-        return new self($this->state, $this->positionMs, $this->track, null === $playlist ? null : PlayerPlaylistView::of($playlist));
+        return new self($this->state, $this->positionMs, $this->track, null === $playlist ? null : PlayerPlaylistView::of($playlist), $this->device);
     }
 
-    private static function nothing(): self
+    private static function nothing(?PlayerDeviceView $device): self
     {
-        return new self('nothing', 0, null);
+        return new self('nothing', 0, null, null, $device);
     }
 }

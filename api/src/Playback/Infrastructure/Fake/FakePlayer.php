@@ -6,11 +6,15 @@ namespace App\Playback\Infrastructure\Fake;
 
 use App\Playback\Application\Port\NoActiveDevice;
 use App\Playback\Application\Port\Player;
+use App\Playback\Application\Port\UnknownDevice;
+use App\Playback\Domain\Device;
+use App\Playback\Domain\DeviceKind;
 use App\Playback\Domain\NowPlaying;
 use App\Playback\Domain\PlayingItem;
 use App\Playback\Domain\PlaylistContext;
 use App\Playback\Domain\PositionMs;
 use App\Playback\Domain\TrackReference;
+use App\Playback\Domain\VolumePercent;
 use App\Shared\Application\ActingUser;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Clock\ClockInterface;
@@ -23,11 +27,17 @@ use Psr\Log\LoggerInterface;
  * plays with the position counted on by the clock, and resume() goes on from where it paused. The pool is in the
  * database, so php and the worker (the demo's reset) share it. It names what plays as the fake source does ($catalog:
  * title, artists, duration of a track of the fake source, in her library or not; empty and 0 for one it does not hold).
- * Without an active device (FAKE_PLAYER_ACTIVE_DEVICE=false) every
- * command is refused like Spotify's 404 NO_ACTIVE_DEVICE, and nothing plays.
+ * It has three fixed devices: "Fake laptop" (a computer that takes a volume, where it plays until she chooses another),
+ * "Fake phone" (sets its own volume) and "Fake TV" (takes no commands); play-on moves what plays to another one.
+ * Without an active device (FAKE_PLAYER_ACTIVE_DEVICE=false) no Spotify app is open: it lists no device, every command
+ * is refused like Spotify's 404 NO_ACTIVE_DEVICE, and nothing plays.
  */
 final class FakePlayer implements Player
 {
+    public const string LAPTOP = 'fake-laptop';
+    public const string PHONE = 'fake-phone';
+    public const string TV = 'fake-tv';
+
     /** @var list<string> the commands that were played, for tests */
     private array $commands = [];
 
@@ -62,6 +72,12 @@ final class FakePlayer implements Player
         return $this->playedIn;
     }
 
+    /** The device it plays on (or the next play goes to): the laptop until she chooses another. */
+    public function deviceId(): string
+    {
+        return $this->state()->deviceId ?? self::LAPTOP;
+    }
+
     /** The demo's reset: every user's player forgets what it played. */
     public function forgetAll(): void
     {
@@ -72,7 +88,7 @@ final class FakePlayer implements Player
     {
         $this->accept('play', ['source' => $track->source, 'reference' => $track->externalId, 'position_ms' => $at->value, 'playlist' => $in?->externalId]);
         $this->playedIn = $in;
-        $this->save(new FakePlayerState($track, $in, $at->value, $this->nowMs(), true));
+        $this->save(new FakePlayerState($track, $in, $at->value, $this->nowMs(), true, $this->deviceId()));
     }
 
     public function pause(): void
@@ -105,13 +121,41 @@ final class FakePlayer implements Player
     public function now(): ?NowPlaying
     {
         $state = $this->activeDevice ? $this->state() : null;
-        if (null === $state) {
+        $track = $state?->track;
+        if (null === $state || null === $track) {
             return null;
         }
-        $named = ($this->catalog)($state->track->source, $state->track->externalId);
+        $named = ($this->catalog)($track->source, $track->externalId);
+        $on = array_find($this->devices(), static fn (Device $device): bool => $device->active);
 
-        return new NowPlaying(new PlayingItem($state->track, $named['title'] ?? '', $named['artists'] ?? [], $named['durationMs'] ?? 0),
-            new PositionMs($state->positionAt($this->nowMs())), $state->playing, $state->in);
+        return new NowPlaying(new PlayingItem($track, $named['title'] ?? '', $named['artists'] ?? [], $named['durationMs'] ?? 0),
+            new PositionMs($state->positionAt($this->nowMs())), $state->playing, $state->in, device: $on);
+    }
+
+    public function devices(): array
+    {
+        if (!$this->activeDevice) {
+            return [];
+        }
+        $active = $this->deviceId();
+
+        return [
+            new Device(self::LAPTOP, 'Fake laptop', DeviceKind::Computer, self::LAPTOP === $active, true, new VolumePercent(70)),
+            new Device(self::PHONE, 'Fake phone', DeviceKind::Phone, self::PHONE === $active, true, null),
+            new Device(self::TV, 'Fake TV', DeviceKind::Tv, self::TV === $active, false, null),
+        ];
+    }
+
+    /** Only to a device of its own that takes commands; what plays keeps playing or paused as it was. */
+    public function playOn(string $deviceId): void
+    {
+        if (self::LAPTOP !== $deviceId && self::PHONE !== $deviceId) {
+            $this->logger->info('fake_player.refused', ['command' => 'play_on', 'reason' => 'unknown_device', 'device' => $deviceId]);
+
+            throw new UnknownDevice(\sprintf('The fake player has no device %s that takes commands.', $deviceId));
+        }
+        $this->accept('play_on', ['device' => $deviceId]);
+        $this->save(($this->state() ?? FakePlayerState::nothingOn($deviceId))->on($deviceId));
     }
 
     /** @param array<string, mixed> $context */

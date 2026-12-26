@@ -2,10 +2,10 @@ import { type Page, expect, test } from '@playwright/test';
 import { libraryRead, logIn } from './login';
 
 /*
- * Two critical flows of phase 1 in a real browser (03-program-design, test plan), on the preview build with the
- * fixture sample, each after logging in through the login screen (login.ts). Elements are found by role and accessible
- * name only. The insert changes the fake source; make e2e resets it to the fixtures before every run, and the play
- * flow does not depend on the insert.
+ * Two critical flows of phase 1 in a real browser (03-program-design, test plan), and choosing the device of the
+ * player sync follow-up, on the preview build with the fixture sample, each after logging in through the login screen
+ * (login.ts). Elements are found by role and accessible name only. The insert changes the fake source; make e2e resets
+ * it to the fixtures before every run, and the play flows do not depend on the insert.
  */
 
 const SET = 'Perjantaitanssit 21.11.2026';
@@ -63,7 +63,7 @@ test('play, lose focus, get it back: the bar is frozen, then shows the same trac
 
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
   await expect(bar).toContainText('Frozen');
-  await expect(bar.getByRole('button', { name: 'Play' })).toBeDisabled();
+  await expect(bar.getByRole('button', { name: 'Play', exact: true })).toBeDisabled();
 
   // The fake player keeps what it played, so Flowkey's one question finds the track still playing.
   const question = page.waitForResponse((response) => response.url().includes('/api/player?reason=focus'));
@@ -73,4 +73,31 @@ test('play, lose focus, get it back: the bar is frozen, then shows the same trac
   await expect(bar.getByRole('button', { name: 'Pause' })).toBeEnabled();
   await expect(bar).not.toContainText('Stopped');
   await expect(bar).not.toContainText('Checking Spotify');
+});
+
+test('play, then choose another device: the bar plays on there', async ({ page }) => {
+  await openSet(page);
+  await page.getByRole('button', { name: 'Play Copper Wire' }).click();
+  const bar = page.getByRole('contentinfo', { name: 'Player' });
+  await expect(bar.getByRole('button', { name: 'Pause' })).toBeVisible();
+
+  // One question to Spotify when the menu opens: the fake player's three devices, the laptop it plays on checked.
+  const devices = page.waitForResponse((response) => response.url().endsWith('/api/player/devices'));
+  await bar.getByRole('button', { name: 'Choose a device to play on' }).click();
+  await devices;
+  const menu = bar.getByRole('menu', { name: 'Play on' });
+  await expect(menu.getByRole('menuitemradio', { name: 'Fake laptop', checked: true })).toBeVisible();
+  await expect(menu.getByRole('menuitemradio', { name: 'Fake TV takes no commands' })).toBeDisabled();
+
+  await menu.getByRole('menuitemradio', { name: 'Fake phone' }).click();
+  await expect(menu).toBeHidden();
+  await expect(bar.getByRole('button', { name: 'Play on: Fake phone' })).toBeVisible();
+
+  // Back from Spotify, the bar still plays the track, on the phone (the fake player keeps both).
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  const question = page.waitForResponse((response) => response.url().includes('/api/player?reason=focus'));
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await question;
+  await expect(bar.getByRole('button', { name: 'Pause' })).toBeEnabled();
+  await expect(bar.getByRole('button', { name: 'Play on: Fake phone' })).toBeEnabled();
 });

@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, signal } f
 import { RouterLink } from '@angular/router';
 import { limitedText } from '../api/source-busy';
 import { BpmComponent } from '../bpm/bpm.component';
+import { DeviceMenuComponent } from './device-menu.component';
 import { formatTime } from './player-clock';
 import { mainButtonLabel, stateText } from './player-labels';
 import { PlayerStore } from './player.store';
@@ -17,11 +18,12 @@ const SKIP_MS = 10_000;
  * ("Checking Spotify…"). Greyed out at the end of the track, which stays shown
  * while the main button offers to play it again from the start (the app no longer knows what Spotify plays then). A refused command shows here too; for no_active_device
  * with a link that opens the track in Spotify, while Spotify limits Flowkey with the time she can try again. Elsewhere it appears once something was played or refused; pinned (the
- * set screen) it is always there, greyed out with every control disabled until a track is played.
+ * set screen) it is always there, greyed out with every control disabled until a track is played, but for the device
+ * button on the right (`app-device-menu`): she can choose the device the first play goes to.
  */
 @Component({
   selector: 'app-player-bar',
-  imports: [BpmComponent, RouterLink],
+  imports: [BpmComponent, DeviceMenuComponent, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let track = player.track();
@@ -31,9 +33,11 @@ const SKIP_MS = 10_000;
           <p class="alert" role="alert">
             @if (failure.code === 'no_active_device') {
               No active Spotify device. Open Spotify on one of your devices, then play again.
-              @if (failure.track.reference !== null) {
-                <a [href]="spotifyUrl(failure.track.reference)" target="_blank" rel="noopener">Open {{ failure.track.title }} in Spotify</a>
+              @if (failure.track?.reference; as reference) {
+                <a [href]="spotifyUrl(reference)" target="_blank" rel="noopener">Open {{ failure.track?.title }} in Spotify</a>
               }
+            } @else if (failure.code === 'unknown_device') {
+              That device is no longer there. Open the device list and choose another one.
             } @else {
               @if (failure.retryAt; as retryAt) {
                 {{ limited(retryAt) }}
@@ -86,6 +90,9 @@ const SKIP_MS = 10_000;
           @if (track && stateText(); as label) {
             <span class="state muted sub">{{ label }}</span>
           }
+          <div class="tools">
+            <app-device-menu [disabled]="frozen()" />
+          </div>
         }
       </footer>
     }
@@ -93,7 +100,7 @@ const SKIP_MS = 10_000;
   styles: `
     :host { display: block; position: sticky; bottom: 0; }
     footer { background: var(--surface); border-top: 1px solid var(--border); padding: var(--space-3) var(--gutter); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-5); }
-    footer.frozen, footer.idle > :not(.alert), footer.ended > .now, footer.ended > .prog, footer.ended > .state { filter: grayscale(1); opacity: 0.55; }
+    footer.frozen, footer.idle > :not(.alert, .tools), footer.ended > .now, footer.ended > .prog, footer.ended > .state { filter: grayscale(1); opacity: 0.55; }
     .alert { flex: 1 0 100%; margin: 0; }
     .controls { display: flex; gap: var(--space-2); align-items: center; }
     .main { width: var(--touch-large); height: var(--touch-large); background: var(--text); color: var(--bg); }
@@ -105,6 +112,7 @@ const SKIP_MS = 10_000;
     .prog { flex: 1 1 320px; display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
     .prog input { flex: 1; min-width: 0; accent-color: var(--accent); }
     .time { min-width: 3ch; text-align: center; }
+    .tools { display: flex; align-items: center; gap: var(--space-3); margin-left: auto; }
   `,
 })
 export class PlayerBarComponent {

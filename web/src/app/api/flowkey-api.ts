@@ -10,8 +10,10 @@ import {
   Label,
   LabelPlaylistLink,
   LibraryReadStatus,
+  ListedDevice,
   Me,
   PlayCommand,
+  PlayOnCommand,
   PlayerSnapshot,
   PlaylistDetail,
   PlaylistOfTrack,
@@ -135,6 +137,16 @@ export class FlowkeyApi {
   /** What Spotify plays now: asked once at her moment (focus back, the end of a track), never on a timer. */
   player(reason: SyncReason): Promise<PlayerSnapshot> {
     return firstValueFrom(this.http.get<PlayerSnapshot>('/api/player', { params: { reason } }));
+  }
+
+  /** Her devices: asked once each time she opens the device menu; empty when no Spotify app is open. */
+  devices(): Promise<readonly ListedDevice[]> {
+    return firstValueFrom(this.http.get<readonly ListedDevice[]>('/api/player/devices'));
+  }
+
+  /** Moves what plays to that device, playing or paused as it was; 404 unknown_device, 409 no_active_device. */
+  async playOn(command: PlayOnCommand): Promise<void> {
+    await firstValueFrom(this.http.post('/api/commands/play-on', command));
   }
 
   labels(): Promise<readonly Label[]> {

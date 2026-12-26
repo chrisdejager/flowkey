@@ -31,6 +31,8 @@ final class GetPlayerTest extends ApiTestCase
 
     private const string NOTHING = '{"state":"nothing","positionMs":0,"track":null,"playlist":null,"device":null}';
 
+    private const array LAPTOP = ['id' => 'fake-laptop', 'name' => 'Fake laptop', 'kind' => 'computer', 'takesVolume' => true, 'volumePercent' => 70];
+
     private const string OTHER_USER = '019ab0c0-0000-7000-8000-0000000000ff';
 
     private MockClock $clock;
@@ -78,7 +80,7 @@ final class GetPlayerTest extends ApiTestCase
                 'recordingId' => $this->recordingId('Copper Wire'), 'key' => '8A', 'bpm' => 52, 'bpmFactor' => 0.5,
             ],
             'playlist' => ['id' => $this->playlistId('Flowing 2025'), 'name' => 'Flowing 2025'],
-            'device' => null,
+            'device' => self::LAPTOP,
         ], $this->json());
     }
 
@@ -131,7 +133,10 @@ final class GetPlayerTest extends ApiTestCase
         self::assertSame(40000, $this->json()['positionMs']);
     }
 
-    /** At or past the end of the track the fake has played it to its end: nothing plays (it knows no next track). */
+    /**
+     * At or past the end of the track the fake has played it to its end: nothing plays (it knows no next track), on the
+     * device it played on.
+     */
     #[Test]
     #[DataProvider('atTheEnd')]
     public function nothing_plays_at_or_past_the_end_of_the_track(int $seconds): void
@@ -141,7 +146,19 @@ final class GetPlayerTest extends ApiTestCase
 
         $this->player();
 
-        self::assertSame(self::NOTHING, $this->client->getResponse()->getContent());
+        self::assertSame(['state' => 'nothing', 'positionMs' => 0, 'track' => null, 'playlist' => null, 'device' => self::LAPTOP], $this->json());
+    }
+
+    #[Test]
+    public function on_another_device_it_plays_there(): void
+    {
+        $this->play('copper', 30000);
+        $this->client->request('POST', '/api/commands/play-on', server: ['CONTENT_TYPE' => 'application/json'], content: '{"deviceId":"fake-phone"}');
+
+        $this->player();
+
+        self::assertSame('playing', $this->json()['state']);
+        self::assertSame(['id' => 'fake-phone', 'name' => 'Fake phone', 'kind' => 'phone', 'takesVolume' => false, 'volumePercent' => null], $this->json()['device']);
     }
 
     /** @return iterable<string, array{int}> */
@@ -179,7 +196,7 @@ final class GetPlayerTest extends ApiTestCase
             'positionMs' => 90000,
             'track' => ['source' => 'fake', 'reference' => 'not-hers', 'title' => 'Sunday Bells', 'artists' => ['Ama Lindqvist'], 'durationMs' => 305000, 'inLibrary' => false],
             'playlist' => ['id' => $this->playlistId('Flowing 2025'), 'name' => 'Flowing 2025'],
-            'device' => null,
+            'device' => self::LAPTOP,
         ], $this->json());
     }
 
@@ -207,8 +224,8 @@ final class GetPlayerTest extends ApiTestCase
 
         self::assertSame([
             ['reason' => 'focus', 'state' => 'nothing', 'in_library' => null, 'context' => 'none', 'device_kind' => null],
-            ['reason' => 'track_end', 'state' => 'playing', 'in_library' => true, 'context' => 'playlist', 'device_kind' => null],
-            ['reason' => 'focus', 'state' => 'playing', 'in_library' => false, 'context' => 'none', 'device_kind' => null],
+            ['reason' => 'track_end', 'state' => 'playing', 'in_library' => true, 'context' => 'playlist', 'device_kind' => 'computer'],
+            ['reason' => 'focus', 'state' => 'playing', 'in_library' => false, 'context' => 'none', 'device_kind' => 'computer'],
         ], array_values(array_map(static fn ($record): array => $record->context, array_filter($log->getRecords(), static fn ($record): bool => 'player.synced' === $record->message))));
     }
 

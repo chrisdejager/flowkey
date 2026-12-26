@@ -101,6 +101,14 @@ describe('PlayerBarComponent', () => {
     expect(root().querySelector('.state')).toBeNull();
   });
 
+  it('pinned before anything was played, the device button works and is not greyed: she can choose where the first play goes', async () => {
+    fixture.componentRef.setInput('pinned', true);
+    await settle();
+
+    expect(button('Choose a device to play on').disabled).toBe(false);
+    expect(getComputedStyle(root().querySelector('.tools')!).opacity).toBe('1');
+  });
+
   it('pinned, a played track lights the bar up and its controls work', async () => {
     fixture.componentRef.setInput('pinned', true);
     await startTrack();
@@ -274,6 +282,7 @@ describe('PlayerBarComponent', () => {
     expect(button('Back 10 seconds').disabled).toBe(true);
     expect(button('Forward 10 seconds').disabled).toBe(true);
     expect(range().disabled).toBe(true);
+    expect(button('Choose a device to play on').disabled).toBe(true);
     http.verify();
   });
 
@@ -328,6 +337,18 @@ describe('PlayerBarComponent', () => {
     await answer('/api/commands/play', { source: 'fake', reference: 'ref d/1', positionMs: 0, playlistId: 'p-1' });
 
     expect(root().querySelector('.from')).toBeNull();
+  });
+
+  it('shows the device Spotify plays on by its kind, labelled and titled with its name', async () => {
+    await startTrack();
+    await blur();
+    await focus();
+
+    await spotifyAnswers({ ...snapshot('playing'), device: { id: 'phone-2', name: 'Her phone', kind: 'phone', takesVolume: false, volumePercent: null } });
+
+    expect(button('Play on: Her phone').title).toBe('Play on: Her phone');
+    expect(button('Play on: Her phone').disabled).toBe(false);
+    expect(root().querySelector('.tools svg')?.getAttribute('data-kind')).toBe('phone');
   });
 
   it('says "Paused" when Spotify has it paused', async () => {
@@ -452,6 +473,26 @@ describe('PlayerBarComponent', () => {
     expect(link?.rel).toBe('noopener');
     expect(root().querySelector('.controls')).toBeNull();
     expect(store.state()).toBe('stopped');
+  });
+
+  it('says when the chosen device is no longer there', async () => {
+    await startTrack();
+    void store.playOn({ id: 'gone', name: 'Old phone', kind: 'phone', takesVolume: false, volumePercent: null, active: false, takesCommands: true });
+    http.expectOne('/api/commands/play-on').flush({ error: 'unknown_device', requestId: 'req-3' }, { status: 404, statusText: 'Not Found' });
+    await settle();
+
+    expect(text('.alert')).toBe('That device is no longer there. Open the device list and choose another one.');
+    expect(text('.title')).toBe('Track D');
+  });
+
+  it('says there is no active device without a link when she chose a device before anything played', async () => {
+    fixture.componentRef.setInput('pinned', true);
+    void store.playOn({ id: 'phone-2', name: 'Her phone', kind: 'phone', takesVolume: false, volumePercent: null, active: false, takesCommands: true });
+    http.expectOne('/api/commands/play-on').flush({ error: 'no_active_device', requestId: 'req-4' }, { status: 409, statusText: 'Conflict' });
+    await settle();
+
+    expect(text('.alert')).toBe('No active Spotify device. Open Spotify on one of your devices, then play again.');
+    expect(root().querySelector('.alert a')).toBeNull();
   });
 
   it('shows any other failure with its request id', async () => {

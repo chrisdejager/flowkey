@@ -21,3 +21,13 @@ Feature: US7 — Play and control
     And "Track A" has been playing in Spotify for a minute
     When I come back to Flowkey
     Then the player bar shows "Track A" playing, a minute in
+
+  Scenario: Play on another device
+    Given Spotify is active on my laptop
+    And "Track A" is in my source playlist
+    And "Track A" has been playing in Spotify for a minute
+    When I open the device list
+    Then it lists "Fake laptop" as the one it plays on, "Fake phone", and "Fake TV" that takes no commands
+    When I choose "Fake phone"
+    And I come back to Flowkey
+    Then the player bar shows "Track A" playing on "Fake phone", a minute in

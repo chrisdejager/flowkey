@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Spotify;
 
 use App\Playback\Application\Port\NoActiveDevice;
+use App\Playback\Application\Port\UnknownDevice;
+use App\Playback\Domain\Device;
+use App\Playback\Domain\DeviceKind;
 use App\Playback\Domain\NowPlaying;
 use App\Playback\Domain\PlayingItem;
 use App\Playback\Domain\PlaylistContext;
 use App\Playback\Domain\PositionMs;
 use App\Playback\Domain\TrackReference;
+use App\Playback\Domain\VolumePercent;
 use App\Shared\Application\SourceBusy;
 use App\Spotify\SpotifyPlayer;
 use App\Spotify\SpotifyRefused;
@@ -225,6 +229,7 @@ final class SpotifyPlayerTest extends TestCase
             new PositionMs(84000),
             true,
             new PlaylistContext('spotify', self::PLAYLIST),
+            device: new Device('laptop-1', 'Her laptop', DeviceKind::Computer, true, true, new VolumePercent(70)),
         ), $now);
         self::assertSame([['GET https://api.spotify.com/v1/me/player?additional_types=episode', null]], $this->calls);
     }
@@ -316,6 +321,141 @@ final class SpotifyPlayerTest extends TestCase
         $player = $this->player([SpotifyTesting::json(['progress_ms' => null] + self::playerState())]);
 
         self::assertEquals(new PositionMs(0), $player->now()?->at);
+    }
+
+    #[Test]
+    public function a_device_that_sets_its_own_volume_has_none(): void
+    {
+        $phone = ['id' => 'phone-2', 'is_active' => true, 'is_restricted' => false, 'name' => 'Her phone', 'type' => 'Smartphone', 'volume_percent' => 100, 'supports_volume' => false];
+        $player = $this->player([SpotifyTesting::json(['device' => $phone] + self::playerState())]);
+
+        self::assertEquals(new Device('phone-2', 'Her phone', DeviceKind::Phone, true, true, null), $player->now()?->device);
+    }
+
+    #[Test]
+    public function a_volume_spotify_leaves_out_is_none(): void
+    {
+        $laptop = ['id' => 'laptop-1', 'is_active' => true, 'is_restricted' => false, 'name' => 'Her laptop', 'type' => 'Computer', 'volume_percent' => null, 'supports_volume' => true];
+        $player = $this->player([SpotifyTesting::json(['device' => $laptop] + self::playerState())]);
+
+        self::assertNull($player->now()?->device?->volume);
+    }
+
+    /** @param array<string, mixed>|null $device */
+    #[Test]
+    #[DataProvider('noDevice')]
+    public function a_device_without_an_id_or_none_at_all_is_not_said(?array $device): void
+    {
+        $player = $this->player([SpotifyTesting::json(['device' => $device] + self::playerState())]);
+
+        $now = $player->now();
+
+        self::assertNotNull($now);
+        self::assertNull($now->device);
+    }
+
+    /** @return iterable<string, array{array<string, mixed>|null}> */
+    public static function noDevice(): iterable
+    {
+        yield 'no id' => [['id' => null, 'is_active' => true, 'is_restricted' => true, 'name' => 'Speaker', 'type' => 'Speaker', 'volume_percent' => 50, 'supports_volume' => true]];
+        yield 'none' => [null];
+    }
+
+    #[Test]
+    public function devices_asks_once_and_lists_her_devices_the_active_one_marked(): void
+    {
+        $player = $this->player([SpotifyTesting::json(['devices' => [
+            ['id' => 'laptop-1', 'is_active' => true, 'is_restricted' => false, 'name' => 'Her laptop', 'type' => 'Computer', 'volume_percent' => 70, 'supports_volume' => true],
+            ['id' => null, 'is_active' => false, 'is_restricted' => true, 'name' => 'Hidden speaker', 'type' => 'Speaker', 'volume_percent' => null, 'supports_volume' => false],
+            ['id' => 'phone-2', 'is_active' => false, 'is_restricted' => false, 'name' => 'Her phone', 'type' => 'Smartphone', 'volume_percent' => 100, 'supports_volume' => false],
+            ['id' => 'tv-3', 'is_active' => false, 'is_restricted' => true, 'name' => 'Living room TV', 'type' => 'TV', 'volume_percent' => 20, 'supports_volume' => true],
+        ]])]);
+
+        self::assertEquals([
+            new Device('laptop-1', 'Her laptop', DeviceKind::Computer, true, true, new VolumePercent(70)),
+            new Device('phone-2', 'Her phone', DeviceKind::Phone, false, true, null),
+            new Device('tv-3', 'Living room TV', DeviceKind::Tv, false, false, new VolumePercent(20)),
+        ], $player->devices());
+        self::assertSame([['GET https://api.spotify.com/v1/me/player/devices', null]], $this->calls);
+    }
+
+    #[Test]
+    public function no_device_open_is_an_empty_list(): void
+    {
+        self::assertSame([], $this->player([SpotifyTesting::json(['devices' => []])])->devices());
+    }
+
+    #[Test]
+    #[DataProvider('kinds')]
+    public function spotify_device_types_fold_into_the_kinds_the_bar_shows(string $type, DeviceKind $kind): void
+    {
+        $player = $this->player([SpotifyTesting::json(['devices' => [
+            ['id' => 'd-1', 'is_active' => false, 'is_restricted' => false, 'name' => 'A device', 'type' => $type, 'volume_percent' => 50, 'supports_volume' => true],
+        ]])]);
+
+        self::assertSame($kind, $player->devices()[0]->kind);
+    }
+
+    /** @return iterable<string, array{string, DeviceKind}> */
+    public static function kinds(): iterable
+    {
+        yield 'Computer' => ['Computer', DeviceKind::Computer];
+        yield 'Smartphone' => ['Smartphone', DeviceKind::Phone];
+        yield 'Tablet' => ['Tablet', DeviceKind::Phone];
+        yield 'Speaker' => ['Speaker', DeviceKind::Speaker];
+        yield 'AVR' => ['AVR', DeviceKind::Speaker];
+        yield 'AudioDongle' => ['AudioDongle', DeviceKind::Speaker];
+        yield 'CastAudio' => ['CastAudio', DeviceKind::Speaker];
+        yield 'TV' => ['TV', DeviceKind::Tv];
+        yield 'STB' => ['STB', DeviceKind::Tv];
+        yield 'CastVideo' => ['CastVideo', DeviceKind::Tv];
+        yield 'lowercase, as some answers have it' => ['smartphone', DeviceKind::Phone];
+        yield 'GameConsole' => ['GameConsole', DeviceKind::Other];
+        yield 'Automobile' => ['Automobile', DeviceKind::Other];
+        yield 'Unknown' => ['Unknown', DeviceKind::Other];
+    }
+
+    #[Test]
+    public function play_on_moves_playback_to_that_device_as_it_was(): void
+    {
+        $player = $this->player([self::accepted()]);
+
+        $player->playOn('phone-2');
+
+        self::assertSame([['PUT https://api.spotify.com/v1/me/player', '{"device_ids":["phone-2"]}']], $this->calls);
+    }
+
+    #[Test]
+    public function play_on_a_device_spotify_does_not_find_is_unknown_device(): void
+    {
+        $player = $this->player([SpotifyTesting::json(['error' => ['status' => 404, 'message' => 'Device not found', 'reason' => 'UNKNOWN']], 404)]);
+
+        $this->expectException(UnknownDevice::class);
+
+        $player->playOn('gone-9');
+    }
+
+    #[Test]
+    public function play_on_without_an_active_device_is_no_active_device(): void
+    {
+        $player = $this->player([self::noActiveDevice()]);
+
+        $this->expectException(NoActiveDevice::class);
+
+        $player->playOn('phone-2');
+    }
+
+    #[Test]
+    public function another_refusal_of_play_on_stays_a_refusal(): void
+    {
+        $player = $this->player([SpotifyTesting::json(['error' => ['status' => 403, 'message' => 'Restriction violated', 'reason' => 'UNKNOWN']], 403)]);
+
+        try {
+            $player->playOn('tv-3');
+            self::fail('A 403 is no unknown device.');
+        } catch (SpotifyRefused $refused) {
+            self::assertSame(403, $refused->status);
+        }
     }
 
     /** @return array<string, mixed> GET me/player while she plays Copper Wire in a playlist of hers */

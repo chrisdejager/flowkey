@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { PlayableTrack, PlayerSnapshot, SyncedTrack } from '../api/types';
+import { ListedDevice, PlayableTrack, PlayerDevice, PlayerSnapshot, SyncedTrack } from '../api/types';
 import { PlayerStore } from './player.store';
 
 /** The player bar's state on a fake clock: vi fake timers move Date.now and the 250 ms tick together. */
@@ -1219,6 +1219,154 @@ describe('PlayerStore', () => {
       store.bpmCorrected('rec-c', 2);
 
       expect(store.track()).toEqual(sundayBells);
+    });
+  });
+
+  describe('devices', () => {
+    const laptop: PlayerDevice = { id: 'laptop-1', name: 'Her laptop', kind: 'computer', takesVolume: true, volumePercent: 70 };
+    const listed: readonly ListedDevice[] = [
+      { ...laptop, active: true, takesCommands: true },
+      { id: 'phone-2', name: 'Her phone', kind: 'phone', takesVolume: false, volumePercent: null, active: false, takesCommands: true },
+      { id: 'tv-3', name: 'Living room TV', kind: 'tv', takesVolume: false, volumePercent: null, active: false, takesCommands: false },
+    ];
+    const phone = listed[1];
+    const devicesQuestion = (): TestRequest => http.expectOne({ method: 'GET', url: '/api/player/devices' });
+
+    it('knows no device before Spotify named one, and no list before the menu asked', () => {
+      expect(store.device()).toBeNull();
+      expect(store.devices()).toBe('loading');
+    });
+
+    it('shows the device Spotify names with each answer, none when Spotify plays nothing, and keeps it when Spotify does not answer', async () => {
+      blur();
+      focus();
+      await spotifyAnswers({ ...snapshot('playing', 1_000), device: laptop });
+      expect(store.device()).toEqual(laptop);
+
+      blur();
+      focus();
+      question().flush({ error: 'source_busy' }, { status: 503, statusText: 'Service Unavailable' });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.device()).toEqual(laptop);
+
+      blur();
+      focus();
+      await spotifyAnswers(nothing);
+      expect(store.device()).toBeNull();
+    });
+
+    it('shows the device Spotify names at the end of a track, also when Spotify stopped there', async () => {
+      await playing(trackE);
+      await vi.advanceTimersByTimeAsync(100_000);
+
+      await spotifyAnswers({ ...nothing, device: laptop }, endQuestion());
+
+      expect(store.state()).toBe('ended');
+      expect(store.device()).toEqual(laptop);
+    });
+
+    it('asks Spotify for her devices once when asked, loading until the answer', async () => {
+      const loading = store.loadDevices();
+      expect(store.devices()).toBe('loading');
+
+      devicesQuestion().flush(listed);
+      await loading;
+
+      expect(store.devices()).toEqual(listed);
+    });
+
+    it('asks again at the next opening, loading meanwhile', async () => {
+      const first = store.loadDevices();
+      devicesQuestion().flush(listed);
+      await first;
+
+      const second = store.loadDevices();
+      expect(store.devices()).toBe('loading');
+      devicesQuestion().flush([]);
+      await second;
+
+      expect(store.devices()).toEqual([]);
+    });
+
+    it('shows only the list of the last opening', async () => {
+      const first = store.loadDevices();
+      const firstQuestion = devicesQuestion();
+      const second = store.loadDevices();
+      const secondQuestion = devicesQuestion();
+
+      secondQuestion.flush([]);
+      await second;
+      firstQuestion.flush(listed);
+      await first;
+
+      expect(store.devices()).toEqual([]);
+    });
+
+    it('says when her devices could not be asked', async () => {
+      const loading = store.loadDevices();
+      devicesQuestion().flush({ error: 'source_busy' }, { status: 503, statusText: 'Service Unavailable' });
+      await loading;
+
+      expect(store.devices()).toBe('failed');
+    });
+
+    it('moves what plays to the device she chose, then shows it; the track plays on as it was', async () => {
+      await playing(trackD, 30_000);
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      const call = store.playOn(phone);
+      expect(store.busy()).toBe(true);
+      await answered(call, '/api/commands/play-on', { deviceId: 'phone-2' });
+
+      expect(store.device()).toStrictEqual({ id: 'phone-2', name: 'Her phone', kind: 'phone', takesVolume: false, volumePercent: null });
+      expect(store.busy()).toBe(false);
+      expect(store.state()).toBe('playing');
+      expect(store.track()).toEqual(trackD);
+      expect(store.positionMs()).toBe(40_000);
+    });
+
+    it('with nothing in the bar, shows the device the next play goes to', async () => {
+      await answered(store.playOn(phone), '/api/commands/play-on', { deviceId: 'phone-2' });
+
+      expect(store.device()).toMatchObject({ id: 'phone-2' });
+      expect(store.track()).toBeNull();
+      expect(store.state()).toBe('stopped');
+    });
+
+    it('keeps its device and says why when the device went away, with or without a track', async () => {
+      const refusedWithout = store.playOn(phone);
+      http.expectOne({ method: 'POST', url: '/api/commands/play-on' }).flush({ error: 'unknown_device', requestId: 'req-9' }, { status: 404, statusText: 'Not Found' });
+      await refusedWithout;
+      expect(store.error()).toEqual({ code: 'unknown_device', requestId: 'req-9', retryAt: null, track: null });
+      expect(store.device()).toBeNull();
+
+      await playing();
+      expect(store.error()).toBeNull();
+      await refused(store.playOn(phone), '/api/commands/play-on', 'no_active_device');
+      expect(store.error()).toMatchObject({ code: 'no_active_device', track: trackD });
+      expect(store.state()).toBe('playing');
+    });
+
+    it('sends nothing while another command is on its way', async () => {
+      const play = store.play(trackD);
+      await store.playOn(phone);
+      http.expectOne({ method: 'POST', url: '/api/commands/play' }).flush(null, { status: 204, statusText: 'No Content' });
+      await play;
+
+      http.expectNone({ method: 'POST', url: '/api/commands/play-on' });
+      expect(store.device()).toBeNull();
+    });
+
+    it('keeps the end\'s question when she chooses a device meanwhile: Spotify\'s answer still shows the next track', async () => {
+      await playing(trackE);
+      await vi.advanceTimersByTimeAsync(100_000);
+      const end = endQuestion();
+
+      await answered(store.playOn(phone), '/api/commands/play-on', { deviceId: 'phone-2' });
+      await spotifyAnswers({ ...snapshot('playing', 1_000), device: laptop }, end);
+
+      expect(store.track()).toMatchObject({ title: 'Copper Wire' });
+      expect(store.state()).toBe('playing');
     });
   });
 

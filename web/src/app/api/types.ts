@@ -185,18 +185,51 @@ export interface PlayerPlaylist {
   readonly name: string;
 }
 
+/** The kind of device her player plays on, as the bar shows it with an icon (Spotify's device types folded). */
+export type DeviceKind = 'computer' | 'phone' | 'speaker' | 'tv' | 'other';
+
+/**
+ * The device her player plays on, as the bar shows it. `id` is Spotify's opaque handle, sent back unchanged to play on
+ * it. `volumePercent` is null and `takesVolume` false when the device sets its own volume (many phones).
+ */
+export interface PlayerDevice {
+  readonly id: string;
+  readonly name: string;
+  readonly kind: DeviceKind;
+  readonly takesVolume: boolean;
+  readonly volumePercent: number | null;
+}
+
+/**
+ * GET /api/player/devices: one of her devices in the device menu, `active` when her player plays on it (checked), and
+ * whether it takes commands (greyed "takes no commands" when not).
+ */
+export interface ListedDevice extends PlayerDevice {
+  readonly active: boolean;
+  readonly takesCommands: boolean;
+}
+
 /**
  * GET /api/player?reason=: what her player plays (a track of her library or not, an episode or a local file), playing
  * or paused at `positionMs`, and the playlist in her index it
  * plays from (null for Liked songs, an album, or a playlist not in her index: another Flowkey user's, or one Flowkey has
- * not read), or nothing (no track, no playlist). The device it plays on is not read yet: always null.
+ * not read), or nothing (no track, no playlist). The device it plays on whenever Spotify said one (also with nothing at
+ * the end of a track); null when nothing plays on any device.
  */
 export interface PlayerSnapshot {
   readonly state: 'playing' | 'paused' | 'nothing';
   readonly positionMs: number;
   readonly track: SyncedTrack | null;
   readonly playlist: PlayerPlaylist | null;
-  readonly device: null;
+  readonly device: PlayerDevice | null;
+}
+
+/**
+ * POST /api/commands/play-on: move what plays to one of her devices, playing or paused as it was; 404 unknown_device
+ * when it went away, 409 no_active_device.
+ */
+export interface PlayOnCommand {
+  readonly deviceId: string;
 }
 
 /** POST /api/commands/seek: continue the current track from a position. */

@@ -6,11 +6,15 @@ namespace App\Spotify;
 
 use App\Playback\Application\Port\NoActiveDevice;
 use App\Playback\Application\Port\Player;
+use App\Playback\Application\Port\UnknownDevice;
+use App\Playback\Domain\Device;
+use App\Playback\Domain\DeviceKind;
 use App\Playback\Domain\NowPlaying;
 use App\Playback\Domain\PlayingItem;
 use App\Playback\Domain\PlaylistContext;
 use App\Playback\Domain\PositionMs;
 use App\Playback\Domain\TrackReference;
+use App\Playback\Domain\VolumePercent;
 
 /**
  * Her Spotify app as the Player, through the Web API's player commands. A track played in a playlist goes as the
@@ -19,12 +23,28 @@ use App\Playback\Domain\TrackReference;
  * when her Spotify app is open but has not played since it started, the common case at the start of a session. So
  * play asks for her devices once and retries on the first that takes commands: one extra call after a refusal, never
  * a poll. Pause, seek and resume do not wake one: for them that refusal is NoActiveDevice straight away. What plays
- * is read with one `GET me/player`, only when Flowkey asks at her moment (Player).
+ * is read with one `GET me/player`, her devices with one `GET me/player/devices`, only when Flowkey asks at her moment
+ * (Player). Spotify's device `type` folds into the kinds the bar shows (DeviceKind); a device without an id (some
+ * restricted speakers) cannot be addressed, so it is left out.
  */
 final readonly class SpotifyPlayer implements Player
 {
     private const string NO_ACTIVE_DEVICE = 'NO_ACTIVE_DEVICE';
     private const string SOURCE = 'spotify';
+
+    /** Spotify's device types, lowercased, by the kind the bar shows; any other type is Other. */
+    private const array KINDS = [
+        'computer' => DeviceKind::Computer,
+        'smartphone' => DeviceKind::Phone,
+        'tablet' => DeviceKind::Phone,
+        'speaker' => DeviceKind::Speaker,
+        'avr' => DeviceKind::Speaker,
+        'audiodongle' => DeviceKind::Speaker,
+        'castaudio' => DeviceKind::Speaker,
+        'tv' => DeviceKind::Tv,
+        'stb' => DeviceKind::Tv,
+        'castvideo' => DeviceKind::Tv,
+    ];
 
     public function __construct(private SpotifyApi $api)
     {
@@ -83,9 +103,51 @@ final readonly class SpotifyPlayer implements Player
         $progress = null === ($state['progress_ms'] ?? null) ? 0 : SpotifyJson::int($state, 'progress_ms');
         $context = SpotifyJson::optionalObjectIn($state, 'context');
         $playlist = self::playlist($context);
+        $device = SpotifyJson::optionalObjectIn($state, 'device');
 
         return new NowPlaying(self::item($item), new PositionMs($progress), SpotifyJson::bool($state, 'is_playing'), $playlist,
-            null !== $context && null === $playlist);
+            null !== $context && null === $playlist, null === $device ? null : self::device($device));
+    }
+
+    public function devices(): array
+    {
+        return array_values(array_filter(array_map(self::device(...), SpotifyJson::objectsIn($this->api->get('me/player/devices'), 'devices'))));
+    }
+
+    /**
+     * Without `play`, Spotify keeps it playing or paused as it was. A 404 for any other reason than no active device is
+     * a device Spotify does not find (any more).
+     *
+     * @throws UnknownDevice  a 404 for another reason than NO_ACTIVE_DEVICE
+     * @throws NoActiveDevice when Spotify names that reason
+     * @throws SpotifyRefused any other refusal
+     */
+    public function playOn(string $deviceId): void
+    {
+        try {
+            $this->command('me/player', [], ['device_ids' => [$deviceId]]);
+        } catch (SpotifyRefused $refused) {
+            throw 404 === $refused->status ? new UnknownDevice($refused->getMessage(), previous: $refused) : $refused;
+        }
+    }
+
+    /**
+     * A device as Spotify describes it, or null without an id. Its volume only when it takes one (`supports_volume`).
+     *
+     * @param array<string, mixed> $device
+     */
+    private static function device(array $device): ?Device
+    {
+        $id = SpotifyJson::optionalString($device, 'id');
+        if (null === $id) {
+            return null;
+        }
+        $volume = SpotifyJson::bool($device, 'supports_volume') && null !== ($device['volume_percent'] ?? null)
+            ? new VolumePercent(SpotifyJson::int($device, 'volume_percent'))
+            : null;
+
+        return new Device($id, SpotifyJson::text($device, 'name'), self::KINDS[strtolower(SpotifyJson::string($device, 'type'))] ?? DeviceKind::Other,
+            SpotifyJson::bool($device, 'is_active'), !SpotifyJson::bool($device, 'is_restricted'), $volume);
     }
 
     /**
@@ -140,10 +202,9 @@ final readonly class SpotifyPlayer implements Player
     /** The first of her devices that takes commands: a restricted one (some speakers and TVs) accepts none. */
     private function deviceToWake(): ?string
     {
-        foreach (SpotifyJson::objectsIn($this->api->get('me/player/devices'), 'devices') as $device) {
-            $id = SpotifyJson::optionalString($device, 'id');
-            if (null !== $id && !SpotifyJson::bool($device, 'is_restricted')) {
-                return $id;
+        foreach ($this->devices() as $device) {
+            if ($device->takesCommands) {
+                return $device->id;
             }
         }
 

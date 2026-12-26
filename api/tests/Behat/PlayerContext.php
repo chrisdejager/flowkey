@@ -28,7 +28,8 @@ use Symfony\Component\HttpFoundation\Request;
  * US7 against the fake player: "plays in Spotify" is the command the fake player received, and "a message to open
  * Spotify" is the API's 409 no_active_device that the player bar turns into it. A track of the source playlist is
  * played with that playlist's id, as its row does (source-playlist.component). The fake player keeps what it played,
- * so "back in Flowkey" is the bar's GET /api/player, on a clock the scenario moves.
+ * so "back in Flowkey" is the bar's GET /api/player, on a clock the scenario moves. Its devices are the fake ones: the
+ * device list is GET /api/player/devices, choosing one POST /api/commands/play-on.
  */
 final class PlayerContext implements Context
 {
@@ -40,6 +41,8 @@ final class PlayerContext implements Context
     private ?string $playlistId = null;
     /** @var array<mixed> what GET /api/player answered */
     private array $bar = [];
+    /** @var list<array<mixed>> what GET /api/player/devices answered */
+    private array $devices = [];
 
     public function __construct(private FakePlayer $player, private TestApi $api, private FakeSourceStore $source, private Connection $connection)
     {
@@ -137,6 +140,46 @@ final class PlayerContext implements Context
         Assert::assertSame($title, $track['title']);
         Assert::assertSame('playing', $this->bar['state']);
         Assert::assertSame(60000, $this->bar['positionMs']);
+    }
+
+    #[When('I open the device list')]
+    public function iOpenTheDeviceList(): void
+    {
+        $response = $this->api->handle(Request::create('/api/player/devices'));
+        Assert::assertSame(200, $response->getStatusCode());
+        $devices = json_decode((string) $response->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        Assert::assertIsList($devices);
+        /** @var list<array<mixed>> $devices */
+        $this->devices = $devices;
+    }
+
+    #[Then('it lists ":active" as the one it plays on, ":other", and ":greyed" that takes no commands')]
+    public function itListsTheDevices(string $active, string $other, string $greyed): void
+    {
+        Assert::assertSame([
+            ['name' => $active, 'active' => true, 'takesCommands' => true],
+            ['name' => $other, 'active' => false, 'takesCommands' => true],
+            ['name' => $greyed, 'active' => false, 'takesCommands' => false],
+        ], array_map(static fn (array $device): array => ['name' => $device['name'], 'active' => $device['active'], 'takesCommands' => $device['takesCommands']], $this->devices));
+    }
+
+    #[When('I choose ":name"')]
+    public function iChoose(string $name): void
+    {
+        $device = array_find($this->devices, static fn (array $device): bool => $name === $device['name']);
+        Assert::assertNotNull($device, $name.' is in the list');
+        $response = $this->api->handle(Request::create('/api/commands/play-on', 'POST', server: ['CONTENT_TYPE' => 'application/json'],
+            content: json_encode(['deviceId' => $device['id']], \JSON_THROW_ON_ERROR)));
+        Assert::assertSame(204, $response->getStatusCode());
+    }
+
+    #[Then('the player bar shows ":title" playing on ":device", a minute in')]
+    public function theBarShowsItPlayingOn(string $title, string $device): void
+    {
+        $this->theBarShowsItPlayingAMinuteIn($title);
+        $on = $this->bar['device'] ?? null;
+        Assert::assertIsArray($on);
+        Assert::assertSame($device, $on['name']);
     }
 
     #[Then('":title" plays in Spotify on my laptop')]

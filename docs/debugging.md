@@ -41,12 +41,14 @@ sequenceDiagram
 - The fake adapters log every call at info (`fake_source.playlists` per page with `offset`, `count` and `total`, `fake_source.items`, `fake_source.liked_songs`,
   `fake_source.insert` and `fake_source.remove` with position, track and new snapshot, `fake_source.refused` with the reason,
   `fake_source.busy` when a test made it answer as a rate-limited Spotify;
-  `fake_player.play` with source, reference, position and the playlist it plays in (`null` on its own), `fake_player.pause`, `fake_player.seek`, `fake_player.resume`, `fake_player.refused`
-  with the command when there is no active device), so a session's log shows what Spotify would have received.
+  `fake_player.play` with source, reference, position and the playlist it plays in (`null` on its own), `fake_player.pause`, `fake_player.seek`, `fake_player.resume`, `fake_player.play_on` with the device,
+  `fake_player.refused` with the command when there is no active device, or with the device for a play-on to one it
+  does not have or that takes no commands), so a session's log shows what Spotify would have received.
   `docker compose logs php | grep fake_player` shows exactly the commands the player bar sent: none on blur or focus.
   On focus back the bar asks what plays: one `player.synced` line per question with what Spotify played (`reason`,
-  `state`, `in_library`, `context`: `playlist`, `other` or `none`), on fakes and on Spotify alike; `grep player.synced`
-  counts them. The fake player answers from what it was last told, per user, in the cache pool `fake_player.cache`
+  `state`, `in_library`, `context`: `playlist`, `other` or `none`, `device_kind`), on fakes and on Spotify alike; `grep player.synced`
+  counts them. Opening the device menu logs `player.devices` (`count`, `taking_commands`, `active_kind`), choosing a
+  device `player.transferred` (`device`). The fake player answers from what it was last told, per user, in the cache pool `fake_player.cache`
   (in the database, table `cache_items`); `make down && make up` does not clear it,
   `docker compose exec php bin/console cache:pool:clear fake_player.cache` does (the demo's reset too).
 - On Spotify (`main`) the adapter logs every call instead, as `spotify.call` with `method`, `path` (ids and query, e.g.
@@ -197,7 +199,9 @@ sequenceDiagram
   next step or run continues there (a playlist is committed whole). On fakes a whole read is one step of a few seconds; a
   first read of her Spotify library (about 1,500 playlists) takes many.
 - `FAKE_PLAYER_ACTIVE_DEVICE=false` (in `api/.env.local`, then `make down && make up` or just reload: dev reads it per
-  request) makes the fake player refuse every command like Spotify without a device: `409 no_active_device`.
+  request) makes the fake player refuse every command like Spotify without a device: `409 no_active_device`; its device
+  menu then lists no device ("No Spotify app is open."). With a device, it has "Fake laptop", "Fake phone" and "Fake
+  TV" (the last one greyed: it takes no commands).
 - A refusal the API answers (`409 playlist_changed`, `change_refused`, `400 invalid_command`, …) is one info line,
   `request refused`, with the error code and exception class.
 - Dev logs at `info` and leaves out the noisy channels `event`, `doctrine`, `messenger` and `deprecation`
