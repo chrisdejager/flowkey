@@ -41,8 +41,8 @@ Left, in Chris's order (2026-12-19):
    (product, mockups `player-sync.html`, `player-devices.html`): APPROVED 2026-12-26 (Chris), with the device choice and a
    volume slider, option B (icon buttons with popups; `docs/design.md`, the player bar). Gate 2 (architecture):
    APPROVED 2026-12-26 (Chris). Gate 3 (program design): APPROVED 2026-12-26
-   (Chris). Gate 4 (slice plan P1–P7, the section *Slices* in the plan doc): written 2026-12-26, **waiting for Chris's
-   approval** and the build mode.
+   (Chris). Gate 4 (slice plan P1–P7, the section *Slices* in the plan doc): APPROVED 2026-12-26 (Chris), built in
+   autopilot, one slice after another on one branch (checklist below).
 6. **Later**: Sentry (SaaS, EU) for errors in Symfony and Angular with the request id.
 
 Work goes in one git worktree on a local branch (`docs/debugging.md`, *A slice in a git worktree*); the orchestrator
@@ -89,6 +89,16 @@ Plan [10-followup-open-source.md](10-followup-open-source.md), approved 2026-12-
 - [x] O2. Releases for others — [log](slices/o2-releases.md)
 - [x] O3. Checks before going public — [log](slices/o3-checks.md)
 - [x] O4. CI on pull requests — [log](slices/o4-ci.md)
+
+## Follow-up P1–P7 (player sync on focus, device and volume)
+Plan [11-followup-player-sync.md](11-followup-player-sync.md), approved 2026-12-26; autopilot, one branch.
+- [ ] P1. Back in Flowkey, the bar shows what plays
+- [ ] P2. Play goes on where Spotify paused
+- [ ] P3. The playlist it plays from
+- [ ] P4. A track not in her library
+- [ ] P5. The end of a track
+- [ ] P6. The device it plays on
+- [ ] P7. Volume
 
 ## Gate 1 inputs (Chris, 2026-12-10)
 1. Two users log in, each with their own Spotify account: Chris and her, on the `main` environment
