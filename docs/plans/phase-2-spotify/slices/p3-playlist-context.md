@@ -88,3 +88,18 @@ in the git worktree `../flowkey-slice` on `slice/player-sync`, from `6e97ea3` (P
   options: equivalent in tests, since `selectReference` and a drop without `select` change nothing, and no test reads
   the history).
 - Mermaid: 23 diagrams parse.
+
+## Full run (2026-12-26, on `0a6386a`, the review fixes; only this log changed after it)
+
+- `make quality INFECTION_BASE=6e97ea3`: green. PHPStan max no errors; PHPUnit 1116 tests OK; CRAP all 841 methods
+  below 10; Infection on the 5 changed files 88 mutants, 88 killed, MSI 100%; Behat 16/16; strict build, typed lint,
+  515 Vitest tests; Stryker logic 788 mutants, 100% (`route-reuse.ts` 9, `set.store.ts`, `player.store.ts` among
+  them); Mermaid 23 diagrams parse.
+- `make test`: green (PHPUnit 1116, Behat 16 scenarios, Vitest 515).
+- `make e2e`: green, 3 passed.
+- Reported, not failing:
+  - `player-bar.component.ts`: 10 mutants, 0 survived.
+  - `set-page.component.ts`: 23 mutants, 6 survived (the effect's first-run guard, the drop's `select !== undefined`
+    and `queryParamsHandling`: equivalent, since `selectReference` before the load and a drop without `select` change
+    nothing, and the specs have no other query parameter).
+
