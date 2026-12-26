@@ -57,6 +57,16 @@ describe('PlayerStore', () => {
     await vi.advanceTimersByTimeAsync(0);
   }
 
+  /** The one question the bar asks when the track ran out on its clock. */
+  const endQuestion = (): TestRequest => http.expectOne({ method: 'GET', url: '/api/player?reason=track_end' });
+
+  /** Plays a track to its end on the bar's clock; Spotify answers the end's question: it stopped. */
+  async function playedToItsEnd(track: PlayableTrack = trackE): Promise<void> {
+    await playing(track);
+    await vi.advanceTimersByTimeAsync(track.durationMs);
+    await spotifyAnswers(nothing, endQuestion());
+  }
+
   const blur = (): void => {
     window.dispatchEvent(new Event('blur'));
     TestBed.tick();
@@ -117,12 +127,16 @@ describe('PlayerStore', () => {
       expect(store.positionMs()).toBe(0);
     });
 
-    it('counts the progress itself: 30 seconds later it shows 0:30 and sent nothing more', async () => {
+    it('counts the progress itself: 30 seconds later it shows 0:30 and sent nothing more, no question to Spotify either until the end', async () => {
       await playing();
 
       await vi.advanceTimersByTimeAsync(30_000);
 
       expect(store.positionMs()).toBe(30_000);
+      http.verify();
+      await vi.advanceTimersByTimeAsync(170_000);
+      await spotifyAnswers(nothing, endQuestion());
+      await vi.advanceTimersByTimeAsync(60_000);
       http.verify();
     });
 
@@ -202,18 +216,26 @@ describe('PlayerStore', () => {
   });
 
   describe('end of track', () => {
-    it('ends at the duration with no request: the track stays, at its end, neither playing nor stopped', async () => {
+    it('ends at the duration and asks Spotify once what plays now, keeping its ended look meanwhile: the track stays, at its end', async () => {
       await playing(trackE);
 
       await vi.advanceTimersByTimeAsync(99_750);
       expect(store.state()).toBe('playing');
       expect(store.positionMs()).toBe(99_750);
+      http.verify();
 
       await vi.advanceTimersByTimeAsync(250);
+      const question = endQuestion();
       expect(store.state()).toBe('ended');
       expect(store.track()).toEqual(trackE);
       expect(store.positionMs()).toBe(100_000);
+      expect(store.canToggle()).toBe(true);
       expect(vi.getTimerCount()).toBe(0);
+
+      await spotifyAnswers(nothing, question);
+      expect(store.state()).toBe('ended');
+      expect(store.track()).toEqual(trackE);
+      expect(store.positionMs()).toBe(100_000);
       await vi.advanceTimersByTimeAsync(10_000);
       expect(store.positionMs()).toBe(100_000);
       http.verify();
@@ -223,11 +245,126 @@ describe('PlayerStore', () => {
       await playing(trackE, 99_900);
       await vi.advanceTimersByTimeAsync(250);
       expect(store.state()).toBe('ended');
+      await spotifyAnswers(nothing, endQuestion());
+    });
+
+    it('shows the next track Spotify went on with, playing at its position in the playlist it plays from', async () => {
+      await playing({ ...trackE, playlistId: 'p-1' });
+      await vi.advanceTimersByTimeAsync(100_000);
+
+      await spotifyAnswers({ ...snapshot('playing', 1_500), playlist: { id: 'p-1', name: 'Flowing 2025' } }, endQuestion());
+
+      expect(store.state()).toBe('playing');
+      expect(store.track()).toEqual({ ...copper, playlistId: 'p-1', playlistName: 'Flowing 2025' });
+      expect(store.positionMs()).toBe(1_500);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(store.positionMs()).toBe(31_500);
+      http.verify();
+    });
+
+    it('shows the next track paused where Spotify paused it', async () => {
+      await playing(trackE);
+      await vi.advanceTimersByTimeAsync(100_000);
+
+      await spotifyAnswers(snapshot('paused', 0), endQuestion());
+
+      expect(store.state()).toBe('paused');
+      expect(store.track()).toEqual(copper);
+      expect(store.positionMs()).toBe(0);
+    });
+
+    it('stays ended and asks no more when Spotify still names the track that ran out', async () => {
+      await playing(trackE);
+      await vi.advanceTimersByTimeAsync(100_000);
+
+      await spotifyAnswers({ ...snapshot('playing', 99_600), track: { ...trackE, inLibrary: true } }, endQuestion());
+
+      expect(store.state()).toBe('ended');
+      expect(store.track()).toEqual(trackE);
+      expect(store.positionMs()).toBe(100_000);
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(10_000);
+      http.verify();
+    });
+
+    it('tells the next track from the one that ran out by its reference, also when it has the same title', async () => {
+      await playing(trackE);
+      await vi.advanceTimersByTimeAsync(100_000);
+      const otherRelease: SyncedTrack = { ...trackE, reference: 'ref-e2', inLibrary: true };
+
+      await spotifyAnswers({ ...snapshot('playing', 1_500), track: otherRelease }, endQuestion());
+
+      expect(store.state()).toBe('playing');
+      expect(store.track()).toEqual(otherRelease);
+    });
+
+    it('takes what Spotify plays when asked about an end with no track in the bar (sync is public; the bar asks so only after a track)', async () => {
+      const asked = store.sync('track_end');
+      await spotifyAnswers(snapshot('playing', 1_500), endQuestion());
+      await asked;
+
+      expect(store.state()).toBe('playing');
+      expect(store.track()).toEqual(copper);
+    });
+
+    it('stays ended without an error and asks no more when Spotify does not answer at the end', async () => {
+      await playing(trackE);
+      await vi.advanceTimersByTimeAsync(100_000);
+
+      endQuestion().flush({ error: 'source_busy' }, { status: 503, statusText: 'Service Unavailable' });
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      expect(store.state()).toBe('ended');
+      expect(store.positionMs()).toBe(100_000);
+      expect(store.error()).toBeNull();
+      http.verify();
+    });
+
+    it('keeps the error of her last command at the end: the end is not hers, unlike focus coming back', async () => {
+      await playing(trackE);
+      await refused(store.pause(), '/api/commands/pause', 'no_active_device');
+      await vi.advanceTimersByTimeAsync(100_000);
+
+      await spotifyAnswers(nothing, endQuestion());
+
+      expect(store.state()).toBe('ended');
+      expect(store.error()?.code).toBe('no_active_device');
+    });
+
+    it('drops the end\'s answer when focus goes meanwhile, and asks again when focus is back', async () => {
+      await playing(trackE);
+      await vi.advanceTimersByTimeAsync(100_000);
+      const atTheEnd = endQuestion();
+
+      blur();
+      expect(store.state()).toBe('ended');
+      await spotifyAnswers(snapshot('playing', 1_500), atTheEnd);
+      expect(store.state()).toBe('ended');
+      expect(store.track()).toEqual(trackE);
+
+      focus();
+      expect(store.state()).toBe('checking');
+      await spotifyAnswers(nothing);
+      expect(store.state()).toBe('ended');
+    });
+
+    it('plays what she clicks on the ended bar while the end\'s question is on its way: Spotify\'s older answer does not undo it', async () => {
+      await answered(store.play({ ...trackE, playlistId: 'p-1' }, 0), '/api/commands/play', { source: 'fake', reference: 'ref-e', positionMs: 0, playlistId: 'p-1' });
+      await vi.advanceTimersByTimeAsync(100_000);
+      const atTheEnd = endQuestion();
+
+      await answered(store.toggle(), '/api/commands/play', { source: 'fake', reference: 'ref-e', positionMs: 0, playlistId: 'p-1' });
+      await spotifyAnswers(snapshot('playing', 1_500), atTheEnd);
+
+      expect(store.state()).toBe('playing');
+      expect(store.track()).toEqual({ ...trackE, playlistId: 'p-1' });
+      expect(store.positionMs()).toBe(0);
     });
 
     it('plays an ended track again from the start, in the playlist it was played in', async () => {
       await answered(store.play({ ...trackE, playlistId: 'p-1' }, 0), '/api/commands/play', { source: 'fake', reference: 'ref-e', positionMs: 0, playlistId: 'p-1' });
       await vi.advanceTimersByTimeAsync(100_000);
+      await spotifyAnswers(nothing, endQuestion());
 
       await answered(store.toggle(), '/api/commands/play', { source: 'fake', reference: 'ref-e', positionMs: 0, playlistId: 'p-1' });
 
@@ -236,8 +373,7 @@ describe('PlayerStore', () => {
     });
 
     it('stays ended when focus goes and comes back and Spotify plays nothing', async () => {
-      await playing(trackE);
-      await vi.advanceTimersByTimeAsync(100_000);
+      await playedToItsEnd();
 
       blur();
       expect(store.state()).toBe('ended');
@@ -251,8 +387,7 @@ describe('PlayerStore', () => {
     });
 
     it('stays ended when Spotify does not answer', async () => {
-      await playing(trackE);
-      await vi.advanceTimersByTimeAsync(100_000);
+      await playedToItsEnd();
       blur();
       focus();
 
@@ -264,8 +399,7 @@ describe('PlayerStore', () => {
     });
 
     it('shows what Spotify went on with after an ended track', async () => {
-      await playing(trackE);
-      await vi.advanceTimersByTimeAsync(100_000);
+      await playedToItsEnd();
       blur();
       focus();
 
@@ -277,8 +411,7 @@ describe('PlayerStore', () => {
     });
 
     it('forgets an error when focus comes back to an ended bar', async () => {
-      await playing(trackE);
-      await vi.advanceTimersByTimeAsync(100_000);
+      await playedToItsEnd();
       await refused(store.toggle(), '/api/commands/play', 'no_active_device');
 
       blur();
@@ -341,6 +474,7 @@ describe('PlayerStore', () => {
 
       await vi.advanceTimersByTimeAsync(200_000);
       expect(store.state()).toBe('ended');
+      await spotifyAnswers(nothing, endQuestion());
       await answered(store.toggle(), '/api/commands/play', { source: 'fake', reference: 'ref-d', positionMs: 0, playlistId: 'p-1' });
       expect(store.state()).toBe('playing');
     });
@@ -486,8 +620,7 @@ describe('PlayerStore', () => {
     it('does nothing while ended, frozen or without a track', async () => {
       await store.seek(5_000);
       await store.skip(10_000);
-      await playing(trackE);
-      await vi.advanceTimersByTimeAsync(100_000);
+      await playedToItsEnd();
       expect(store.state()).toBe('ended');
       await store.seek(5_000);
       await store.skip(-10_000);
@@ -649,7 +782,7 @@ describe('PlayerStore', () => {
       request.flush(nothing);
     });
 
-    it('plays what Spotify plays at its position, and counts on by itself without asking again', async () => {
+    it('plays what Spotify plays at its position, and counts on by itself without asking again until the end', async () => {
       await playing();
       blur();
       focus();
@@ -661,10 +794,11 @@ describe('PlayerStore', () => {
       expect(store.positionMs()).toBe(84_000);
       await vi.advanceTimersByTimeAsync(30_000);
       expect(store.positionMs()).toBe(114_000);
+      http.verify();
       await vi.advanceTimersByTimeAsync(107_000);
       expect(store.state()).toBe('ended');
       expect(store.positionMs()).toBe(221_000);
-      http.verify();
+      await spotifyAnswers(nothing, endQuestion());
     });
 
     it('plays on in the playlist of hers Spotify plays it from, and knows its name', async () => {
@@ -677,6 +811,7 @@ describe('PlayerStore', () => {
       await answered(store.toggle(), '/api/commands/resume', {});
       await vi.advanceTimersByTimeAsync(137_000);
       expect(store.state()).toBe('ended');
+      await spotifyAnswers(nothing, endQuestion());
       await answered(store.toggle(), '/api/commands/play', { source: 'fake', reference: 'ref-c', positionMs: 0, playlistId: 'p-2' });
     });
 
@@ -773,8 +908,7 @@ describe('PlayerStore', () => {
       expect(store.state()).toBe('stopped');
       first.flush(nothing);
 
-      await playing(trackE);
-      await vi.advanceTimersByTimeAsync(100_000);
+      await playedToItsEnd();
       focus();
       const second = question();
       blur();
@@ -783,8 +917,7 @@ describe('PlayerStore', () => {
     });
 
     it('keeps what an ended bar goes back to when it asks again before the answer', async () => {
-      await playing(trackE);
-      await vi.advanceTimersByTimeAsync(100_000);
+      await playedToItsEnd();
       const first = store.sync('focus');
       const second = store.sync('focus');
       const [firstRequest, secondRequest] = http.match({ method: 'GET', url: '/api/player?reason=focus' });
@@ -889,6 +1022,41 @@ describe('PlayerStore', () => {
       expect(store.track()).toEqual(sundayBells);
     });
 
+    it('shows the next track at the end of one when Spotify went on with a track not in her library', async () => {
+      await playing(trackE);
+      await vi.advanceTimersByTimeAsync(100_000);
+
+      await spotifyAnswers(plays(sundayBells), endQuestion());
+
+      expect(store.state()).toBe('playing');
+      expect(store.track()).toEqual(sundayBells);
+      expect(store.positionMs()).toBe(48_000);
+    });
+
+    it('tells the next episode from the one that ran out by its title: neither has a reference', async () => {
+      const shortEpisode = { ...episode, durationMs: 50_000 };
+      await synced(plays(shortEpisode));
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(store.state()).toBe('ended');
+
+      const next: SyncedTrack = { ...shortEpisode, title: 'Evening talk' };
+      await spotifyAnswers(plays(next), endQuestion());
+
+      expect(store.state()).toBe('playing');
+      expect(store.track()).toEqual(next);
+    });
+
+    it('stays ended when Spotify still names the episode that ran out', async () => {
+      const shortEpisode = { ...episode, durationMs: 50_000 };
+      await synced(plays(shortEpisode));
+      await vi.advanceTimersByTimeAsync(2_000);
+
+      await spotifyAnswers({ ...plays(shortEpisode), positionMs: 49_800 }, endQuestion());
+
+      expect(store.state()).toBe('ended');
+      expect(store.positionMs()).toBe(50_000);
+    });
+
     it('pauses and resumes an episode or a local file', async () => {
       await synced(plays(episode));
       expect(store.canToggle()).toBe(true);
@@ -917,6 +1085,7 @@ describe('PlayerStore', () => {
       await synced(plays({ ...episode, durationMs: 50_000 }));
       await vi.advanceTimersByTimeAsync(2_000);
       expect(store.state()).toBe('ended');
+      await spotifyAnswers(nothing, endQuestion());
       expect(store.canToggle()).toBe(false);
 
       await store.toggle();

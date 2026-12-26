@@ -2,20 +2,27 @@ import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } f
 import { FlowkeyApi } from '../api/flowkey-api';
 import { errorCodeOf, requestIdOf } from '../api/request-id';
 import { retryAtOf } from '../api/source-busy';
-import { BpmFactor, PlayTrack, PlayableTrack, PlayerSnapshot, SyncReason } from '../api/types';
+import { BpmFactor, PlayTrack, PlayableTrack, PlayerSnapshot, SyncReason, SyncedTrack } from '../api/types';
 import { FocusService } from './focus.service';
 import { clampMs, elapsedMs } from './player-clock';
 
 /**
  * `frozen`: the app lost focus; it stays so until focus comes back. `checking`: focus is back and the bar asks Spotify
- * what plays; it looks frozen until the answer. `ended`: the track ran to its duration on the bar's clock; from then on
- * the app does not know what Spotify does (a track played in a playlist goes on with her next track, one on its own
- * stops), so the bar says neither playing nor stopped (Chris, 2026-12-16).
+ * what plays; it looks frozen until the answer. `ended`: the track ran to its duration on the bar's clock; the bar asks
+ * Spotify once what plays now and shows the next track when Spotify went on with one (a track played in a playlist goes
+ * on with her next track, one on its own stops). Until then, and when Spotify stopped or does not answer, it says
+ * neither playing nor stopped (Chris, 2026-12-16).
  */
 export type PlayerState = 'stopped' | 'playing' | 'paused' | 'frozen' | 'ended' | 'checking';
 
 /** What a bar that was checking goes back to when Spotify plays nothing, does not answer, or focus goes again. */
 type CheckedFrom = 'stopped' | 'frozen' | 'ended';
+
+/** A question to Spotify on its way: why the bar asked, and what it goes back to without an answer. */
+interface Question {
+  readonly reason: SyncReason;
+  from: CheckedFrom;
+}
 
 /**
  * A refused or failed command: the API's error code (no_active_device, …), the request id, the track it was about, and
@@ -33,11 +40,12 @@ const TICK_MS = 250;
 
 /**
  * The player bar's state (program design, *Player*). Every command is a request, and the progress is counted here from
- * the moment the play request was sent (`startedAt` and `offsetMs`). At the end of the track the bar ends by itself,
- * without a request: the track stays, at its end, and play starts it again from 0:00. Losing focus freezes the bar
- * without a request. Getting it back asks Spotify once what plays (`sync`): the bar then plays or pauses at Spotify's
- * position and counts on by itself; when nothing plays or Spotify does not answer it stops at 0:00, an ended bar stays
- * ended. Never a request on a timer (follow-up player sync).
+ * the moment the play request was sent (`startedAt` and `offsetMs`). At the end of the track the bar ends by itself:
+ * the track stays, at its end, and play starts it again from 0:00; it asks Spotify once what plays now (`sync`), and
+ * shows the next track when Spotify went on with one. Losing focus freezes the bar without a request. Getting it back
+ * asks Spotify once what plays: the bar then plays or pauses at Spotify's position and counts on by itself; when nothing
+ * plays or Spotify does not answer it stops at 0:00, an ended bar stays ended. One question per focus and per end of a
+ * track, never a request on a timer (follow-up player sync).
  */
 @Injectable({ providedIn: 'root' })
 export class PlayerStore {
@@ -54,8 +62,8 @@ export class PlayerStore {
   private readonly now = signal(0);
   /** Replaced at every freeze and sync, so a request on its way can tell that focus changed while it was. */
   private focusEpoch = Symbol('focus');
-  /** While the bar asks Spotify what plays: what it goes back to without an answer. A new question replaces it. */
-  private checking: { from: CheckedFrom } | null = null;
+  /** The question to Spotify on its way, whose answer the bar still waits for. A new question replaces it. */
+  private checking: Question | null = null;
   private timer: ReturnType<typeof setInterval> | undefined;
 
   /** The track in the bar; stays after the end of the track and when Spotify plays nothing, so she can play it again. */
@@ -207,24 +215,28 @@ export class PlayerStore {
   }
 
   /**
-   * Focus is back: the message goes, and the bar asks Spotify once what plays, frozen with "Checking Spotify…" until
-   * the answer (applied by `synced`). A focus change while the question is on its way drops its answer.
+   * Asks Spotify once what plays; its answer is applied by `synced`. `focus`: focus is back, the message goes, and the
+   * bar is frozen with "Checking Spotify…" until the answer. `track_end`: the track ran out on the bar's clock; the bar
+   * keeps its ended look meanwhile, so it does not flicker when Spotify did not go on. A focus change while the question
+   * is on its way drops its answer; so does a command Spotify accepts meanwhile (the later news).
    */
   async sync(reason: SyncReason): Promise<void> {
-    this.focusEpoch = Symbol('focus');
-    this.errorState.set(null);
-    const checking = { from: this.checking?.from ?? this.goesBackTo() };
-    this.checking = checking;
-    this.check();
+    const question: Question = { reason, from: this.checking?.from ?? this.goesBackTo() };
+    this.checking = question;
+    if (reason === 'focus') {
+      this.focusEpoch = Symbol('focus');
+      this.errorState.set(null);
+      this.check();
+    }
     let snapshot: PlayerSnapshot | null = null;
     try {
       snapshot = await this.api.player(reason);
     } catch {
       // Not shown as an error: the bar is as it was before Flowkey could ask (follow-up player sync, *Endpoints*).
     }
-    if (this.checking === checking) {
+    if (this.checking === question) {
       this.checking = null;
-      this.synced(snapshot, checking.from);
+      this.synced(this.newsIn(snapshot, question), question.from);
     }
   }
 
@@ -271,6 +283,20 @@ export class PlayerStore {
   }
 
   /**
+   * What the bar takes from Spotify's answer. At the end of a track, the same track again is no news: Spotify may still
+   * name the track that just ran out for a moment (the server answers `nothing` only at or past its duration), so the
+   * bar stays ended rather than play its last second again and ask once more.
+   */
+  private newsIn(snapshot: PlayerSnapshot | null, question: Question): PlayerSnapshot | null {
+    const shown = this.trackState();
+    const track = snapshot?.track ?? null;
+    if (question.reason === 'track_end' && track !== null && shown !== null && isSameTrack(track, shown)) {
+      return null;
+    }
+    return snapshot;
+  }
+
+  /**
    * Spotify's answer: its track playing or paused at its position, in the playlist of hers it plays from, the bar's clock
    * counting on from the answer. Nothing (or no answer): stopped at 0:00, the track kept; an ended bar stays ended.
    */
@@ -311,6 +337,7 @@ export class PlayerStore {
       this.stopTimer();
       this.offsetMs.set(this.durationMs());
       this.stateState.set('ended');
+      void this.sync('track_end');
     }
   }
 
@@ -323,4 +350,9 @@ export class PlayerStore {
   private current(...states: readonly PlayerState[]): PlayTrack | null {
     return states.includes(this.stateState()) ? this.trackState() : null;
   }
+}
+
+/** The same item: by its reference, and by its title for an episode or a local file (they have none). */
+function isSameTrack(a: SyncedTrack, b: SyncedTrack): boolean {
+  return a.reference === b.reference && a.title === b.title;
 }

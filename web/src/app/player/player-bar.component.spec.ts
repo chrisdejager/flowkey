@@ -220,9 +220,16 @@ describe('PlayerBarComponent', () => {
     expect(text('.prog .time:first-child')).toBe('2:46');
   });
 
-  it('greys out at the end of the track, still showing it, and offers to play it again from the start', async () => {
+  it('greys out at the end of the track, still showing it, also while it asks Spotify what plays now, and offers to play it again from the start', async () => {
     await startTrack();
     await tickFor(221_000);
+
+    const atTheEnd = http.expectOne({ method: 'GET', url: '/api/player?reason=track_end' });
+    expect(root().querySelector('footer')!.classList.contains('ended')).toBe(true);
+    expect(root().querySelector('footer')!.classList.contains('frozen')).toBe(false);
+    expect(text('.state')).toBe('Played to its end');
+    atTheEnd.flush(nothing);
+    await settle();
 
     expect(root().querySelector('footer')!.classList.contains('ended')).toBe(true);
     expect(text('.title')).toBe('Track D');
