@@ -75,9 +75,11 @@ final readonly class SpotifyPlayer implements Player
             return null;
         }
         $progress = null === ($state['progress_ms'] ?? null) ? 0 : SpotifyJson::int($state, 'progress_ms');
+        $context = SpotifyJson::optionalObjectIn($state, 'context');
+        $playlist = self::playlist($context);
 
-        return new NowPlaying(self::item($item), new PositionMs($progress), SpotifyJson::bool($state, 'is_playing'),
-            self::playlist(SpotifyJson::optionalObjectIn($state, 'context')));
+        return new NowPlaying(self::item($item), new PositionMs($progress), SpotifyJson::bool($state, 'is_playing'), $playlist,
+            null !== $context && null === $playlist);
     }
 
     /**

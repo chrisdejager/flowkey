@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { PlayTrack, PlayerSnapshot } from '../api/types';
+import { PlayTrack, PlayerSnapshot, SyncedTrack } from '../api/types';
 import { PlayerStore } from './player.store';
 
 /** The player bar's state on a fake clock: vi fake timers move Date.now and the 250 ms tick together. */
@@ -44,7 +44,7 @@ describe('PlayerStore', () => {
     await call;
   }
 
-  const copper: PlayerSnapshot['track'] = { ...trackD, recordingId: 'rec-c', title: 'Copper Wire', reference: 'ref-c', durationMs: 221_000, inLibrary: true };
+  const copper: SyncedTrack = { ...trackD, recordingId: 'rec-c', title: 'Copper Wire', reference: 'ref-c', durationMs: 221_000, inLibrary: true };
   const nothing: PlayerSnapshot = { state: 'nothing', positionMs: 0, track: null, playlist: null, device: null };
   const snapshot = (state: 'playing' | 'paused', positionMs: number): PlayerSnapshot => ({ state, positionMs, track: copper, playlist: null, device: null });
 
@@ -520,6 +520,37 @@ describe('PlayerStore', () => {
       request.flush(nothing);
     });
 
+    it('plays a track she clicks while it checks: Spotify\'s older answer does not undo it', async () => {
+      await playing();
+      blur();
+      focus();
+      const request = question();
+      const call = store.play(trackE);
+      http.expectOne({ method: 'POST', url: '/api/commands/play' }).flush(null, { status: 204, statusText: 'No Content' });
+      await call;
+      expect(store.state()).toBe('playing');
+
+      await spotifyAnswers(nothing, request);
+
+      expect(store.state()).toBe('playing');
+      expect(store.track()).toEqual(trackE);
+      expect(vi.getTimerCount()).toBe(1);
+    });
+
+    it('freezes as it was when focus goes after she clicked play while it checked', async () => {
+      blur();
+      focus();
+      const request = question();
+      const call = store.play(trackD);
+      http.expectOne({ method: 'POST', url: '/api/commands/play' }).flush(null, { status: 204, statusText: 'No Content' });
+      await call;
+
+      blur();
+
+      expect(store.state()).toBe('frozen');
+      request.flush(nothing);
+    });
+
     it('plays when the play request is answered after Spotify\'s answer came back', async () => {
       blur();
       const call = store.play(trackD);
@@ -590,6 +621,30 @@ describe('PlayerStore', () => {
       expect(store.state()).toBe('ended');
       expect(store.positionMs()).toBe(221_000);
       http.verify();
+    });
+
+    it('keeps the playlist the bar\'s track was played in when Spotify plays that same track', async () => {
+      await answered(store.play({ ...copper, playlistId: 'p-1' }, 0), '/api/commands/play', { source: 'fake', reference: 'ref-c', positionMs: 0, playlistId: 'p-1' });
+      blur();
+      focus();
+      await spotifyAnswers(snapshot('paused', 84_000));
+
+      expect(store.track()?.playlistId).toBe('p-1');
+      await answered(store.toggle(), '/api/commands/play', { source: 'fake', reference: 'ref-c', positionMs: 84_000, playlistId: 'p-1' });
+    });
+
+    it('takes no playlist over from another track, nor from the same reference of another source', async () => {
+      await answered(store.play({ ...trackD, playlistId: 'p-1' }, 0), '/api/commands/play', { source: 'fake', reference: 'ref-d', positionMs: 0, playlistId: 'p-1' });
+      blur();
+      focus();
+      await spotifyAnswers(snapshot('paused', 84_000));
+      expect(store.track()?.playlistId).toBeUndefined();
+
+      await answered(store.play({ ...copper, source: 'other', playlistId: 'p-2' }, 0), '/api/commands/play', { source: 'other', reference: 'ref-c', positionMs: 0, playlistId: 'p-2' });
+      blur();
+      focus();
+      await spotifyAnswers(snapshot('paused', 84_000));
+      expect(store.track()?.playlistId).toBeUndefined();
     });
 
     it('is paused where Spotify has it paused', async () => {

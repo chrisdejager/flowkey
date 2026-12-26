@@ -213,15 +213,16 @@ export class PlayerStore {
     try {
       await send();
       applied();
-      if (this.focusEpoch !== focusEpoch) {
-        // Focus moved while the request was on its way: the bar ends as the focus change left it, not as the command
-        // says: frozen, or checking while Spotify's answer is still on its way (that answer decides then).
-        if (!this.focus.focused()) {
-          this.freeze();
-        } else if (this.checking !== null) {
-          this.checking.from = this.goesBackTo();
-          this.check();
-        }
+      // Sent while the bar asked Spotify what plays (focus unchanged): the command is the later news, the answer on its
+      // way is dropped. Focus moved while the request was on its way: the bar ends as the focus change left it, not as
+      // the command says: frozen, or checking while Spotify's answer is still on its way (that answer decides then).
+      if (this.focusEpoch === focusEpoch) {
+        this.checking = null;
+      } else if (!this.focus.focused()) {
+        this.freeze();
+      } else if (this.checking !== null) {
+        this.checking.from = this.goesBackTo();
+        this.check();
       }
     } catch (failure) {
       this.errorState.set({ code: errorCodeOf(failure), requestId: requestIdOf(failure), retryAt: retryAtOf(failure), track });
@@ -249,7 +250,10 @@ export class PlayerStore {
    */
   private synced(snapshot: PlayerSnapshot | null, from: CheckedFrom): void {
     if (snapshot?.track) {
-      this.trackState.set(snapshot.track);
+      const current = this.trackState();
+      const same = current?.source === snapshot.track.source && current.reference === snapshot.track.reference;
+      // The same track as the bar's plays on in the playlist Flowkey played it in (Spotify's own context comes later).
+      this.trackState.set(same ? { ...snapshot.track, playlistId: current.playlistId } : snapshot.track);
       this.durationMs.set(snapshot.track.durationMs);
       if (snapshot.state === 'playing') {
         this.begin(snapshot.positionMs, Date.now());

@@ -11,12 +11,14 @@ use App\Playback\Domain\PlaylistContext;
 use App\Playback\Domain\PositionMs;
 use App\Playback\Domain\TrackReference;
 use App\Playback\Infrastructure\Fake\FakePlayer;
+use App\Playback\Infrastructure\Fake\FakePlayerState;
 use App\Shared\Application\ActingUser;
 use App\Shared\Domain\UserId;
 use App\Tests\Support\TestUser;
 use Monolog\Handler\TestHandler;
 use Monolog\Level;
 use Monolog\Logger;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Cache\Adapter\ArrayAdapter;
@@ -168,6 +170,34 @@ final class FakePlayerTest extends TestCase
         $player->setActiveDevice(false);
 
         self::assertNull($player->now());
+    }
+
+    #[Test]
+    #[DataProvider('unreadable')]
+    public function an_entry_it_cannot_read_is_nothing_played(mixed $stored): void
+    {
+        $this->cache->save($this->cache->getItem(TestUser::ID)->set($stored));
+
+        self::assertNull($this->player(true)->now());
+    }
+
+    /** @return iterable<string, array{mixed}> */
+    public static function unreadable(): iterable
+    {
+        $now = new FakePlayerState(new TrackReference('fake', 't1'), new PlaylistContext('fake', 'flowing_2025'), 0, 0, true)->toArray();
+        yield 'another version' => [['version' => 2] + $now];
+        yield 'no version' => [array_diff_key($now, ['version' => true])];
+        yield 'an object, as an older shape stored it' => [new \stdClass()];
+        yield 'text' => ['t1'];
+    }
+
+    #[Test]
+    public function it_stores_a_plain_array_with_its_version(): void
+    {
+        $this->player(true)->play(new TrackReference('fake', 't1'), new PositionMs(30000), new PlaylistContext('fake', 'flowing_2025'));
+
+        self::assertSame(['version' => 1, 'track' => ['source' => 'fake', 'id' => 't1'], 'in' => ['source' => 'fake', 'id' => 'flowing_2025'],
+            'positionMs' => 30000, 'atMs' => 1798279200000, 'playing' => true], $this->cache->getItem(TestUser::ID)->get());
     }
 
     #[Test]

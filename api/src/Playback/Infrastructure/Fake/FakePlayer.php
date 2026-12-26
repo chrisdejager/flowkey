@@ -20,7 +20,8 @@ use Psr\Log\LoggerInterface;
  * The player of the fake source (tests, previews, the demo): plays nothing, logs every command at info
  * (fake_player.*), so a session's log shows exactly what Spotify would have received. It keeps what it was told per
  * user in a cache pool (FakePlayerState), because previews and the demo ask it across requests, so now() answers what
- * plays with the position counted on by the clock. It knows only the track's reference: title, artists and duration
+ * plays with the position counted on by the clock. The pool is in the database, so php and the worker (the demo's
+ * reset) share it. It knows only the track's reference: title, artists and duration
  * stay empty, the library has them. Without an active device (FAKE_PLAYER_ACTIVE_DEVICE=false) every command is
  * refused like Spotify's 404 NO_ACTIVE_DEVICE, and nothing plays.
  */
@@ -111,14 +112,12 @@ final class FakePlayer implements Player
 
     private function state(): ?FakePlayerState
     {
-        $state = $this->fakePlayerCache->getItem($this->key())->get();
-
-        return $state instanceof FakePlayerState ? $state : null;
+        return FakePlayerState::fromArray($this->fakePlayerCache->getItem($this->key())->get());
     }
 
     private function save(FakePlayerState $state): void
     {
-        $this->fakePlayerCache->save($this->fakePlayerCache->getItem($this->key())->set($state));
+        $this->fakePlayerCache->save($this->fakePlayerCache->getItem($this->key())->set($state->toArray()));
     }
 
     /** Her user id: the pool is the fake player's own. */

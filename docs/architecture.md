@@ -515,7 +515,8 @@ same transaction.
 `auto_setup` off); the worker reads queue `library_reads` from it. `cache_items` is the table of Symfony's `doctrine_dbal` cache
 adapter (migration `Version20261219000001`, the adapter's own columns), for the pool `spotify.block_cache`: one row
 holding the moment the last block ends (`SpotifyBlock`); once it has passed the adapter no longer hands it out (it
-filters expired rows on read), and the row stays until the next block replaces it. A `sync_run` row is the `LibraryRead` aggregate;
+filters expired rows on read), and the row stays until the next block replaces it. On fakes the pool
+`fake_player.cache` adds a row per user who played something (`FakePlayer`), until the demo's reset clears them. A `sync_run` row is the `LibraryRead` aggregate;
 `sync_run_playlist` is its listing while it runs (plain SQL, `DbalLibraryReadListing`): what `SourcePlaylist` holds,
 by place, written page by page and deleted when the run ends. `source_call` holds one row per call to the music source
 (`called_at`, indexed; migration `Version20261219000005`, plain SQL in `DbalSourceCalls`): the rolling 24-hour window
@@ -633,8 +634,10 @@ sequenceDiagram
 ```
 
 `FakePlayer` keeps what it was told per user (`FakePlayerState`: the track, the playlist, where it was and when,
-playing or paused) in its own cache pool, `fake_player.cache` on `cache.app` (the database in tests), because
-previews and the demo ask it across requests; its position counts on with Symfony's clock. It knows only the
+playing or paused) in its own cache pool, `fake_player.cache` (`doctrine_dbal`, table `cache_items`, shared by `php`
+and the `worker`, where the demo's nightly reset runs), because previews and the demo ask it across requests; its
+position counts on with Symfony's clock. It is stored as a plain array with a version, as it outlives deploys: an
+entry of another version reads as nothing played. It knows only the
 reference, so title, artists and duration come from the library; at or past the track's duration the controller
 answers `nothing`, so the fake stops at the end of the track (Spotify would go on with the next). The demo's reset
 clears the pool (`DemoReset`, `FakePlayer::forgetAll`).
@@ -713,9 +716,11 @@ other `NotLoggedIn` (nobody acting) is a programming error and fails as `source_
   purge of fake data does), and `index.source_busy` per wait inside a step; `make worker-logs` follows it. On the
   demo it logs the nightly reset as `command handled` for `ResetDemo` and `demo.reset` (`playlists`).
 - The fake adapters log every call at `info` (`fake_source.insert`, `fake_player.play`), so a session shows what
-  Spotify would have received. Every `GET /api/player` logs `player.synced` (`reason`, `state`, `in_library`: null
-  when nothing plays, `context`: `other` while something plays, `none` when nothing does, `device_kind`: null for
-  now), one line per question: the success metric of the player sync counts them. The Spotify adapter logs every call as `spotify.call` (method, path with ids and query,
+  Spotify would have received. Every `GET /api/player` logs `player.synced` with what Spotify played, whatever the bar
+  is answered (`reason`; `state`: `playing`, `paused` or `nothing` as Spotify reports it; `in_library`: null when
+  nothing plays; `context`: `playlist` when it plays from a playlist, `other` from another context such as an album or
+  her Liked songs, `none` on its own or when nothing plays; `device_kind`: null for now), one line per question: the
+  success metric of the player sync counts them. The Spotify adapter logs every call as `spotify.call` (method, path with ids and query,
   status, `duration_ms`, on a `429` or `5xx` Spotify's `retry_after` in seconds when it sends them); never a token, title
   or name. A block logs `spotify.blocked` (`until`, `seconds`, `default`: true for the 30 s of a `429` without a wait,
   `calls_in_window`: the calls Flowkey sent in the last 24 hours, so Spotify's daily quota) once, and each call it holds back `spotify.call_skipped` (`call`,

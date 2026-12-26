@@ -44,10 +44,11 @@ sequenceDiagram
   `fake_player.play` with source, reference, position and the playlist it plays in (`null` on its own), `fake_player.pause`, `fake_player.seek`, `fake_player.refused`
   with the command when there is no active device), so a session's log shows what Spotify would have received.
   `docker compose logs php | grep fake_player` shows exactly the commands the player bar sent: none on blur or focus.
-  On focus back the bar asks what plays: one `player.synced` line per question (`reason`, `state`, `in_library`,
-  `context`), on fakes and on Spotify alike; `grep player.synced` counts them. The fake player answers from what it was
-  last told, per user, in the cache pool `fake_player.cache` (`var/cache/<env>/pools/`); `make down && make up` does not
-  clear it, `bin/console cache:pool:clear fake_player.cache` does (the demo's reset too).
+  On focus back the bar asks what plays: one `player.synced` line per question with what Spotify played (`reason`,
+  `state`, `in_library`, `context`: `playlist`, `other` or `none`), on fakes and on Spotify alike; `grep player.synced`
+  counts them. The fake player answers from what it was last told, per user, in the cache pool `fake_player.cache`
+  (in the database, table `cache_items`); `make down && make up` does not clear it,
+  `docker compose exec php bin/console cache:pool:clear fake_player.cache` does (the demo's reset too).
 - On Spotify (`main`) the adapter logs every call instead, as `spotify.call` with `method`, `path` (ids and query, e.g.
   `/v1/playlists/<id>/items?limit=100`), `status`, `duration_ms` and, on a refusal whose body names one, Spotify's
   `reason` (`NO_ACTIVE_DEVICE`, `PREMIUM_REQUIRED`, `QUOTA_EXCEEDED`, …), and on a `429` or `5xx` the seconds of its

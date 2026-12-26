@@ -140,20 +140,21 @@ final class GetPlayerTest extends ApiTestCase
         self::assertSame(self::NOTHING, $this->client->getResponse()->getContent());
     }
 
+    /** What Spotify played, as it reports it: the bar is answered nothing for a track not in her library. */
     #[Test]
-    public function each_question_logs_what_it_found(): void
+    public function each_question_logs_what_spotify_played(): void
     {
         $log = $this->log();
         $this->player('focus');
-        $this->play('copper', 0);
+        $this->play('copper', 0, $this->playlistId('Flowing 2025'));
         $this->player('track_end');
         $this->play('not-hers', 0);
         $this->player('focus');
 
         self::assertSame([
             ['reason' => 'focus', 'state' => 'nothing', 'in_library' => null, 'context' => 'none', 'device_kind' => null],
-            ['reason' => 'track_end', 'state' => 'playing', 'in_library' => true, 'context' => 'other', 'device_kind' => null],
-            ['reason' => 'focus', 'state' => 'nothing', 'in_library' => false, 'context' => 'none', 'device_kind' => null],
+            ['reason' => 'track_end', 'state' => 'playing', 'in_library' => true, 'context' => 'playlist', 'device_kind' => null],
+            ['reason' => 'focus', 'state' => 'playing', 'in_library' => false, 'context' => 'none', 'device_kind' => null],
         ], array_values(array_map(static fn ($record): array => $record->context, array_filter($log->getRecords(), static fn ($record): bool => 'player.synced' === $record->message))));
     }
 
@@ -189,10 +190,11 @@ final class GetPlayerTest extends ApiTestCase
         $this->client->request('GET', '/api/player?reason='.$reason);
     }
 
-    private function play(string $reference, int $positionMs): void
+    private function play(string $reference, int $positionMs, ?string $playlistId = null): void
     {
+        $in = null === $playlistId ? [] : ['playlistId' => $playlistId];
         $this->client->request('POST', '/api/commands/play', server: ['CONTENT_TYPE' => 'application/json'],
-            content: json_encode(['source' => 'fake', 'reference' => $reference, 'positionMs' => $positionMs], \JSON_THROW_ON_ERROR));
+            content: json_encode(['source' => 'fake', 'reference' => $reference, 'positionMs' => $positionMs] + $in, \JSON_THROW_ON_ERROR));
         self::assertResponseStatusCodeSame(204);
     }
 

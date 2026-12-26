@@ -226,19 +226,23 @@ final class SpotifyPlayerTest extends TestCase
     /** @param array<string, mixed>|null $context */
     #[Test]
     #[DataProvider('noPlaylist')]
-    public function a_context_that_is_no_playlist_is_none(?array $context): void
+    public function a_context_that_is_no_playlist_is_none(?array $context, bool $another): void
     {
         $player = $this->player([SpotifyTesting::json(['context' => $context] + self::playerState())]);
 
-        self::assertNull($player->now()?->in);
+        $now = $player->now();
+
+        self::assertNotNull($now);
+        self::assertNull($now->in);
+        self::assertSame($another, $now->inAnotherContext);
     }
 
-    /** @return iterable<string, array{array<string, mixed>|null}> */
+    /** @return iterable<string, array{array<string, mixed>|null, bool}> */
     public static function noPlaylist(): iterable
     {
-        yield 'an album' => [['type' => 'album', 'uri' => 'spotify:album:1DFixLWuPkv3KT3TnV35m3']];
-        yield 'her Liked songs' => [['type' => 'collection', 'uri' => 'spotify:user:her:collection']];
-        yield 'none: a track on its own' => [null];
+        yield 'an album' => [['type' => 'album', 'uri' => 'spotify:album:1DFixLWuPkv3KT3TnV35m3'], true];
+        yield 'her Liked songs' => [['type' => 'collection', 'uri' => 'spotify:user:her:collection'], true];
+        yield 'none: a track on its own' => [null, false];
     }
 
     #[Test]

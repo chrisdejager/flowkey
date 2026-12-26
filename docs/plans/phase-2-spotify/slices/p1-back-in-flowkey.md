@@ -45,11 +45,11 @@ in the git worktree `../flowkey-slice` on `slice/player-sync`, from `79fb4e0`.
 
 ## Decisions and deviations from Gate 3
 
-- **The fake player's pool is `fake_player.cache`, a pool of its own on `cache.app`** (plan: "a cache pool
-  (`cache.app`)"): the demo's reset clears it with `clear()` and nothing else in `cache.app`; the user id alone is the
-  key. **In tests it is on `cache.adapter.doctrine_dbal`** (like `spotify.block_cache`): an array pool is emptied
-  between two requests of one test (`kernel.reset` → `ArrayAdapter::reset`), and `cache_items` is truncated per test,
-  so every test starts with a player that played nothing.
+- **The fake player's pool is `fake_player.cache` on `cache.adapter.doctrine_dbal`, in every environment** (plan: "a
+  cache pool (`cache.app`)"; changed after the review, see *Review fixes*): like `spotify.block_cache`, php and the
+  worker share it, so the demo's nightly reset (in the worker) clears what php-fpm answers from; `clear()` empties
+  only this pool, the user id alone is the key, and tests start empty (`cache_items` is truncated per test). This also
+  settles Gate 3 *Least confident* 2 (a second php container would share it too).
 - **Whose player**: `FakePlayer` reads the user from `Shared\Application\ActingUser`, as the other ports that act for
   her do.
 - **`400 invalid_query`, not `invalid_command`**, for a bad `reason`: the project's code for a bad query string
@@ -61,19 +61,34 @@ in the git worktree `../flowkey-slice` on `slice/player-sync`, from `79fb4e0`.
   episodes, local files and the playlist context (the plan's `SpotifyPlayerTest` rows), so P3 and P4 do not touch it.
 - **A track not in her library answers `nothing` for now** (log: `in_library: false`): P1 is "a track of her library
   only", and the web has no `inLibrary: false` yet. P4 changes that one branch in `PlayerView::of`.
-- **`context` in the log**: `other` while something plays, `none` when nothing does; P3 adds `playlist`.
+- **The log says what Spotify played** (Gate 2, *Logs and the metric*): `state` as Spotify reports it (a track not in
+  her library or past its end logs `playing` while the bar is answered `nothing`), `context` from `NowPlaying`:
+  `playlist`, `other` (another context: `NowPlaying::$inAnotherContext`, set by `SpotifyPlayer` for an album, an
+  artist, her Liked songs; the fake knows only playlists) or `none`. `NowPlaying` gained that flag (default false).
 - **Only a change of focus asks**: the store skips the focus effect's first run, so the app's start sends no question
   (the product speaks of focus coming *back*). Cost to change: one `if`.
 - **An ended bar asks too, and looks `checking` meanwhile**; nothing or no answer leaves it ended. (Item 5: "an ended
   bar stays ended"; the "keeps its ended look" in the plan is for `reason=track_end`, P5.)
 - **A command on its way when focus comes back**: if the question is still out, the bar stays `checking` and the answer
-  decides; if the answer came first, the command's result applies (it is the later news).
-- **The synced track replaces the bar's track without `playlistId`** (the snapshot's `playlist` is null until P3): a
-  track Flowkey played in a playlist, once synced and then stopped or ended, plays again on its own until P3 fills
-  `playlist`.
+  decides; if the answer came first, the command's result applies (it is the later news). **A command sent while the
+  bar checks** (a row's play button) drops the check when it is accepted: it is the later news.
+- **The synced track keeps the bar's `playlistId` when it is the same track** (same source and reference), so pause →
+  play after a focus plays on in her playlist; another track has none until P3 fills the snapshot's `playlist`.
 - **`FlowkeyApi.player()` returns a Promise**, like every other call of the client (the plan wrote `Observable`).
 - **"Paused" shows for any paused bar**, also one paused in Flowkey (design: "Paused" on the right).
 - **The Behat step says "a minute in"**, not "at 1:00": Behat's turnip patterns read `:00` as a placeholder.
+
+## Review fixes (second commit)
+
+1. A play accepted while the bar checks drops the check, so Spotify's older answer no longer overwrites the clicked
+   track (specs: play while checking, then the answer `nothing`; a blur after it freezes as it was).
+2. `fake_player.cache` on `doctrine_dbal` everywhere (the filesystem pool was per container: the worker's reset never
+   reached php-fpm). `FakePlayerState` is stored as a plain array with a `version`; another version, an object, text
+   or nothing read as nothing played (`FakePlayerTest`).
+3. A synced track that is the bar's own keeps its `playlistId` (specs: the same track, another track, the same
+   reference of another source).
+4. `player.synced` logs Spotify's `state` and `context` (`GetPlayerControllerTest`, a unit test with stubs for each
+   context; `GetPlayerTest` for the line through the kernel).
 
 ## Proof so far (fast checks)
 

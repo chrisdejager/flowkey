@@ -7,6 +7,7 @@ namespace App\Playback\UI\Http;
 use App\Library\Application\Port\CurrentUser;
 use App\Library\Application\Query\LibraryTrackQuery;
 use App\Playback\Application\Query\GetPlayerHandler;
+use App\Playback\Domain\NowPlaying;
 use App\Shared\UI\InvalidQuery;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -17,7 +18,7 @@ use Symfony\Component\Routing\Attribute\Route;
  * What her player plays (PlayerView), asked at her moment: `reason` is focus or track_end, anything else answers 400
  * invalid_query. Playback answers in source terms; her view of the track comes from Library here, as PlayController
  * looks up a playlist. One `player.synced` line per question, for the success metric: how often the bar asks and what
- * Spotify played.
+ * Spotify played (its state and context as Spotify reports them, whatever the bar is answered).
  */
 #[Route('/api/player', name: 'player', methods: ['GET'])]
 final readonly class GetPlayerController
@@ -32,15 +33,24 @@ final readonly class GetPlayerController
         $now = ($this->player)();
         $reference = $now?->item->track;
         $track = null === $reference ? null : $this->tracks->byReference($this->user->id(), $reference->source, $reference->externalId);
-        $view = PlayerView::of($now, $track);
         $this->logger->info('player.synced', [
             'reason' => $reason->value,
-            'state' => $view->state,
+            'state' => null === $now ? 'nothing' : ($now->playing ? 'playing' : 'paused'),
             'in_library' => null === $now ? null : null !== $track,
-            'context' => 'nothing' === $view->state ? 'none' : 'other',
+            'context' => self::context($now),
             'device_kind' => null,
         ]);
 
-        return new JsonResponse($view);
+        return new JsonResponse(PlayerView::of($now, $track));
+    }
+
+    /** Where Spotify plays it from, for the log: a playlist, another context (an album, her Liked songs), or none. */
+    private static function context(?NowPlaying $now): string
+    {
+        if (null === $now || (null === $now->in && !$now->inAnotherContext)) {
+            return 'none';
+        }
+
+        return null === $now->in ? 'other' : 'playlist';
     }
 }
