@@ -63,6 +63,18 @@ final class GetPlayerControllerTest extends TestCase
         self::assertSame($playlist, $body['playlist']);
     }
 
+    /** Nothing plays for the bar (an item not in her library), so it plays from no playlist: Library is not asked. */
+    #[Test]
+    public function it_asks_for_no_playlist_when_the_track_is_not_hers(): void
+    {
+        $now = new NowPlaying(new PlayingItem(new TrackReference('fake', 'not-hers'), '', [], 0), new PositionMs(1), true, new PlaylistContext('fake', 'flowing'));
+        $controller = new GetPlayerController(new GetPlayerHandler(self::playing($now)), self::library(), self::playlists(asked: false), self::user(), new Logger('test'));
+
+        $response = $controller(new Request(['reason' => 'focus']));
+
+        self::assertSame('{"state":"nothing","positionMs":0,"track":null,"playlist":null,"device":null}', $response->getContent());
+    }
+
     /** @return iterable<string, array{PlaylistContext|null, bool, array{id: string, name: string}|null}> */
     public static function contexts(): iterable
     {
@@ -129,10 +141,14 @@ final class GetPlayerControllerTest extends TestCase
         };
     }
 
-    /** Her playlists: flowing, of the fake source. */
-    private static function playlists(): PlaylistsQuery
+    /** Her playlists: flowing, of the fake source. Not $asked: a question about one fails the test. */
+    private static function playlists(bool $asked = true): PlaylistsQuery
     {
-        return new class implements PlaylistsQuery {
+        return new class($asked) implements PlaylistsQuery {
+            public function __construct(private readonly bool $asked)
+            {
+            }
+
             public function page(UserId $user, string $search, int $offset, int $limit): PlaylistPage
             {
                 throw new \LogicException('not asked');
@@ -150,6 +166,9 @@ final class GetPlayerControllerTest extends TestCase
 
             public function byReference(UserId $user, string $source, string $externalId): ?PlaylistSummary
             {
+                if (!$this->asked) {
+                    throw new \LogicException('not asked');
+                }
                 $hers = TestUser::ID === $user->toString() && 'fake' === $source && 'flowing' === $externalId;
 
                 return $hers ? new PlaylistSummary('p-1', 'Flowing 2025', 4, true) : null;

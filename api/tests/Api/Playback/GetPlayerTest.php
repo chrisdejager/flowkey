@@ -91,7 +91,7 @@ final class GetPlayerTest extends ApiTestCase
         self::assertNull($this->json()['playlist']);
     }
 
-    /** Only one of her playlists that Flowkey read is shown: not another user's, not one it does not know. */
+    /** Only a playlist in her index is shown: not another Flowkey user's, not one Flowkey has not read. */
     #[Test]
     #[DataProvider('notHerPlaylists')]
     public function in_a_playlist_that_is_not_one_of_hers_it_plays_from_no_playlist(string $externalId): void
@@ -111,7 +111,7 @@ final class GetPlayerTest extends ApiTestCase
     /** @return iterable<string, array{string}> */
     public static function notHerPlaylists(): iterable
     {
-        yield 'another user\'s' => ['theirs'];
+        yield 'another Flowkey user\'s' => ['theirs'];
         yield 'one Flowkey does not know' => ['unknown'];
     }
 

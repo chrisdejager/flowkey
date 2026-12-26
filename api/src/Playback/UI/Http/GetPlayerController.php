@@ -48,10 +48,10 @@ final readonly class GetPlayerController
             'device_kind' => null,
         ]);
 
-        return new JsonResponse(PlayerView::of($now, $track, $this->playlist($now)));
+        return new JsonResponse(PlayerView::of($now, $track, null === $track ? null : $this->playlist($now)));
     }
 
-    /** The playlist of hers it plays in; null without a playlist context. */
+    /** The playlist of hers it plays in, asked only for a track of hers (else nothing plays); null without a playlist context. */
     private function playlist(?NowPlaying $now): ?PlaylistSummary
     {
         $in = $now?->in;

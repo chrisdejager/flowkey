@@ -7,8 +7,8 @@ in the git worktree `../flowkey-slice` on `slice/player-sync`, from `6e97ea3` (P
 
 1. **Library read model** (test first, `DbalPlaylistsQueryTest`). `PlaylistsQuery::byReference(user, source,
    externalId): ?PlaylistSummary` + `DbalPlaylistsQuery`: her playlist with that source reference (one plain `SELECT` on
-   `playlist`, keyed by `user_id, source, external_id`), null for another user's, one not in the index, or another
-   source.
+   `playlist`, keyed by `user_id, source, external_id`): a playlist in her index (also one of another Spotify user that
+   she follows), null for one not in her index (another Flowkey user's, or one Flowkey has not read) or another source.
 2. **The endpoint** (`GetPlayerTest`, `GetPlayerControllerTest`). `GetPlayerController` asks `PlaylistsQuery` for the
    context's playlist when `NowPlaying` has one; `PlayerView::of(now, track, playlist)` answers `playlist: {id, name}`
    (`PlayerPlaylistView`, new) for a track of hers that plays, `null` otherwise. `PlayerView` now lists its fields in the
@@ -21,8 +21,8 @@ in the git worktree `../flowkey-slice` on `slice/player-sync`, from `6e97ea3` (P
 4. **Web, set page** (`set.store.spec.ts`, `set-page.select.spec.ts` new, `app.spec.ts`, `route-reuse.spec.ts` new).
    `SetStore.open(id, select?)` selects the first position whose `<source>:<reference>` matches once the playlist is
    there (`SetStore.selectReference`); `SetPageComponent` takes `select` from the route (component input binding),
-   opens with it, and on a later `select` (a link to the open playlist) only selects; after the selection it drops
-   `select` from the URL (`replaceUrl`). `ParamsRouteReuseStrategy` (new, in `app.config.ts`): a route whose path
+   opens with it, and on a later `select` (a link to the open playlist) only selects; once the store has it, it drops
+   `select` from the URL at once (`replaceUrl`; see *Review fixes*). `ParamsRouteReuseStrategy` (new, in `app.config.ts`): a route whose path
    parameters change gets a new screen.
 5. **Docs**: `docs/architecture.md` (the endpoint row, the focus-back flow and its diagram), `docs/spec.md` (the player
    bar paragraph, scenario "The playlist it plays from"). `docs/design.md` already described the "from" line (Gate 1).
@@ -55,6 +55,24 @@ in the git worktree `../flowkey-slice` on `slice/player-sync`, from `6e97ea3` (P
   instruction; a reload must not select again.
 - **No scroll to the selected row**: the plan does not ask for it and the selected track shows in the right column; in
   a long source playlist the row can be out of sight. Cost to add: one `scrollIntoView` after the select.
+
+## Review fixes (second commit)
+
+1. **`?select=` goes from the URL at once**, when the store has it (in `ngOnInit` and in the effect), not after the
+   selection: the drop waited for the suggestions, and a navigation away meanwhile was undone by the destroyed page's
+   `router.navigate([], {relativeTo})`. Spec: leaving while the suggestions load stays left (`set-page.select.spec.ts`).
+2. **Wording**: `byReference` finds a playlist in her index, which also holds playlists of other Spotify users that she
+   follows (they get a "from" line); null is for a playlist not in her index (another Flowkey user's, or one Flowkey
+   has not read). Fixed in `docs/architecture.md`, the `PlayerSnapshot` doc, the `PlaylistsQuery` docblock,
+   `GetPlayerTest` and this log.
+3. **`replaceUrl` tested**: back after the drop goes to where she came from, not to `?select=` (`provideLocationMocks`).
+4. **`GetPlayerController` asks Library for the playlist only for a track of hers** (else the answer is `nothing`):
+   `GetPlayerControllerTest`, a `PlaylistsQuery` stub that fails when asked.
+
+## Known gaps
+
+- **No context, no playlist** (for Chris, no change): with P1's carry-over gone, if Spotify reports no context for a
+  play Flowkey started in a playlist (e.g. a private session), play again after the end plays the track on its own.
 
 ## Proof so far (fast checks)
 

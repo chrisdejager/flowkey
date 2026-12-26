@@ -172,9 +172,9 @@ export interface PlayerPlaylist {
 }
 
 /**
- * GET /api/player?reason=: what her player plays, playing or paused at `positionMs`, and the playlist of hers it plays
- * from (null for Liked songs, an album, another user's playlist or one Flowkey does not know), or nothing (no track, no
- * playlist). The device it plays on is not read yet: always null.
+ * GET /api/player?reason=: what her player plays, playing or paused at `positionMs`, and the playlist in her index it
+ * plays from (null for Liked songs, an album, or a playlist not in her index: another Flowkey user's, or one Flowkey has
+ * not read), or nothing (no track, no playlist). The device it plays on is not read yet: always null.
  */
 export interface PlayerSnapshot {
   readonly state: 'playing' | 'paused' | 'nothing';

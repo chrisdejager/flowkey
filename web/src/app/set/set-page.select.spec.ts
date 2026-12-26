@@ -1,5 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Location } from '@angular/common';
+import { provideLocationMocks } from '@angular/common/testing';
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -10,13 +13,22 @@ import { item, playlist, suggestions } from './set.testing';
  * `?select=<source>:<reference>` (the player bar's "from <playlist>" link): the set page selects the first position of
  * that track once the playlist is there, then drops the parameter from the URL. Through the router, as the app has it.
  */
+/** Another screen, to leave the set page for and to come back from. */
+@Component({ selector: 'app-elsewhere', template: '<p>Elsewhere</p>' })
+class ElsewhereComponent {}
+
 describe('SetPageComponent, ?select=', () => {
   let harness: RouterTestingHarness;
   let http: HttpTestingController;
 
   beforeEach(async () => {
     TestBed.configureTestingModule({
-      providers: [provideRouter([{ path: 'set/:playlistId', component: SetPageComponent }], withComponentInputBinding()), provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        provideRouter([{ path: 'set/:playlistId', component: SetPageComponent }, { path: 'elsewhere', component: ElsewhereComponent }], withComponentInputBinding()),
+        provideLocationMocks(),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
     });
     http = TestBed.inject(HttpTestingController);
     harness = await RouterTestingHarness.create();
@@ -74,5 +86,29 @@ describe('SetPageComponent, ?select=', () => {
 
     expect(selectedRow()).toBe('Copper Wire');
     expect(TestBed.inject(Router).url).toBe('/set/p-1');
+  });
+
+  it('takes ?select= out of the URL while the playlist loads, so leaving meanwhile stays left', async () => {
+    await opened('/set/p-1?select=fake:ref-Copper%20Wire');
+    expect(TestBed.inject(Router).url).toBe('/set/p-1');
+
+    await harness.navigateByUrl('/elsewhere');
+    http.expectOne('/api/playlists/p-1/items/1/suggestions').flush(suggestions([]));
+    await settle();
+
+    expect(TestBed.inject(Router).url).toBe('/elsewhere');
+  });
+
+  it('replaces the URL with ?select= in the history: back goes to where she came from', async () => {
+    await harness.navigateByUrl('/elsewhere');
+    await opened('/set/p-1?select=fake:ref-Copper%20Wire');
+    http.expectOne('/api/playlists/p-1/items/1/suggestions').flush(suggestions([]));
+    await settle();
+
+    const location = TestBed.inject(Location);
+    expect(location.path()).toBe('/set/p-1');
+    location.back();
+
+    expect(location.path()).toBe('/elsewhere');
   });
 });

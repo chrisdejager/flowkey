@@ -10,7 +10,7 @@ import { SuggestionsComponent } from './suggestions.component';
 /**
  * Route /set/:playlistId: the source playlist on the left, the selected track and the mode (Suggestions or Playlists) on
  * the right. `?select=<source>:<reference>` (the player bar's "from <playlist>") selects that track once the playlist is
- * there, then goes from the URL; on the playlist already open the page stays and only selects it.
+ * there; it goes from the URL at once. On the playlist already open the page stays and only selects it.
  */
 @Component({
   selector: 'app-set-page',
@@ -97,7 +97,8 @@ export class SetPageComponent implements OnInit {
       const select = this.select();
       untracked(() => {
         if (started && select !== undefined) {
-          void this.selected(this.store.selectReference(select));
+          void this.store.selectReference(select);
+          this.dropSelect();
         }
       });
       started = true;
@@ -105,15 +106,18 @@ export class SetPageComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    void this.selected(this.store.open(this.playlistId(), this.select()));
+    void this.store.open(this.playlistId(), this.select());
+    this.dropSelect();
     void this.palette.load();
   }
 
-  /** After the selection ?select= goes from the URL, so a reload or the way back does not select it again. */
-  private async selected(selecting: Promise<void>): Promise<void> {
-    await selecting;
+  /**
+   * Once the store has ?select=, it goes from the URL at once (in place, not as a step in the history), so a reload or
+   * the way back does not select it again, and leaving while the playlist loads stays left.
+   */
+  private dropSelect(): void {
     if (this.select() !== undefined) {
-      await this.router.navigate([], { relativeTo: this.route, queryParams: { select: null }, queryParamsHandling: 'merge', replaceUrl: true });
+      void this.router.navigate([], { relativeTo: this.route, queryParams: { select: null }, queryParamsHandling: 'merge', replaceUrl: true });
     }
   }
 }
