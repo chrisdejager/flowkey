@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { PlayTrack } from '../api/types';
 import { limitedText } from '../api/source-busy';
 import { BpmComponent } from '../bpm/bpm.component';
@@ -10,7 +11,8 @@ const SKIP_MS = 10_000;
 
 /**
  * The player bar across the bottom: title and artist, −10 s, play/pause, +10 s, the progress she can click or drag,
- * and the time. Grey and frozen while the app has no focus, and while it asks Spotify what plays after focus came back
+ * and the time. Under the artist line "from <playlist>" when Spotify said it plays from one of her playlists: a link
+ * that opens it as the source playlist with the track selected (`?select=<source>:<reference>`). Grey and frozen while the app has no focus, and while it asks Spotify what plays after focus came back
  * ("Checking Spotify…"). Greyed out at the end of the track, which stays shown
  * while the main button offers to play it again from the start (the app no longer knows what Spotify plays then). A refused command shows here too; for no_active_device
  * with a link that opens the track in Spotify, while Spotify limits Flowkey with the time she can try again. Elsewhere it appears once something was played or refused; pinned (the
@@ -18,7 +20,7 @@ const SKIP_MS = 10_000;
  */
 @Component({
   selector: 'app-player-bar',
-  imports: [BpmComponent],
+  imports: [BpmComponent, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let track = player.track();
@@ -60,6 +62,9 @@ const SKIP_MS = 10_000;
             @if (track) {
               <div class="title">{{ track.title }}</div>
               <div class="muted sub">{{ track.artists.join(', ') }} · {{ track.key ?? '–' }} · <app-bpm [bpm]="track.bpm" [factor]="track.bpmFactor" /> BPM</div>
+              @if (track.playlistId && track.playlistName) {
+                <a class="from sub" [routerLink]="['/set', track.playlistId]" [queryParams]="{ select: track.source + ':' + track.reference }">from {{ track.playlistName }}</a>
+              }
             } @else {
               <div class="title">Nothing playing</div>
               <div class="muted sub">Play a track from a list.</div>
@@ -88,6 +93,8 @@ const SKIP_MS = 10_000;
     .btn:disabled { opacity: 0.5; cursor: default; }
     .now { min-width: 160px; }
     .title { font-size: var(--text-base); font-weight: 500; }
+    .from { color: var(--accent); text-decoration: none; }
+    .from:hover, .from:focus { text-decoration: underline; }
     .prog { flex: 1 1 320px; display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
     .prog input { flex: 1; min-width: 0; accent-color: var(--accent); }
     .time { min-width: 3ch; text-align: center; }

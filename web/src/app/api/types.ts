@@ -129,10 +129,12 @@ export type Candidate = Pick<Suggestion, 'title' | 'source' | 'reference'>;
 /**
  * What the player bar needs to play a track and to show it: an item of a playlist or a suggestion. `playlistId`: the
  * playlist it was played from (the source playlist or an opened one), so it plays as part of it and her transitions
- * follow; a suggestion has none.
+ * follow; a suggestion has none. `playlistName`: that playlist's name, when Spotify said it plays from it (the bar's
+ * "from <playlist>" link).
  */
 export type PlayTrack = Pick<PlaylistItem, 'recordingId' | 'title' | 'artists' | 'key' | 'bpm' | 'bpmFactor' | 'durationMs' | 'source' | 'reference'> & {
   readonly playlistId?: string;
+  readonly playlistName?: string;
 };
 
 /** What the BPM correction needs of a track: an item of a playlist or a suggestion. */
@@ -163,15 +165,22 @@ export type SyncedTrack = Pick<PlaylistItem, 'recordingId' | 'title' | 'artists'
   readonly inLibrary: true;
 };
 
+/** The playlist of hers that her player plays from: one Flowkey read. */
+export interface PlayerPlaylist {
+  readonly id: string;
+  readonly name: string;
+}
+
 /**
- * GET /api/player?reason=: what her player plays, playing or paused at `positionMs`, or nothing (no track). The
- * playlist it plays from and the device it plays on are not read yet: always null.
+ * GET /api/player?reason=: what her player plays, playing or paused at `positionMs`, and the playlist of hers it plays
+ * from (null for Liked songs, an album, another user's playlist or one Flowkey does not know), or nothing (no track, no
+ * playlist). The device it plays on is not read yet: always null.
  */
 export interface PlayerSnapshot {
   readonly state: 'playing' | 'paused' | 'nothing';
   readonly positionMs: number;
   readonly track: SyncedTrack | null;
-  readonly playlist: null;
+  readonly playlist: PlayerPlaylist | null;
   readonly device: null;
 }
 

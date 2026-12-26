@@ -7,6 +7,11 @@ namespace App\Tests\Unit\Playback\UI;
 use App\Library\Application\Port\CurrentUser;
 use App\Library\Application\Query\LibraryTrack;
 use App\Library\Application\Query\LibraryTrackQuery;
+use App\Library\Application\Query\PlaylistPage;
+use App\Library\Application\Query\PlaylistsQuery;
+use App\Library\Application\Query\PlaylistSummary;
+use App\Library\Domain\PlaylistId;
+use App\Library\Domain\PlaylistReference;
 use App\Playback\Application\Port\Player;
 use App\Playback\Application\Query\GetPlayerHandler;
 use App\Playback\Domain\NowPlaying;
@@ -24,7 +29,10 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
 
-/** The `player.synced` line says what Spotify played, whatever the bar is answered (the API test covers the rest). */
+/**
+ * The `player.synced` line says what Spotify played, whatever the bar is answered; the playlist it plays from is one of
+ * hers or none, whatever the context (the API test covers the rest).
+ */
 final class GetPlayerControllerTest extends TestCase
 {
     /** @param array<string, mixed> $logged */
@@ -33,11 +41,36 @@ final class GetPlayerControllerTest extends TestCase
     public function the_log_line_says_what_spotify_played_and_where_from(?NowPlaying $now, array $logged): void
     {
         $log = new TestHandler();
-        $controller = new GetPlayerController(new GetPlayerHandler(self::playing($now)), self::library(), self::user(), new Logger('test', [$log]));
+        $controller = new GetPlayerController(new GetPlayerHandler(self::playing($now)), self::library(), self::playlists(), self::user(), new Logger('test', [$log]));
 
         $controller(new Request(['reason' => 'focus']));
 
         self::assertSame([['reason' => 'focus'] + $logged + ['device_kind' => null]], array_map(static fn ($record): array => $record->context, $log->getRecords()));
+    }
+
+    /** @param array{id: string, name: string}|null $playlist */
+    #[Test]
+    #[DataProvider('contexts')]
+    public function it_plays_from_her_playlist_only(?PlaylistContext $in, bool $inAnotherContext, ?array $playlist): void
+    {
+        $now = new NowPlaying(new PlayingItem(new TrackReference('fake', 'copper'), '', [], 0), new PositionMs(1), true, $in, $inAnotherContext);
+        $controller = new GetPlayerController(new GetPlayerHandler(self::playing($now)), self::library(), self::playlists(), self::user(), new Logger('test'));
+
+        $response = $controller(new Request(['reason' => 'focus']));
+
+        $body = json_decode((string) $response->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($body);
+        self::assertSame($playlist, $body['playlist']);
+    }
+
+    /** @return iterable<string, array{PlaylistContext|null, bool, array{id: string, name: string}|null}> */
+    public static function contexts(): iterable
+    {
+        yield 'her playlist' => [new PlaylistContext('fake', 'flowing'), false, ['id' => 'p-1', 'name' => 'Flowing 2025']];
+        yield 'a playlist that is not hers' => [new PlaylistContext('fake', 'theirs'), false, null];
+        yield 'her playlist\'s id in another source' => [new PlaylistContext('radio', 'flowing'), false, null];
+        yield 'an album, an artist or her Liked songs' => [null, true, null];
+        yield 'on its own' => [null, false, null];
     }
 
     /** @return iterable<string, array{NowPlaying|null, array<string, mixed>}> */
@@ -92,6 +125,34 @@ final class GetPlayerControllerTest extends TestCase
             public function byReference(UserId $user, string $source, string $externalId): ?LibraryTrack
             {
                 return 'copper' === $externalId ? new LibraryTrack('rec-1', 'Copper Wire', ['Nordvik Collective'], '8A', 104.0, 1.0, 200000) : null;
+            }
+        };
+    }
+
+    /** Her playlists: flowing, of the fake source. */
+    private static function playlists(): PlaylistsQuery
+    {
+        return new class implements PlaylistsQuery {
+            public function page(UserId $user, string $search, int $offset, int $limit): PlaylistPage
+            {
+                throw new \LogicException('not asked');
+            }
+
+            public function byIds(UserId $user, array $ids): array
+            {
+                throw new \LogicException('not asked');
+            }
+
+            public function reference(UserId $user, PlaylistId $id): PlaylistReference
+            {
+                throw new \LogicException('not asked');
+            }
+
+            public function byReference(UserId $user, string $source, string $externalId): ?PlaylistSummary
+            {
+                $hers = TestUser::ID === $user->toString() && 'fake' === $source && 'flowing' === $externalId;
+
+                return $hers ? new PlaylistSummary('p-1', 'Flowing 2025', 4, true) : null;
             }
         };
     }

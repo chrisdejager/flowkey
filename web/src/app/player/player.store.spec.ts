@@ -662,31 +662,26 @@ describe('PlayerStore', () => {
       http.verify();
     });
 
-    it('keeps the playlist the bar\'s track was played in when Spotify plays that same track', async () => {
+    it('plays on in the playlist of hers Spotify plays it from, and knows its name', async () => {
+      await playing();
+      blur();
+      focus();
+      await spotifyAnswers({ ...snapshot('paused', 84_000), playlist: { id: 'p-2', name: 'Flowing 2025' } });
+
+      expect(store.track()).toEqual({ ...copper, playlistId: 'p-2', playlistName: 'Flowing 2025' });
+      await answered(store.toggle(), '/api/commands/resume', {});
+      await vi.advanceTimersByTimeAsync(137_000);
+      expect(store.state()).toBe('ended');
+      await answered(store.toggle(), '/api/commands/play', { source: 'fake', reference: 'ref-c', positionMs: 0, playlistId: 'p-2' });
+    });
+
+    it('plays from no playlist when Spotify plays it from none of hers, also when Flowkey played it in one', async () => {
       await answered(store.play({ ...copper, playlistId: 'p-1' }, 0), '/api/commands/play', { source: 'fake', reference: 'ref-c', positionMs: 0, playlistId: 'p-1' });
       blur();
       focus();
       await spotifyAnswers(snapshot('paused', 84_000));
 
-      expect(store.track()?.playlistId).toBe('p-1');
-      await answered(store.toggle(), '/api/commands/resume', {});
-      await vi.advanceTimersByTimeAsync(137_000);
-      expect(store.state()).toBe('ended');
-      await answered(store.toggle(), '/api/commands/play', { source: 'fake', reference: 'ref-c', positionMs: 0, playlistId: 'p-1' });
-    });
-
-    it('takes no playlist over from another track, nor from the same reference of another source', async () => {
-      await answered(store.play({ ...trackD, playlistId: 'p-1' }, 0), '/api/commands/play', { source: 'fake', reference: 'ref-d', positionMs: 0, playlistId: 'p-1' });
-      blur();
-      focus();
-      await spotifyAnswers(snapshot('paused', 84_000));
-      expect(store.track()?.playlistId).toBeUndefined();
-
-      await answered(store.play({ ...copper, source: 'other', playlistId: 'p-2' }, 0), '/api/commands/play', { source: 'other', reference: 'ref-c', positionMs: 0, playlistId: 'p-2' });
-      blur();
-      focus();
-      await spotifyAnswers(snapshot('paused', 84_000));
-      expect(store.track()?.playlistId).toBeUndefined();
+      expect(store.track()).toEqual(copper);
     });
 
     it('is paused where Spotify has it paused', async () => {

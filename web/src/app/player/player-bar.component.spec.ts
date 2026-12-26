@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { PlayTrack, PlayerSnapshot } from '../api/types';
 import { PlayerBarComponent } from './player-bar.component';
 import { PlayerStore } from './player.store';
@@ -15,7 +16,7 @@ describe('PlayerBarComponent', () => {
 
   beforeEach(async () => {
     vi.useFakeTimers();
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
     fixture = TestBed.createComponent(PlayerBarComponent);
     store = TestBed.inject(PlayerStore);
     http = TestBed.inject(HttpTestingController);
@@ -300,6 +301,26 @@ describe('PlayerBarComponent', () => {
     expect(text('.prog .time:last-child')).toBe('3:41');
     expect(text('.state')).toBe('');
     expect(button('Pause').disabled).toBe(false);
+    expect(root().querySelector('.from')).toBeNull();
+  });
+
+  it('says which playlist of hers Spotify plays it from, under the artist line, linking to it with the track to select', async () => {
+    await startTrack();
+    await blur();
+    await focus();
+
+    await spotifyAnswers({ ...snapshot('playing'), playlist: { id: 'p-2', name: 'Perjantaitanssit 12.12.2025' } });
+
+    const from = root().querySelector<HTMLAnchorElement>('.now a.from');
+    expect(from?.textContent.trim()).toBe('from Perjantaitanssit 12.12.2025');
+    expect(from?.getAttribute('href')).toBe('/set/p-2?select=fake:ref-c');
+  });
+
+  it('says no playlist for a track Flowkey played in one until Spotify says it plays from it', async () => {
+    void store.play({ ...trackD, playlistId: 'p-1' });
+    await answer('/api/commands/play', { source: 'fake', reference: 'ref d/1', positionMs: 0, playlistId: 'p-1' });
+
+    expect(root().querySelector('.from')).toBeNull();
   });
 
   it('says "Paused" when Spotify has it paused', async () => {

@@ -7,7 +7,11 @@ namespace App\Tests\Api\Playback;
 use App\Library\Infrastructure\Fake\FakePlaylist;
 use App\Library\Infrastructure\Fake\FakeSourceState;
 use App\Library\Infrastructure\Fake\FakeSourceStore;
+use App\Playback\Domain\PlaylistContext;
+use App\Playback\Domain\PositionMs;
+use App\Playback\Domain\TrackReference;
 use App\Playback\Infrastructure\Fake\FakePlayer;
+use App\Shared\Application\ActingUser;
 use App\Tests\Api\ApiTestCase;
 use App\Tests\Support\FakeSource;
 use App\Tests\Support\TestUser;
@@ -24,7 +28,9 @@ final class GetPlayerTest extends ApiTestCase
 {
     use ClockSensitiveTrait;
 
-    private const string NOTHING = '{"playlist":null,"device":null,"state":"nothing","positionMs":0,"track":null}';
+    private const string NOTHING = '{"state":"nothing","positionMs":0,"track":null,"playlist":null,"device":null}';
+
+    private const string OTHER_USER = '019ab0c0-0000-7000-8000-0000000000ff';
 
     private MockClock $clock;
 
@@ -54,24 +60,59 @@ final class GetPlayerTest extends ApiTestCase
     }
 
     #[Test]
-    public function a_track_of_her_library_plays_on_where_spotify_is_as_she_sees_it_in_her_lists(): void
+    public function a_track_of_her_library_plays_on_where_spotify_is_as_she_sees_it_in_her_lists_in_her_playlist(): void
     {
-        $this->play('copper', 30000);
+        $this->play('copper', 30000, $this->playlistId('Flowing 2025'));
         $this->service(Connection::class)->insert('bpm_correction', ['user_id' => TestUser::ID, 'recording_id' => $this->recordingId('Copper Wire'), 'factor' => 0.5]);
         $this->clock->sleep(60);
 
         $this->player();
 
         self::assertSame([
-            'playlist' => null,
-            'device' => null,
             'state' => 'playing',
             'positionMs' => 90000,
             'track' => [
                 'source' => 'fake', 'reference' => 'copper', 'title' => 'Copper Wire', 'artists' => ['Nordvik Collective'], 'durationMs' => 200000, 'inLibrary' => true,
                 'recordingId' => $this->recordingId('Copper Wire'), 'key' => '8A', 'bpm' => 52, 'bpmFactor' => 0.5,
             ],
+            'playlist' => ['id' => $this->playlistId('Flowing 2025'), 'name' => 'Flowing 2025'],
+            'device' => null,
         ], $this->json());
+    }
+
+    #[Test]
+    public function played_on_its_own_it_plays_from_no_playlist(): void
+    {
+        $this->play('copper', 0);
+
+        $this->player();
+
+        self::assertSame('playing', $this->json()['state']);
+        self::assertNull($this->json()['playlist']);
+    }
+
+    /** Only one of her playlists that Flowkey read is shown: not another user's, not one it does not know. */
+    #[Test]
+    #[DataProvider('notHerPlaylists')]
+    public function in_a_playlist_that_is_not_one_of_hers_it_plays_from_no_playlist(string $externalId): void
+    {
+        $this->service(Connection::class)->insert('app_user', ['id' => self::OTHER_USER, 'display_name' => 'Other DJ']);
+        $this->service(Connection::class)->insert('playlist', ['id' => '019ab0c0-1111-7000-8000-0000000000aa', 'user_id' => self::OTHER_USER, 'source' => 'fake',
+            'external_id' => 'theirs', 'name' => 'Their set', 'snapshot_id' => 's1', 'editable' => 'true', 'items_known' => 'true', 'track_count' => 0]);
+        $this->service(ActingUser::class)->actAs(TestUser::id());
+        $this->service(FakePlayer::class)->play(new TrackReference('fake', 'copper'), new PositionMs(0), new PlaylistContext('fake', $externalId));
+
+        $this->player();
+
+        self::assertSame('playing', $this->json()['state']);
+        self::assertNull($this->json()['playlist']);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function notHerPlaylists(): iterable
+    {
+        yield 'another user\'s' => ['theirs'];
+        yield 'one Flowkey does not know' => ['unknown'];
     }
 
     #[Test]

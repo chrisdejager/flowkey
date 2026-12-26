@@ -59,6 +59,41 @@ describe('SetStore', () => {
     expect(JSON.parse(localStorage.getItem('flowkey.recent-playlists') ?? '[]')).toEqual(['p-1']);
   });
 
+  it('opened with a track to select (the player bar\'s "from <playlist>"), it selects its first position once the playlist is there', async () => {
+    const opening = store.open('p-1', 'fake:ref-Copper Wire');
+    http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Warm Field'), item(3, 'Copper Wire'), item(4, 'Copper Wire')]));
+    await settled();
+
+    expect(store.selected()).toBe(3);
+    http.expectOne('/api/playlists/p-1/items/3/suggestions').flush(suggestions([]));
+    await opening;
+  });
+
+  it('selects nothing for a track the playlist does not hold, nor for its reference in another source', async () => {
+    const opening = store.open('p-1', 'other:ref-Copper Wire');
+    http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Warm Field'), item(1, 'Copper Wire')]));
+    await opening;
+    await store.selectReference('fake:ref-Nowhere');
+
+    expect(store.selected()).toBeNull();
+  });
+
+  it('selects a track of the open playlist by its reference', async () => {
+    await opened();
+
+    const selecting = store.selectReference('fake:ref-Copper Wire');
+
+    expect(store.selected()).toBe(1);
+    http.expectOne('/api/playlists/p-1/items/1/suggestions').flush(suggestions([]));
+    await selecting;
+  });
+
+  it('selects nothing by reference before the playlist is there', async () => {
+    await store.selectReference('fake:ref-Copper Wire');
+
+    expect(store.selected()).toBeNull();
+  });
+
   it('selecting a track loads its suggestions', async () => {
     await opened();
 

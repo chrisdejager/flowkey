@@ -507,4 +507,35 @@ describe('App', () => {
     expect(root.querySelector('main + app-player-bar')).not.toBeNull();
     TestBed.inject(PlayerStore).freeze();
   });
+
+  it('the player bar\'s "from <playlist>" opens that playlist anew from another set screen, with the track selected', async () => {
+    const fixture = await openAs('/set/p-1');
+    const http = TestBed.inject(HttpTestingController);
+    const detail = (id: string, name: string, reference: string) => ({
+      id, name, snapshotId: 's1', editable: true, holdsOtherEntries: false, otherEntries: [],
+      items: [{ position: 0, sourcePosition: 0, recordingId: `rec-${reference}`, title: 'Copper Wire', artists: ['Nordvik Collective'], key: '9A', bpm: 104, bpmFactor: 1,
+        foundYear: 2023, durationMs: 221_000, source: 'fake', reference, labels: [] }],
+    });
+    http.expectOne('/api/playlists/p-1').flush(detail('p-1', 'Perjantaitanssit 21.11.2026', 'ref-x'));
+    http.expectOne('/api/labels').flush([]);
+    void TestBed.inject(PlayerStore).sync('focus');
+    const copper = { recordingId: 'rec-ref-c', title: 'Copper Wire', artists: ['Nordvik Collective'], key: '9A', bpm: 104, bpmFactor: 1 as const, durationMs: 221_000, source: 'fake', reference: 'ref-c', inLibrary: true as const };
+    http.expectOne('/api/player?reason=focus').flush({ state: 'paused', positionMs: 84_000, track: copper, playlist: { id: 'p-2', name: 'Flowing 2025' }, device: null });
+    await new Promise((resolve) => setTimeout(resolve));
+    await fixture.whenStable();
+    const root = fixture.nativeElement as HTMLElement;
+
+    root.querySelector<HTMLAnchorElement>('app-player-bar a.from')?.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    http.expectOne('/api/playlists/p-2').flush(detail('p-2', 'Flowing 2025', 'ref-c'));
+    http.expectOne('/api/labels').flush([]);
+    await new Promise((resolve) => setTimeout(resolve));
+    http.expectOne('/api/playlists/p-2/items/0/suggestions').flush({ reason: null, keys: [], bpm: null, suggestions: [] });
+    await new Promise((resolve) => setTimeout(resolve));
+    await fixture.whenStable();
+
+    expect(root.querySelector('main app-set-page h1')?.textContent.trim()).toBe('Flowing 2025');
+    expect(root.querySelector('app-source-playlist button.row.selected .title')?.textContent).toBe('Copper Wire');
+    expect(TestBed.inject(Router).url).toBe('/set/p-2');
+  });
 });

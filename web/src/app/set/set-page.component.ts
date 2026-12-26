@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, Component, OnInit, inject, input } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { ChangeDetectionStrategy, Component, OnInit, effect, inject, input, untracked } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { LabelPalette } from '../labels/label-palette';
 import { SelectedTrackComponent } from './selected-track.component';
 import { SetStore } from './set.store';
@@ -7,7 +7,11 @@ import { SourcePlaylistComponent } from './source-playlist.component';
 import { PlaylistsModeComponent } from './playlists-mode.component';
 import { SuggestionsComponent } from './suggestions.component';
 
-/** Route /set/:playlistId: the source playlist on the left, the selected track and the mode (Suggestions or Playlists) on the right. */
+/**
+ * Route /set/:playlistId: the source playlist on the left, the selected track and the mode (Suggestions or Playlists) on
+ * the right. `?select=<source>:<reference>` (the player bar's "from <playlist>") selects that track once the playlist is
+ * there, then goes from the URL; on the playlist already open the page stays and only selects it.
+ */
 @Component({
   selector: 'app-set-page',
   imports: [RouterLink, SourcePlaylistComponent, SelectedTrackComponent, SuggestionsComponent, PlaylistsModeComponent],
@@ -78,11 +82,38 @@ export class SetPageComponent implements OnInit {
   protected readonly store = inject(SetStore);
   private readonly palette = inject(LabelPalette);
 
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+
   /** From the route (withComponentInputBinding). */
   readonly playlistId = input.required<string>();
+  /** `?select=`, from the route too. */
+  readonly select = input<string>();
+
+  constructor() {
+    // Only a later ?select= counts here (a link to this playlist while it is open): ngOnInit opens with the first one.
+    let started = false;
+    effect(() => {
+      const select = this.select();
+      untracked(() => {
+        if (started && select !== undefined) {
+          void this.selected(this.store.selectReference(select));
+        }
+      });
+      started = true;
+    });
+  }
 
   ngOnInit(): void {
-    void this.store.open(this.playlistId());
+    void this.selected(this.store.open(this.playlistId(), this.select()));
     void this.palette.load();
+  }
+
+  /** After the selection ?select= goes from the URL, so a reload or the way back does not select it again. */
+  private async selected(selecting: Promise<void>): Promise<void> {
+    await selecting;
+    if (this.select() !== undefined) {
+      await this.router.navigate([], { relativeTo: this.route, queryParams: { select: null }, queryParamsHandling: 'merge', replaceUrl: true });
+    }
   }
 }

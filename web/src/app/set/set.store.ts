@@ -428,12 +428,26 @@ export class SetStore {
     this.closeOpened();
   }
 
-  async open(playlistId: string): Promise<void> {
+  /** Opens the source playlist; with `select` (`<source>:<reference>`) it then selects that track, as `selectReference`. */
+  async open(playlistId: string, select?: string): Promise<void> {
     try {
       this.playlistState.set(await this.api.playlist(playlistId));
       rememberPlaylist(playlistId); // for "Recently opened" in the picker
     } catch (failure: unknown) {
       this.playlistFailure.set({ requestId: requestIdOf(failure) });
+    }
+    await this.selectReference(select);
+  }
+
+  /**
+   * Selects the first position of the track that its source knows as `<source>:<reference>` (the player bar's "from
+   * <playlist>": Spotify does not say which occurrence plays). Nothing changes when the playlist is not there or does
+   * not hold it, or without a track to select.
+   */
+  async selectReference(select: string | undefined): Promise<void> {
+    const item = this.playlistState()?.items.find((candidate) => `${candidate.source}:${candidate.reference}` === select);
+    if (item !== undefined) {
+      await this.select(item.position);
     }
   }
 

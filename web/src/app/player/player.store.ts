@@ -259,16 +259,15 @@ export class PlayerStore {
   }
 
   /**
-   * Spotify's answer: its track playing or paused at its position, the bar's clock counting on from the answer. Nothing
-   * (or no answer): stopped at 0:00, the track kept; an ended bar stays ended.
+   * Spotify's answer: its track playing or paused at its position, in the playlist of hers it plays from, the bar's clock
+   * counting on from the answer. Nothing (or no answer): stopped at 0:00, the track kept; an ended bar stays ended.
    */
   private synced(snapshot: PlayerSnapshot | null, from: CheckedFrom): void {
     if (snapshot?.track) {
-      const current = this.trackState();
-      const same = current?.source === snapshot.track.source && current.reference === snapshot.track.reference;
-      // The same track as the bar's plays on in the playlist Flowkey played it in (Spotify's own context comes later).
-      this.trackState.set(same ? { ...snapshot.track, playlistId: current.playlistId } : snapshot.track);
-      this.durationMs.set(snapshot.track.durationMs);
+      const { track, playlist } = snapshot;
+      // It plays on in the playlist of hers Spotify plays it from, whoever started it there; from none of hers, in none.
+      this.trackState.set(playlist === null ? track : { ...track, playlistId: playlist.id, playlistName: playlist.name });
+      this.durationMs.set(track.durationMs);
       if (snapshot.state === 'playing') {
         this.begin(snapshot.positionMs, Date.now());
       } else {

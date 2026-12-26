@@ -32,4 +32,11 @@ interface PlaylistsQuery
      * @throws UnknownPlaylist when it is not hers
      */
     public function reference(UserId $user, PlaylistId $id): PlaylistReference;
+
+    /**
+     * The other way round: her playlist that this source knows by this id, or null when it is not one of hers that
+     * Flowkey read (another user's, one not in the index, a source it does not know). The player bar's "from <playlist>"
+     * (GetPlayerController); plain names, as LibraryTrackQuery takes them, since Playback names the source as a string.
+     */
+    public function byReference(UserId $user, string $source, string $externalId): ?PlaylistSummary;
 }
