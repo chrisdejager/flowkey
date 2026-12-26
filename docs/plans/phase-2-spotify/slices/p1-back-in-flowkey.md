@@ -101,4 +101,13 @@ in the git worktree `../flowkey-slice` on `slice/player-sync`, from `79fb4e0`.
   `player-labels.ts`, `flowkey-api.ts`: 100% (the first run left 9 survivors: equivalent conditions removed, two tests
   added: a second `sync` before the answer, a blur after a play answered while checking).
 - Mermaid: every diagram in `docs/` parses.
-- Not run yet (the orchestrator's full run): `make quality INFECTION_BASE=79fb4e0`, `make test`, `make e2e`.
+
+## Full run (2026-12-26, on `0655c3b`, the review fixes; only this log changed after it)
+
+- `make quality INFECTION_BASE=79fb4e0`: green. PHPStan max no errors; PHPUnit 1101 tests OK; CRAP all 830 methods
+  below 10; Infection on the 16 changed files 256 mutants, 255 killed and 1 timed out, MSI 100%; Behat 16/16; strict
+  build, typed lint, 496 Vitest tests; Stryker logic (`player.store.ts`, `player-labels.ts`, `focus.service.ts`,
+  `flowkey-api.ts`, `types.ts`) 330 mutants, 100%; Mermaid 23 diagrams parse.
+- `make test`: green (PHPUnit 1101, Behat 16 scenarios, Vitest 496).
+- `make e2e`: green, 3 passed, "play, lose focus, get it back" among them.
+- Reported, not failing: `player-bar.component.ts` (screen component, changed lines): 10 mutants, 0 survived.
