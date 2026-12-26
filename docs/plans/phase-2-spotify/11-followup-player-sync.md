@@ -1,9 +1,11 @@
-# Follow-up P1– — player sync on focus
+# Follow-up P1– — player sync on focus, device and volume
 
 An addition to phase 2, *Resume here* item 5: when she comes back to Flowkey, the player bar shows what her Spotify app
 plays, instead of a stopped bar. Chris, 2026-12-24: the four choices under *Product* (a track not in her library, a
 known playlist, a paused track, the end of a track). Short plan, gate by gate; this changes the "one-way remote
-control" rule in AGENTS.md, which Gate 2 rewrites.
+control" rule in AGENTS.md, which Gate 2 rewrites. Chris, 2026-12-26: Gate 1 approved, then reopened to add choosing
+the device Spotify plays on and a volume slider (items 8–10), in this plan because the one question on focus also
+gives the device and its volume.
 
 ## Product
 
@@ -36,6 +38,19 @@ Mockup: [mockups/player-sync.html](mockups/player-sync.html) (six states of the 
 7. **Unchanged**: while the window has no focus the bar is grey and frozen, as today; every command the bar sends to
    Spotify is as today; the progress still counts on the bar's own clock between questions.
 
+8. **The device it plays on**, in the bar: its kind (computer, phone, speaker) and name, from the same question as the
+   track. Clicking it asks Spotify once for her devices and lists them, the one it plays on checked; a device that
+   takes no commands (some TVs and speakers) is greyed, "takes no commands". Choosing one moves the music there,
+   playing or paused as it was; with nothing playing it becomes the device the next play goes to. No device at all:
+   "No Spotify app is open. Open Spotify on a device, then try again." Mockup:
+   [mockups/player-devices.html](mockups/player-devices.html).
+9. **Volume**: a slider at Spotify's volume for that device. Flowkey sends the new volume when she lets go, not while
+   she drags. A device that sets its own volume (many phones): the slider is greyed and disabled, titled "This device
+   sets its own volume".
+10. **Changed in Spotify meanwhile** (another device, another volume): the bar shows it after the next question, on
+    focus or at the end of a track; no polling. While the window has no focus, the device button and the slider are
+    frozen with the rest of the bar.
+
 ### Success metric
 
 The times per set-building session she switches to Spotify only to see what plays. Baseline: her estimate now (Chris
@@ -47,10 +62,13 @@ session and how often the bar's track was out of date are counted.
 
 > **Flowkey now knows what Spotify plays.** Switch to Spotify to skip a track or let your set play on; when you come
 > back, the player bar shows the track that is playing, where it is, and which of your playlists it plays from. One
-> click on that playlist opens it with the track selected. And when a track ends, the bar moves on with Spotify.
+> click on that playlist opens it with the track selected. When a track ends, the bar moves on with Spotify. And you
+> pick the device it plays on and set the volume right from the bar.
 
 ### Design (`docs/design.md`, added when this gate is approved)
 
 The player bar gains: the "from <playlist>" link (`--accent`, `.sub`, under the artist line, underlined on hover and
 focus); "Not in your library" in the artist line in place of key · BPM; the states "Paused" and "Checking Spotify…" on
-the right, the latter with the frozen look (grey, controls disabled).
+the right, the latter with the frozen look (grey, controls disabled). The device button, its list and the volume
+slider: option A or B of [mockups/player-devices.html](mockups/player-devices.html), Chris picks (A: device name and
+slider always in the bar; B: two icon buttons with a popup each).
