@@ -160,14 +160,25 @@ final class GetPlayerTest extends ApiTestCase
         self::assertSame(199999, $this->json()['positionMs']);
     }
 
+    /**
+     * A reference she does not have plays as Spotify names it, not in her library, from her playlist when it plays in
+     * one. The fake knows only the reference (no title, artists or duration); Spotify's names: GetPlayerControllerTest.
+     */
     #[Test]
-    public function a_track_that_is_not_in_her_library_is_nothing_for_now(): void
+    public function a_track_that_is_not_in_her_library_plays_as_spotify_names_it(): void
     {
-        $this->play('not-hers', 0);
+        $this->play('not-hers', 30000, $this->playlistId('Flowing 2025'));
+        $this->clock->sleep(60);
 
         $this->player();
 
-        self::assertSame(self::NOTHING, $this->client->getResponse()->getContent());
+        self::assertSame([
+            'state' => 'playing',
+            'positionMs' => 90000,
+            'track' => ['source' => 'fake', 'reference' => 'not-hers', 'title' => '', 'artists' => [], 'durationMs' => 0, 'inLibrary' => false],
+            'playlist' => ['id' => $this->playlistId('Flowing 2025'), 'name' => 'Flowing 2025'],
+            'device' => null,
+        ], $this->json());
     }
 
     #[Test]
@@ -181,7 +192,7 @@ final class GetPlayerTest extends ApiTestCase
         self::assertSame(self::NOTHING, $this->client->getResponse()->getContent());
     }
 
-    /** What Spotify played, as it reports it: the bar is answered nothing for a track not in her library. */
+    /** What Spotify played, as it reports it, also whether the track is in her library. */
     #[Test]
     public function each_question_logs_what_spotify_played(): void
     {

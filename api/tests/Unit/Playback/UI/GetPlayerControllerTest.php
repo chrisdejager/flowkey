@@ -63,11 +63,73 @@ final class GetPlayerControllerTest extends TestCase
         self::assertSame($playlist, $body['playlist']);
     }
 
-    /** Nothing plays for the bar (an item not in her library), so it plays from no playlist: Library is not asked. */
+    /**
+     * What the bar is answered: her view of a track of hers; Spotify's title, artists and duration for a track not in
+     * her library, and for an episode or a local file (no reference); nothing past the end of the duration it shows.
+     *
+     * @param array<string, mixed>|null $track
+     */
     #[Test]
-    public function it_asks_for_no_playlist_when_the_track_is_not_hers(): void
+    #[DataProvider('answers')]
+    public function the_bar_is_answered_what_plays(PlayingItem $item, int $at, string $state, ?array $track): void
     {
-        $now = new NowPlaying(new PlayingItem(new TrackReference('fake', 'not-hers'), '', [], 0), new PositionMs(1), true, new PlaylistContext('fake', 'flowing'));
+        $now = new NowPlaying($item, new PositionMs($at), true, null);
+        $controller = new GetPlayerController(new GetPlayerHandler(self::playing($now)), self::library(), self::playlists(), self::user(), new Logger('test'));
+
+        $response = $controller(new Request(['reason' => 'focus']));
+
+        $body = json_decode((string) $response->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($body);
+        self::assertSame(['state' => $state, 'track' => $track], ['state' => $body['state'], 'track' => $body['track']]);
+    }
+
+    /** @return iterable<string, array{PlayingItem, int, string, array<string, mixed>|null}> */
+    public static function answers(): iterable
+    {
+        $hers = ['source' => 'fake', 'reference' => 'copper', 'title' => 'Copper Wire', 'artists' => ['Nordvik Collective'], 'durationMs' => 200000, 'inLibrary' => true,
+            'recordingId' => 'rec-1', 'key' => '8A', 'bpm' => 104, 'bpmFactor' => 1];
+        $notHers = new PlayingItem(new TrackReference('fake', 'not-hers'), 'Sunday Bells', ['Ama Lindqvist', 'Oro'], 305000);
+        $notHersView = ['source' => 'fake', 'reference' => 'not-hers', 'title' => 'Sunday Bells', 'artists' => ['Ama Lindqvist', 'Oro'], 'durationMs' => 305000, 'inLibrary' => false];
+        $episode = new PlayingItem(null, 'Morning talk', ['Dance Radio'], 1800000);
+        yield 'hers, as she sees it (whatever Spotify calls it)' => [new PlayingItem(new TrackReference('fake', 'copper'), 'Copper (edit)', [], 1), 1, 'playing', $hers];
+        yield 'hers, a moment before its end' => [new PlayingItem(new TrackReference('fake', 'copper'), '', [], 0), 199999, 'playing', $hers];
+        yield 'hers, at its end' => [new PlayingItem(new TrackReference('fake', 'copper'), '', [], 0), 200000, 'nothing', null];
+        yield 'not in her library, as Spotify gives it' => [$notHers, 1, 'playing', $notHersView];
+        yield 'not in her library, a moment before its end' => [$notHers, 304999, 'playing', $notHersView];
+        yield 'not in her library, at its end' => [$notHers, 305000, 'nothing', null];
+        yield 'an episode, without a reference' => [$episode, 1, 'playing',
+            ['source' => null, 'reference' => null, 'title' => 'Morning talk', 'artists' => ['Dance Radio'], 'durationMs' => 1800000, 'inLibrary' => false]];
+        yield 'a duration the source does not say: no end to judge' => [new PlayingItem(new TrackReference('fake', 'not-hers'), '', [], 0), 5000, 'playing',
+            ['source' => 'fake', 'reference' => 'not-hers', 'title' => '', 'artists' => [], 'durationMs' => 0, 'inLibrary' => false]];
+    }
+
+    /** A track not in her library and a local file play from her playlist as one of hers does. */
+    #[Test]
+    #[DataProvider('notHers')]
+    public function what_is_not_hers_plays_from_her_playlist_too(PlayingItem $item): void
+    {
+        $now = new NowPlaying($item, new PositionMs(1), false, new PlaylistContext('fake', 'flowing'));
+        $controller = new GetPlayerController(new GetPlayerHandler(self::playing($now)), self::library(), self::playlists(), self::user(), new Logger('test'));
+
+        $response = $controller(new Request(['reason' => 'focus']));
+
+        $body = json_decode((string) $response->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($body);
+        self::assertSame(['paused', ['id' => 'p-1', 'name' => 'Flowing 2025']], [$body['state'], $body['playlist']]);
+    }
+
+    /** @return iterable<string, array{PlayingItem}> */
+    public static function notHers(): iterable
+    {
+        yield 'a track not in her library' => [new PlayingItem(new TrackReference('fake', 'not-hers'), 'Sunday Bells', ['Ama Lindqvist'], 305000)];
+        yield 'a local file' => [new PlayingItem(null, 'mix-intro.mp3', [], 60000)];
+    }
+
+    /** Nothing plays for the bar (the track is at its end), so it plays from no playlist: Library is not asked. */
+    #[Test]
+    public function it_asks_for_no_playlist_when_nothing_plays_for_the_bar(): void
+    {
+        $now = new NowPlaying(new PlayingItem(new TrackReference('fake', 'copper'), '', [], 0), new PositionMs(200000), true, new PlaylistContext('fake', 'flowing'));
         $controller = new GetPlayerController(new GetPlayerHandler(self::playing($now)), self::library(), self::playlists(asked: false), self::user(), new Logger('test'));
 
         $response = $controller(new Request(['reason' => 'focus']));

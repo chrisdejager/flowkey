@@ -71,7 +71,10 @@ focus returns it asks Spotify once what plays ("Checking Spotify…" meanwhile) 
 at Spotify's position, counting on by itself; when Spotify plays nothing or does not answer it keeps its last track,
 stopped (an ended bar stays ended). When Spotify plays it from one of her playlists that Flowkey read, the bar says
 "from <playlist>" under the artist line; clicking it opens that playlist as the source playlist with the track selected
-(its first position). Nothing moves on its own: the source playlist she works in stays until she clicks. It never asks on a timer (follow-up player sync, Chris, 2026-12-24). When the track runs out on the bar's clock the app no longer
+(its first position). Nothing moves on its own: the source playlist she works in stays until she clicks. A track that
+is not in her library (also an episode or a local file) shows title and artist as Spotify gives them and "Not in your
+library" instead of key and BPM; play, pause, ±10 and the progress work, but it is no candidate and has no labels. An
+episode or a local file cannot be started again from the bar once it stopped or ended. It never asks on a timer (follow-up player sync, Chris, 2026-12-24). When the track runs out on the bar's clock the app no longer
 knows what Spotify plays (a track played in a playlist goes on with the next one), so the bar turns grey, still shows
 the track, and its play button plays it again from the start (Chris, 2026-12-16).
 
@@ -358,6 +361,12 @@ Scenario: The playlist it plays from
   And the source playlist I work in stays open
   When I click "from Perjantaitanssit 12.12.2025"
   Then "Perjantaitanssit 12.12.2025" opens as the source playlist with "Track A" selected
+
+Scenario: A track not in her library
+  Given Spotify plays "Sunday Bells" by "Ama Lindqvist", which is not in my library
+  When the app gets focus again
+  Then the player bar shows "Sunday Bells" and "Ama Lindqvist · Not in your library" instead of key and BPM
+  And play, pause, −10, +10 and the progress bar work
 
 Scenario: Spotify open but idle
   Given Spotify is open on my laptop but has played nothing since it started

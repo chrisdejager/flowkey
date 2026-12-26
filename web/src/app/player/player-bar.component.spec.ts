@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { PlayTrack, PlayerSnapshot } from '../api/types';
+import { PlayableTrack, PlayerSnapshot, SyncedTrack } from '../api/types';
 import { PlayerBarComponent } from './player-bar.component';
 import { PlayerStore } from './player.store';
 
@@ -12,7 +12,7 @@ describe('PlayerBarComponent', () => {
   let store: PlayerStore;
   let http: HttpTestingController;
 
-  const trackD: PlayTrack = { recordingId: 'rec-d', title: 'Track D', artists: ['Mika Holm', 'Lune'], key: '8A', bpm: 111.6, bpmFactor: 1, durationMs: 221_000, source: 'fake', reference: 'ref d/1' };
+  const trackD: PlayableTrack = { recordingId: 'rec-d', title: 'Track D', artists: ['Mika Holm', 'Lune'], key: '8A', bpm: 111.6, bpmFactor: 1, durationMs: 221_000, source: 'fake', reference: 'ref d/1', inLibrary: true };
 
   beforeEach(async () => {
     vi.useFakeTimers();
@@ -333,6 +333,78 @@ describe('PlayerBarComponent', () => {
     expect(text('.state')).toBe('Paused');
     expect(text('.prog .time:first-child')).toBe('1:24');
     expect(button('Play').disabled).toBe(false);
+  });
+
+  describe('a track not in her library', () => {
+    const sundayBells: SyncedTrack = { title: 'Sunday Bells', artists: ['Ama Lindqvist', 'Oro'], durationMs: 305_000, source: 'fake', reference: 'ref-s', inLibrary: false };
+    const localFile: SyncedTrack = { title: 'mix-intro.mp3', artists: [], durationMs: 60_000, source: null, reference: null, inLibrary: false };
+    const plays = (track: SyncedTrack): PlayerSnapshot => ({ state: 'playing', positionMs: 48_000, track, playlist: null, device: null });
+
+    /** Focus goes and comes back, and Spotify answers. */
+    async function synced(answer: PlayerSnapshot): Promise<void> {
+      await blur();
+      await focus();
+      await spotifyAnswers(answer);
+    }
+
+    it('says "Not in your library" instead of key and BPM, and its controls work', async () => {
+      await synced(plays(sundayBells));
+
+      expect(text('.title')).toBe('Sunday Bells');
+      expect(text('.now .sub')).toBe('Ama Lindqvist, Oro · Not in your library');
+      expect(root().querySelector('.now app-bpm')).toBeNull();
+      expect(text('.prog .time:first-child')).toBe('0:48');
+      expect(text('.prog .time:last-child')).toBe('5:05');
+      expect(button('Pause').disabled).toBe(false);
+      expect(button('Back 10 seconds').disabled).toBe(false);
+      expect(range().disabled).toBe(false);
+      button('Forward 10 seconds').click();
+      await answer('/api/commands/seek', { positionMs: 58_000 });
+      expect(text('.prog .time:first-child')).toBe('0:58');
+    });
+
+    it('says only "Not in your library" for a local file without artists', async () => {
+      await synced(plays(localFile));
+
+      expect(text('.title')).toBe('mix-intro.mp3');
+      expect(text('.now .sub')).toBe('Not in your library');
+    });
+
+    it('plays a stopped track that is not hers again, by its reference', async () => {
+      await synced(plays(sundayBells));
+      await synced(nothing);
+
+      expect(button('Play').disabled).toBe(false);
+      button('Play').click();
+      await answer('/api/commands/play', { source: 'fake', reference: 'ref-s', positionMs: 0 });
+    });
+
+    it('cannot play an episode or a local file again once it stopped: it has no reference', async () => {
+      await synced(plays(localFile));
+      await synced(nothing);
+
+      expect(text('.state')).toBe('Stopped');
+      expect(button('Play').disabled).toBe(true);
+    });
+
+    it('opens the playlist of hers an episode or a local file plays from, with no track to select', async () => {
+      await synced({ ...plays(localFile), playlist: { id: 'p-2', name: 'Intro mixes' } });
+
+      const from = root().querySelector<HTMLAnchorElement>('.now a.from');
+      expect(from?.textContent.trim()).toBe('from Intro mixes');
+      expect(from?.getAttribute('href')).toBe('/set/p-2');
+    });
+
+    it('says there is no active device without a link to Spotify for an episode or a local file', async () => {
+      await synced(plays(localFile));
+
+      button('Pause').click();
+      http.expectOne('/api/commands/pause').flush({ error: 'no_active_device', requestId: 'req-1' }, { status: 409, statusText: 'Conflict' });
+      await settle();
+
+      expect(text('.alert')).toBe('No active Spotify device. Open Spotify on one of your devices, then play again.');
+      expect(root().querySelector('.alert a')).toBeNull();
+    });
   });
 
   it('is stopped at 0:00 with its track when Spotify plays nothing', async () => {

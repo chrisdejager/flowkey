@@ -126,16 +126,35 @@ export interface PlaylistOfTrack {
 /** What is needed to insert a track and to show the insert slots: a suggestion or an item of an opened playlist. */
 export type Candidate = Pick<Suggestion, 'title' | 'source' | 'reference'>;
 
+/** A track of her library as a list shows it (an item of a playlist or a suggestion): what a row's play button plays. */
+export type LibraryTrack = Pick<PlaylistItem, 'recordingId' | 'title' | 'artists' | 'key' | 'bpm' | 'bpmFactor' | 'durationMs' | 'source' | 'reference'>;
+
 /**
- * What the player bar needs to play a track and to show it: an item of a playlist or a suggestion. `playlistId`: the
- * playlist it was played from (the source playlist or an opened one), so it plays as part of it and her transitions
- * follow; a suggestion has none. `playlistName`: that playlist's name, when Spotify said it plays from it (the bar's
- * "from <playlist>" link).
+ * A track that plays but is not in her library, as the source names it: no recording, key or BPM, so it is no
+ * candidate and has no labels. An episode or a local file has no reference (source and reference null): Flowkey cannot
+ * start it again.
  */
-export type PlayTrack = Pick<PlaylistItem, 'recordingId' | 'title' | 'artists' | 'key' | 'bpm' | 'bpmFactor' | 'durationMs' | 'source' | 'reference'> & {
+export type SourceTrack = Pick<PlaylistItem, 'title' | 'artists' | 'durationMs'> & { readonly inLibrary: false } & (
+    | { readonly source: string; readonly reference: string }
+    | { readonly source: null; readonly reference: null }
+  );
+
+/** The track that plays: one of her library as she sees it in her lists, or one that is not (`inLibrary` says which). */
+export type SyncedTrack = (LibraryTrack & { readonly inLibrary: true }) | SourceTrack;
+
+/**
+ * What the player bar plays and shows: a track of her library played from a list, or what Spotify said it plays.
+ * `playlistId`: the playlist it was played from (the source playlist or an opened one), so it plays as part of it and
+ * her transitions follow; a suggestion has none. `playlistName`: that playlist's name, when Spotify said it plays from
+ * it (the bar's "from <playlist>" link).
+ */
+export type PlayTrack = SyncedTrack & {
   readonly playlistId?: string;
   readonly playlistName?: string;
 };
+
+/** A track the bar can start by its reference: anything but an episode or a local file. */
+export type PlayableTrack = Extract<PlayTrack, { readonly reference: string }>;
 
 /** What the BPM correction needs of a track: an item of a playlist or a suggestion. */
 export type CorrectableTrack = Pick<PlaylistItem, 'recordingId' | 'title' | 'bpm' | 'bpmFactor'>;
@@ -160,11 +179,6 @@ export interface PlayCommand {
 /** Her moment that makes the player bar ask Spotify what plays: the window got focus back, or a track ran out. */
 export type SyncReason = 'focus' | 'track_end';
 
-/** The track that plays, as she sees it in her lists: for now always a track of her library. */
-export type SyncedTrack = Pick<PlaylistItem, 'recordingId' | 'title' | 'artists' | 'key' | 'bpm' | 'bpmFactor' | 'durationMs' | 'source' | 'reference'> & {
-  readonly inLibrary: true;
-};
-
 /** The playlist of hers that her player plays from: one Flowkey read. */
 export interface PlayerPlaylist {
   readonly id: string;
@@ -172,7 +186,8 @@ export interface PlayerPlaylist {
 }
 
 /**
- * GET /api/player?reason=: what her player plays, playing or paused at `positionMs`, and the playlist in her index it
+ * GET /api/player?reason=: what her player plays (a track of her library or not, an episode or a local file), playing
+ * or paused at `positionMs`, and the playlist in her index it
  * plays from (null for Liked songs, an album, or a playlist not in her index: another Flowkey user's, or one Flowkey has
  * not read), or nothing (no track, no playlist). The device it plays on is not read yet: always null.
  */

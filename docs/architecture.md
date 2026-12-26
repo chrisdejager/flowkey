@@ -302,7 +302,7 @@ form cannot send JSON.
 | `POST /api/commands/play` | `{source, reference, positionMs, playlistId?}`: with `playlistId` (one of her playlists, else `404 unknown_playlist`) the track plays as part of that playlist, so the playlist and her transitions go on after it; without, on its own (a suggestion). `409 no_active_device` when there is none |
 | `POST /api/commands/pause` / `seek` | `{}` / `{positionMs}` |
 | `POST /api/commands/resume` | `{}`: goes on where her player paused, in Spotify's own context and queue (play on a paused bar). `409 no_active_device` when there is none, without the wake-up play does |
-| `GET /api/player?reason=focus\|track_end` | What her player plays: `{state: playing\|paused\|nothing, positionMs, track, playlist, device}`. `track` as she sees it in her lists (`source`, `reference`, `title`, `artists`, `durationMs`, `inLibrary`, `recordingId`, `key`, `bpm` corrected, `bpmFactor`); for now only a track of her library (`LibraryTrackQuery`: among her Liked songs or playlist items), anything else is `nothing`, as is a position at or past the track's end. `playlist` `{id, name}` when Spotify's context is a playlist in her index (`PlaylistsQuery::byReference`; also one of another Spotify user that she follows and Flowkey read), `null` for a playlist not in her index (another Flowkey user's, or one Flowkey has not read), Liked songs, an album or no context; `device` is `null` for now. `reason` only feeds the log line `player.synced`; another one answers `400 invalid_query`. Asked once when the window gets focus back, never on a timer (`GetPlayerController`, composing `Playback`'s `GetPlayerHandler` with `Library`'s `LibraryTrackQuery` and `PlaylistsQuery`) |
+| `GET /api/player?reason=focus\|track_end` | What her player plays: `{state: playing\|paused\|nothing, positionMs, track, playlist, device}`. `track` as she sees it in her lists when it is in her library (`LibraryTrackQuery`: among her Liked songs or playlist items): `source`, `reference`, `title`, `artists`, `durationMs`, `inLibrary: true`, `recordingId`, `key`, `bpm` corrected, `bpmFactor` (`PlayerTrackView`); otherwise as Spotify names it, without recording, key or BPM: `source`, `reference`, `title`, `artists`, `durationMs`, `inLibrary: false` (`PlayerSourceTrackView`), `source` and `reference` `null` for an episode or a local file. A position at or past the track's duration is `nothing` (a duration of 0, which the source did not say, has no end). `playlist` `{id, name}` when Spotify's context is a playlist in her index (`PlaylistsQuery::byReference`; also one of another Spotify user that she follows and Flowkey read), `null` for a playlist not in her index (another Flowkey user's, or one Flowkey has not read), Liked songs, an album or no context, asked only when something plays for the bar (also for a track not in her library, an episode or a local file); `device` is `null` for now. `reason` only feeds the log line `player.synced`; another one answers `400 invalid_query`. Asked once when the window gets focus back, never on a timer (`GetPlayerController`, composing `Playback`'s `GetPlayerHandler` with `Library`'s `LibraryTrackQuery` and `PlaylistsQuery`) |
 
 Items are addressed by position, not by recording, because a playlist can hold the same track twice. That position is
 the index's (0, 1, 2, … over the tracks); behind an other entry Spotify's is higher, so every list that numbers its
@@ -616,11 +616,17 @@ asks once. The answer applies: `playing` starts the bar's clock at `positionMs` 
 track, and an ended bar stays ended. A focus change while the question is out drops its answer (the bar goes back to
 how focus left it). Only a change of focus asks: not the start of the app, never a timer. The synced track plays on in
 the playlist of hers Spotify plays it from (`playlist`: its `playlistId`, so play after the end plays in it again), and
-the bar shows "from <name>" under the artist line: a link to `/set/<id>?select=<source>:<reference>`. The set page
+the bar shows "from <name>" under the artist line: a link to `/set/<id>?select=<source>:<reference>` (without `select`
+for an episode or a local file, which has no reference). The set page
 (`SetStore.open(id, select)`, `selectReference`) selects the first position of that track once the playlist is there,
 then drops `select` from the URL; nothing opens on its own. Another playlist than the open one gets a new set screen
 (`ParamsRouteReuseStrategy`: Angular would keep the screen and only change its `playlistId`); on the open one the page
-stays and only selects.
+stays and only selects. A track that is not in her library (`track.inLibrary: false`: `SourceTrack` in the web,
+`PlayTrack` a union on `inLibrary`) shows Spotify's title and artists and "Not in your library" in place of key and
+BPM; play, pause, ±10 and the progress work, a BPM correction does not touch it, and nothing in the set screen takes it
+as a candidate or for labels (the bar's track never feeds those). An episode or a local file has no reference: once
+stopped or ended its play button is disabled (`PlayerStore.canToggle`), and a `no_active_device` refusal comes without
+the "Open … in Spotify" link.
 
 ```mermaid
 sequenceDiagram
@@ -637,6 +643,7 @@ sequenceDiagram
     Player-->>Api: NowPlaying in source terms, or null
     Api->>Lib: byReference(user, source, id) of the track and of the context's playlist
     Lib-->>Api: her view of the track and her playlist's id and name, each null when not hers
+    Note over Api: a track not in her library: Spotify's title, artists, duration (inLibrary false)
     Api->>Api: log player.synced
     Api-->>Bar: state, positionMs, track, playlist (device: null)
     Bar->>Bar: playing or paused at positionMs, the local clock counts on
@@ -647,7 +654,8 @@ playing or paused) in its own cache pool, `fake_player.cache` (`doctrine_dbal`, 
 and the `worker`, where the demo's nightly reset runs), because previews and the demo ask it across requests; its
 position counts on with Symfony's clock, and `resume` plays on from where it paused. It is stored as a plain array with a version, as it outlives deploys: an
 entry of another version reads as nothing played. It knows only the
-reference, so title, artists and duration come from the library; at or past the track's duration the controller
+reference, so title, artists and duration come from the library (on fakes every track Flowkey plays is in her library;
+a reference she does not have answers `inLibrary: false` with an empty title and duration 0); at or past the track's duration the controller
 answers `nothing`, so the fake stops at the end of the track (Spotify would go on with the next). The demo's reset
 clears the pool (`DemoReset`, `FakePlayer::forgetAll`).
 

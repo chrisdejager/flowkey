@@ -2,7 +2,7 @@ import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } f
 import { FlowkeyApi } from '../api/flowkey-api';
 import { errorCodeOf, requestIdOf } from '../api/request-id';
 import { retryAtOf } from '../api/source-busy';
-import { BpmFactor, PlayTrack, PlayerSnapshot, SyncReason } from '../api/types';
+import { BpmFactor, PlayTrack, PlayableTrack, PlayerSnapshot, SyncReason } from '../api/types';
 import { FocusService } from './focus.service';
 import { clampMs, elapsedMs } from './player-clock';
 
@@ -66,6 +66,18 @@ export class PlayerStore {
   readonly error = this.errorState.asReadonly();
   /** The length of the track in the bar; what the clock stops at. */
   private readonly durationMs = signal(0);
+  /**
+   * Whether the main button can act: pause what plays, resume what is paused, start a stopped or ended track again by
+   * its reference. Not while frozen or checking, and not for a stopped or ended episode or local file (no reference).
+   */
+  readonly canToggle = computed(() => {
+    const track = this.trackState();
+    const state = this.stateState();
+    if (track === null || state === 'frozen' || state === 'checking') {
+      return false;
+    }
+    return state === 'playing' || state === 'paused' || track.reference !== null;
+  });
   readonly positionMs = computed(() =>
     this.stateState() === 'playing' ? elapsedMs(this.offsetMs(), this.startedAt(), this.now(), this.durationMs()) : this.offsetMs(),
   );
@@ -93,7 +105,7 @@ export class PlayerStore {
    * Plays a track from a position (0 when it starts), as part of its playlist when it has one. A refused command leaves
    * the bar as it was.
    */
-  async play(track: PlayTrack, atMs = 0): Promise<void> {
+  async play(track: PlayableTrack, atMs = 0): Promise<void> {
     const startedAt = Date.now();
     const inPlaylist = track.playlistId === undefined ? {} : { playlistId: track.playlistId };
     await this.command(track, () => this.api.play({ source: track.source, reference: track.reference, positionMs: atMs, ...inPlaylist }), () => {
@@ -105,11 +117,11 @@ export class PlayerStore {
 
   /**
    * Her BPM correction of a recording: when the bar shows that recording, it shows the corrected BPM at once (the
-   * provider's BPM is the one shown divided by its old factor).
+   * provider's BPM is the one shown divided by its old factor). A track not in her library has no recording of hers.
    */
   bpmCorrected(recordingId: string, factor: BpmFactor): void {
     const track = this.trackState();
-    if (track?.recordingId === recordingId && track.bpm !== null) {
+    if (track?.inLibrary === true && track.recordingId === recordingId && track.bpm !== null) {
       this.trackState.set({ ...track, bpm: (track.bpm / track.bpmFactor) * factor, bpmFactor: factor });
     }
   }
@@ -157,7 +169,7 @@ export class PlayerStore {
   /**
    * The play/pause button: pause what plays; resume what is paused, so Spotify goes on in its own context and queue
    * (also an album, or a playlist Flowkey does not know); play the current track from the start when it is stopped
-   * (a stopped bar is always at 0:00) or ended.
+   * (a stopped bar is always at 0:00) or ended, unless it has no reference to play it by (an episode, a local file).
    */
   async toggle(): Promise<void> {
     const track = this.trackState();
@@ -169,7 +181,7 @@ export class PlayerStore {
       await this.pause();
     } else if (state === 'paused') {
       await this.resume(track);
-    } else {
+    } else if (track.reference !== null) {
       await this.play(track);
     }
   }

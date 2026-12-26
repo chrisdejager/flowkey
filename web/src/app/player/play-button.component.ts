@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
-import { PlayTrack } from '../api/types';
+import { LibraryTrack } from '../api/types';
 import { PlayerStore } from './player.store';
 
 /**
- * The round play button of a track in a list: starts it from 0:00 in her Spotify, as part of the row's playlist when the
+ * The round play button of a track of her library in a list: starts it from 0:00 in her Spotify, as part of the row's playlist when the
  * list is one (`playlistId`). Sits beside the row's own button, never inside it.
  */
 @Component({
@@ -21,13 +21,13 @@ import { PlayerStore } from './player.store';
 export class PlayButtonComponent {
   protected readonly player = inject(PlayerStore);
 
-  readonly track = input.required<PlayTrack>();
+  readonly track = input.required<LibraryTrack>();
   /** The playlist the row belongs to (the source playlist or an opened one); none for a suggestion. */
   readonly playlistId = input<string>();
   /** Emits when she presses the button, so a list can do more than play (make the track the candidate). */
   readonly played = output<void>();
 
   protected play(): void {
-    void this.player.play({ ...this.track(), playlistId: this.playlistId() });
+    void this.player.play({ ...this.track(), inLibrary: true, playlistId: this.playlistId() });
   }
 }

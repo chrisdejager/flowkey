@@ -88,7 +88,7 @@ describe('SetStore, BPM correction', () => {
   it('keeps the bar in step: the track that plays shows its corrected BPM', async () => {
     await opened();
     const player = TestBed.inject(PlayerStore);
-    const playing = player.play(half);
+    const playing = player.play({ ...half, inLibrary: true });
     http.expectOne('/api/commands/play').flush(null, { status: 204, statusText: 'No Content' });
     await playing;
 

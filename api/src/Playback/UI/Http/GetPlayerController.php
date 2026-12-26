@@ -7,7 +7,6 @@ namespace App\Playback\UI\Http;
 use App\Library\Application\Port\CurrentUser;
 use App\Library\Application\Query\LibraryTrackQuery;
 use App\Library\Application\Query\PlaylistsQuery;
-use App\Library\Application\Query\PlaylistSummary;
 use App\Playback\Application\Query\GetPlayerHandler;
 use App\Playback\Domain\NowPlaying;
 use App\Shared\UI\InvalidQuery;
@@ -18,8 +17,9 @@ use Symfony\Component\Routing\Attribute\Route;
 
 /**
  * What her player plays (PlayerView), asked at her moment: `reason` is focus or track_end, anything else answers 400
- * invalid_query. Playback answers in source terms; her view of the track and the playlist of hers it plays in come from
- * Library here, as PlayController looks up a playlist. One `player.synced` line per question, for the success metric: how often the bar asks and what
+ * invalid_query. Playback answers in source terms; her view of the track (when it is in her library) and the playlist
+ * of hers it plays in (asked only when something plays for the bar) come from Library here, as PlayController looks up
+ * a playlist. One `player.synced` line per question, for the success metric: how often the bar asks and what
  * Spotify played (its state and context as Spotify reports them, whatever the bar is answered).
  */
 #[Route('/api/player', name: 'player', methods: ['GET'])]
@@ -48,15 +48,10 @@ final readonly class GetPlayerController
             'device_kind' => null,
         ]);
 
-        return new JsonResponse(PlayerView::of($now, $track, null === $track ? null : $this->playlist($now)));
-    }
-
-    /** The playlist of hers it plays in, asked only for a track of hers (else nothing plays); null without a playlist context. */
-    private function playlist(?NowPlaying $now): ?PlaylistSummary
-    {
+        $view = PlayerView::of($now, $track);
         $in = $now?->in;
 
-        return null === $in ? null : $this->playlists->byReference($this->user->id(), $in->source, $in->externalId);
+        return new JsonResponse(null === $in || !$view->plays() ? $view : $view->from($this->playlists->byReference($this->user->id(), $in->source, $in->externalId)));
     }
 
     /** Where Spotify plays it from, for the log: a playlist, another context (an album, her Liked songs), or none. */

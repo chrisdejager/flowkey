@@ -498,7 +498,7 @@ describe('App', () => {
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('app-player-bar footer')).toBeNull();
 
-    void TestBed.inject(PlayerStore).play({ recordingId: 'rec-d', title: 'Track D', artists: ['Mika Holm'], key: null, bpm: null, bpmFactor: 1, durationMs: 200_000, source: 'fake', reference: 'ref-d' });
+    void TestBed.inject(PlayerStore).play({ recordingId: 'rec-d', title: 'Track D', artists: ['Mika Holm'], key: null, bpm: null, bpmFactor: 1, durationMs: 200_000, source: 'fake', reference: 'ref-d', inLibrary: true });
     http.expectOne('/api/commands/play').flush(null, { status: 204, statusText: 'No Content' });
     await new Promise((resolve) => setTimeout(resolve));
     await fixture.whenStable();

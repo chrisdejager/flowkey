@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { PlayTrack, PlayerSnapshot, SyncedTrack } from '../api/types';
+import { PlayableTrack, PlayerSnapshot, SyncedTrack } from '../api/types';
 import { PlayerStore } from './player.store';
 
 /** The player bar's state on a fake clock: vi fake timers move Date.now and the 250 ms tick together. */
@@ -9,8 +9,8 @@ describe('PlayerStore', () => {
   let store: PlayerStore;
   let http: HttpTestingController;
 
-  const trackD: PlayTrack = { recordingId: 'rec-d', title: 'Track D', artists: ['Mika Holm'], key: '8A', bpm: 112, bpmFactor: 1, durationMs: 200_000, source: 'fake', reference: 'ref-d' };
-  const trackE: PlayTrack = { ...trackD, title: 'Track E', reference: 'ref-e', durationMs: 100_000 };
+  const trackD: PlayableTrack = { recordingId: 'rec-d', title: 'Track D', artists: ['Mika Holm'], key: '8A', bpm: 112, bpmFactor: 1, durationMs: 200_000, source: 'fake', reference: 'ref-d', inLibrary: true };
+  const trackE: PlayableTrack = { ...trackD, title: 'Track E', reference: 'ref-e', durationMs: 100_000 };
 
   beforeEach(() => {
     vi.useFakeTimers();
@@ -26,7 +26,7 @@ describe('PlayerStore', () => {
   });
 
   /** Plays with the API answering 204. */
-  async function playing(track: PlayTrack = trackD, atMs = 0): Promise<void> {
+  async function playing(track: PlayableTrack = trackD, atMs = 0): Promise<void> {
     const playing = store.play(track, atMs);
     http.expectOne({ method: 'POST', url: '/api/commands/play' }).flush(null, { status: 204, statusText: 'No Content' });
     await playing;
@@ -79,7 +79,7 @@ describe('PlayerStore', () => {
 
   describe('play', () => {
     it('plays a track of a playlist in that playlist', async () => {
-      const inPlaylist: PlayTrack = { ...trackD, playlistId: 'p-1' };
+      const inPlaylist: PlayableTrack = { ...trackD, playlistId: 'p-1' };
       await answered(store.play(inPlaylist, 30_000), '/api/commands/play', { source: 'fake', reference: 'ref-d', positionMs: 30_000, playlistId: 'p-1' });
       expect(store.track()).toEqual(inPlaylist);
     });
@@ -378,6 +378,7 @@ describe('PlayerStore', () => {
       focus();
       await spotifyAnswers(nothing);
       expect(store.state()).toBe('stopped');
+      expect(store.canToggle()).toBe(true);
 
       await answered(store.toggle(), '/api/commands/play', { source: 'fake', reference: 'ref-d', positionMs: 0, playlistId: 'p-1' });
 
@@ -385,6 +386,7 @@ describe('PlayerStore', () => {
     });
 
     it('toggle does nothing without a track', async () => {
+      expect(store.canToggle()).toBe(false);
       await store.toggle();
       http.verify();
       expect(store.error()).toBeNull();
@@ -394,6 +396,7 @@ describe('PlayerStore', () => {
     it('toggle does nothing while frozen', async () => {
       await playing();
       blur();
+      expect(store.canToggle()).toBe(false);
       await store.toggle();
       http.verify();
       expect(store.state()).toBe('frozen');
@@ -404,6 +407,7 @@ describe('PlayerStore', () => {
       blur();
       focus();
       const request = question();
+      expect(store.canToggle()).toBe(false);
 
       await store.toggle();
 
@@ -417,6 +421,7 @@ describe('PlayerStore', () => {
       blur();
       focus();
       await spotifyAnswers(snapshot('paused', 84_000));
+      expect(store.canToggle()).toBe(true);
 
       await answered(store.toggle(), '/api/commands/resume', {});
 
@@ -847,6 +852,85 @@ describe('PlayerStore', () => {
       await spotifyAnswers(nothing);
       await playing(trackE);
       expect(store.state()).toBe('playing');
+    });
+  });
+
+  describe('a track not in her library', () => {
+    const sundayBells: SyncedTrack = { title: 'Sunday Bells', artists: ['Ama Lindqvist'], durationMs: 305_000, source: 'fake', reference: 'ref-s', inLibrary: false };
+    const episode: SyncedTrack = { title: 'Morning talk', artists: ['Dance Radio'], durationMs: 1_800_000, source: null, reference: null, inLibrary: false };
+    const plays = (track: SyncedTrack, state: 'playing' | 'paused' = 'playing'): PlayerSnapshot => ({ state, positionMs: 48_000, track, playlist: null, device: null });
+
+    /** Focus goes and comes back, and Spotify answers. */
+    async function synced(answer: PlayerSnapshot): Promise<void> {
+      blur();
+      focus();
+      await spotifyAnswers(answer);
+    }
+
+    it('plays what Spotify plays as Spotify names it, at its position, counting on', async () => {
+      await synced(plays(sundayBells));
+
+      expect(store.track()).toEqual(sundayBells);
+      expect(store.state()).toBe('playing');
+      expect(store.canToggle()).toBe(true);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(store.positionMs()).toBe(49_000);
+    });
+
+    it('plays it again by its reference once it stopped', async () => {
+      await synced(plays(sundayBells));
+      await synced(nothing);
+      expect(store.state()).toBe('stopped');
+      expect(store.canToggle()).toBe(true);
+
+      await answered(store.toggle(), '/api/commands/play', { source: 'fake', reference: 'ref-s', positionMs: 0 });
+
+      expect(store.state()).toBe('playing');
+      expect(store.track()).toEqual(sundayBells);
+    });
+
+    it('pauses and resumes an episode or a local file', async () => {
+      await synced(plays(episode));
+      expect(store.canToggle()).toBe(true);
+
+      await answered(store.toggle(), '/api/commands/pause', {});
+      expect(store.state()).toBe('paused');
+      expect(store.canToggle()).toBe(true);
+
+      await answered(store.toggle(), '/api/commands/resume', {});
+      expect(store.state()).toBe('playing');
+    });
+
+    it('cannot start an episode or a local file again once it stopped: it has no reference', async () => {
+      await synced(plays(episode, 'paused'));
+      await synced(nothing);
+      expect(store.state()).toBe('stopped');
+      expect(store.canToggle()).toBe(false);
+
+      await store.toggle();
+
+      http.verify();
+      expect(store.state()).toBe('stopped');
+    });
+
+    it('cannot start an episode or a local file again once it ended', async () => {
+      await synced(plays({ ...episode, durationMs: 50_000 }));
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(store.state()).toBe('ended');
+      expect(store.canToggle()).toBe(false);
+
+      await store.toggle();
+
+      http.verify();
+      expect(store.state()).toBe('ended');
+    });
+
+    it('leaves it alone at a BPM correction: it has no recording of hers', async () => {
+      await synced(plays(sundayBells));
+
+      store.bpmCorrected('rec-c', 2);
+
+      expect(store.track()).toEqual(sundayBells);
     });
   });
 

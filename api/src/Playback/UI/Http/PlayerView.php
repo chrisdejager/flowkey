@@ -10,33 +10,55 @@ use App\Playback\Domain\NowPlaying;
 
 /**
  * GET /api/player: what her player plays, `playing` or `paused` at `positionMs`, and the playlist of hers it plays
- * from (null when it plays from anything else), or `nothing` (positionMs 0, no track, no playlist). For now a track of
- * her library only, and not the device it plays on (always null).
+ * from (null when it plays from anything else), or `nothing` (positionMs 0, no track, no playlist). The track is hers as
+ * she sees it in her lists, or, not in her library (also an episode or a local file), as the source names it. Not yet
+ * the device it plays on (always null).
  */
 final readonly class PlayerView
 {
     private function __construct(
         public string $state,
         public int $positionMs,
-        public ?PlayerTrackView $track,
-        public ?PlayerPlaylistView $playlist,
+        public PlayerTrackView|PlayerSourceTrackView|null $track,
+        public ?PlayerPlaylistView $playlist = null,
         public null $device = null,
     ) {
     }
 
     /**
-     * Nothing plays when the player plays nothing, an item that is no track of hers ($track null), or a position at
-     * or past the track's end: Spotify never answers that, the fake player does at the end of a track (it does not know
-     * what comes next), so the fake stops there. $playlist: the one of hers it plays in, as Library found it.
+     * Nothing plays when the player plays nothing, or at or past the end of the track's duration: Spotify never answers
+     * that, the fake player does at the end of a track (it does not know what comes next), so the fake stops there. A
+     * duration of 0 (the source did not say) has no end to judge. $hers: her view of the track, null when it is not in
+     * her library.
      */
-    public static function of(?NowPlaying $now, ?LibraryTrack $track, ?PlaylistSummary $playlist): self
+    public static function of(?NowPlaying $now, ?LibraryTrack $hers): self
     {
-        $reference = $now?->item->track;
-        if (null === $now || null === $reference || null === $track || $now->at->value >= $track->durationMs) {
-            return new self('nothing', 0, null, null);
+        if (null === $now) {
+            return self::nothing();
+        }
+        $reference = $now->item->track;
+        $track = null === $reference || null === $hers ? PlayerSourceTrackView::of($now->item) : PlayerTrackView::ofHers($reference, $hers);
+        if (0 < $track->durationMs && $now->at->value >= $track->durationMs) {
+            return self::nothing();
         }
 
-        return new self($now->playing ? 'playing' : 'paused', $now->at->value, PlayerTrackView::ofHers($reference, $track),
-            null === $playlist ? null : PlayerPlaylistView::of($playlist));
+        return new self($now->playing ? 'playing' : 'paused', $now->at->value, $track);
+    }
+
+    /** Whether something plays for the bar: only then does it play from a playlist. */
+    public function plays(): bool
+    {
+        return null !== $this->track;
+    }
+
+    /** The same, from the playlist of hers it plays in, as Library found it (null: none of hers). */
+    public function from(?PlaylistSummary $playlist): self
+    {
+        return new self($this->state, $this->positionMs, $this->track, null === $playlist ? null : PlayerPlaylistView::of($playlist));
+    }
+
+    private static function nothing(): self
+    {
+        return new self('nothing', 0, null);
     }
 }
