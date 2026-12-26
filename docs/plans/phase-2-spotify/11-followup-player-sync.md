@@ -37,7 +37,6 @@ Mockup: [mockups/player-sync.html](mockups/player-sync.html) (six states of the 
    today's ended bar ("Played to its end", the restart button).
 7. **Unchanged**: while the window has no focus the bar is grey and frozen, as today; every command the bar sends to
    Spotify is as today; the progress still counts on the bar's own clock between questions.
-
 8. **The device it plays on**, in the bar: its kind (computer, phone, speaker) and name, from the same question as the
    track. Clicking it asks Spotify once for her devices and lists them, the one it plays on checked; a device that
    takes no commands (some TVs and speakers) is greyed, "takes no commands". Choosing one moves the music there,
@@ -70,5 +69,9 @@ session and how often the bar's track was out of date are counted.
 The player bar gains: the "from <playlist>" link (`--accent`, `.sub`, under the artist line, underlined on hover and
 focus); "Not in your library" in the artist line in place of key · BPM; the states "Paused" and "Checking Spotify…" on
 the right, the latter with the frozen look (grey, controls disabled). The device button, its list and the volume
-slider: option A or B of [mockups/player-devices.html](mockups/player-devices.html), Chris picks (A: device name and
-slider always in the bar; B: two icon buttons with a popup each).
+slider: option B of [mockups/player-devices.html](mockups/player-devices.html) (Chris, 2026-12-26): two icon buttons
+on the right of the bar, each a `.btn.icon`. The device button shows the kind of device it plays on, labelled and
+titled "Play on: <name>", and opens the device list (as A2 in the mockup: "Play on", kind and name per device, the
+active one checked in `--accent`, a device that takes no commands greyed). The speaker button, labelled "Volume <n>%",
+opens a vertical slider with the number under it; greyed and disabled on a device that sets its own volume. Not
+chosen: A, the device name and slider always in the bar (more room than a narrow window has).
