@@ -42,7 +42,7 @@ Left, in Chris's order (2026-12-19):
    volume slider, option B (icon buttons with popups; `docs/design.md`, the player bar). Gate 2 (architecture):
    APPROVED 2026-12-26 (Chris). Gate 3 (program design): APPROVED 2026-12-26
    (Chris). Gate 4 (slice plan P1–P7, the section *Slices* in the plan doc): APPROVED 2026-12-26 (Chris), built in
-   autopilot, one slice after another on one branch (checklist below). P1–P4 done; **next: P5**.
+   autopilot, one slice after another on one branch (checklist below). P1–P5 done; **next: P6**.
 6. **Later**: Sentry (SaaS, EU) for errors in Symfony and Angular with the request id.
 
 Work goes in one git worktree on a local branch (`docs/debugging.md`, *A slice in a git worktree*); the orchestrator
@@ -96,7 +96,7 @@ Plan [11-followup-player-sync.md](11-followup-player-sync.md), approved 2026-12-
 - [x] P2. Play goes on where Spotify paused — [log](slices/p2-resume.md)
 - [x] P3. The playlist it plays from — [log](slices/p3-playlist-context.md)
 - [x] P4. A track not in her library — [log](slices/p4-not-in-library.md)
-- [ ] P5. The end of a track
+- [x] P5. The end of a track — [log](slices/p5-track-end.md)
 - [ ] P6. The device it plays on
 - [ ] P7. Volume
 
@@ -202,6 +202,11 @@ Plan [11-followup-player-sync.md](11-followup-player-sync.md), approved 2026-12-
   on pull requests once the repository is public (O4).
 
 ## Assumptions and open questions
+- Assumption (orchestrator, P5 review, 2026-12-26, reversible): at the end of a track, when Spotify still names the
+  same track with at most 5 s left, the bar asks **once more** after that time plus 1 s (Gate 3 *Least confident* 5,
+  built bounded); with more than 5 s left it plays on at Spotify's position. Why: after a play from Flowkey the bar's
+  clock runs ahead of Spotify by the round trip, so the first question usually still finds the old track. AGENTS.md's
+  rule says so. Cost to change: one store rule and its tests ([P5 log](slices/p5-track-end.md)).
 - Assumption (orchestrator, F5 review, 2026-12-19, reversible): a read waiting for its daily budget goes on once the
   window has room for `SPOTIFY_READ_RESUME_MARGIN` (50) calls, not at the first call that leaves it; and a paged list a
   read started (items, Liked songs) finishes past the ceiling, only its first page is checked. Why: room coming back a
