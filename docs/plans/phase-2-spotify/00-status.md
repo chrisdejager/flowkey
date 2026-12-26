@@ -41,7 +41,8 @@ Left, in Chris's order (2026-12-19):
    (product, mockups `player-sync.html`, `player-devices.html`): APPROVED 2026-12-26 (Chris), with the device choice and a
    volume slider, option B (icon buttons with popups; `docs/design.md`, the player bar). Gate 2 (architecture):
    APPROVED 2026-12-26 (Chris). Gate 3 (program design): APPROVED 2026-12-26
-   (Chris). **Next: Gate 4**, the slice plan (a section *Slices* in the plan doc), then the build mode.
+   (Chris). Gate 4 (slice plan P1–P7, the section *Slices* in the plan doc): written 2026-12-26, **waiting for Chris's
+   approval** and the build mode.
 6. **Later**: Sentry (SaaS, EU) for errors in Symfony and Angular with the request id.
 
 Work goes in one git worktree on a local branch (`docs/debugging.md`, *A slice in a git worktree*); the orchestrator

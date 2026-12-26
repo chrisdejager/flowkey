@@ -334,3 +334,42 @@ class PlayerStore {
 5. **No wait at the end of a track**: `track_end` asks the moment the bar's clock reaches the duration; Spotify may
    still report the old track for a second. Proposal if it shows: ask once more 2 s later if the answer is the same
    track at its end (still at her moment, no polling).
+
+## Slices
+
+Every slice ends with its tests and quality gates green and something she can try on a preview (fakes). P2–P7 all
+touch `player.store.ts` and the player bar, so they are built one after another, in this order, even where they do not
+depend on each other.
+
+- **P1. Back in Flowkey, the bar shows what plays** (walking skeleton and happy path; depends on: none). `GET
+  /api/player?reason=focus` end to end: `Player::now()` with `NowPlaying` and `PlayingItem` in both adapters
+  (`SpotifyPlayer` on `GET me/player`, `SpotifyApi::get()` answering `[]` for a 204; `FakePlayer` keeping its state in
+  `cache.app` with the clock), `LibraryTrackQuery::byReference`, `GetPlayerController` with the rule "at or past the
+  duration: nothing plays", the `player.synced` log line, the demo reset clearing the fake player's keys. Web: focus
+  back is `sync('focus')`, "Checking Spotify…", then playing or paused at Spotify's position, or today's stopped bar
+  (nothing, an error, an ended bar stays ended). A track of her library only; `track` without `inLibrary: false` yet,
+  `playlist` and `device` always `null`. AGENTS.md's rule rewritten (*Architecture*, *The rule it changes*);
+  `docs/architecture.md` gets the flow. Behat "Back from Spotify, the bar shows what plays"; the e2e flow "play, lose
+  focus, get it back" changes as in the test plan.
+- **P2. Play goes on where Spotify paused** (depends on: P1). `POST /api/commands/resume` (`Player::resume()`, both
+  adapters); play on a paused bar sends `resume`, on a stopped or ended bar `play` with the track and position as
+  today.
+- **P3. The playlist it plays from** (depends on: P1). `PlaylistsQuery::byReference`; `playlist` in the snapshot,
+  `null` for another user's playlist, Liked songs, an album or an unknown playlist; "from <playlist>" under the title;
+  the link `/set/<id>?select=<source>:<reference>` and `SetStore.open(id, select?)` selecting the first occurrence,
+  then dropping the parameter.
+- **P4. A track not in her library** (depends on: P1). `inLibrary: false` with Spotify's title, artists and duration,
+  episodes and local files included (no reference); `PlayTrack` with optional recording fields; "Not in your library"
+  instead of key and BPM; no candidate, no labels; play disabled on a stopped bar without a reference.
+- **P5. The end of a track** (depends on: P1, P4 for a next track outside her library). At the duration the bar ends
+  and calls `sync('track_end')` once; playing on with another track replaces the bar's track, anything else leaves it
+  ended. Still no request on a timer (the store test says so).
+- **P6. The device it plays on** (depends on: P1). `device` in the snapshot (`Device`, `DeviceKind`),
+  `GET /api/player/devices`, `POST /api/commands/play-on` with `UnknownDevice` 404; the fake's three devices;
+  `device-menu.component` (the list after one request, greyed "takes no commands", the no-device text, choosing one).
+  Behat "Play on another device"; the e2e flow choosing "Fake phone" (without the volume check, which P7 adds).
+- **P7. Volume** (depends on: P6). `VolumePercent`, `POST /api/commands/set-volume` with `VolumeNotAllowed` 409 and
+  400 out of range; `volume-popup.component` sending on release, disabled with "This device sets its own volume"; the
+  e2e flow checks the disabled volume button on "Fake phone".
+
+Each slice's log goes in `slices/p<N>-<name>.md`; `00-status.md` gets the checklist on approval.
