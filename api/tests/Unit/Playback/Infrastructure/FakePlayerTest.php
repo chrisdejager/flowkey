@@ -50,15 +50,17 @@ final class FakePlayerTest extends TestCase
         $player->play(new TrackReference('fake', 't1'), new PositionMs(0));
         $player->seek(new PositionMs(80000));
         $player->pause();
+        $player->resume();
         $player->play(new TrackReference('fake', 't2'), new PositionMs(0), new PlaylistContext('fake', 'flowing_2025'));
 
         self::assertSame([
             ['fake_player.play', ['source' => 'fake', 'reference' => 't1', 'position_ms' => 0, 'playlist' => null]],
             ['fake_player.seek', ['position_ms' => 80000]],
             ['fake_player.pause', []],
+            ['fake_player.resume', []],
             ['fake_player.play', ['source' => 'fake', 'reference' => 't2', 'position_ms' => 0, 'playlist' => 'flowing_2025']],
         ], $this->logged());
-        self::assertSame(['play', 'seek', 'pause', 'play'], $player->commands());
+        self::assertSame(['play', 'seek', 'pause', 'resume', 'play'], $player->commands());
         self::assertEquals(new PlaylistContext('fake', 'flowing_2025'), $player->playedIn());
     }
 
@@ -71,6 +73,7 @@ final class FakePlayerTest extends TestCase
             static fn () => $player->play(new TrackReference('fake', 't1'), new PositionMs(0)),
             static fn () => $player->pause(),
             static fn () => $player->seek(new PositionMs(1)),
+            static fn () => $player->resume(),
         ] as $command) {
             try {
                 $command();
@@ -81,7 +84,8 @@ final class FakePlayerTest extends TestCase
 
         self::assertSame([['fake_player.refused', ['command' => 'play', 'reason' => 'no_active_device']],
             ['fake_player.refused', ['command' => 'pause', 'reason' => 'no_active_device']],
-            ['fake_player.refused', ['command' => 'seek', 'reason' => 'no_active_device']]], $this->logged());
+            ['fake_player.refused', ['command' => 'seek', 'reason' => 'no_active_device']],
+            ['fake_player.refused', ['command' => 'resume', 'reason' => 'no_active_device']]], $this->logged());
         self::assertSame([], $player->commands(), 'a refused command was not played');
     }
 
@@ -142,11 +146,42 @@ final class FakePlayerTest extends TestCase
     }
 
     #[Test]
-    public function pause_and_seek_before_anything_played_keep_nothing_playing(): void
+    public function resumed_it_plays_on_from_where_it_paused_in_the_same_playlist(): void
+    {
+        $player = $this->player(true);
+        $player->play(new TrackReference('fake', 't1'), new PositionMs(30000), new PlaylistContext('fake', 'flowing_2025'));
+        $this->clock->sleep(10);
+        $player->pause();
+        $this->clock->sleep(60);
+
+        $player->resume();
+        $this->clock->sleep(5);
+
+        self::assertEquals(new NowPlaying(new PlayingItem(new TrackReference('fake', 't1'), '', [], 0), new PositionMs(45000), true, new PlaylistContext('fake', 'flowing_2025')),
+            $this->player(true)->now());
+    }
+
+    #[Test]
+    public function resumed_while_playing_it_plays_on_without_a_jump(): void
+    {
+        $player = $this->player(true);
+        $player->play(new TrackReference('fake', 't1'), new PositionMs(0));
+        $this->clock->sleep(10);
+
+        $player->resume();
+        $this->clock->sleep(5);
+
+        self::assertEquals(new PositionMs(15000), $player->now()?->at);
+        self::assertTrue($player->now()?->playing);
+    }
+
+    #[Test]
+    public function pause_seek_and_resume_before_anything_played_keep_nothing_playing(): void
     {
         $player = $this->player(true);
         $player->pause();
         $player->seek(new PositionMs(1));
+        $player->resume();
 
         self::assertNull($player->now());
     }

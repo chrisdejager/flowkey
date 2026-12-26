@@ -128,6 +128,13 @@ export class PlayerStore {
     });
   }
 
+  /** Plays on from where the bar paused, counted from the moment the request was sent. Refused, it stays paused. */
+  private async resume(track: PlayTrack): Promise<void> {
+    const at = this.positionMs();
+    const startedAt = Date.now();
+    await this.command(track, () => this.api.resume(), () => this.begin(at, startedAt));
+  }
+
   /** Continues the current track from a position inside it, playing or paused. */
   async seek(toMs: number): Promise<void> {
     const track = this.current('playing', 'paused');
@@ -148,8 +155,9 @@ export class PlayerStore {
   }
 
   /**
-   * The play/pause button: pause what plays, play the current track from where the bar is when it is paused or stopped,
-   * and from the start when it ended.
+   * The play/pause button: pause what plays; resume what is paused, so Spotify goes on in its own context and queue
+   * (also an album, or a playlist Flowkey does not know); play the current track from the start when it is stopped
+   * (a stopped bar is always at 0:00) or ended.
    */
   async toggle(): Promise<void> {
     const track = this.trackState();
@@ -157,7 +165,13 @@ export class PlayerStore {
     if (track === null || state === 'frozen' || state === 'checking') {
       return;
     }
-    await (state === 'playing' ? this.pause() : this.play(track, state === 'ended' ? 0 : this.positionMs()));
+    if (state === 'playing') {
+      await this.pause();
+    } else if (state === 'paused') {
+      await this.resume(track);
+    } else {
+      await this.play(track);
+    }
   }
 
   /**

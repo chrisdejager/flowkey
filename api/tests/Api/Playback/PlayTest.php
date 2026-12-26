@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace App\Tests\Api\Playback;
 
 use App\Playback\Domain\PlaylistContext;
+use App\Playback\Domain\TrackReference;
 use App\Playback\Infrastructure\Fake\FakePlayer;
 use App\Tests\Api\ApiTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
-/** POST /api/commands/play, pause and seek on the fake player. */
+/** POST /api/commands/play, pause, seek and resume on the fake player. */
 final class PlayTest extends ApiTestCase
 {
     protected function setUp(): void
@@ -53,14 +54,31 @@ final class PlayTest extends ApiTestCase
     }
 
     #[Test]
-    public function pause_and_seek_answer_204(): void
+    public function pause_seek_and_resume_answer_204(): void
     {
         $this->post('seek', ['positionMs' => 90000]);
         self::assertResponseStatusCodeSame(204);
         $this->post('pause', []);
         self::assertResponseStatusCodeSame(204);
+        $this->post('resume', []);
+        self::assertResponseStatusCodeSame(204);
+        self::assertSame('', $this->client->getResponse()->getContent());
 
-        self::assertSame(['seek', 'pause'], $this->service(FakePlayer::class)->commands());
+        self::assertSame(['seek', 'pause', 'resume'], $this->service(FakePlayer::class)->commands());
+    }
+
+    #[Test]
+    public function resume_plays_on_from_where_it_paused(): void
+    {
+        $this->post('play', ['source' => 'fake', 'reference' => 'KcoOA5EFSjtqYbKw7wKboX', 'positionMs' => 30000]);
+        $this->post('pause', []);
+
+        $this->post('resume', []);
+
+        self::assertResponseStatusCodeSame(204);
+        $now = $this->service(FakePlayer::class)->now();
+        self::assertTrue($now?->playing);
+        self::assertEquals(new TrackReference('fake', 'KcoOA5EFSjtqYbKw7wKboX'), $now->item->track);
     }
 
     /** @param array<mixed> $body */
@@ -83,6 +101,7 @@ final class PlayTest extends ApiTestCase
         yield 'play' => ['play', ['source' => 'fake', 'reference' => 'x', 'positionMs' => 0]];
         yield 'pause' => ['pause', []];
         yield 'seek' => ['seek', ['positionMs' => 5]];
+        yield 'resume' => ['resume', []];
     }
 
     /** @param array<mixed> $body */

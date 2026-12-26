@@ -106,6 +106,16 @@ final class SpotifyPlayerTest extends TestCase
     }
 
     #[Test]
+    public function resume_sends_play_without_a_body_so_spotify_goes_on_in_its_own_context(): void
+    {
+        $player = $this->player([self::accepted()]);
+
+        $player->resume();
+
+        self::assertSame([['PUT https://api.spotify.com/v1/me/player/play', null]], $this->calls);
+    }
+
+    #[Test]
     public function seek_sends_the_position_in_the_query(): void
     {
         $player = $this->player([self::accepted()]);
@@ -116,11 +126,11 @@ final class SpotifyPlayerTest extends TestCase
     }
 
     #[Test]
-    public function pause_and_seek_without_an_active_device_are_no_active_device_without_waking_one(): void
+    public function pause_seek_and_resume_without_an_active_device_are_no_active_device_without_waking_one(): void
     {
-        $player = $this->player([self::noActiveDevice(), self::noActiveDevice()]);
+        $player = $this->player([self::noActiveDevice(), self::noActiveDevice(), self::noActiveDevice()]);
 
-        foreach ([static fn () => $player->pause(), static fn () => $player->seek(new PositionMs(1))] as $command) {
+        foreach ([static fn () => $player->pause(), static fn () => $player->seek(new PositionMs(1)), static fn () => $player->resume()] as $command) {
             try {
                 $command();
                 self::fail('NoActiveDevice expected');
@@ -128,7 +138,11 @@ final class SpotifyPlayerTest extends TestCase
             }
         }
 
-        self::assertSame([['PUT https://api.spotify.com/v1/me/player/pause', null], ['PUT https://api.spotify.com/v1/me/player/seek?position_ms=1', null]], $this->calls);
+        self::assertSame([
+            ['PUT https://api.spotify.com/v1/me/player/pause', null],
+            ['PUT https://api.spotify.com/v1/me/player/seek?position_ms=1', null],
+            ['PUT https://api.spotify.com/v1/me/player/play', null],
+        ], $this->calls);
     }
 
     #[Test]

@@ -41,7 +41,7 @@ sequenceDiagram
 - The fake adapters log every call at info (`fake_source.playlists` per page with `offset`, `count` and `total`, `fake_source.items`, `fake_source.liked_songs`,
   `fake_source.insert` and `fake_source.remove` with position, track and new snapshot, `fake_source.refused` with the reason,
   `fake_source.busy` when a test made it answer as a rate-limited Spotify;
-  `fake_player.play` with source, reference, position and the playlist it plays in (`null` on its own), `fake_player.pause`, `fake_player.seek`, `fake_player.refused`
+  `fake_player.play` with source, reference, position and the playlist it plays in (`null` on its own), `fake_player.pause`, `fake_player.seek`, `fake_player.resume`, `fake_player.refused`
   with the command when there is no active device), so a session's log shows what Spotify would have received.
   `docker compose logs php | grep fake_player` shows exactly the commands the player bar sent: none on blur or focus.
   On focus back the bar asks what plays: one `player.synced` line per question with what Spotify played (`reason`,

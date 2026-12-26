@@ -74,6 +74,10 @@ final class GetPlayerControllerTest extends TestCase
             {
             }
 
+            public function resume(): void
+            {
+            }
+
             public function now(): ?NowPlaying
             {
                 return $this->now;

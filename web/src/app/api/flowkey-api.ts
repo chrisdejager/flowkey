@@ -127,6 +127,11 @@ export class FlowkeyApi {
     await firstValueFrom(this.http.post('/api/commands/seek', command));
   }
 
+  /** Goes on where Spotify paused, in its own context and queue; 409 no_active_device as play. */
+  async resume(): Promise<void> {
+    await firstValueFrom(this.http.post('/api/commands/resume', {}));
+  }
+
   /** What Spotify plays now: asked once at her moment (focus back, the end of a track), never on a timer. */
   player(reason: SyncReason): Promise<PlayerSnapshot> {
     return firstValueFrom(this.http.get<PlayerSnapshot>('/api/player', { params: { reason } }));

@@ -189,9 +189,10 @@ flowchart LR
   its `uris`. On a refusal with Spotify's reason `NO_ACTIVE_DEVICE` (a `404`; also her Spotify app when it is open
   but has not played since it started) play asks `GET /me/player/devices` once and retries on the first device that
   is not restricted, with its `device_id`; none, or the same refusal again, is `NoActiveDevice` (`409
-  no_active_device`). Pause and seek do not retry. A `403` on pause means Spotify is paused already (she paused it
-  outside Flowkey), so pause counts as done. What plays is one `GET /me/player?additional_types=episode` (`now()`),
-  asked only when the player bar asks (`GET /api/player`): a `204` (nothing plays, no active device) or no `item` (an
+  no_active_device`). Resume is `PUT /me/player/play` without a body, so Spotify goes on in its own context and queue
+  (an album, a playlist Flowkey does not know). Pause, seek and resume do not retry. A `403` on pause means Spotify is
+  paused already (she paused it outside Flowkey), so pause counts as done. What plays is one `GET
+  /me/player?additional_types=episode` (`now()`), asked only when the player bar asks (`GET /api/player`): a `204` (nothing plays, no active device) or no `item` (an
   ad, a private session) is nothing; a track goes by its id, an episode or a local file without a reference; a
   `context` of type `playlist` is the `PlaylistContext`, any other none. `SpotifyApi::get` answers `[]` for an answer
   without a body. A `401` on any call refreshes her token once (`AccessTokens::refreshedAfter`,
@@ -215,7 +216,7 @@ flowchart LR
 | Context | Kind | Holds |
 | --- | --- | --- |
 | `Library` | core | Recordings, key/BPM, her playlists and Liked songs as indexed, labels, found on, matching, playlist changes, the index sync |
-| `Playback` | supporting | The remote control: play at a position, pause, seek; what plays, read only at her moments (focus back) |
+| `Playback` | supporting | The remote control: play at a position, pause, seek, resume; what plays, read only at her moments (focus back) |
 | `Account` | supporting | Users and their source account (source, external id, display name, tokens sealed at rest by `TokenCipher`), login (`LogIn`), a valid access token for the acting user (`AccessTokens`) and the security glue |
 | Source adapters | generic | One per music source behind `MusicSource`, `Player` and `IdentityProvider`, chosen by `FLOWKEY_SOURCE` (`SourceAdapters`): `Fake`, and `Spotify` (`App\Spotify`: music source, player and identity provider) |
 | Key/BPM providers | generic | Behind `AudioFeatureProvider`: `Fake` now, the provider chain in phase 3. Without a provider the fill step is skipped |
@@ -300,6 +301,7 @@ form cannot send JSON.
 | `POST /api/commands/correct-bpm` | `{recordingId, factor}`: her BPM correction (slice 14, spec US10), factor 0.5 or 2, 1 takes it away; idempotent. Items and suggestions carry `recordingId` and `bpmFactor`, their `bpm` corrected |
 | `POST /api/commands/play` | `{source, reference, positionMs, playlistId?}`: with `playlistId` (one of her playlists, else `404 unknown_playlist`) the track plays as part of that playlist, so the playlist and her transitions go on after it; without, on its own (a suggestion). `409 no_active_device` when there is none |
 | `POST /api/commands/pause` / `seek` | `{}` / `{positionMs}` |
+| `POST /api/commands/resume` | `{}`: goes on where her player paused, in Spotify's own context and queue (play on a paused bar). `409 no_active_device` when there is none, without the wake-up play does |
 | `GET /api/player?reason=focus\|track_end` | What her player plays: `{state: playing\|paused\|nothing, positionMs, track, playlist, device}`. `track` as she sees it in her lists (`source`, `reference`, `title`, `artists`, `durationMs`, `inLibrary`, `recordingId`, `key`, `bpm` corrected, `bpmFactor`); for now only a track of her library (`LibraryTrackQuery`: among her Liked songs or playlist items), anything else is `nothing`, as is a position at or past the track's end. `playlist` and `device` are `null` for now. `reason` only feeds the log line `player.synced`; another one answers `400 invalid_query`. Asked once when the window gets focus back, never on a timer (`GetPlayerController`, composing `Playback`'s `GetPlayerHandler` with `Library`'s `LibraryTrackQuery`) |
 
 Items are addressed by position, not by recording, because a playlist can hold the same track twice. That position is
@@ -581,8 +583,9 @@ read and the write is not seen, accepted for one DJ on her own set. A reload of 
 snapshot id and items only, not her whole list of playlists: its name and editable flag follow at the next library
 read.
 
-The player bar's state is the client's: after `play` it counts the progress itself and freezes on `blur` and
-`visibilitychange`. On focus it sends `refresh-source-playlist` and asks Spotify once what plays (`PlayerStore.sync`,
+The player bar's state is the client's: after `play` (or `resume`) it counts the progress itself and freezes on
+`blur` and `visibilitychange`. Play on a paused bar sends `resume`, so Spotify goes on in its own context; on a stopped
+or ended bar it sends `play` with the track from 0:00 (`PlayerStore.toggle`). On focus it sends `refresh-source-playlist` and asks Spotify once what plays (`PlayerStore.sync`,
 below); never on a timer. `refresh-source-playlist` answers `204` whether or not the playlist changed (`404 unknown_playlist`); the web then
 reads `GET /api/playlists/{id}` and changes nothing on screen when it is the version it shows: the same snapshot id,
 tracks, other entries and editable flag (`sameVersion` in `SetStore`; the snapshot id alone can be a minute old on Spotify).
@@ -636,7 +639,7 @@ sequenceDiagram
 `FakePlayer` keeps what it was told per user (`FakePlayerState`: the track, the playlist, where it was and when,
 playing or paused) in its own cache pool, `fake_player.cache` (`doctrine_dbal`, table `cache_items`, shared by `php`
 and the `worker`, where the demo's nightly reset runs), because previews and the demo ask it across requests; its
-position counts on with Symfony's clock. It is stored as a plain array with a version, as it outlives deploys: an
+position counts on with Symfony's clock, and `resume` plays on from where it paused. It is stored as a plain array with a version, as it outlives deploys: an
 entry of another version reads as nothing played. It knows only the
 reference, so title, artists and duration come from the library; at or past the track's duration the controller
 answers `nothing`, so the fake stops at the end of the track (Spotify would go on with the next). The demo's reset

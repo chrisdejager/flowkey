@@ -23,6 +23,11 @@ interface Player
 
     public function seek(PositionMs $to): void;
 
+    /**
+     * Go on where it paused, in the player's own context and queue: also an album, or a playlist Flowkey does not know.
+     */
+    public function resume(): void;
+
     /** What plays now, playing or paused; null when nothing plays or no device of hers is active. */
     public function now(): ?NowPlaying;
 }

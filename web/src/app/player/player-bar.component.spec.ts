@@ -159,7 +159,7 @@ describe('PlayerBarComponent', () => {
     http.verify();
   });
 
-  it('pauses with the pause button and plays on from there with the same button', async () => {
+  it('pauses with the pause button and resumes from there with the same button', async () => {
     await startTrack();
     await tickFor(12_000);
 
@@ -173,7 +173,7 @@ describe('PlayerBarComponent', () => {
     expect(text('.prog .time:first-child')).toBe('0:12');
 
     button('Play').click();
-    await answer('/api/commands/play', { source: 'fake', reference: 'ref d/1', positionMs: 12_000 });
+    await answer('/api/commands/resume', {});
     await tickFor(1_000);
     expect(text('.prog .time:first-child')).toBe('0:13');
   });

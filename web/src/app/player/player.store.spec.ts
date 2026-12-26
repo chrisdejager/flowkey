@@ -78,13 +78,10 @@ describe('PlayerStore', () => {
   });
 
   describe('play', () => {
-    it('plays a track of a playlist in that playlist, also when it goes on after a pause', async () => {
+    it('plays a track of a playlist in that playlist', async () => {
       const inPlaylist: PlayTrack = { ...trackD, playlistId: 'p-1' };
       await answered(store.play(inPlaylist, 30_000), '/api/commands/play', { source: 'fake', reference: 'ref-d', positionMs: 30_000, playlistId: 'p-1' });
       expect(store.track()).toEqual(inPlaylist);
-
-      await answered(store.toggle(), '/api/commands/pause', {});
-      await answered(store.toggle(), '/api/commands/play', { source: 'fake', reference: 'ref-d', positionMs: 30_000, playlistId: 'p-1' });
     });
 
     it('sends no playlist for a track played on its own', async () => {
@@ -331,20 +328,59 @@ describe('PlayerStore', () => {
     });
 
     it('toggle pauses what plays, resumes what is paused from where it was, and replays what ended from the start', async () => {
-      await playing();
+      await playing({ ...trackD, playlistId: 'p-1' });
       await vi.advanceTimersByTimeAsync(12_000);
 
       await answered(store.toggle(), '/api/commands/pause', {});
       expect(store.state()).toBe('paused');
 
-      await answered(store.toggle(), '/api/commands/play', { source: 'fake', reference: 'ref-d', positionMs: 12_000 });
+      await answered(store.toggle(), '/api/commands/resume', {});
       expect(store.state()).toBe('playing');
       await vi.advanceTimersByTimeAsync(1_000);
       expect(store.positionMs()).toBe(13_000);
 
       await vi.advanceTimersByTimeAsync(200_000);
       expect(store.state()).toBe('ended');
-      await answered(store.toggle(), '/api/commands/play', { source: 'fake', reference: 'ref-d', positionMs: 0 });
+      await answered(store.toggle(), '/api/commands/play', { source: 'fake', reference: 'ref-d', positionMs: 0, playlistId: 'p-1' });
+      expect(store.state()).toBe('playing');
+    });
+
+    it('counts a resumed track on from the moment the resume was sent', async () => {
+      await playing();
+      await vi.advanceTimersByTimeAsync(12_000);
+      await answered(store.pause(), '/api/commands/pause', {});
+
+      const call = store.toggle();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(store.state()).toBe('paused');
+      await answered(call, '/api/commands/resume', {});
+
+      expect(store.positionMs()).toBe(12_500);
+      expect(vi.getTimerCount()).toBe(1);
+    });
+
+    it('stays paused where it was when the resume is refused', async () => {
+      await playing();
+      await vi.advanceTimersByTimeAsync(12_000);
+      await answered(store.pause(), '/api/commands/pause', {});
+
+      await refused(store.toggle(), '/api/commands/resume', 'no_active_device');
+
+      expect(store.state()).toBe('paused');
+      expect(store.positionMs()).toBe(12_000);
+      expect(store.error()).toEqual({ code: 'no_active_device', requestId: 'req-9', retryAt: null, track: trackD });
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('toggle plays a stopped track with play, from the start', async () => {
+      await playing({ ...trackD, playlistId: 'p-1' });
+      blur();
+      focus();
+      await spotifyAnswers(nothing);
+      expect(store.state()).toBe('stopped');
+
+      await answered(store.toggle(), '/api/commands/play', { source: 'fake', reference: 'ref-d', positionMs: 0, playlistId: 'p-1' });
+
       expect(store.state()).toBe('playing');
     });
 
@@ -376,15 +412,18 @@ describe('PlayerStore', () => {
       request.flush(nothing);
     });
 
-    it('toggle plays a track Spotify has paused from Spotify\'s position', async () => {
+    it('toggle resumes a track Spotify has paused: Spotify goes on in its own context, from its position', async () => {
       await playing();
       blur();
       focus();
       await spotifyAnswers(snapshot('paused', 84_000));
 
-      await answered(store.toggle(), '/api/commands/play', { source: 'fake', reference: 'ref-c', positionMs: 84_000 });
+      await answered(store.toggle(), '/api/commands/resume', {});
 
       expect(store.state()).toBe('playing');
+      expect(store.track()).toEqual(copper);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(store.positionMs()).toBe(85_000);
     });
   });
 
@@ -630,7 +669,10 @@ describe('PlayerStore', () => {
       await spotifyAnswers(snapshot('paused', 84_000));
 
       expect(store.track()?.playlistId).toBe('p-1');
-      await answered(store.toggle(), '/api/commands/play', { source: 'fake', reference: 'ref-c', positionMs: 84_000, playlistId: 'p-1' });
+      await answered(store.toggle(), '/api/commands/resume', {});
+      await vi.advanceTimersByTimeAsync(137_000);
+      expect(store.state()).toBe('ended');
+      await answered(store.toggle(), '/api/commands/play', { source: 'fake', reference: 'ref-c', positionMs: 0, playlistId: 'p-1' });
     });
 
     it('takes no playlist over from another track, nor from the same reference of another source', async () => {

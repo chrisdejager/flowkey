@@ -18,8 +18,8 @@ use App\Playback\Domain\TrackReference;
  * it goes by its uri. Spotify answers 404 with the reason NO_ACTIVE_DEVICE when no device of hers is active, also
  * when her Spotify app is open but has not played since it started, the common case at the start of a session. So
  * play asks for her devices once and retries on the first that takes commands: one extra call after a refusal, never
- * a poll. Pause and seek have nothing to wake: for them that refusal is NoActiveDevice straight away. What plays is
- * read with one `GET me/player`, only when Flowkey asks at her moment (Player).
+ * a poll. Pause, seek and resume do not wake one: for them that refusal is NoActiveDevice straight away. What plays
+ * is read with one `GET me/player`, only when Flowkey asks at her moment (Player).
  */
 final readonly class SpotifyPlayer implements Player
 {
@@ -61,6 +61,12 @@ final readonly class SpotifyPlayer implements Player
     public function seek(PositionMs $to): void
     {
         $this->command('me/player/seek', ['position_ms' => $to->value], null);
+    }
+
+    /** Play without a body: Spotify goes on in its own context and queue, where it paused. */
+    public function resume(): void
+    {
+        $this->command('me/player/play', [], null);
     }
 
     /**

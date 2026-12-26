@@ -63,6 +63,12 @@ final readonly class FakePlayerState
         return new self($this->track, $this->in, $this->positionAt($nowMs), $nowMs, false);
     }
 
+    /** Playing again from where it is; while it plays already, it plays on without a jump. */
+    public function resumedAt(int $nowMs): self
+    {
+        return new self($this->track, $this->in, $this->positionAt($nowMs), $nowMs, true);
+    }
+
     public function movedTo(int $positionMs, int $nowMs): self
     {
         return new self($this->track, $this->in, $positionMs, $nowMs, $this->playing);
