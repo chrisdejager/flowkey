@@ -38,8 +38,8 @@ Left, in Chris's order (2026-12-19):
    (`docker logout ghcr.io && docker pull ghcr.io/chrisdejager/flowkey-prod-nginx:v0.2.0`); see the first `quality`
    run on a pull request.
 5. **Player sync on focus**: plan [11-followup-player-sync.md](11-followup-player-sync.md), gate by gate. Gate 1
-   (product, mockups `player-sync.html`, `player-devices.html`): approved 2026-12-26, reopened the same day to add the
-   device choice and a volume slider; Chris picked option B (icon buttons with popups); waiting for approval.
+   (product, mockups `player-sync.html`, `player-devices.html`): APPROVED 2026-12-26 (Chris), with the device choice and a
+   volume slider, option B (icon buttons with popups; `docs/design.md`, the player bar). Next: Gate 2.
 6. **Later**: Sentry (SaaS, EU) for errors in Symfony and Angular with the request id.
 
 Work goes in one git worktree on a local branch (`docs/debugging.md`, *A slice in a git worktree*); the orchestrator
