@@ -21,8 +21,9 @@ use Psr\Log\LoggerInterface;
  * (fake_player.*), so a session's log shows exactly what Spotify would have received. It keeps what it was told per
  * user in a cache pool (FakePlayerState), because previews and the demo ask it across requests, so now() answers what
  * plays with the position counted on by the clock, and resume() goes on from where it paused. The pool is in the
- * database, so php and the worker (the demo's reset) share it. It knows only the track's reference: title, artists
- * and duration stay empty, the library has them. Without an active device (FAKE_PLAYER_ACTIVE_DEVICE=false) every
+ * database, so php and the worker (the demo's reset) share it. It names what plays as the fake source does ($catalog:
+ * title, artists, duration of a track of the fake source, in her library or not; empty and 0 for one it does not hold).
+ * Without an active device (FAKE_PLAYER_ACTIVE_DEVICE=false) every
  * command is refused like Spotify's 404 NO_ACTIVE_DEVICE, and nothing plays.
  */
 final class FakePlayer implements Player
@@ -38,6 +39,8 @@ final class FakePlayer implements Player
         private readonly CacheItemPoolInterface $fakePlayerCache,
         private readonly ClockInterface $clock,
         private readonly ActingUser $acting,
+        /** @var \Closure(string, string): (array{title: string, artists: list<string>, durationMs: int}|null) the fake source's catalog */
+        private readonly \Closure $catalog,
     ) {
     }
 
@@ -102,8 +105,13 @@ final class FakePlayer implements Player
     public function now(): ?NowPlaying
     {
         $state = $this->activeDevice ? $this->state() : null;
+        if (null === $state) {
+            return null;
+        }
+        $named = ($this->catalog)($state->track->source, $state->track->externalId);
 
-        return null === $state ? null : new NowPlaying(new PlayingItem($state->track, '', [], 0), new PositionMs($state->positionAt($this->nowMs())), $state->playing, $state->in);
+        return new NowPlaying(new PlayingItem($state->track, $named['title'] ?? '', $named['artists'] ?? [], $named['durationMs'] ?? 0),
+            new PositionMs($state->positionAt($this->nowMs())), $state->playing, $state->in);
     }
 
     /** @param array<string, mixed> $context */

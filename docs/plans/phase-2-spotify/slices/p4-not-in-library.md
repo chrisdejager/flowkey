@@ -10,7 +10,7 @@ in the git worktree `../flowkey-slice` on `slice/player-sync`, from `6eabd8d`.
    local file get `PlayerSourceTrackView`: `{source, reference, title, artists, durationMs, inLibrary: false}` as the
    source names it, `source` and `reference` `null` when the item has no reference. A track of hers keeps
    `PlayerTrackView` (`inLibrary: true` with recording, key, BPM). The end rule ("at or past the duration: nothing")
-   uses the duration of the track shown. `PlayerView::of($now, $hers)` builds the view, `plays()` says whether
+   uses the duration of the track shown, also a duration of 0. `PlayerView::of($now, $hers)` builds the view, `plays()` says whether
    something plays for the bar, `from($playlist)` adds the playlist; `GetPlayerController` asks Library for the
    playlist only when something plays for the bar (and Spotify plays from a playlist).
 2. **Web types** (`api/types.ts`). `LibraryTrack` (a list's track of her library: what a row's play button takes),
@@ -41,15 +41,35 @@ in the git worktree `../flowkey-slice` on `slice/player-sync`, from `6eabd8d`.
   track of hers, because anything else answered `nothing`). Product item 3 names the playlist for what Spotify plays;
   a track she just added in Spotify is in her playlist before Flowkey reads it again. The "from" link selects nothing
   when the playlist does not hold it (P3), and has no `select` without a reference.
-- **A duration of 0 has no end to judge** (`PlayingItem`: "0 when the source does not say"). Spotify always gives a
-  duration; the fake gives 0 for a reference she does not have, which is how the API test reaches "not in her
-  library" with the fake path unchanged. A track of hers always has the library's duration.
+- **The fake player names what plays from the fake source's catalog** (review fix 1; Gate 3: "the fake's `now()`
+  answers the reference, an empty title and artists, duration 0"). `FakeCatalog` (Library's fake infrastructure)
+  answers title, artists and duration of a fake-source track, in her library or not; `FakePlayer` gets it as a
+  `\Closure` wired in `services.yaml` (`!closure`), because the architecture test forbids Playback and Library to name
+  each other. Needed because a track she removed after playing it is no longer in her library and would have come back
+  with duration 0. Cost to change: one argument and one config line.
+- **Play is disabled on an ended episode or local file too**, not only a stopped one (Gate 3 *Least confident* 3 says
+  "once stopped"): an ended bar's button plays the track again from 0:00 by its reference, which such an item has not.
+  Enabled, the button would send nothing.
+- **The `inLibrary === true` check in `PlayerStore.bpmCorrected` is for the type checker**: a `SourceTrack` has no
+  `recordingId`, so TypeScript refuses to read it without the check; at run time no answer of the API gives a track not
+  in her library a recording. The spec "leaves it as it is at a BPM correction" says so in its name (review fix 2).
 - **`PlayerView::of` lost its playlist argument** (`from()` adds it): the controller needs to know whether something
   plays before it asks Library, and the view decides that.
 - **Not-in-library line without artists**: "Not in your library" alone, not " · Not in your library" (a local file
   can have no artist).
 - **No new Behat scenario and no e2e change**: on fakes every played track is in her library (as the plan says); the
   API test and the component specs cover it. `docs/spec.md` gained the scenario for her to read.
+
+## Review fixes (second commit)
+
+1. **No "duration 0 has no end"**: it ended the bar at 0:00/0:00 on the first tick (e.g. a track she removed after
+   playing it, on the demo) and would make P5's `track_end` ask every 250 ms. `PlayerView` has one rule again (at or
+   past the shown duration, also 0: `nothing`); the fake player names what plays from the fake source's catalog
+   (`FakeCatalog`, `FakeCatalogTest`; `FakePlayerTest`: names from the catalog, none for a track it does not hold), so
+   `GetPlayerTest` reaches "not in her library" with a real title and duration. `docs/architecture.md` corrected (a
+   removed track is no longer in her library on fakes either).
+2. **Honest name** for the store spec of a BPM correction on a track not in her library (see *Decisions*).
+3. **Ended too**: play disabled on an ended episode or local file, recorded under *Decisions*.
 
 ## Proof so far (fast checks)
 

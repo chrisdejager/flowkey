@@ -33,6 +33,9 @@ final class FakePlayerTest extends TestCase
     private MockClock $clock;
     private ActingUser $acting;
 
+    /** @var list<array{string, string}> what the player asked the fake source's catalog */
+    private array $asked = [];
+
     protected function setUp(): void
     {
         $this->log = new TestHandler();
@@ -111,7 +114,7 @@ final class FakePlayerTest extends TestCase
 
         $this->clock->sleep(60);
 
-        self::assertEquals(new NowPlaying(new PlayingItem(new TrackReference('fake', 't1'), '', [], 0), new PositionMs(90000), true, new PlaylistContext('fake', 'flowing_2025')),
+        self::assertEquals(new NowPlaying(new PlayingItem(new TrackReference('fake', 't1'), 'Track One', ['Mika Holm'], 200000), new PositionMs(90000), true, new PlaylistContext('fake', 'flowing_2025')),
             $this->player(true)->now(), 'the next request makes a new player');
     }
 
@@ -157,7 +160,7 @@ final class FakePlayerTest extends TestCase
         $player->resume();
         $this->clock->sleep(5);
 
-        self::assertEquals(new NowPlaying(new PlayingItem(new TrackReference('fake', 't1'), '', [], 0), new PositionMs(45000), true, new PlaylistContext('fake', 'flowing_2025')),
+        self::assertEquals(new NowPlaying(new PlayingItem(new TrackReference('fake', 't1'), 'Track One', ['Mika Holm'], 200000), new PositionMs(45000), true, new PlaylistContext('fake', 'flowing_2025')),
             $this->player(true)->now());
     }
 
@@ -235,6 +238,17 @@ final class FakePlayerTest extends TestCase
             'positionMs' => 30000, 'atMs' => 1798279200000, 'playing' => true], $this->cache->getItem(TestUser::ID)->get());
     }
 
+    /** The fake source names what it plays, as Spotify does, whether or not it is in her library; it may not know it. */
+    #[Test]
+    public function it_names_what_plays_as_its_source_does(): void
+    {
+        $player = $this->player(true);
+        $player->play(new TrackReference('fake', 't2'), new PositionMs(0));
+
+        self::assertEquals(new PlayingItem(new TrackReference('fake', 't2'), '', [], 0), $player->now()?->item, 'a track its source does not know');
+        self::assertSame([['fake', 't2']], $this->asked);
+    }
+
     #[Test]
     public function the_demo_reset_makes_every_player_forget(): void
     {
@@ -248,7 +262,13 @@ final class FakePlayerTest extends TestCase
 
     private function player(bool $active): FakePlayer
     {
-        return new FakePlayer(new Logger('test', [$this->log]), $active, $this->cache, $this->clock, $this->acting);
+        $catalog = function (string $source, string $externalId): ?array {
+            $this->asked[] = [$source, $externalId];
+
+            return 't1' === $externalId ? ['title' => 'Track One', 'artists' => ['Mika Holm'], 'durationMs' => 200000] : null;
+        };
+
+        return new FakePlayer(new Logger('test', [$this->log]), $active, $this->cache, $this->clock, $this->acting, $catalog);
     }
 
     /** @return list<array{string, array<mixed>}> */

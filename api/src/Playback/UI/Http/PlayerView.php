@@ -26,10 +26,9 @@ final readonly class PlayerView
     }
 
     /**
-     * Nothing plays when the player plays nothing, or at or past the end of the track's duration: Spotify never answers
-     * that, the fake player does at the end of a track (it does not know what comes next), so the fake stops there. A
-     * duration of 0 (the source did not say) has no end to judge. $hers: her view of the track, null when it is not in
-     * her library.
+     * Nothing plays when the player plays nothing, or at or past the end of the shown track's duration (also a duration
+     * of 0): Spotify never answers that, the fake player does at the end of a track (it does not know what comes next),
+     * so the fake stops there. $hers: her view of the track, null when it is not in her library.
      */
     public static function of(?NowPlaying $now, ?LibraryTrack $hers): self
     {
@@ -38,7 +37,7 @@ final readonly class PlayerView
         }
         $reference = $now->item->track;
         $track = null === $reference || null === $hers ? PlayerSourceTrackView::of($now->item) : PlayerTrackView::ofHers($reference, $hers);
-        if (0 < $track->durationMs && $now->at->value >= $track->durationMs) {
+        if ($now->at->value >= $track->durationMs) {
             return self::nothing();
         }
 

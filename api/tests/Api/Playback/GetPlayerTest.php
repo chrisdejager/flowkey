@@ -7,6 +7,7 @@ namespace App\Tests\Api\Playback;
 use App\Library\Infrastructure\Fake\FakePlaylist;
 use App\Library\Infrastructure\Fake\FakeSourceState;
 use App\Library\Infrastructure\Fake\FakeSourceStore;
+use App\Library\Infrastructure\Fake\FakeTrack;
 use App\Playback\Domain\PlaylistContext;
 use App\Playback\Domain\PositionMs;
 use App\Playback\Domain\TrackReference;
@@ -45,7 +46,8 @@ final class GetPlayerTest extends ApiTestCase
         $items = FakeSource::items(['copper', 'other']);
         $this->service(FakeSourceStore::class)->save(new FakeSourceState(
             [new FakePlaylist('flowing_2025', 'Flowing 2025', true, FakePlaylist::snapshotOf($items), $items)],
-            [FakeSource::track('copper', bpm: 104.0, title: 'Copper Wire', artist: 'Nordvik Collective'), FakeSource::track('other'), FakeSource::track('not-hers')],
+            [FakeSource::track('copper', bpm: 104.0, title: 'Copper Wire', artist: 'Nordvik Collective'), FakeSource::track('other'),
+                new FakeTrack('not-hers', 'Sunday Bells', ['Ama Lindqvist'], 305000, null, null, null, null)],
         ));
         $this->readLibrary();
     }
@@ -161,8 +163,8 @@ final class GetPlayerTest extends ApiTestCase
     }
 
     /**
-     * A reference she does not have plays as Spotify names it, not in her library, from her playlist when it plays in
-     * one. The fake knows only the reference (no title, artists or duration); Spotify's names: GetPlayerControllerTest.
+     * A reference she does not have plays as the source names it (the fake source's catalog holds it), not in her
+     * library, from her playlist when it plays in one.
      */
     #[Test]
     public function a_track_that_is_not_in_her_library_plays_as_spotify_names_it(): void
@@ -175,7 +177,7 @@ final class GetPlayerTest extends ApiTestCase
         self::assertSame([
             'state' => 'playing',
             'positionMs' => 90000,
-            'track' => ['source' => 'fake', 'reference' => 'not-hers', 'title' => '', 'artists' => [], 'durationMs' => 0, 'inLibrary' => false],
+            'track' => ['source' => 'fake', 'reference' => 'not-hers', 'title' => 'Sunday Bells', 'artists' => ['Ama Lindqvist'], 'durationMs' => 305000, 'inLibrary' => false],
             'playlist' => ['id' => $this->playlistId('Flowing 2025'), 'name' => 'Flowing 2025'],
             'device' => null,
         ], $this->json());

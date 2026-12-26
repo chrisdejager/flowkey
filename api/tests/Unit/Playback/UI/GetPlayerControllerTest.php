@@ -65,7 +65,7 @@ final class GetPlayerControllerTest extends TestCase
 
     /**
      * What the bar is answered: her view of a track of hers; Spotify's title, artists and duration for a track not in
-     * her library, and for an episode or a local file (no reference); nothing past the end of the duration it shows.
+     * her library, and for an episode or a local file (no reference); nothing at or past the end of the duration it shows.
      *
      * @param array<string, mixed>|null $track
      */
@@ -99,8 +99,7 @@ final class GetPlayerControllerTest extends TestCase
         yield 'not in her library, at its end' => [$notHers, 305000, 'nothing', null];
         yield 'an episode, without a reference' => [$episode, 1, 'playing',
             ['source' => null, 'reference' => null, 'title' => 'Morning talk', 'artists' => ['Dance Radio'], 'durationMs' => 1800000, 'inLibrary' => false]];
-        yield 'a duration the source does not say: no end to judge' => [new PlayingItem(new TrackReference('fake', 'not-hers'), '', [], 0), 5000, 'playing',
-            ['source' => 'fake', 'reference' => 'not-hers', 'title' => '', 'artists' => [], 'durationMs' => 0, 'inLibrary' => false]];
+        yield 'no duration (Spotify always says one): at its end' => [new PlayingItem(new TrackReference('fake', 'not-hers'), '', [], 0), 0, 'nothing', null];
     }
 
     /** A track not in her library and a local file play from her playlist as one of hers does. */

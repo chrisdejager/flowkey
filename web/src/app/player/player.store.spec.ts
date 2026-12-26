@@ -925,7 +925,7 @@ describe('PlayerStore', () => {
       expect(store.state()).toBe('ended');
     });
 
-    it('leaves it alone at a BPM correction: it has no recording of hers', async () => {
+    it('leaves it as it is at a BPM correction (the inLibrary check is for the type checker: it has no recordingId)', async () => {
       await synced(plays(sundayBells));
 
       store.bpmCorrected('rec-c', 2);
