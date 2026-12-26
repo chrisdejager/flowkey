@@ -42,7 +42,7 @@ Left, in Chris's order (2026-12-19):
    volume slider, option B (icon buttons with popups; `docs/design.md`, the player bar). Gate 2 (architecture):
    APPROVED 2026-12-26 (Chris). Gate 3 (program design): APPROVED 2026-12-26
    (Chris). Gate 4 (slice plan P1–P7, the section *Slices* in the plan doc): APPROVED 2026-12-26 (Chris), built in
-   autopilot, one slice after another on one branch (checklist below). P1 done; **next: P2**.
+   autopilot, one slice after another on one branch (checklist below). P1–P2 done; **next: P3**.
 6. **Later**: Sentry (SaaS, EU) for errors in Symfony and Angular with the request id.
 
 Work goes in one git worktree on a local branch (`docs/debugging.md`, *A slice in a git worktree*); the orchestrator
@@ -93,7 +93,7 @@ Plan [10-followup-open-source.md](10-followup-open-source.md), approved 2026-12-
 ## Follow-up P1–P7 (player sync on focus, device and volume)
 Plan [11-followup-player-sync.md](11-followup-player-sync.md), approved 2026-12-26; autopilot, one branch.
 - [x] P1. Back in Flowkey, the bar shows what plays — [log](slices/p1-back-in-flowkey.md)
-- [ ] P2. Play goes on where Spotify paused
+- [x] P2. Play goes on where Spotify paused — [log](slices/p2-resume.md)
 - [ ] P3. The playlist it plays from
 - [ ] P4. A track not in her library
 - [ ] P5. The end of a track
