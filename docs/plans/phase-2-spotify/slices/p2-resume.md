@@ -31,14 +31,17 @@ in the git worktree `../flowkey-slice` on `slice/player-sync`, from `68b8eac` (P
 - **No wake-up in resume**, as Gate 3 has it (*Least confident* 1): a paused bar whose device went away gets
   `no_active_device`, and the bar shows the alert with its "Open … in Spotify" link. Cost to change: the same
   `deviceToWake()` retry as play, one `catch` in `SpotifyPlayer::resume()`.
-- **No special 403 for resume**: pause treats a 403 as "already paused"; a play without a body while Spotify already
-  plays could answer 403 too. Not in the plan and not seen; focus back syncs the bar first, so the bar is rarely paused
-  while Spotify plays. Left as a refusal (the bar's generic error).
 - **A stopped bar plays from 0:00**: the plan says "play with the track and position as today". A stopped bar is always
   at 0:00 (nothing in Flowkey moves a stopped bar's position), so `toggle()` now calls `play(track)` for stopped and
   ended alike; the old `state === 'ended' ? 0 : positionMs()` was an equivalent mutant Stryker could not kill.
 - **The synced track still keeps the bar's `playlistId` for the same track** (P1): after a resume it is no longer used
   for paused → play, but it is for play again once the track ended or stopped; the spec now proves that path.
+
+## Known gaps
+
+- **No special 403 for resume**: pause treats a 403 as "already paused"; a play without a body while Spotify already
+  plays could answer 403 too. Not in the plan and not seen; focus back syncs the bar first, so the bar is rarely paused
+  while Spotify plays. Left as a refusal (the bar's generic error). Accepted by the orchestrator after reading P2.
 
 ## Proof so far (fast checks)
 
@@ -49,3 +52,14 @@ in the git worktree `../flowkey-slice` on `slice/player-sync`, from `68b8eac` (P
 - Web: 499 tests pass; `ng lint` and strict `ng build` clean. Stryker on the changed logic (`player.store.ts`,
   `flowkey-api.ts`): first run 1 survivor (the equivalent condition above, removed), then 338 mutants, 100%.
 - Mermaid: 23 diagrams parse.
+
+## Full run (2026-12-26, on `8c02901`; only this log changed after it)
+
+The orchestrator read P2 without fixes. Then:
+
+- `make quality INFECTION_BASE=68b8eac`: green. PHPStan max no errors; PHPUnit 1106 tests OK; CRAP all 837 methods
+  below 10; Infection on the 7 changed files 138 mutants, 138 killed, MSI 100%; Behat 16/16; strict build, typed lint,
+  499 Vitest tests; Stryker logic (`player.store.ts`, `flowkey-api.ts`) 338 mutants, 100%; Mermaid 23 diagrams parse.
+- `make test`: green (PHPUnit 1106, Behat 16 scenarios, Vitest 499).
+- `make e2e`: green, 3 passed.
+- Reported, not failing: none (no screen component changed).
