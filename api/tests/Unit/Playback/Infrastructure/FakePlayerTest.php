@@ -5,23 +5,39 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Playback\Infrastructure;
 
 use App\Playback\Application\Port\NoActiveDevice;
+use App\Playback\Domain\NowPlaying;
+use App\Playback\Domain\PlayingItem;
 use App\Playback\Domain\PlaylistContext;
 use App\Playback\Domain\PositionMs;
 use App\Playback\Domain\TrackReference;
 use App\Playback\Infrastructure\Fake\FakePlayer;
+use App\Shared\Application\ActingUser;
+use App\Shared\Domain\UserId;
+use App\Tests\Support\TestUser;
 use Monolog\Handler\TestHandler;
 use Monolog\Level;
 use Monolog\Logger;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Clock\MockClock;
 
 final class FakePlayerTest extends TestCase
 {
+    private const string OTHER_USER = '019ab0c0-2222-7000-8000-000000000002';
+
     private TestHandler $log;
+    private ArrayAdapter $cache;
+    private MockClock $clock;
+    private ActingUser $acting;
 
     protected function setUp(): void
     {
         $this->log = new TestHandler();
+        $this->cache = new ArrayAdapter();
+        $this->clock = new MockClock('2026-12-26T10:00:00+00:00');
+        $this->acting = new ActingUser();
+        $this->acting->actAs(TestUser::id());
     }
 
     #[Test]
@@ -76,9 +92,98 @@ final class FakePlayerTest extends TestCase
         self::assertSame(['pause'], $player->commands());
     }
 
+    #[Test]
+    public function nothing_plays_before_anything_was_played(): void
+    {
+        self::assertNull($this->player(true)->now());
+    }
+
+    #[Test]
+    public function what_it_played_plays_on_with_the_clock_also_for_a_new_instance_on_the_same_cache(): void
+    {
+        $this->player(true)->play(new TrackReference('fake', 't1'), new PositionMs(30000), new PlaylistContext('fake', 'flowing_2025'));
+
+        $this->clock->sleep(60);
+
+        self::assertEquals(new NowPlaying(new PlayingItem(new TrackReference('fake', 't1'), '', [], 0), new PositionMs(90000), true, new PlaylistContext('fake', 'flowing_2025')),
+            $this->player(true)->now(), 'the next request makes a new player');
+    }
+
+    #[Test]
+    public function paused_it_holds_the_position_and_a_seek_moves_it(): void
+    {
+        $player = $this->player(true);
+        $player->play(new TrackReference('fake', 't1'), new PositionMs(0));
+        $this->clock->sleep(10);
+        $player->pause();
+        $this->clock->sleep(60);
+        self::assertEquals(new PositionMs(10000), $player->now()?->at);
+        self::assertFalse($player->now()?->playing);
+
+        $player->seek(new PositionMs(80000));
+        $this->clock->sleep(5);
+
+        self::assertEquals(new PositionMs(80000), $player->now()?->at, 'paused, it stays where the seek put it');
+    }
+
+    #[Test]
+    public function a_seek_while_playing_counts_on_from_there(): void
+    {
+        $player = $this->player(true);
+        $player->play(new TrackReference('fake', 't1'), new PositionMs(0));
+        $this->clock->sleep(10);
+        $player->seek(new PositionMs(80000));
+        $this->clock->sleep(5);
+
+        self::assertEquals(new PositionMs(85000), $player->now()?->at);
+        self::assertTrue($player->now()?->playing);
+    }
+
+    #[Test]
+    public function pause_and_seek_before_anything_played_keep_nothing_playing(): void
+    {
+        $player = $this->player(true);
+        $player->pause();
+        $player->seek(new PositionMs(1));
+
+        self::assertNull($player->now());
+    }
+
+    #[Test]
+    public function each_user_has_her_own_player(): void
+    {
+        $this->player(true)->play(new TrackReference('fake', 't1'), new PositionMs(0));
+
+        $this->acting->actAs(UserId::fromString(self::OTHER_USER));
+
+        self::assertNull($this->player(true)->now());
+    }
+
+    #[Test]
+    public function without_an_active_device_nothing_plays(): void
+    {
+        $player = $this->player(true);
+        $player->play(new TrackReference('fake', 't1'), new PositionMs(0));
+
+        $player->setActiveDevice(false);
+
+        self::assertNull($player->now());
+    }
+
+    #[Test]
+    public function the_demo_reset_makes_every_player_forget(): void
+    {
+        $player = $this->player(true);
+        $player->play(new TrackReference('fake', 't1'), new PositionMs(0));
+
+        $player->forgetAll();
+
+        self::assertNull($this->player(true)->now());
+    }
+
     private function player(bool $active): FakePlayer
     {
-        return new FakePlayer(new Logger('test', [$this->log]), $active);
+        return new FakePlayer(new Logger('test', [$this->log]), $active, $this->cache, $this->clock, $this->acting);
     }
 
     /** @return list<array{string, array<mixed>}> */

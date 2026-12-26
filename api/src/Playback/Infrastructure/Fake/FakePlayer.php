@@ -6,15 +6,23 @@ namespace App\Playback\Infrastructure\Fake;
 
 use App\Playback\Application\Port\NoActiveDevice;
 use App\Playback\Application\Port\Player;
+use App\Playback\Domain\NowPlaying;
+use App\Playback\Domain\PlayingItem;
 use App\Playback\Domain\PlaylistContext;
 use App\Playback\Domain\PositionMs;
 use App\Playback\Domain\TrackReference;
+use App\Shared\Application\ActingUser;
+use Psr\Cache\CacheItemPoolInterface;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 
 /**
- * The player of phase 1: plays nothing, logs every command at info (fake_player.*), so a session's log shows exactly
- * what Spotify would have received. Without an active device (FAKE_PLAYER_ACTIVE_DEVICE=false) every command is
- * refused like Spotify's 404 NO_ACTIVE_DEVICE.
+ * The player of the fake source (tests, previews, the demo): plays nothing, logs every command at info
+ * (fake_player.*), so a session's log shows exactly what Spotify would have received. It keeps what it was told per
+ * user in a cache pool (FakePlayerState), because previews and the demo ask it across requests, so now() answers what
+ * plays with the position counted on by the clock. It knows only the track's reference: title, artists and duration
+ * stay empty, the library has them. Without an active device (FAKE_PLAYER_ACTIVE_DEVICE=false) every command is
+ * refused like Spotify's 404 NO_ACTIVE_DEVICE, and nothing plays.
  */
 final class FakePlayer implements Player
 {
@@ -23,8 +31,13 @@ final class FakePlayer implements Player
 
     private ?PlaylistContext $playedIn = null;
 
-    public function __construct(private readonly LoggerInterface $logger, private bool $activeDevice)
-    {
+    public function __construct(
+        private readonly LoggerInterface $logger,
+        private bool $activeDevice,
+        private readonly CacheItemPoolInterface $fakePlayerCache,
+        private readonly ClockInterface $clock,
+        private readonly ActingUser $acting,
+    ) {
     }
 
     /** Tests: a device that appears or vanishes. */
@@ -45,20 +58,42 @@ final class FakePlayer implements Player
         return $this->playedIn;
     }
 
+    /** The demo's reset: every user's player forgets what it played. */
+    public function forgetAll(): void
+    {
+        $this->fakePlayerCache->clear();
+    }
+
     public function play(TrackReference $track, PositionMs $at, ?PlaylistContext $in = null): void
     {
         $this->accept('play', ['source' => $track->source, 'reference' => $track->externalId, 'position_ms' => $at->value, 'playlist' => $in?->externalId]);
         $this->playedIn = $in;
+        $this->save(new FakePlayerState($track, $in, $at->value, $this->nowMs(), true));
     }
 
     public function pause(): void
     {
         $this->accept('pause', []);
+        $state = $this->state();
+        if (null !== $state) {
+            $this->save($state->pausedAt($this->nowMs()));
+        }
     }
 
     public function seek(PositionMs $to): void
     {
         $this->accept('seek', ['position_ms' => $to->value]);
+        $state = $this->state();
+        if (null !== $state) {
+            $this->save($state->movedTo($to->value, $this->nowMs()));
+        }
+    }
+
+    public function now(): ?NowPlaying
+    {
+        $state = $this->activeDevice ? $this->state() : null;
+
+        return null === $state ? null : new NowPlaying(new PlayingItem($state->track, '', [], 0), new PositionMs($state->positionAt($this->nowMs())), $state->playing, $state->in);
     }
 
     /** @param array<string, mixed> $context */
@@ -72,5 +107,28 @@ final class FakePlayer implements Player
 
         $this->commands[] = $command;
         $this->logger->info('fake_player.'.$command, $context);
+    }
+
+    private function state(): ?FakePlayerState
+    {
+        $state = $this->fakePlayerCache->getItem($this->key())->get();
+
+        return $state instanceof FakePlayerState ? $state : null;
+    }
+
+    private function save(FakePlayerState $state): void
+    {
+        $this->fakePlayerCache->save($this->fakePlayerCache->getItem($this->key())->set($state));
+    }
+
+    /** Her user id: the pool is the fake player's own. */
+    private function key(): string
+    {
+        return $this->acting->id()->toString();
+    }
+
+    private function nowMs(): int
+    {
+        return (int) $this->clock->now()->format('Uv');
     }
 }

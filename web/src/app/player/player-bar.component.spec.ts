@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { PlayTrack } from '../api/types';
+import { PlayTrack, PlayerSnapshot } from '../api/types';
 import { PlayerBarComponent } from './player-bar.component';
 import { PlayerStore } from './player.store';
 
@@ -53,6 +53,21 @@ describe('PlayerBarComponent', () => {
 
   async function tickFor(ms: number): Promise<void> {
     await vi.advanceTimersByTimeAsync(ms);
+    await settle();
+  }
+
+  const nothing: PlayerSnapshot = { state: 'nothing', positionMs: 0, track: null, playlist: null, device: null };
+  const snapshot = (state: 'playing' | 'paused'): PlayerSnapshot => ({
+    state,
+    positionMs: 84_000,
+    track: { recordingId: 'rec-c', title: 'Copper Wire', artists: ['Nordvik Collective'], key: '9A', bpm: 104, bpmFactor: 1, durationMs: 221_000, source: 'fake', reference: 'ref-c', inLibrary: true },
+    playlist: null,
+    device: null,
+  });
+
+  /** Spotify's answer to the bar's one question after focus came back. */
+  async function spotifyAnswers(answer: PlayerSnapshot): Promise<void> {
+    http.expectOne({ method: 'GET', url: '/api/player?reason=focus' }).flush(answer);
     await settle();
   }
 
@@ -254,18 +269,63 @@ describe('PlayerBarComponent', () => {
     http.verify();
   });
 
-  it('is reset and stopped when focus is back, with no request', async () => {
+  it('says "Checking Spotify…" in the frozen look when focus is back, until Spotify answers', async () => {
     await startTrack();
     await tickFor(30_000);
     await blur();
 
     await focus();
 
+    expect(root().querySelector('footer')?.classList.contains('frozen')).toBe(true);
+    expect(text('.state')).toBe('Checking Spotify…');
+    expect(text('.prog .time:first-child')).toBe('0:30');
+    expect(button('Play').disabled).toBe(true);
+    expect(button('Forward 10 seconds').disabled).toBe(true);
+    expect(range().disabled).toBe(true);
+    await spotifyAnswers(nothing);
+  });
+
+  it('shows the track Spotify plays at its position, counting on', async () => {
+    await startTrack();
+    await blur();
+    await focus();
+
+    await spotifyAnswers(snapshot('playing'));
+    await tickFor(1_000);
+
+    expect(root().querySelector('footer')?.classList.contains('frozen')).toBe(false);
+    expect(text('.title')).toBe('Copper Wire');
+    expect(text('.now .sub')).toBe('Nordvik Collective · 9A · 104 BPM');
+    expect(text('.prog .time:first-child')).toBe('1:25');
+    expect(text('.prog .time:last-child')).toBe('3:41');
+    expect(text('.state')).toBe('');
+    expect(button('Pause').disabled).toBe(false);
+  });
+
+  it('says "Paused" when Spotify has it paused', async () => {
+    await startTrack();
+    await blur();
+    await focus();
+
+    await spotifyAnswers(snapshot('paused'));
+
+    expect(text('.state')).toBe('Paused');
+    expect(text('.prog .time:first-child')).toBe('1:24');
+    expect(button('Play').disabled).toBe(false);
+  });
+
+  it('is stopped at 0:00 with its track when Spotify plays nothing', async () => {
+    await startTrack();
+    await tickFor(30_000);
+    await blur();
+    await focus();
+
+    await spotifyAnswers(nothing);
+
     expect(root().querySelector('footer')?.classList.contains('frozen')).toBe(false);
     expect(text('.state')).toBe('Stopped');
     expect(text('.prog .time:first-child')).toBe('0:00');
     expect(text('.title')).toBe('Track D');
-    http.verify();
   });
 
   it('waits for the answer of a command: no second click', async () => {

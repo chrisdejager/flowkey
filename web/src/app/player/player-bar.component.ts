@@ -10,7 +10,8 @@ const SKIP_MS = 10_000;
 
 /**
  * The player bar across the bottom: title and artist, −10 s, play/pause, +10 s, the progress she can click or drag,
- * and the time. Grey and frozen while the app has no focus. Greyed out at the end of the track, which stays shown
+ * and the time. Grey and frozen while the app has no focus, and while it asks Spotify what plays after focus came back
+ * ("Checking Spotify…"). Greyed out at the end of the track, which stays shown
  * while the main button offers to play it again from the start (the app no longer knows what Spotify plays then). A refused command shows here too; for no_active_device
  * with a link that opens the track in Spotify, while Spotify limits Flowkey with the time she can try again. Elsewhere it appears once something was played or refused; pinned (the
  * set screen) it is always there, greyed out with every control disabled until a track is played.
@@ -22,7 +23,7 @@ const SKIP_MS = 10_000;
   template: `
     @let track = player.track();
     @if (track || player.error() || pinned()) {
-      <footer aria-label="Player" [class.frozen]="player.state() === 'frozen'" [class.ended]="player.state() === 'ended'" [class.idle]="!track">
+      <footer aria-label="Player" [class.frozen]="frozen()" [class.ended]="player.state() === 'ended'" [class.idle]="!track">
         @if (player.error(); as failure) {
           <p class="alert" role="alert">
             @if (failure.code === 'no_active_device') {
@@ -44,7 +45,7 @@ const SKIP_MS = 10_000;
           <div class="controls">
             <button type="button" class="btn icon" aria-label="Back 10 seconds" [disabled]="!movable()" (click)="player.skip(-skip)">−10</button>
             <button type="button" class="btn icon main" [attr.aria-label]="mainLabel()" [attr.title]="player.state() === 'ended' ? mainLabel() : null"
-              [disabled]="!track || player.state() === 'frozen' || player.busy()" (click)="player.toggle()">
+              [disabled]="!track || frozen() || player.busy()" (click)="player.toggle()">
               @if (player.state() === 'playing') {
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z" /></svg>
               } @else if (player.state() === 'ended') {
@@ -105,6 +106,8 @@ export class PlayerBarComponent {
   /** The main button pauses what plays; after the end it plays the track again from 0:00, and says so. */
   protected readonly mainLabel = computed(() => mainButtonLabel(this.player.state()));
   protected readonly stateText = computed(() => stateText(this.player.state()));
+  /** Frozen while the app has no focus and while it asks Spotify what plays: the look and the controls are the same. */
+  protected readonly frozen = computed(() => this.player.state() === 'frozen' || this.player.state() === 'checking');
   /** The progress and ±10 s work while the track plays or is paused. */
   protected readonly movable = computed(() => (this.player.state() === 'playing' || this.player.state() === 'paused') && !this.player.busy());
 

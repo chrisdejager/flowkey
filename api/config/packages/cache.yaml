@@ -11,3 +11,16 @@ framework:
             # (tests/Support/Database.php).
             spotify.block_cache:
                 adapter: cache.adapter.doctrine_dbal
+            # What the fake player was told per user (FakePlayer), so previews and the demo answer what plays across
+            # requests: the app's cache, in a pool of its own, so the demo's reset clears it and nothing else.
+            fake_player.cache:
+                adapter: cache.app
+
+when@test:
+    framework:
+        cache:
+            pools:
+                # In the database, like spotify.block_cache: it lasts from one request to the next (an array pool is
+                # emptied between requests: kernel.reset), and every test starts without it (tests/Support/Database.php).
+                fake_player.cache:
+                    adapter: cache.adapter.doctrine_dbal

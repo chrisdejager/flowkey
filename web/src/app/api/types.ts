@@ -155,6 +155,26 @@ export interface PlayCommand {
   readonly playlistId?: string;
 }
 
+/** Her moment that makes the player bar ask Spotify what plays: the window got focus back, or a track ran out. */
+export type SyncReason = 'focus' | 'track_end';
+
+/** The track that plays, as she sees it in her lists: for now always a track of her library. */
+export type SyncedTrack = Pick<PlaylistItem, 'recordingId' | 'title' | 'artists' | 'key' | 'bpm' | 'bpmFactor' | 'durationMs' | 'source' | 'reference'> & {
+  readonly inLibrary: true;
+};
+
+/**
+ * GET /api/player?reason=: what her player plays, playing or paused at `positionMs`, or nothing (no track). The
+ * playlist it plays from and the device it plays on are not read yet: always null.
+ */
+export interface PlayerSnapshot {
+  readonly state: 'playing' | 'paused' | 'nothing';
+  readonly positionMs: number;
+  readonly track: SyncedTrack | null;
+  readonly playlist: null;
+  readonly device: null;
+}
+
 /** POST /api/commands/seek: continue the current track from a position. */
 export interface SeekCommand {
   readonly positionMs: number;

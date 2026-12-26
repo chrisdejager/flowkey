@@ -11,6 +11,7 @@ use App\Playback\Domain\PlaylistContext;
 use App\Playback\Infrastructure\Fake\FakePlayer;
 use App\Tests\Support\Database;
 use App\Tests\Support\FakeSource;
+use Behat\Hook\AfterScenario;
 use Behat\Hook\BeforeScenario;
 use Behat\Step\Given;
 use Behat\Step\Then;
@@ -18,12 +19,16 @@ use Behat\Step\When;
 use Behat\Behat\Context\Context;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Assert;
+use Symfony\Component\Clock\Clock;
+use Symfony\Component\Clock\MockClock;
+use Symfony\Component\Clock\NativeClock;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
- * US7 against the fake player: the app only sends commands, so "plays in Spotify" is the command the fake player
- * received, and "a message to open Spotify" is the API's 409 no_active_device that the player bar turns into it.
- * A track of the source playlist is played with that playlist's id, as its row does (source-playlist.component).
+ * US7 against the fake player: "plays in Spotify" is the command the fake player received, and "a message to open
+ * Spotify" is the API's 409 no_active_device that the player bar turns into it. A track of the source playlist is
+ * played with that playlist's id, as its row does (source-playlist.component). The fake player keeps what it played,
+ * so "back in Flowkey" is the bar's GET /api/player, on a clock the scenario moves.
  */
 final class PlayerContext implements Context
 {
@@ -33,6 +38,8 @@ final class PlayerContext implements Context
     private string $error = '';
     /** Our id of the source playlist the scenario opened. */
     private ?string $playlistId = null;
+    /** @var array<mixed> what GET /api/player answered */
+    private array $bar = [];
 
     public function __construct(private FakePlayer $player, private TestApi $api, private FakeSourceStore $source, private Connection $connection)
     {
@@ -54,6 +61,12 @@ final class PlayerContext implements Context
     public function noSourcePlaylist(): void
     {
         $this->playlistId = null;
+    }
+
+    #[AfterScenario]
+    public function realTimeAgain(): void
+    {
+        Clock::set(new NativeClock());
     }
 
     #[Given('":title" is in my source playlist')]
@@ -94,6 +107,36 @@ final class PlayerContext implements Context
         $this->status = $response->getStatusCode();
         $body = json_decode((string) $response->getContent(), true);
         $this->error = \is_array($body) && \is_string($body['error'] ?? null) ? $body['error'] : '';
+    }
+
+    #[Given('":title" has been playing in Spotify for a minute')]
+    public function hasBeenPlayingForAMinute(string $title): void
+    {
+        $clock = new MockClock('2026-12-26T21:00:00+00:00');
+        Clock::set($clock);
+        $this->play($title, []);
+        Assert::assertSame(204, $this->status);
+        $clock->sleep(60);
+    }
+
+    #[When('I come back to Flowkey')]
+    public function iComeBack(): void
+    {
+        $response = $this->api->handle(Request::create('/api/player?reason=focus'));
+        Assert::assertSame(200, $response->getStatusCode());
+        $body = json_decode((string) $response->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        Assert::assertIsArray($body);
+        $this->bar = $body;
+    }
+
+    #[Then('the player bar shows ":title" playing, a minute in')]
+    public function theBarShowsItPlayingAMinuteIn(string $title): void
+    {
+        $track = $this->bar['track'] ?? null;
+        Assert::assertIsArray($track);
+        Assert::assertSame($title, $track['title']);
+        Assert::assertSame('playing', $this->bar['state']);
+        Assert::assertSame(60000, $this->bar['positionMs']);
     }
 
     #[Then('":title" plays in Spotify on my laptop')]

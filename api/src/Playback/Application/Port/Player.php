@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 namespace App\Playback\Application\Port;
 
+use App\Playback\Domain\NowPlaying;
 use App\Playback\Domain\PlaylistContext;
 use App\Playback\Domain\PositionMs;
 use App\Playback\Domain\TrackReference;
 
 /**
- * The one-way remote control of her player: it only receives commands and never reports what is playing.
- * Every method throws NoActiveDevice when the source has no device to play on.
+ * The remote control of her player. It sends commands, and reads what plays only at her moments: once when Flowkey's
+ * window gets focus back, once when a track runs out on the bar's clock. Never on a timer, never in the background.
+ * Every command throws NoActiveDevice when the source has no device to play on.
  */
 interface Player
 {
@@ -20,4 +22,7 @@ interface Player
     public function pause(): void;
 
     public function seek(PositionMs $to): void;
+
+    /** What plays now, playing or paused; null when nothing plays or no device of hers is active. */
+    public function now(): ?NowPlaying;
 }

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Spotify;
 
 use App\Playback\Application\Port\NoActiveDevice;
+use App\Playback\Domain\NowPlaying;
+use App\Playback\Domain\PlayingItem;
 use App\Playback\Domain\PlaylistContext;
 use App\Playback\Domain\PositionMs;
 use App\Playback\Domain\TrackReference;
@@ -12,6 +14,7 @@ use App\Shared\Application\SourceBusy;
 use App\Spotify\SpotifyPlayer;
 use App\Spotify\SpotifyRefused;
 use App\Tests\Support\SpotifyTesting;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -194,6 +197,123 @@ final class SpotifyPlayerTest extends TestCase
         $this->expectException(SourceBusy::class);
 
         $player->seek(new PositionMs(1));
+    }
+
+    #[Test]
+    public function now_asks_her_player_once_and_reads_a_track_playing_in_a_playlist(): void
+    {
+        $player = $this->player([SpotifyTesting::json(self::playerState())]);
+
+        $now = $player->now();
+
+        self::assertEquals(new NowPlaying(
+            new PlayingItem(new TrackReference('spotify', self::TRACK), 'Copper Wire', ['Nordvik Collective', 'Aino'], 221000),
+            new PositionMs(84000),
+            true,
+            new PlaylistContext('spotify', self::PLAYLIST),
+        ), $now);
+        self::assertSame([['GET https://api.spotify.com/v1/me/player?additional_types=episode', null]], $this->calls);
+    }
+
+    #[Test]
+    public function now_reads_a_paused_track(): void
+    {
+        $player = $this->player([SpotifyTesting::json(['is_playing' => false] + self::playerState())]);
+
+        self::assertFalse($player->now()?->playing);
+    }
+
+    /** @param array<string, mixed>|null $context */
+    #[Test]
+    #[DataProvider('noPlaylist')]
+    public function a_context_that_is_no_playlist_is_none(?array $context): void
+    {
+        $player = $this->player([SpotifyTesting::json(['context' => $context] + self::playerState())]);
+
+        self::assertNull($player->now()?->in);
+    }
+
+    /** @return iterable<string, array{array<string, mixed>|null}> */
+    public static function noPlaylist(): iterable
+    {
+        yield 'an album' => [['type' => 'album', 'uri' => 'spotify:album:1DFixLWuPkv3KT3TnV35m3']];
+        yield 'her Liked songs' => [['type' => 'collection', 'uri' => 'spotify:user:her:collection']];
+        yield 'none: a track on its own' => [null];
+    }
+
+    #[Test]
+    public function a_playlist_context_in_the_old_uri_form_is_that_playlist(): void
+    {
+        $player = $this->player([SpotifyTesting::json(['context' => ['type' => 'playlist', 'uri' => 'spotify:user:her:playlist:'.self::PLAYLIST]] + self::playerState())]);
+
+        self::assertEquals(new PlaylistContext('spotify', self::PLAYLIST), $player->now()?->in);
+    }
+
+    #[Test]
+    public function an_episode_has_no_track_reference_but_its_name_and_show(): void
+    {
+        $episode = ['type' => 'episode', 'id' => '512ojhOuo1ktJprKbVcKyQ', 'name' => 'Morning talk', 'show' => ['name' => 'Dance Radio'], 'duration_ms' => 1800000];
+        $player = $this->player([SpotifyTesting::json(['item' => $episode, 'currently_playing_type' => 'episode'] + self::playerState())]);
+
+        self::assertEquals(new PlayingItem(null, 'Morning talk', ['Dance Radio'], 1800000), $player->now()?->item);
+    }
+
+    #[Test]
+    public function a_local_file_has_no_track_reference_but_its_name_and_artists(): void
+    {
+        $local = ['type' => 'track', 'id' => null, 'is_local' => true, 'name' => 'Intro', 'artists' => [['name' => 'Her own']], 'duration_ms' => 60000, 'uri' => 'spotify:local:Her+own::Intro:60'];
+        $player = $this->player([SpotifyTesting::json(['item' => $local] + self::playerState())]);
+
+        self::assertEquals(new PlayingItem(null, 'Intro', ['Her own'], 60000), $player->now()?->item);
+    }
+
+    #[Test]
+    public function an_episode_without_a_show_has_no_artists(): void
+    {
+        $episode = ['type' => 'episode', 'id' => '512ojhOuo1ktJprKbVcKyQ', 'name' => 'Morning talk', 'duration_ms' => 1800000];
+        $player = $this->player([SpotifyTesting::json(['item' => $episode] + self::playerState())]);
+
+        self::assertSame([], $player->now()?->item->artists);
+    }
+
+    #[Test]
+    public function nothing_plays_when_spotify_answers_204(): void
+    {
+        $player = $this->player([new MockResponse('', ['http_code' => 204])]);
+
+        self::assertNull($player->now());
+    }
+
+    #[Test]
+    public function nothing_plays_when_spotify_names_no_item_an_ad_or_a_private_session(): void
+    {
+        $player = $this->player([SpotifyTesting::json(['item' => null, 'currently_playing_type' => 'ad'] + self::playerState())]);
+
+        self::assertNull($player->now());
+    }
+
+    #[Test]
+    public function a_position_spotify_leaves_out_is_the_start(): void
+    {
+        $player = $this->player([SpotifyTesting::json(['progress_ms' => null] + self::playerState())]);
+
+        self::assertEquals(new PositionMs(0), $player->now()?->at);
+    }
+
+    /** @return array<string, mixed> GET me/player while she plays Copper Wire in a playlist of hers */
+    private static function playerState(): array
+    {
+        return [
+            'device' => ['id' => 'laptop-1', 'is_active' => true, 'is_restricted' => false, 'name' => 'Her laptop', 'type' => 'Computer', 'volume_percent' => 70, 'supports_volume' => true],
+            'context' => ['type' => 'playlist', 'uri' => 'spotify:playlist:'.self::PLAYLIST],
+            'progress_ms' => 84000,
+            'is_playing' => true,
+            'currently_playing_type' => 'track',
+            'item' => [
+                'type' => 'track', 'id' => self::TRACK, 'name' => 'Copper Wire', 'is_local' => false, 'duration_ms' => 221000,
+                'artists' => [['name' => 'Nordvik Collective'], ['name' => 'Aino']], 'uri' => 'spotify:track:'.self::TRACK,
+            ],
+        ];
     }
 
     private static function accepted(): MockResponse

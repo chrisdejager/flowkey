@@ -505,6 +505,6 @@ describe('App', () => {
 
     expect(root.querySelector('app-player-bar footer .title')?.textContent).toBe('Track D');
     expect(root.querySelector('main + app-player-bar')).not.toBeNull();
-    TestBed.inject(PlayerStore).reset();
+    TestBed.inject(PlayerStore).freeze();
   });
 });

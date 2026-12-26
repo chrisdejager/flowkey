@@ -8,6 +8,7 @@ describe('player bar labels', () => {
     ['paused', 'Play'],
     ['stopped', 'Play'],
     ['frozen', 'Play'],
+    ['checking', 'Play'],
   ])('names the main button %s: %s', (state, label) => {
     expect(mainButtonLabel(state)).toBe(label);
   });
@@ -16,8 +17,9 @@ describe('player bar labels', () => {
     ['stopped', 'Stopped'],
     ['frozen', 'Frozen'],
     ['ended', 'Played to its end'],
+    ['paused', 'Paused'],
+    ['checking', 'Checking Spotify…'],
     ['playing', null],
-    ['paused', null],
   ])('says of a track that is %s: %s', (state, text) => {
     expect(stateText(state)).toBe(text);
   });

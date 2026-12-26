@@ -54,7 +54,7 @@ test('select, choose a candidate, insert it below: the inserted track is selecte
   await expect(page.getByRole('heading', { name: /^Source playlist/ })).toContainText('8 tracks');
 });
 
-test('play, lose focus, get it back: the bar is frozen, then stopped at 0:00', async ({ page }) => {
+test('play, lose focus, get it back: the bar is frozen, then shows the same track playing on', async ({ page }) => {
   await openSet(page);
   await page.getByRole('button', { name: 'Play Copper Wire' }).click();
 
@@ -65,8 +65,12 @@ test('play, lose focus, get it back: the bar is frozen, then stopped at 0:00', a
   await expect(bar).toContainText('Frozen');
   await expect(bar.getByRole('button', { name: 'Play' })).toBeDisabled();
 
+  // The fake player keeps what it played, so Flowkey's one question finds the track still playing.
+  const question = page.waitForResponse((response) => response.url().includes('/api/player?reason=focus'));
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await expect(bar).toContainText('Stopped');
-  await expect(bar.getByRole('slider', { name: 'Position in track' })).toHaveValue('0');
-  await expect(bar.getByRole('button', { name: 'Play' })).toBeEnabled();
+  await question;
+  await expect(bar.locator('.title')).toHaveText('Copper Wire');
+  await expect(bar.getByRole('button', { name: 'Pause' })).toBeEnabled();
+  await expect(bar).not.toContainText('Stopped');
+  await expect(bar).not.toContainText('Checking Spotify');
 });

@@ -12,6 +12,7 @@ import {
   LibraryReadStatus,
   Me,
   PlayCommand,
+  PlayerSnapshot,
   PlaylistDetail,
   PlaylistOfTrack,
   PlaylistPage,
@@ -21,6 +22,7 @@ import {
   SeekCommand,
   Suggestions,
   SuggestionsQuery,
+  SyncReason,
 } from './types';
 
 /** How many playlists a page of GET /api/playlists holds: the picker's first page, and each "More". */
@@ -123,6 +125,11 @@ export class FlowkeyApi {
 
   async seek(command: SeekCommand): Promise<void> {
     await firstValueFrom(this.http.post('/api/commands/seek', command));
+  }
+
+  /** What Spotify plays now: asked once at her moment (focus back, the end of a track), never on a timer. */
+  player(reason: SyncReason): Promise<PlayerSnapshot> {
+    return firstValueFrom(this.http.get<PlayerSnapshot>('/api/player', { params: { reason } }));
   }
 
   labels(): Promise<readonly Label[]> {

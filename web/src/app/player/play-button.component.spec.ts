@@ -21,7 +21,7 @@ describe('PlayButtonComponent', () => {
 
   afterEach(() => {
     http.verify();
-    TestBed.inject(PlayerStore).reset();
+    TestBed.inject(PlayerStore).freeze();
   });
 
   const button = (): HTMLButtonElement => (fixture.nativeElement as HTMLElement).querySelector('button')!;

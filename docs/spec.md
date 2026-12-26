@@ -65,9 +65,11 @@ selected track; the right column follows that selection. Every track in the sour
 remove button, and the list has its own refresh button.
 
 A player bar spans the bottom: title and artist, play/pause, −10 and +10 seconds, a progress bar she can click or
-drag, and the time in minutes and seconds. The bar is a one-way remote control: the sound comes from her Spotify app;
-the app only sends commands and counts the progress itself. When the app loses focus the player turns grey and
-freezes; when focus returns it is reset and stopped (an ended bar stays ended). When the track runs out on the bar's clock the app no longer
+drag, and the time in minutes and seconds. The bar is a remote control: the sound comes from her Spotify app; the
+app sends commands and counts the progress itself. When the app loses focus the player turns grey and freezes; when
+focus returns it asks Spotify once what plays ("Checking Spotify…" meanwhile) and shows that track playing or paused
+at Spotify's position, counting on by itself; when Spotify plays nothing or does not answer it keeps its last track,
+stopped (an ended bar stays ended). It never asks on a timer (follow-up player sync, Chris, 2026-12-24). When the track runs out on the bar's clock the app no longer
 knows what Spotify plays (a track played in a playlist goes on with the next one), so the bar turns grey, still shows
 the track, and its play button plays it again from the start (Chris, 2026-12-16).
 
@@ -343,8 +345,9 @@ Scenario: Focus lost
 Scenario: Focus back
   Given the player bar is frozen
   When the app gets focus again
-  Then the player bar is reset and stopped
-  And the app sends no request to Spotify
+  Then the player bar says "Checking Spotify…" and asks Spotify once what plays
+  And it shows that track playing or paused at Spotify's position
+  But when Spotify plays nothing the player bar keeps its last track, stopped
 
 Scenario: Spotify open but idle
   Given Spotify is open on my laptop but has played nothing since it started
@@ -565,7 +568,7 @@ usable in the meantime with the tracks that already have key and BPM, and shows 
 | Spotify API | Audio features are closed to new apps; key/BPM always come from other providers. |
 | Playlist contents | Since February 2026 the API only returns the items of playlists she owns or collaborates on; followed playlists give metadata only. |
 | Spotify development mode | The app is registered with a Premium account; at most 5 test users. |
-| Playback | One-way remote control through the Web API player endpoints; the sound comes from her Spotify app. Needs Premium and an open Spotify app on one of her devices: when none is active (an app that is open but has played nothing since it started), the app asks Spotify once for her devices and plays on the first that takes commands. A track played from a playlist (the source playlist or an opened one) plays as part of that playlist, so the next track and her transition follow; a suggestion plays on its own. The app never polls player state. If she pauses Spotify on another device while the app has focus, the player bar is wrong until her next action in the app; accepted. |
+| Playback | Remote control through the Web API player endpoints; the sound comes from her Spotify app. Needs Premium and an open Spotify app on one of her devices: when none is active (an app that is open but has played nothing since it started), the app asks Spotify once for her devices and plays on the first that takes commands. A track played from a playlist (the source playlist or an opened one) plays as part of that playlist, so the next track and her transition follow; a suggestion plays on its own. The app reads Spotify's player only at her moments (once when the window gets focus back), never on a timer. If she pauses Spotify on another device while the app has focus, the player bar is wrong until her next action in the app or the next focus; accepted. |
 | Changes made in Spotify | Spotify has no webhooks; the app compares the playlist's snapshot id, its tracks in order and its other entries (local files, episodes, removed tracks: their positions, kinds and names) when focus returns, on the refresh button, and right before every insert or remove: Spotify caches the snapshot id for up to a minute after a change and ignores it on a write. A playlist changed in Spotify meanwhile is reloaded and the change refused ("try again"). |
 | Insert and remove | Only in playlists she owns or collaborates on; every change goes to Spotify immediately. A playlist that holds a local file, an episode or a track Spotify removed is read and shown, those entries as greyed rows at their positions, but not changed from the app, for now (Chris, 2026-12-16). Targeted changes only (insert one track at a position, remove one track), checked against Spotify's current tracks first; never replace the whole list, so the mix transitions of the other tracks stay. Removing by URI removes every occurrence: a duplicate track needs handling. |
 | Multiple users | v1 has one user; the data model separates global recording data from user data. |

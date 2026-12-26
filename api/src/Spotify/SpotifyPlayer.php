@@ -6,6 +6,8 @@ namespace App\Spotify;
 
 use App\Playback\Application\Port\NoActiveDevice;
 use App\Playback\Application\Port\Player;
+use App\Playback\Domain\NowPlaying;
+use App\Playback\Domain\PlayingItem;
 use App\Playback\Domain\PlaylistContext;
 use App\Playback\Domain\PositionMs;
 use App\Playback\Domain\TrackReference;
@@ -16,11 +18,13 @@ use App\Playback\Domain\TrackReference;
  * it goes by its uri. Spotify answers 404 with the reason NO_ACTIVE_DEVICE when no device of hers is active, also
  * when her Spotify app is open but has not played since it started, the common case at the start of a session. So
  * play asks for her devices once and retries on the first that takes commands: one extra call after a refusal, never
- * a poll. Pause and seek have nothing to wake: for them that refusal is NoActiveDevice straight away.
+ * a poll. Pause and seek have nothing to wake: for them that refusal is NoActiveDevice straight away. What plays is
+ * read with one `GET me/player`, only when Flowkey asks at her moment (Player).
  */
 final readonly class SpotifyPlayer implements Player
 {
     private const string NO_ACTIVE_DEVICE = 'NO_ACTIVE_DEVICE';
+    private const string SOURCE = 'spotify';
 
     public function __construct(private SpotifyApi $api)
     {
@@ -57,6 +61,56 @@ final readonly class SpotifyPlayer implements Player
     public function seek(PositionMs $to): void
     {
         $this->command('me/player/seek', ['position_ms' => $to->value], null);
+    }
+
+    /**
+     * Spotify answers 204 when nothing plays or no device is active, and no item for an ad or in a private session: all
+     * of them nothing. Episodes are asked for too, so one plays as an item without a track reference.
+     */
+    public function now(): ?NowPlaying
+    {
+        $state = $this->api->get('me/player', ['additional_types' => 'episode']);
+        $item = SpotifyJson::optionalObjectIn($state, 'item');
+        if (null === $item) {
+            return null;
+        }
+        $progress = null === ($state['progress_ms'] ?? null) ? 0 : SpotifyJson::int($state, 'progress_ms');
+
+        return new NowPlaying(self::item($item), new PositionMs($progress), SpotifyJson::bool($state, 'is_playing'),
+            self::playlist(SpotifyJson::optionalObjectIn($state, 'context')));
+    }
+
+    /**
+     * A track by its id; an episode with its show as the artist; a local file has no id, so neither has a reference.
+     *
+     * @param array<string, mixed> $item
+     */
+    private static function item(array $item): PlayingItem
+    {
+        $episode = 'episode' === ($item['type'] ?? null);
+        $id = SpotifyJson::optionalString($item, 'id');
+        $show = $episode ? SpotifyJson::optionalObjectIn($item, 'show') : null;
+        $artists = $episode
+            ? (null === $show ? [] : [SpotifyJson::text($show, 'name')])
+            : array_map(static fn (array $artist): string => SpotifyJson::text($artist, 'name'), SpotifyJson::objectsIn($item, 'artists'));
+
+        return new PlayingItem($episode || null === $id ? null : new TrackReference(self::SOURCE, $id), SpotifyJson::text($item, 'name'), $artists,
+            SpotifyJson::int($item, 'duration_ms'));
+    }
+
+    /**
+     * Only a playlist is a context Flowkey knows; its id is the last part of the uri (spotify:playlist:<id>, or the
+     * older spotify:user:<user>:playlist:<id>).
+     *
+     * @param array<string, mixed>|null $context
+     */
+    private static function playlist(?array $context): ?PlaylistContext
+    {
+        if (null === $context || 'playlist' !== ($context['type'] ?? null)) {
+            return null;
+        }
+
+        return new PlaylistContext(self::SOURCE, array_last(explode(':', SpotifyJson::string($context, 'uri'))));
     }
 
     /**

@@ -17,10 +17,15 @@ use App\Library\Application\Query\LibraryReadView;
 use App\Library\Infrastructure\Fake\FakeSourceSeed;
 use App\Library\Infrastructure\Fake\FakeSourceState;
 use App\Library\Infrastructure\Fake\FakeSourceStore;
+use App\Playback\Domain\PositionMs;
+use App\Playback\Domain\TrackReference;
+use App\Playback\Infrastructure\Fake\FakePlayer;
+use App\Shared\Application\ActingUser;
 use App\Shared\Application\CommandBus;
 use App\Shared\Domain\UserId;
 use App\Tests\Integration\DatabaseTestCase;
 use App\Tests\Support\InMemorySourceCalls;
+use App\Tests\Support\TestUser;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use PHPUnit\Framework\Attributes\Test;
@@ -62,6 +67,7 @@ final class DemoResetCommandTest extends DatabaseTestCase
         self::assertCount(159, $this->store()->load()->playlists, 'the made-up library');
         self::assertSame(['Test DJ'], $this->connection()->fetchFirstColumn('SELECT display_name FROM app_user u JOIN source_account a ON a.user_id = u.id'), 'the visitor went, Test DJ logged in again');
         self::assertSame(0, $this->calls->countSince(new \DateTimeImmutable('-1 day')));
+        self::assertFalse($this->somethingPlays(), 'the fake player forgot what she played');
         self::assertSame([['message' => 'demo.reset', 'context' => ['playlists' => 159]]], $this->logged());
     }
 
@@ -89,6 +95,7 @@ final class DemoResetCommandTest extends DatabaseTestCase
         self::assertSame([], $this->store()->load()->playlists);
         self::assertSame(['visitor'], $this->connection()->fetchFirstColumn('SELECT display_name FROM app_user u JOIN source_account a ON a.user_id = u.id'));
         self::assertSame(1, $this->calls->countSince(new \DateTimeImmutable('-1 day')));
+        self::assertTrue($this->somethingPlays());
         self::assertSame([], $this->logged());
     }
 
@@ -118,6 +125,21 @@ final class DemoResetCommandTest extends DatabaseTestCase
         $this->service(LogIn::class)(FakeIdentityProvider::codeOf('visitor'), '');
         $this->calls->record(new \DateTimeImmutable(), new \DateTimeImmutable('-1 day'));
         $this->store()->save(new FakeSourceState([]));
+        $this->service(ActingUser::class)->actAs(TestUser::id());
+        $this->player()->setActiveDevice(true);
+        $this->player()->play(new TrackReference('fake', 't1'), new PositionMs(0));
+    }
+
+    private function somethingPlays(): bool
+    {
+        $this->service(ActingUser::class)->actAs(TestUser::id());
+
+        return null !== $this->player()->now();
+    }
+
+    private function player(): FakePlayer
+    {
+        return $this->service(FakePlayer::class);
     }
 
     /** The reset, its read of Test DJ's library ending as $read says (done by default), on $source. */
@@ -138,7 +160,7 @@ final class DemoResetCommandTest extends DatabaseTestCase
         self::assertInstanceOf(MessageBusInterface::class, $messenger);
         $testDjRead = new TestDjRead($this->service(LogIn::class), $this->service(CommandBus::class), $reads, new InMemoryTransport(), $messenger, new NullLogger(), 1);
 
-        return new DemoReset($this->service(FakeSourceSeed::class), $this->calls, $testDjRead, new Logger('app', [$this->log]), $source);
+        return new DemoReset($this->service(FakeSourceSeed::class), $this->player(), $this->calls, $testDjRead, new Logger('app', [$this->log]), $source);
     }
 
     /** @return list<array{message: string, context: array<mixed>}> */

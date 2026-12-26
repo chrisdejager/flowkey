@@ -99,7 +99,7 @@ describe('SetStore, BPM correction', () => {
     await correcting;
 
     expect(player.track()).toMatchObject({ title: 'Copper Wire', bpm: 112.12, bpmFactor: 2 });
-    player.reset();
+    player.freeze();
   });
 
   it('keeps the request id of a refused correction and reads nothing again', async () => {

@@ -14,3 +14,10 @@ Feature: US7 — Play and control
     When I click play on "Track D"
     Then I see a message to open Spotify
     And Spotify played nothing
+
+  Scenario: Back from Spotify, the bar shows what plays
+    Given Spotify is active on my laptop
+    And "Track A" is in my source playlist
+    And "Track A" has been playing in Spotify for a minute
+    When I come back to Flowkey
+    Then the player bar shows "Track A" playing, a minute in

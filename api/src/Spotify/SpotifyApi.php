@@ -50,7 +50,7 @@ final readonly class SpotifyApi
      * @param string               $path  relative to https://api.spotify.com/v1/ (no leading slash), or a `next` link
      * @param array<string, mixed> $query
      *
-     * @return array<string, mixed>
+     * @return array<string, mixed> empty for an answer without a body (her player answers 204 when nothing plays)
      *
      * @throws SourceBusy     ReadBudgetUsed too, for a library read's call at the ceiling
      * @throws SpotifyRefused
@@ -58,7 +58,9 @@ final readonly class SpotifyApi
      */
     public function get(string $path, array $query = []): array
     {
-        return $this->call('GET', $path, ['query' => $query], true);
+        $body = $this->respond('GET', $path, ['query' => $query], true)->getContent();
+
+        return '' === $body ? [] : SpotifyJson::decode($body);
     }
 
     /**

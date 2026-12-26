@@ -27,7 +27,7 @@ describe('SetPageComponent, play buttons', () => {
   });
 
   afterEach(() => {
-    TestBed.inject(PlayerStore).reset();
+    TestBed.inject(PlayerStore).freeze();
     http.verify();
   });
 

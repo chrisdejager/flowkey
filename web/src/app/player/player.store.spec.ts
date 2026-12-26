@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { PlayTrack } from '../api/types';
+import { PlayTrack, PlayerSnapshot } from '../api/types';
 import { PlayerStore } from './player.store';
 
 /** The player bar's state on a fake clock: vi fake timers move Date.now and the 250 ms tick together. */
@@ -42,6 +42,19 @@ describe('PlayerStore', () => {
   async function refused(call: Promise<void>, url: string, code: string): Promise<void> {
     http.expectOne({ method: 'POST', url }).flush({ error: code, requestId: 'req-9' }, { status: 409, statusText: 'Conflict' });
     await call;
+  }
+
+  const copper: PlayerSnapshot['track'] = { ...trackD, recordingId: 'rec-c', title: 'Copper Wire', reference: 'ref-c', durationMs: 221_000, inLibrary: true };
+  const nothing: PlayerSnapshot = { state: 'nothing', positionMs: 0, track: null, playlist: null, device: null };
+  const snapshot = (state: 'playing' | 'paused', positionMs: number): PlayerSnapshot => ({ state, positionMs, track: copper, playlist: null, device: null });
+
+  /** The one question the bar asks when focus is back. */
+  const question = (): TestRequest => http.expectOne({ method: 'GET', url: '/api/player?reason=focus' });
+
+  /** Spotify's answer to the question on its way, then the store has applied it. */
+  async function spotifyAnswers(answer: PlayerSnapshot, request: TestRequest = question()): Promise<void> {
+    request.flush(answer);
+    await vi.advanceTimersByTimeAsync(0);
   }
 
   const blur = (): void => {
@@ -225,18 +238,45 @@ describe('PlayerStore', () => {
       expect(store.positionMs()).toBe(0);
     });
 
-    it('stays ended when focus goes and comes back: the app still does not know what Spotify plays', async () => {
+    it('stays ended when focus goes and comes back and Spotify plays nothing', async () => {
       await playing(trackE);
       await vi.advanceTimersByTimeAsync(100_000);
 
       blur();
       expect(store.state()).toBe('ended');
       focus();
+      expect(store.state()).toBe('checking');
+      await spotifyAnswers(nothing);
 
       expect(store.state()).toBe('ended');
       expect(store.positionMs()).toBe(100_000);
       expect(store.track()).toEqual(trackE);
-      http.verify();
+    });
+
+    it('stays ended when Spotify does not answer', async () => {
+      await playing(trackE);
+      await vi.advanceTimersByTimeAsync(100_000);
+      blur();
+      focus();
+
+      question().flush({ error: 'source_busy' }, { status: 503, statusText: 'Service Unavailable' });
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(store.state()).toBe('ended');
+      expect(store.error()).toBeNull();
+    });
+
+    it('shows what Spotify went on with after an ended track', async () => {
+      await playing(trackE);
+      await vi.advanceTimersByTimeAsync(100_000);
+      blur();
+      focus();
+
+      await spotifyAnswers(snapshot('playing', 5_000));
+
+      expect(store.state()).toBe('playing');
+      expect(store.track()).toEqual(copper);
+      expect(store.positionMs()).toBe(5_000);
     });
 
     it('forgets an error when focus comes back to an ended bar', async () => {
@@ -248,6 +288,7 @@ describe('PlayerStore', () => {
       focus();
 
       expect(store.error()).toBeNull();
+      await spotifyAnswers(nothing);
       expect(store.state()).toBe('ended');
     });
   });
@@ -320,6 +361,30 @@ describe('PlayerStore', () => {
       await store.toggle();
       http.verify();
       expect(store.state()).toBe('frozen');
+    });
+
+    it('toggle does nothing while it checks what Spotify plays', async () => {
+      await playing();
+      blur();
+      focus();
+      const request = question();
+
+      await store.toggle();
+
+      http.verify();
+      expect(store.state()).toBe('checking');
+      request.flush(nothing);
+    });
+
+    it('toggle plays a track Spotify has paused from Spotify\'s position', async () => {
+      await playing();
+      blur();
+      focus();
+      await spotifyAnswers(snapshot('paused', 84_000));
+
+      await answered(store.toggle(), '/api/commands/play', { source: 'fake', reference: 'ref-c', positionMs: 84_000 });
+
+      expect(store.state()).toBe('playing');
     });
   });
 
@@ -425,16 +490,47 @@ describe('PlayerStore', () => {
       expect(store.positionMs()).toBe(0);
     });
 
-    it('stays stopped when focus comes back while the play request is on its way', async () => {
+    it('checks on when focus comes back while the play request is on its way: Spotify\'s answer decides', async () => {
       blur();
       const call = store.play(trackD);
       focus();
       http.expectOne({ method: 'POST', url: '/api/commands/play' }).flush(null, { status: 204, statusText: 'No Content' });
       await call;
 
+      expect(store.state()).toBe('checking');
+      expect(vi.getTimerCount()).toBe(0);
+      await spotifyAnswers(nothing);
       expect(store.state()).toBe('stopped');
       expect(store.positionMs()).toBe(0);
+    });
+
+    it('freezes with the track it played when focus goes again after the play request came back while it checks', async () => {
+      blur();
+      const call = store.play(trackD);
+      focus();
+      const request = question();
+      http.expectOne({ method: 'POST', url: '/api/commands/play' }).flush(null, { status: 204, statusText: 'No Content' });
+      await call;
+
+      blur();
+
+      expect(store.state()).toBe('frozen');
+      expect(store.track()).toEqual(trackD);
       expect(vi.getTimerCount()).toBe(0);
+      request.flush(nothing);
+    });
+
+    it('plays when the play request is answered after Spotify\'s answer came back', async () => {
+      blur();
+      const call = store.play(trackD);
+      focus();
+      await spotifyAnswers(nothing);
+      http.expectOne({ method: 'POST', url: '/api/commands/play' }).flush(null, { status: 204, statusText: 'No Content' });
+      await call;
+
+      expect(store.state()).toBe('playing');
+      expect(store.track()).toEqual(trackD);
+      expect(store.error()).toBeNull();
     });
 
     it('freezes when the app loses focus while the pause request is on its way', async () => {
@@ -457,20 +553,168 @@ describe('PlayerStore', () => {
       expect(store.positionMs()).toBe(0);
     });
 
-    it('resets and stops when focus is back, and sends nothing', async () => {
+    it('asks nothing when the app starts', () => {
+      http.verify();
+      expect(store.state()).toBe('stopped');
+    });
+
+    it('asks Spotify once when focus is back, frozen where it was with "checking" until the answer', async () => {
       await playing();
       await vi.advanceTimersByTimeAsync(30_000);
       blur();
 
       focus();
 
+      const request = question();
+      expect(store.state()).toBe('checking');
+      expect(store.positionMs()).toBe(30_000);
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(store.positionMs()).toBe(30_000);
+      request.flush(nothing);
+    });
+
+    it('plays what Spotify plays at its position, and counts on by itself without asking again', async () => {
+      await playing();
+      blur();
+      focus();
+
+      await spotifyAnswers(snapshot('playing', 84_000));
+
+      expect(store.state()).toBe('playing');
+      expect(store.track()).toEqual(copper);
+      expect(store.positionMs()).toBe(84_000);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(store.positionMs()).toBe(114_000);
+      await vi.advanceTimersByTimeAsync(107_000);
+      expect(store.state()).toBe('ended');
+      expect(store.positionMs()).toBe(221_000);
+      http.verify();
+    });
+
+    it('is paused where Spotify has it paused', async () => {
+      await playing();
+      blur();
+      focus();
+
+      await spotifyAnswers(snapshot('paused', 84_000));
+
+      expect(store.state()).toBe('paused');
+      expect(store.track()).toEqual(copper);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(store.positionMs()).toBe(84_000);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('stops at 0:00 with its track when Spotify plays nothing', async () => {
+      await playing();
+      await vi.advanceTimersByTimeAsync(30_000);
+      blur();
+      focus();
+
+      await spotifyAnswers(nothing);
+
       expect(store.state()).toBe('stopped');
       expect(store.positionMs()).toBe(0);
       expect(store.track()).toEqual(trackD);
-      expect(vi.getTimerCount()).toBe(0);
-      await vi.advanceTimersByTimeAsync(10_000);
+    });
+
+    it('stops at 0:00 without an error when Spotify does not answer', async () => {
+      await playing();
+      await vi.advanceTimersByTimeAsync(30_000);
+      blur();
+      focus();
+
+      question().flush({ error: 'internal_error' }, { status: 500, statusText: 'Server Error' });
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(store.state()).toBe('stopped');
       expect(store.positionMs()).toBe(0);
-      http.verify();
+      expect(store.error()).toBeNull();
+    });
+
+    it('shows what Spotify plays when nothing was played in Flowkey yet', async () => {
+      blur();
+      focus();
+      expect(store.state()).toBe('checking');
+
+      await spotifyAnswers(snapshot('playing', 1_000));
+
+      expect(store.track()).toEqual(copper);
+      expect(store.state()).toBe('playing');
+    });
+
+    it('stays stopped without a track when nothing was played and Spotify plays nothing', async () => {
+      blur();
+      focus();
+      await spotifyAnswers(nothing);
+      expect(store.state()).toBe('stopped');
+      expect(store.track()).toBeNull();
+    });
+
+    it('drops the answer when focus goes while the question is on its way, and is frozen as before', async () => {
+      await playing();
+      await vi.advanceTimersByTimeAsync(30_000);
+      blur();
+      focus();
+      const request = question();
+
+      blur();
+      expect(store.state()).toBe('frozen');
+      await spotifyAnswers(snapshot('playing', 84_000), request);
+
+      expect(store.state()).toBe('frozen');
+      expect(store.track()).toEqual(trackD);
+      expect(store.positionMs()).toBe(30_000);
+    });
+
+    it('goes back to stopped or ended when focus goes while it checks', async () => {
+      blur();
+      focus();
+      const first = question();
+      blur();
+      expect(store.state()).toBe('stopped');
+      first.flush(nothing);
+
+      await playing(trackE);
+      await vi.advanceTimersByTimeAsync(100_000);
+      focus();
+      const second = question();
+      blur();
+      expect(store.state()).toBe('ended');
+      second.flush(nothing);
+    });
+
+    it('keeps what an ended bar goes back to when it asks again before the answer', async () => {
+      await playing(trackE);
+      await vi.advanceTimersByTimeAsync(100_000);
+      const first = store.sync('focus');
+      const second = store.sync('focus');
+      const [firstRequest, secondRequest] = http.match({ method: 'GET', url: '/api/player?reason=focus' });
+
+      secondRequest.flush(nothing);
+      firstRequest.flush(nothing);
+      await Promise.all([first, second]);
+
+      expect(store.state()).toBe('ended');
+      expect(store.positionMs()).toBe(100_000);
+    });
+
+    it('applies only the answer to the last focus', async () => {
+      await playing();
+      blur();
+      focus();
+      const first = question();
+      blur();
+      focus();
+      const second = question();
+
+      await spotifyAnswers(snapshot('paused', 84_000), second);
+      expect(store.state()).toBe('paused');
+      await spotifyAnswers(snapshot('playing', 1_000), first);
+
+      expect(store.state()).toBe('paused');
+      expect(store.positionMs()).toBe(84_000);
     });
 
     it('forgets the error when focus is back, so she can try again after opening Spotify', async () => {
@@ -478,6 +722,7 @@ describe('PlayerStore', () => {
       blur();
       focus();
       expect(store.error()).toBeNull();
+      await spotifyAnswers(nothing);
     });
 
     it('has nothing to freeze while stopped', () => {
@@ -485,12 +730,16 @@ describe('PlayerStore', () => {
       expect(store.state()).toBe('stopped');
     });
 
-    it('reset stops a clock that still runs', async () => {
+    it('a sync stops a clock that still runs, and holds the position', async () => {
       await playing();
-      store.reset();
-      expect(store.state()).toBe('stopped');
-      expect(store.positionMs()).toBe(0);
+      await vi.advanceTimersByTimeAsync(5_000);
+      const syncing = store.sync('focus');
+      expect(store.state()).toBe('checking');
+      expect(store.positionMs()).toBe(5_000);
       expect(vi.getTimerCount()).toBe(0);
+      question().flush(nothing);
+      await syncing;
+      expect(store.state()).toBe('stopped');
     });
 
     it('stops its clock when it is destroyed', async () => {
@@ -503,6 +752,7 @@ describe('PlayerStore', () => {
       await playing();
       blur();
       focus();
+      await spotifyAnswers(nothing);
       await playing(trackE);
       expect(store.state()).toBe('playing');
     });
