@@ -127,7 +127,7 @@ describe('PlayerStore', () => {
       expect(store.positionMs()).toBe(0);
     });
 
-    it('counts the progress itself: 30 seconds later it shows 0:30 and sent nothing more, no question to Spotify either until the end', async () => {
+    it('counts the progress itself: 30 seconds later it shows 0:30 and sent nothing more, no question to Spotify either until the end, and at most one more after it', async () => {
       await playing();
 
       await vi.advanceTimersByTimeAsync(30_000);
@@ -135,7 +135,9 @@ describe('PlayerStore', () => {
       expect(store.positionMs()).toBe(30_000);
       http.verify();
       await vi.advanceTimersByTimeAsync(170_000);
-      await spotifyAnswers(nothing, endQuestion());
+      await spotifyAnswers({ ...snapshot('playing', 199_600), track: { ...trackD, inLibrary: true } }, endQuestion());
+      await vi.advanceTimersByTimeAsync(1_400);
+      await spotifyAnswers({ ...snapshot('playing', 199_900), track: { ...trackD, inLibrary: true } }, endQuestion());
       await vi.advanceTimersByTimeAsync(60_000);
       http.verify();
     });
@@ -273,18 +275,106 @@ describe('PlayerStore', () => {
       expect(store.positionMs()).toBe(0);
     });
 
-    it('stays ended and asks no more when Spotify still names the track that ran out', async () => {
-      await playing(trackE);
-      await vi.advanceTimersByTimeAsync(100_000);
+    describe('when Spotify still plays the track that ran out: its clock is behind the bar\'s', () => {
+      const stillE = (state: 'playing' | 'paused', positionMs: number): PlayerSnapshot => ({ ...snapshot(state, positionMs), track: { ...trackE, inLibrary: true } });
 
-      await spotifyAnswers({ ...snapshot('playing', 99_600), track: { ...trackE, inLibrary: true } }, endQuestion());
+      /** trackE ran out on the bar's clock; Spotify answers the end's question. */
+      async function endedAndAnswered(answer: PlayerSnapshot): Promise<void> {
+        await playing(trackE);
+        await vi.advanceTimersByTimeAsync(100_000);
+        await spotifyAnswers(answer, endQuestion());
+      }
 
-      expect(store.state()).toBe('ended');
-      expect(store.track()).toEqual(trackE);
-      expect(store.positionMs()).toBe(100_000);
-      expect(vi.getTimerCount()).toBe(0);
-      await vi.advanceTimersByTimeAsync(10_000);
-      http.verify();
+      it('stays ended and asks once more when that track has at most 5 s left, after that time and 1 s, then shows the next track', async () => {
+        await endedAndAnswered(stillE('playing', 95_000));
+
+        expect(store.state()).toBe('ended');
+        expect(store.track()).toEqual(trackE);
+        expect(store.positionMs()).toBe(100_000);
+        await vi.advanceTimersByTimeAsync(5_999);
+        http.verify();
+        await vi.advanceTimersByTimeAsync(1);
+        await spotifyAnswers(snapshot('playing', 500), endQuestion());
+
+        expect(store.state()).toBe('playing');
+        expect(store.track()).toEqual(copper);
+        expect(store.positionMs()).toBe(500);
+      });
+
+      it('stays ended and asks no more when the follow-up still names it', async () => {
+        await endedAndAnswered(stillE('playing', 99_600));
+        await vi.advanceTimersByTimeAsync(1_400);
+
+        await spotifyAnswers(stillE('playing', 99_900), endQuestion());
+
+        expect(store.state()).toBe('ended');
+        expect(store.positionMs()).toBe(100_000);
+        expect(vi.getTimerCount()).toBe(0);
+        await vi.advanceTimersByTimeAsync(60_000);
+        http.verify();
+      });
+
+      it('plays it from the start when the follow-up finds it there: Spotify plays it again (repeat)', async () => {
+        await endedAndAnswered(stillE('playing', 99_600));
+        await vi.advanceTimersByTimeAsync(1_400);
+
+        await spotifyAnswers(stillE('playing', 1_000), endQuestion());
+
+        expect(store.state()).toBe('playing');
+        expect(store.track()).toEqual(trackE);
+        expect(store.positionMs()).toBe(1_000);
+      });
+
+      it('plays it on at Spotify\'s position when it has more than 5 s left: Spotify plays it again, or was restarted', async () => {
+        await endedAndAnswered(stillE('playing', 94_999));
+
+        expect(store.state()).toBe('playing');
+        expect(store.track()).toEqual(trackE);
+        expect(store.positionMs()).toBe(94_999);
+      });
+
+      it('stays ended and asks no more when Spotify has it paused', async () => {
+        await endedAndAnswered(stillE('paused', 60_000));
+
+        expect(store.state()).toBe('ended');
+        expect(store.positionMs()).toBe(100_000);
+        await vi.advanceTimersByTimeAsync(60_000);
+        http.verify();
+      });
+
+      it('asks no more when focus goes before the follow-up, nor when focus comes back and asks itself', async () => {
+        await endedAndAnswered(stillE('playing', 99_600));
+
+        blur();
+        await vi.advanceTimersByTimeAsync(1_400);
+        http.verify();
+        expect(store.state()).toBe('ended');
+
+        await endedAndAnswered(stillE('playing', 99_600));
+        blur();
+        focus();
+        await spotifyAnswers(nothing);
+        await vi.advanceTimersByTimeAsync(1_400);
+        http.verify();
+        expect(store.state()).toBe('ended');
+      });
+
+      it('asks no more when she plays the ended track again before the follow-up', async () => {
+        await endedAndAnswered(stillE('playing', 99_600));
+
+        await answered(store.toggle(), '/api/commands/play', { source: 'fake', reference: 'ref-e', positionMs: 0 });
+        await vi.advanceTimersByTimeAsync(1_500);
+
+        http.verify();
+        expect(store.state()).toBe('playing');
+        expect(store.positionMs()).toBe(1_500);
+      });
+
+      it('forgets the follow-up when it is destroyed', async () => {
+        await endedAndAnswered(stillE('playing', 99_600));
+        TestBed.resetTestingModule();
+        expect(vi.getTimerCount()).toBe(0);
+      });
     });
 
     it('tells the next track from the one that ran out by its reference, also when it has the same title', async () => {
@@ -317,6 +407,35 @@ describe('PlayerStore', () => {
       expect(store.state()).toBe('ended');
       expect(store.positionMs()).toBe(100_000);
       expect(store.error()).toBeNull();
+      http.verify();
+    });
+
+    it('forgets the error about the track that ran out when Spotify went on with another', async () => {
+      await playing(trackE);
+      await refused(store.pause(), '/api/commands/pause', 'no_active_device');
+      await vi.advanceTimersByTimeAsync(100_000);
+
+      await spotifyAnswers(snapshot('playing', 1_500), endQuestion());
+
+      expect(store.track()).toEqual(copper);
+      expect(store.error()).toBeNull();
+    });
+
+    it('plays on from a seek sent before the end and accepted after it, and drops the end\'s answer', async () => {
+      await playing(trackE, 99_000);
+      const seek = store.seek(50_000);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(store.state()).toBe('ended');
+      const atTheEnd = endQuestion();
+
+      await answered(seek, '/api/commands/seek', { positionMs: 50_000 });
+      await spotifyAnswers(snapshot('playing', 1_500), atTheEnd);
+
+      expect(store.state()).toBe('playing');
+      expect(store.track()).toEqual(trackE);
+      expect(store.positionMs()).toBe(51_000);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(store.positionMs()).toBe(61_000);
       http.verify();
     });
 
@@ -1046,12 +1165,12 @@ describe('PlayerStore', () => {
       expect(store.track()).toEqual(next);
     });
 
-    it('stays ended when Spotify still names the episode that ran out', async () => {
+    it('stays ended when Spotify still names the episode that ran out, paused', async () => {
       const shortEpisode = { ...episode, durationMs: 50_000 };
       await synced(plays(shortEpisode));
       await vi.advanceTimersByTimeAsync(2_000);
 
-      await spotifyAnswers({ ...plays(shortEpisode), positionMs: 49_800 }, endQuestion());
+      await spotifyAnswers(plays(shortEpisode, 'paused'), endQuestion());
 
       expect(store.state()).toBe('ended');
       expect(store.positionMs()).toBe(50_000);

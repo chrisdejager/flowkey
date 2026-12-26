@@ -302,7 +302,7 @@ form cannot send JSON.
 | `POST /api/commands/play` | `{source, reference, positionMs, playlistId?}`: with `playlistId` (one of her playlists, else `404 unknown_playlist`) the track plays as part of that playlist, so the playlist and her transitions go on after it; without, on its own (a suggestion). `409 no_active_device` when there is none |
 | `POST /api/commands/pause` / `seek` | `{}` / `{positionMs}` |
 | `POST /api/commands/resume` | `{}`: goes on where her player paused, in Spotify's own context and queue (play on a paused bar). `409 no_active_device` when there is none, without the wake-up play does |
-| `GET /api/player?reason=focus\|track_end` | What her player plays: `{state: playing\|paused\|nothing, positionMs, track, playlist, device}`. `track` as she sees it in her lists when it is in her library (`LibraryTrackQuery`: among her Liked songs or playlist items): `source`, `reference`, `title`, `artists`, `durationMs`, `inLibrary: true`, `recordingId`, `key`, `bpm` corrected, `bpmFactor` (`PlayerTrackView`); otherwise as Spotify names it, without recording, key or BPM: `source`, `reference`, `title`, `artists`, `durationMs`, `inLibrary: false` (`PlayerSourceTrackView`), `source` and `reference` `null` for an episode or a local file. A position at or past the shown track's duration is `nothing` (also a duration of 0, which Spotify never sends). `playlist` `{id, name}` when Spotify's context is a playlist in her index (`PlaylistsQuery::byReference`; also one of another Spotify user that she follows and Flowkey read), `null` for a playlist not in her index (another Flowkey user's, or one Flowkey has not read), Liked songs, an album or no context, asked only when something plays for the bar (also for a track not in her library, an episode or a local file); `device` is `null` for now. `reason` only feeds the log line `player.synced`; another one answers `400 invalid_query`. Asked once when the window gets focus back and once when a track runs out on the bar's clock, never on a timer (`GetPlayerController`, composing `Playback`'s `GetPlayerHandler` with `Library`'s `LibraryTrackQuery` and `PlaylistsQuery`) |
+| `GET /api/player?reason=focus\|track_end` | What her player plays: `{state: playing\|paused\|nothing, positionMs, track, playlist, device}`. `track` as she sees it in her lists when it is in her library (`LibraryTrackQuery`: among her Liked songs or playlist items): `source`, `reference`, `title`, `artists`, `durationMs`, `inLibrary: true`, `recordingId`, `key`, `bpm` corrected, `bpmFactor` (`PlayerTrackView`); otherwise as Spotify names it, without recording, key or BPM: `source`, `reference`, `title`, `artists`, `durationMs`, `inLibrary: false` (`PlayerSourceTrackView`), `source` and `reference` `null` for an episode or a local file. A position at or past the shown track's duration is `nothing` (also a duration of 0, which Spotify never sends). `playlist` `{id, name}` when Spotify's context is a playlist in her index (`PlaylistsQuery::byReference`; also one of another Spotify user that she follows and Flowkey read), `null` for a playlist not in her index (another Flowkey user's, or one Flowkey has not read), Liked songs, an album or no context, asked only when something plays for the bar (also for a track not in her library, an episode or a local file); `device` is `null` for now. `reason` only feeds the log line `player.synced`; another one answers `400 invalid_query`. Asked once when the window gets focus back and once when a track runs out on the bar's clock (plus at most one follow-up of that end, below), never on a timer (`GetPlayerController`, composing `Playback`'s `GetPlayerHandler` with `Library`'s `LibraryTrackQuery` and `PlaylistsQuery`) |
 
 Items are addressed by position, not by recording, because a playlist can hold the same track twice. That position is
 the index's (0, 1, 2, … over the tracks); behind an other entry Spotify's is higher, so every list that numbers its
@@ -586,7 +586,7 @@ read.
 The player bar's state is the client's: after `play` (or `resume`) it counts the progress itself and freezes on
 `blur` and `visibilitychange`. Play on a paused bar sends `resume`, so Spotify goes on in its own context; on a stopped
 or ended bar it sends `play` with the track from 0:00 (`PlayerStore.toggle`). On focus it sends `refresh-source-playlist` and asks Spotify once what plays (`PlayerStore.sync`,
-below), and once more when a track runs out on its clock; never on a timer. `refresh-source-playlist` answers `204` whether or not the playlist changed (`404 unknown_playlist`); the web then
+below), and once more when a track runs out on its clock (with at most one follow-up for that end); never on a timer. `refresh-source-playlist` answers `204` whether or not the playlist changed (`404 unknown_playlist`); the web then
 reads `GET /api/playlists/{id}` and changes nothing on screen when it is the version it shows: the same snapshot id,
 tracks, other entries and editable flag (`sameVersion` in `SetStore`; the snapshot id alone can be a minute old on Spotify).
 The source playlist and an opened playlist show their items and other entries in Spotify's order (`playlistRows`,
@@ -652,11 +652,16 @@ sequenceDiagram
 **The end of a track** (follow-up player sync). When the bar's clock reaches the duration, the bar is `ended` ("Played
 to its end", the restart button) and `PlayerStore.sync('track_end')` asks once, with `reason=track_end`; the ended look
 stays meanwhile (no `checking`), so a track Spotify did not go on from does not flicker. An answer with another track,
-playing or paused (also one not in her library), applies as on focus; `nothing`, a failed request, or the same track
-again (same reference and title: Spotify may still name the track that ran out for a moment, a little before its end)
-leaves the bar ended, with no second question for that end. Focus going while the question is out drops its answer, as
-does a command Spotify accepts meanwhile (play on the ended bar: the later news); an earlier error stays, as nothing
-changed for her.
+playing or paused (also one not in her library), applies as on focus and forgets an error about the track that ran out;
+`nothing` or a failed request leaves the bar ended (an earlier error stays). The bar's clock runs ahead of Spotify (it
+starts when the play is sent; Spotify starts after the round trip and its own start-up), so Spotify may still name the
+same track (same reference and title) a little before its end. Playing it with at most 5 s left, the bar stays ended
+and asks once more when that time and 1 s have passed (`BEHIND_MS`, `AFTER_ITS_END_MS`): one follow-up per end, which
+belongs to the same end, not a timer; its answer applies by the same rules, except that the same track with at most
+5 s left again leaves the bar ended. The same track with more than 5 s left (repeat, a restart) plays on at Spotify's
+position; paused, the bar stays ended. Focus going while the question is out, or while the follow-up waits, drops it, as
+does a command Spotify accepts meanwhile (play on the ended bar: the later news). A seek sent before the end and
+accepted after it plays on from its position.
 
 `FakePlayer` keeps what it was told per user (`FakePlayerState`: the track, the playlist, where it was and when,
 playing or paused) in its own cache pool, `fake_player.cache` (`doctrine_dbal`, table `cache_items`, shared by `php`

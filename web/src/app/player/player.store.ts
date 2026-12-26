@@ -18,10 +18,14 @@ export type PlayerState = 'stopped' | 'playing' | 'paused' | 'frozen' | 'ended' 
 /** What a bar that was checking goes back to when Spotify plays nothing, does not answer, or focus goes again. */
 type CheckedFrom = 'stopped' | 'frozen' | 'ended';
 
-/** A question to Spotify on its way: why the bar asked, and what it goes back to without an answer. */
+/**
+ * A question to Spotify on its way: why the bar asked, what it goes back to without an answer, and whether it is the
+ * one follow-up of an end (`again`).
+ */
 interface Question {
   readonly reason: SyncReason;
   from: CheckedFrom;
+  readonly again: boolean;
 }
 
 /**
@@ -37,6 +41,15 @@ export interface PlayerFailure {
 
 /** How often the shown position follows the clock. */
 const TICK_MS = 250;
+
+/**
+ * At the end of a track, Spotify still playing the track that ran out with at most this much left is behind the bar's
+ * clock (the round trip of the play and Spotify's start-up), not playing it again.
+ */
+const BEHIND_MS = 5_000;
+
+/** How long after Spotify's own end of the track the follow-up asks, so Spotify has gone on by then. */
+const AFTER_ITS_END_MS = 1_000;
 
 /**
  * The player bar's state (program design, *Player*). Every command is a request, and the progress is counted here from
@@ -65,6 +78,8 @@ export class PlayerStore {
   /** The question to Spotify on its way, whose answer the bar still waits for. A new question replaces it. */
   private checking: Question | null = null;
   private timer: ReturnType<typeof setInterval> | undefined;
+  /** The one follow-up of an end, waiting for Spotify's own end of the track. */
+  private followUp: ReturnType<typeof setTimeout> | undefined;
 
   /** The track in the bar; stays after the end of the track and when Spotify plays nothing, so she can play it again. */
   readonly track = this.trackState.asReadonly();
@@ -91,7 +106,10 @@ export class PlayerStore {
   );
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.stopTimer());
+    inject(DestroyRef).onDestroy(() => {
+      this.stopTimer();
+      clearTimeout(this.followUp);
+    });
     let started = false;
     effect(() => {
       const focused = this.focus.focused();
@@ -164,6 +182,11 @@ export class PlayerStore {
     const to = clampMs(toMs, track.durationMs);
     const startedAt = Date.now();
     await this.command(track, () => this.api.seek({ positionMs: to }), () => {
+      // Sent while it played, accepted after the bar's clock reached the end: it plays on from there.
+      if (this.stateState() === 'ended') {
+        this.begin(to, startedAt);
+        return;
+      }
       this.offsetMs.set(to);
       this.startedAt.set(startedAt);
     });
@@ -215,28 +238,31 @@ export class PlayerStore {
   }
 
   /**
-   * Asks Spotify once what plays; its answer is applied by `synced`. `focus`: focus is back, the message goes, and the
-   * bar is frozen with "Checking Spotify…" until the answer. `track_end`: the track ran out on the bar's clock; the bar
-   * keeps its ended look meanwhile, so it does not flicker when Spotify did not go on. A focus change while the question
-   * is on its way drops its answer; so does a command Spotify accepts meanwhile (the later news).
+   * Asks Spotify once what plays; its answer is applied by `answered`. `focus`: focus is back, the message goes, and
+   * the bar is frozen with "Checking Spotify…" until the answer. `track_end`: the track ran out on the bar's clock; the
+   * bar keeps its ended look meanwhile, so it does not flicker when Spotify did not go on. A focus change while the
+   * question is on its way drops its answer; so does a command Spotify accepts meanwhile (the later news). The same holds
+   * for an end's follow-up that still waits.
    */
-  async sync(reason: SyncReason): Promise<void> {
-    const question: Question = { reason, from: this.checking?.from ?? this.goesBackTo() };
+  sync(reason: SyncReason): Promise<void> {
+    return this.ask({ reason, from: this.checking?.from ?? this.goesBackTo(), again: false });
+  }
+
+  private async ask(question: Question): Promise<void> {
     this.checking = question;
-    if (reason === 'focus') {
+    if (question.reason === 'focus') {
       this.focusEpoch = Symbol('focus');
       this.errorState.set(null);
       this.check();
     }
     let snapshot: PlayerSnapshot | null = null;
     try {
-      snapshot = await this.api.player(reason);
+      snapshot = await this.api.player(question.reason);
     } catch {
       // Not shown as an error: the bar is as it was before Flowkey could ask (follow-up player sync, *Endpoints*).
     }
     if (this.checking === question) {
-      this.checking = null;
-      this.synced(this.newsIn(snapshot, question), question.from);
+      this.answered(snapshot, question);
     }
   }
 
@@ -283,26 +309,50 @@ export class PlayerStore {
   }
 
   /**
-   * What the bar takes from Spotify's answer. At the end of a track, the same track again is no news: Spotify may still
-   * name the track that just ran out for a moment (the server answers `nothing` only at or past its duration), so the
-   * bar stays ended rather than play its last second again and ask once more.
+   * Spotify's answer to the question on its way. At the end of a track Spotify may still name the track that ran out:
+   * the bar's clock runs ahead of Spotify by the round trip of the play and Spotify's start-up (the server answers
+   * `nothing` only at or past the duration). Playing it with at most 5 s left, the bar stays ended and asks once more
+   * when that time and 1 s have passed, once per end: the follow-up naming it so again leaves the bar ended. Playing it
+   * with more left is news (repeat, or a restart); paused, it stays ended.
    */
-  private newsIn(snapshot: PlayerSnapshot | null, question: Question): PlayerSnapshot | null {
+  private answered(snapshot: PlayerSnapshot | null, question: Question): void {
     const shown = this.trackState();
-    const track = snapshot?.track ?? null;
-    if (question.reason === 'track_end' && track !== null && shown !== null && isSameTrack(track, shown)) {
-      return null;
+    let news = snapshot;
+    if (question.reason === 'track_end' && snapshot?.track && shown !== null && isSameTrack(snapshot.track, shown)) {
+      const leftMs = snapshot.track.durationMs - snapshot.positionMs;
+      if (snapshot.state === 'paused' || leftMs <= BEHIND_MS) {
+        if (snapshot.state === 'playing' && !question.again) {
+          this.askAgainIn(leftMs + AFTER_ITS_END_MS, question);
+          return;
+        }
+        news = null;
+      }
     }
-    return snapshot;
+    this.checking = null;
+    this.synced(news, question.from);
   }
 
   /**
-   * Spotify's answer: its track playing or paused at its position, in the playlist of hers it plays from, the bar's clock
-   * counting on from the answer. Nothing (or no answer): stopped at 0:00, the track kept; an ended bar stays ended.
+   * The end's follow-up: the question stays on its way meanwhile, so a blur, a focus question or an accepted command
+   * replaces or forgets it, and the follow-up then asks nothing.
+   */
+  private askAgainIn(ms: number, question: Question): void {
+    this.followUp = setTimeout(() => {
+      if (this.checking === question) {
+        void this.ask({ ...question, again: true });
+      }
+    }, ms);
+  }
+
+  /**
+   * What the bar takes from Spotify's answer: its track playing or paused at its position, in the playlist of hers it
+   * plays from, the bar's clock counting on from the answer; an error about the track it showed before goes. Nothing
+   * (or no answer): stopped at 0:00, the track and an error kept; an ended bar stays ended.
    */
   private synced(snapshot: PlayerSnapshot | null, from: CheckedFrom): void {
     if (snapshot?.track) {
       const { track, playlist } = snapshot;
+      this.errorState.set(null);
       // It plays on in the playlist of hers Spotify plays it from, whoever started it there; from none of hers, in none.
       this.trackState.set(playlist === null ? track : { ...track, playlistId: playlist.id, playlistName: playlist.name });
       this.durationMs.set(track.durationMs);

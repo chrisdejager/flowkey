@@ -11,8 +11,8 @@ included: `nothing`).
    before (`ended`, at the duration, the clock stopped) and calls `sync('track_end')` once. `sync` keeps one question on
    its way (`Question`: why it asked and what the bar goes back to without an answer); only `focus` changes the focus
    epoch, forgets the error and shows `checking`, so at the end the bar keeps its ended look while it asks. The answer
-   goes through `newsIn`: at the end, the same track again (same reference and title, `isSameTrack`) is no news; then
-   `synced` as on focus: another track playing or paused replaces the bar's track at Spotify's position, in the
+   goes through `answered` (first build: `newsIn`): at the end, the same track again (same reference and title,
+   `isSameTrack`) was no news (changed by review fix 1); then `synced` as on focus: another track playing or paused replaces the bar's track at Spotify's position, in the
    playlist of hers it plays from (also a track not in her library, P4); `nothing`, an error or the same track leave it
    ended. No second question for that end.
 2. **Focus and commands while the end's question is out** follow the focus sync's rules with no new code: a blur drops
@@ -47,18 +47,50 @@ included: `nothing`).
   for it; the answer is applied as on focus, so `paused` holds at Spotify's position.
 - **"The same track" is the same reference and title**: the reference alone would treat two episodes or local files
   (no reference) as one, the title tells them apart. A track she plays on repeat in Spotify (repeat one) therefore stays
-  ended at its end; the bar shows it again at her next focus. Cost to change: a position check in `newsIn`.
-- **No second question 2 s later** (*Least confident* 5's proposal) is built: the same track at the end leaves the bar
-  ended. Left for later if it shows: in practice the server answers `nothing` for the old track at or past its
-  duration, and a playlist's next track answers as soon as Spotify switched.
+  ended at its end; the bar shows it again at her next focus. Cost to change: a position check in `newsIn`. *Superseded
+  by review fix 1*: more than 5 s left plays on.
+- **No second question 2 s later** (*Least confident* 5's proposal) in the first build, as briefed. *Superseded by
+  review fix 1*: the review found that it does show (see there).
 - **The error stays at the end**: only focus coming back forgets it (she may have opened Spotify meanwhile); the end of
   a track is not her action, and her next command forgets it as before.
 - **A command whose answer comes while the end's question is out drops that question's answer** (the existing rule of
-  `command`: the command is the later news). This also holds for a seek sent just before the end whose answer arrives
-  after it: the bar then stays ended. Rare (the clock has to reach the end while the seek is on its way); not
-  separated, as it would need a per-question token in `command`.
+  `command`: the command is the later news). A seek sent just before the end and accepted after it left the bar ended
+  in the first build; review fix 2 plays on from it.
 
-## Proof so far (fast checks)
+## Review fixes (second commit)
+
+1. **(major) The bar runs ahead of Spotify, so *Least confident* 5 does show** (deviation from the first build and from
+   Gate 3, which left the proposal for later; the coordinator reversed the brief). `play`, `resume` and `seek` start the
+   bar's clock when the request is sent, Spotify after the round trip and its start-up, so at the bar's end Spotify
+   often still plays the old track a little before its duration and the main flow stayed ended. Built, bounded: a
+   `track_end` answer naming the same track, playing with at most 5 s left (`BEHIND_MS`), keeps the bar ended and asks
+   once more after that remaining time plus 1 s (`AFTER_ITS_END_MS`, `askAgainIn`), at most one follow-up per end
+   (`Question.again`). The follow-up's answer applies by the same rules, except that the same track with at most 5 s
+   left again leaves it ended. The same track with more than 5 s left is news (repeat-one, a restart: plays on at
+   Spotify's position), also in the follow-up (*Assumption*: "a same-track answer then leaves it ended" read as the
+   ≤ 5 s case, so repeat-one found at 0:01 by the follow-up plays on). Paused, `nothing` and errors as before. The
+   question stays on its way while the follow-up waits, so a blur, a focus question or an accepted command replaces or
+   forgets it and the follow-up asks nothing (no separate cancel); the timeout is cleared when the store is destroyed.
+   `docs/architecture.md` and `docs/spec.md` say the follow-up belongs to the same end, at most one. Not changed:
+   `AGENTS.md` still says "once when a track runs out on the bar's clock" (project instructions, left to the
+   coordinator).
+2. **A seek accepted after the clock ended** plays on from its position (`begin(to, startedAt)` in seek's `applied`
+   when the bar is `ended`); its acceptance drops the end's answer as any command does.
+3. **A stale error after a replaced track**: `synced` forgets the error whenever it applies Spotify's track (focus had
+   already forgotten it), so an answer with another track at the end clears it; `nothing`, a failure and the same track
+   that leaves the bar ended keep it. The same track with more than 5 s left (news) clears it too.
+
+Tests (the five behaviour tests fail against the first build's store; the cancel tests pin that no follow-up goes
+out): the follow-up fires once, at exactly the remaining time plus 1 s (5 s left: nothing at 5.999 s, the question at
+6 s), and applies the next track; a same-track follow-up answer stays ended with no further request in the next minute;
+the follow-up finding it at 0:01 plays it; 5.001 s left plays on at once; paused with 40 s left stays ended; blur, and
+blur then focus with its own question, ask no follow-up; play on the ended bar asks none; destroying the store clears
+its timeout; the seek across the end plays on at `to` plus the time since it was sent and drops the end's answer; an
+error goes when the end's answer replaces the track. The "30 seconds later" test now runs the worst case: the end's
+question, its one follow-up (same track again), then a minute without a request. The episode test "still names the
+episode" uses a paused answer (title-based sameness, no follow-up).
+
+## Proof so far (fast checks, first build)
 
 - Web: `make fe-test` 539 tests pass (player specs 148); `make fe-lint` clean; `make fe-build` (strict build, spec and
   e2e type checks) clean; `make docs-check`: 23 diagrams parse.
