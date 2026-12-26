@@ -98,3 +98,12 @@ episode" uses a paused answer (title-based sameness, no follow-up).
   run, both killed by the tests *another release with the same title* and *an empty bar*); no screen component changed.
 - No backend change, so no PHPUnit, PHPStan or Infection run in this slice's loop; e2e not changed (no flow lets a track
   run out). The full run comes on request.
+
+## Full run (on `777e33e`, the review fixes; this log commit changes only this file)
+
+- `make quality INFECTION_BASE=5fb1cd8`: PHPStan max no errors; PHPUnit 1129 tests OK; CRAP: all 847 methods below
+  10; Infection: no changed PHP since `5fb1cd8`, nothing to mutate; `ng lint` clean; strict build and type checks clean;
+  Vitest 548 tests pass; Stryker `player.store.ts` 325 mutants, 100% (no screen component changed, nothing reported);
+  docs check: 23 diagrams parse. Exit 0.
+- `make test`: PHPUnit 1129 OK, Behat 16 scenarios (72 steps) passed, Vitest 548 passed.
+- `make e2e`: 3 passed (first login; select, choose a candidate, insert; play, lose focus, get it back).
