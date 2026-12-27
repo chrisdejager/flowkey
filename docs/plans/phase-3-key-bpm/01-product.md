@@ -16,8 +16,8 @@ The hours per Friday set (baseline about 8, phase 2's target about 4) stay the g
 phase's number, since they depend on more than key and BPM.
 
 ## Announcement — the blog post before the feature
-Suggestions now work on your own library. Flowkey looks up the key and BPM of your tracks by itself, your newest sets
-first, and you see in the header how many have them. Select a track in your set and Suggestions shows the tracks from
+Suggestions now work on your own library. Flowkey looks up the key and BPM of your tracks by itself, the tracks you
+added most recently first, and you see in the header how many have them. Select a track in your set and Suggestions shows the tracks from
 your whole library that fit: in key on the Camelot wheel and within 10 BPM, your most recent finds first, with their
 labels. A BPM that is half or double? Correct it with ×2 or ½. Every night Flowkey reads your library again and looks
 up the new tracks, so a track you liked yesterday is a suggestion today.
@@ -45,8 +45,9 @@ up the new tracks, so a track you liked yesterday is a suggestion today.
   once where a source allows it, and when one source's share is used up asks the next one, or goes on later by itself.
   The sources and their limits: [sources.md](sources.md).
 - Lookups start by themselves after every reading of her library (the first one, "Refresh" and the nightly one), for
-  tracks that have no key and BPM yet, newest first: her playlists in the order Spotify shows them (her recent sets
-  first), within a playlist the tracks added last first, then her Liked songs, the ones liked last first.
+  tracks that have no key and BPM yet, from now back into the past: the track she added last, to any playlist or to her
+  Liked songs, goes first. So this year's sets and likes come before last year's, and a track she put in a set last
+  week comes early even if she liked it years ago. Each track once, in batches.
 - A key and BPM, once found, belong to the track and are kept; they are not looked up again. A track no source knows is
   marked as not found and not asked again.
 - The two of them share what is looked up: a track in both libraries is looked up once. BPM corrections stay per person.

@@ -22,8 +22,10 @@ Plan per slice in `04-slices.md` (Gate 4); the log per slice in `slices/`.
   request); a spike on 100 of her tracks before Gate 2.
 - 2026-12-27 (Chris, Gate 1 review): every key/BPM source has its own free limits, apart from Spotify's budget: one
   simple lookup flow for every source, with a setting per source (research and proposal: [sources.md](sources.md),
-  designed at Gate 2). Order everywhere: newest first, as Spotify sorts her playlists; lookups start with the
-  playlists, Liked songs after them.
+  designed at Gate 2). Lookups go from now back into the past, over playlists and Liked songs together (her last add
+  of a track counts), each track once, in batches. Only sources that find a track by artist and title or by ISRC, not
+  by a Spotify id or MusicBrainz id, since other music sources follow (so not ReccoBeats or AcousticBrainz); the spike
+  tests FreqBlog, GetSongBPM and Deezer (plan in [sources.md](sources.md)).
 
 ## Assumptions and open questions
 - From the spec, to be answered by the spike: may key/BPM from each source be kept for good; the real free limits; how

@@ -1,47 +1,68 @@
-# Key/BPM sources — what they offer for free (research, 2026-12-27)
+# Key/BPM sources — research and plan (2026-12-27)
 
-Desk research before the spike; the spike checks these numbers and the coverage on 100 of her tracks. Most figures come
-from the sources' own pages where they have one, else from developer projects that use them: marked *(unofficial)*.
+Desk research before the spike; the spike checks these numbers and the coverage on 100 of her tracks. Figures come from
+the sources' own pages where they have one, else from developer projects that use them: marked *(unofficial)*.
 Spotify's own audio features are closed to new apps; Spotify's daily budget (600 calls a day) is for reading her
 library and is not touched by these lookups.
 
+## What they offer for free
+
 | Source | Gives | Finds a track by | Free limit | Tracks per request | Terms and catch |
 | --- | --- | --- | --- | --- | --- |
-| ReccoBeats | key, tempo (and other features) | Spotify track id | not published; answers 429 with `Retry-After` *(unofficial)* | up to 40; 41 or more is refused *(unofficial)* | no API key; free for personal and commercial use, no abuse *(unofficial)*; coverage has gaps |
-| GetSongBPM | key, tempo | artist and title (search) | 3,000 requests per hour; above it the key is blocked for an hour | 1 | free, API key; a public link back to getsongbpm.com is mandatory, or the account can be suspended |
-| Deezer | tempo only (0 when unknown); a 30-second preview | ISRC | about 50 requests per 5 seconds *(unofficial)*; an overrun can come as an error object with HTTP 200 | 1 | no API key; no key (musical) at all |
-| Own analysis of the Deezer preview | key, tempo | ISRC → preview | Deezer's limit, and the server's CPU | 1 | no third-party database; a 30-second clip; needs an analysis library (e.g. Essentia): a new dependency |
-| FreqBlog | key, tempo, more | artist and title, bulk | 1,000 requests a month | bulk | too small for her library (10,000 tracks), possible as a last resort |
-| Sonovault | key, tempo | artist and title | 1,000 requests a month | 1 | as FreqBlog |
-| AcousticBrainz | key, tempo | MusicBrainz id (via ISRC) | open dumps | — | frozen since 2022: nothing for newer tracks |
+| FreqBlog | key, BPM, more | artist and title, ISRC, Spotify id; bulk | **1,000 requests a month**; a bulk call is billed **per track** that returns data (a track it does not know is free), so about 1,000 tracks a month; 50 requests a minute; 2 bulk batches at once | 50 per bulk call (at most 10 newly queued for analysis per call on Free) | free plan: personal and hobby use only, no commercial use; paid from £9.99 a month for 15,000 (with a commercial licence) |
+| GetSongBPM | key, BPM | artist and title (search) | **3,000 requests an hour**; above it the key is blocked for an hour | 1 | free, API key; a public link back to getsongbpm.com is mandatory, or the account can be suspended |
+| Deezer | BPM only (0 when unknown) | ISRC | about 50 requests per 5 seconds *(unofficial)*; an overrun can come as an error object with HTTP 200 | 1 | no API key; no musical key at all |
+| ReccoBeats | key, BPM | Spotify id only | not published; 429 with `Retry-After` *(unofficial)* | 40 *(unofficial)* | left out: tied to Spotify ids |
+| AcousticBrainz | key, BPM | MusicBrainz id | open dumps | — | left out: needs a MusicBrainz id, and frozen since 2022 |
 
-Open for the spike: whether ReccoBeats and GetSongBPM know her (often niche) tracks, how often they agree, whether their
-terms allow keeping the values for good, and how close a 30-second analysis comes.
+So FreqBlog's bulk saves requests, not quota: 50 tracks in one call still count as 50 (1,000 tracks a month, not
+50,000). Her library (about 10,000 tracks) would take ten months on FreqBlog's free plan alone; GetSongBPM's 3,000 an
+hour would do it in an afternoon, if it knows her tracks.
 
-## Proposal: one lookup flow, a setting per source
+## Plan
 
-Every source is asked the same way; what differs is its setting:
+**Which sources.** Only sources that find a track by artist and title or by ISRC: both belong to the recording, not to
+Spotify, so the same lookups work when other music sources follow. That leaves FreqBlog, GetSongBPM and Deezer; the
+spike tests those three.
 
-- what it gives (key, BPM or both) and how it finds a track (Spotify id, ISRC, or artist and title);
+**One flow, a setting per source.** Every source is asked the same way; its setting says:
+- what it gives (key, BPM or both) and what it needs (artist and title, or ISRC);
 - how many tracks one request may hold;
-- its limits: requests per window (3,000 an hour, 50 per 5 seconds) and, where it has one, a quota per day or month;
-- whether it is on (an instance turns sources on through its environment, as the demo's schedule is).
+- its limits: requests per window (3,000 an hour, 50 a minute, 50 per 5 seconds) and a quota per month where it has one,
+  counted per request or per track found;
+- its place in the order, and whether it is on.
 
-The flow takes the next batch of tracks without a key and BPM in her order (newest first, `01-product.md`), asks the
-first source that is on and has room in its limits, keeps what it found, and hands the rest to the next source. A
-source that is out of room is skipped until it has room again; when none has room, the lookups wait, and the header
-says until when. A track is "not found" only when every source has said no; a source that gives only part (Deezer: BPM
-only) keeps that part, and the next source is asked for what is missing.
+**Order of the tracks: from now back into the past.** Every track that has no key and BPM yet gets the date of her
+last add of it, to any playlist or to Liked songs; the flow takes the next batch with the latest dates. This year's
+sets and likes go before last year's, Liked songs and playlists mixed, each track once; a batch only holds tracks that
+were not asked before, so nothing is asked twice.
 
-First order to try, cheapest per track first: ReccoBeats (40 tracks per request, by Spotify id), then GetSongBPM (one
-per request, 3,000 an hour), then Deezer for a missing BPM. At those limits her 10,000 tracks take hours, not weeks, if
-the coverage is there; the spike says whether it is. Own analysis and the monthly-quota sources come in only if the
-spike shows gaps that matter.
+**Order of the sources: the plentiful one first, the scarce one for the gaps.** Default, until the spike says
+otherwise:
+1. GetSongBPM for everything (free, 3,000 an hour, key and BPM);
+2. FreqBlog for what GetSongBPM did not find (its 1,000 a month go where they add most, newest gaps first);
+3. Deezer for a BPM still missing.
+
+A track is "not found" only when every source has said no. A source that gives only part (Deezer: BPM) keeps that part,
+and only what is missing goes on. A source out of room is skipped until it has room again; when none has room, lookups
+wait and the header says until when.
+
+If the spike shows that FreqBlog is clearly more right than GetSongBPM, the two swap places: FreqBlog first for the
+newest 1,000 tracks each month, GetSongBPM for the rest. Should free not be enough, one month of FreqBlog's cheapest
+paid plan (15,000 tracks) fills her whole library at once, after which the free plan covers her new tracks; only with
+Chris's go-ahead.
+
+## The spike
+100 of her tracks, the latest she added (Liked songs and playlists mixed), against FreqBlog, GetSongBPM and Deezer:
+- found: per source and together, by artist and title and by ISRC;
+- right: where sources disagree on key or BPM, and on about 20 tracks Chris or she checks by ear;
+- the real limits and the answers on an overrun;
+- the terms: may the values be kept for good, and what the backlink and the non-commercial free plan mean for Flowkey.
 
 ## Sources
+- [FreqBlog](https://freqblog.com/), [its changelog](https://freqblog.com/changelog.html),
+  [FreqBlog vs GetSongBPM](https://freqblog.com/compare/freqblog-vs-getsongbpm/)
 - [GetSongBPM — API for webmasters](https://getsongbpm.com/api)
-- [ReccoBeats in developer projects: batch of 40, 429 with Retry-After](https://github.com/hadrienbbt/moodmusic/pull/5),
-  [coverage gaps](https://github.com/Cd1s/EngineX-OS/issues/121)
 - [Deezer API: ISRC lookup, BPM, limits](https://musicapi.com/blog/deezer-api-developers-endpoints-auth-integration-patterns)
+- [ReccoBeats in developer projects](https://github.com/hadrienbbt/moodmusic/pull/5)
 - [Spotify audio features replacements in 2026](https://dev.to/birrings/spotifys-audiofeatures-api-died-in-2024-heres-what-i-built-to-replace-it-3dn3)
-- [FreqBlog](https://freqblog.com/), [Sonovault](https://sonovault.now/bpm-key-api)
