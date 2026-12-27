@@ -1,6 +1,6 @@
 # Status: phase 3 — Key and BPM
 
-- Gate 1 — Product: in progress
+- Gate 1 — Product: APPROVED 2026-12-27
 - Gate 2 — Architecture: pending (after the spike)
 - Gate 3 — Program Design: pending
 - Gate 4 — Slice plan: pending
@@ -8,9 +8,8 @@
 Mode: not chosen yet (Gate 4).
 
 ## Resume here
-Gate 1: [01-product.md](01-product.md) and [mockups/suggestions.html](mockups/suggestions.html) wait for Chris's
-"yes, that". Then the spike (100 of her tracks against the free key/BPM sources: coverage, how right they are, whether
-the values may be kept), findings in `spike.md`, before Gate 2.
+The spike: 100 of her tracks, the latest she added, against ReccoBeats, GetSongBPM, FreqBlog and Deezer (plan in
+[sources.md](sources.md), *The spike*); throwaway code, findings in `spike.md`. Then Gate 2.
 
 ## Slices
 Plan per slice in `04-slices.md` (Gate 4); the log per slice in `slices/`.
