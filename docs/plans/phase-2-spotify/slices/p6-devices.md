@@ -56,10 +56,8 @@ in the git worktree `../flowkey-slice` on `slice/player-sync`, from `1e60b7e`.
 - **`VolumePercent` now, not in P7**: Gate 3's `Device` holds `?VolumePercent`, and the brief asks for the volume
   fields now; the value object and its test came with this slice. P7 adds only the command. Cost to change: none.
 - **The device whenever Spotify names one, also with `nothing`**: `PlayerView` carries the device when `NowPlaying`
-  has one, also when the bar is answered `nothing` at or past the end of a track (the fake's end). The web sets
-  `device` from every answer (null when Spotify plays nothing: `204` means no active device too) and keeps it when the
-  request failed. Choosing a device with nothing played shows it until the next answer, which on fakes (nothing
-  played: `now()` is null) clears it again. Cost to change: keep the device on `nothing` in `answered()`.
+  has one, also when the bar is answered `nothing` at or past the end of a track (the fake's end). *Changed by review
+  fix 5* on the web side: an answer without a device keeps the bar's.
 - **Two web types**, `PlayerDevice` (the snapshot's five fields) and `ListedDevice extends PlayerDevice` (+ `active`,
   `takesCommands`), where Gate 3 has one `PlayerDevice` with all seven: the snapshot has no `active` or
   `takesCommands` (Gate 2's endpoint table).
@@ -86,6 +84,40 @@ in the git worktree `../flowkey-slice` on `slice/player-sync`, from `1e60b7e`.
   in the plan); `no_active_device` after a play-on before anything played has no "Open … in Spotify" link.
 - **`&ngsp;` before "takes no commands"**, so the row's accessible name is "Fake TV takes no commands".
 
+## Review fixes (second commit, `0b4ecbd`)
+
+The review approved with minor findings; the other deviations were accepted.
+
+1. **A device she chose outlives an older answer**: an answer to a question asked before an accepted play-on (an end's
+   question or its follow-up) no longer sets the device; its track still applies. `PlayerStore.deviceChoice`, an
+   object replaced at every accepted play-on, is captured when the question is sent (an object, not a counter: `++`
+   and `--` were an equivalent mutant). Specs: the end's question answered after a play-on keeps "Her phone"; a
+   follow-up asked after it takes the answer's device.
+2. **ArrowUp from the menu itself goes to the last device** (it went to the second-to-last), and from the first one to
+   the last (the spec for this found that index 0 went nowhere once the item list includes every device).
+3. **Lenient Spotify device mapping**: a device without `type` is Other, without `name` has an empty name, a
+   `volume_percent` that is no number is no volume; play's wake-up and the question on focus no longer fail on such a
+   device (`SpotifyPlayerTest`: the wake-up picks it, `now()` answers with it).
+4. **Docs**: "takes no commands" as `unknown_device` is the fake player's, in `UnknownDevice` and the play-on row of
+   `docs/architecture.md`.
+5. **An answer that names no device keeps the bar's device** (the coordinator's call, reversible): only an answer that
+   names a device replaces it; nothing plays or a failed request keeps the last known one. The menu asks Spotify afresh
+   at every opening, so a stale name is corrected there. This keeps a device chosen on the idle bar after the next
+   focus on fakes (spec). Cost to change: one condition in `ask()`.
+6. **Menu accessibility**: a device that takes no commands is `aria-disabled="true"` instead of `disabled`, reachable
+   by the arrows, so "takes no commands" is read out; choosing it does nothing and the menu stays open. The status
+   texts ("Asking Spotify…", "Could not ask Spotify for your devices.", "No Spotify app is open. …") are
+   `role="status"` and sit outside the `role="menu"` list, which exists only once there are devices; the popup around
+   both holds the focus and the keys. Specs.
+
+## Known gaps
+
+- **An item-less answer hides the device**: `SpotifyPlayer::now()` answers null when Spotify names no item (an ad, a
+  private session), so its device is not read either; with review fix 5 the bar keeps the device it knew. Left as it
+  is (coordinator).
+- **Spotify's answer to a play-on for an unknown or restricted device** is not known; the adapter treats any `404`
+  other than `NO_ACTIVE_DEVICE` as `unknown_device` and leaves other refusals generic. Worth one check on `main`.
+
 ## Proof so far (fast checks)
 
 - PHPUnit `Playback|Spotify`: 357 tests OK while building; then all of it: 1176 tests OK. PHPStan max: no errors.
@@ -103,3 +135,15 @@ in the git worktree `../flowkey-slice` on `slice/player-sync`, from `1e60b7e`.
   `player-bar.component.ts` changed lines 11 mutants, 0 survived; `device-icon.component.ts` none to mutate.
 - `make e2e`: 4 passed (the first run found the play flow's `Play` lookup matching the device button; made exact).
 - Mermaid: 23 diagrams parse.
+
+## Full run (2026-12-27, on `0b4ecbd`, the review fixes; only this log changed after it)
+
+- `make quality INFECTION_BASE=1e60b7e`: green. PHPStan max no errors; PHPUnit 1178 tests OK; CRAP all 870 methods
+  below 10; Infection on the 19 changed files 283 mutants, 283 killed, MSI 100%; Behat 17/17; strict build, typed lint,
+  580 Vitest tests; Stryker logic (`player.store.ts`, `flowkey-api.ts`, `types.ts`) 923 mutants, 100%; Mermaid 23
+  diagrams parse.
+- `make test`: green (PHPUnit 1178, Behat 17 scenarios, Vitest 580).
+- `make e2e`: green, 4 passed, "play, then choose another device" among them.
+- Reported, not failing: `device-menu.component.ts` (new screen component) 3 of 86 survived (the optional chain in the
+  focus on opening, the two `viewChild` names); `player-bar.component.ts` changed lines 11 mutants, 0 survived;
+  `set-page.component.ts` 6 survivors from an earlier slice's incremental results (not changed here).
