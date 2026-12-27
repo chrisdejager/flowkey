@@ -37,12 +37,12 @@ Left, in Chris's order (2026-12-19):
    (`docs/deploy.md`, *A clean history for the public repository*, step 8) and check it on a laptop
    (`docker logout ghcr.io && docker pull ghcr.io/chrisdejager/flowkey-prod-nginx:v0.2.0`); see the first `quality`
    run on a pull request.
-5. **Player sync on focus**: plan [11-followup-player-sync.md](11-followup-player-sync.md), gate by gate. Gate 1
-   (product, mockups `player-sync.html`, `player-devices.html`): APPROVED 2026-12-26 (Chris), with the device choice and a
-   volume slider, option B (icon buttons with popups; `docs/design.md`, the player bar). Gate 2 (architecture):
-   APPROVED 2026-12-26 (Chris). Gate 3 (program design): APPROVED 2026-12-26
-   (Chris). Gate 4 (slice plan P1–P7, the section *Slices* in the plan doc): APPROVED 2026-12-26 (Chris), built in
-   autopilot, one slice after another on one branch (checklist below). P1–P6 done; **next: P7**.
+5. **Player sync on focus, device and volume**: done. Plan [11-followup-player-sync.md](11-followup-player-sync.md),
+   Gates 1–4 approved 2026-12-26 (Chris), built in autopilot on one branch: P1–P7 below, each reviewed and proven by
+   one full run (logs in `slices/p<N>-*.md`). **Open (Chris)**: a pull request to `main` when wanted; once on `main`,
+   check against the real Spotify what the fakes could not: resume while Spotify already plays (a 403?), play-on to a
+   device that went away or takes no commands, a volume refused by a phone, and whether the end of a track picks up
+   the next one (the one follow-up question, *Assumptions*).
 6. **Later**: Sentry (SaaS, EU) for errors in Symfony and Angular with the request id.
 
 Work goes in one git worktree on a local branch (`docs/debugging.md`, *A slice in a git worktree*); the orchestrator
@@ -98,7 +98,7 @@ Plan [11-followup-player-sync.md](11-followup-player-sync.md), approved 2026-12-
 - [x] P4. A track not in her library — [log](slices/p4-not-in-library.md)
 - [x] P5. The end of a track — [log](slices/p5-track-end.md)
 - [x] P6. The device it plays on — [log](slices/p6-devices.md)
-- [ ] P7. Volume
+- [x] P7. Volume — [log](slices/p7-volume.md)
 
 ## Gate 1 inputs (Chris, 2026-12-10)
 1. Two users log in, each with their own Spotify account: Chris and her, on the `main` environment
