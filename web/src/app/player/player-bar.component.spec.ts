@@ -511,7 +511,42 @@ describe('PlayerBarComponent', () => {
     await settle();
 
     expect(text('.alert')).toBe('This device sets its own volume. Change it in Spotify.');
-    expect(button('Volume 70%').disabled).toBe(false);
+    expect(button('This device sets its own volume').disabled).toBe(true);
+  });
+
+  it('moves the focus from the volume slider to the device button when the device comes to set its own volume', async () => {
+    document.body.appendChild(root());
+    await startTrack();
+    await blur();
+    await focus();
+    await spotifyAnswers({ ...snapshot('playing'), device: { id: 'laptop-1', name: 'Her laptop', kind: 'computer', takesVolume: true, volumePercent: 70 } });
+    button('Volume 70%').click();
+    await settle();
+    expect(document.activeElement).toBe(root().querySelector('.pop input[type=range]'));
+
+    void store.sync('track_end');
+    http.expectOne({ method: 'GET', url: '/api/player?reason=track_end' }).flush({ ...snapshot('playing'), device: { id: 'phone-2', name: 'Her phone', kind: 'phone', takesVolume: false, volumePercent: null } });
+    await settle();
+
+    expect(root().querySelector('.pop')).toBeNull();
+    expect(document.activeElement).toBe(button('Play on: Her phone'));
+    root().remove();
+  });
+
+  it('leaves the focus alone when the volume slider closes because the window lost it', async () => {
+    document.body.appendChild(root());
+    await startTrack();
+    await blur();
+    await focus();
+    await spotifyAnswers({ ...snapshot('playing'), device: { id: 'laptop-1', name: 'Her laptop', kind: 'computer', takesVolume: true, volumePercent: 70 } });
+    button('Volume 70%').click();
+    await settle();
+
+    await blur();
+
+    expect(root().querySelector('.pop')).toBeNull();
+    expect(document.activeElement).not.toBe(button('Play on: Her laptop'));
+    root().remove();
   });
 
   it('says there is no active device without a link when she chose a device before anything played', async () => {

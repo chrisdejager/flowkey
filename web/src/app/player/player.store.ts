@@ -82,6 +82,13 @@ export class PlayerStore {
    * older device, or the device at its older volume.
    */
   private deviceChoice: object = {};
+  /** The newest volume she set that waits to be sent; null when none waits. */
+  private volumeWanted: number | null = null;
+  /** True while volumes go one after another (`sendVolumes`); `volumesSent` resolves when they stop. */
+  private sendingVolume = false;
+  private volumesSent = Promise.resolve();
+  /** Called once no command is on its way any more. */
+  private idle: (() => void)[] = [];
   /** Replaced at every opening of the device menu, so only the last opening's list is shown. */
   private devicesAsked: symbol | null = null;
   /** Where the track was at `startedAt`; also the position while it does not play (0 when stopped). */
@@ -224,21 +231,54 @@ export class PlayerStore {
   }
 
   /**
-   * Sets the volume of the device it plays on, sent once she lets go of the slider; once Spotify accepted, the bar's
-   * device holds it (unless Spotify named another device meanwhile). Nothing to send without a device or on one that
-   * sets its own volume. Refused, the device keeps its volume.
+   * Sets the volume of the device it plays on, sent once she lets go of the slider. The newest wins: while a volume or
+   * another command is on its way, only the last volume she sets waits, and goes once that one is answered (the
+   * keyboard's arrows let go at every press). Resolves once no volume waits any more. Nothing is sent without a device
+   * or on one that sets its own volume.
    */
-  async setVolume(percent: number): Promise<void> {
-    const device = this.deviceState();
-    if (!device?.takesVolume) {
-      return;
+  setVolume(percent: number): Promise<void> {
+    this.volumeWanted = percent;
+    if (!this.sendingVolume) {
+      this.sendingVolume = true;
+      this.volumesSent = this.sendVolumes();
     }
-    await this.attempt(this.trackState(), () => this.api.setVolume({ percent }), () => {
-      if (this.deviceState() === device) {
-        this.deviceState.set({ ...device, volumePercent: percent });
+    return this.volumesSent;
+  }
+
+  /** Sends the waiting volume, after any command on its way, until none waits; a refusal drops what waits. */
+  private async sendVolumes(): Promise<void> {
+    while (this.volumeWanted !== null) {
+      if (this.busyState()) {
+        await new Promise<void>((done) => this.idle.push(done));
+        continue;
       }
-      this.deviceChoice = {};
-    });
+      const percent = this.volumeWanted;
+      this.volumeWanted = null;
+      const device = this.deviceState();
+      if (device?.takesVolume) {
+        const failure = await this.attempt(this.trackState(), () => this.api.setVolume({ percent }), () => this.deviceVolume(device, percent));
+        if (failure !== null) {
+          this.volumeWanted = null;
+          if (failure.code === 'volume_not_allowed') {
+            this.deviceVolume(device, null);
+          }
+        }
+      }
+    }
+    this.sendingVolume = false;
+  }
+
+  /**
+   * The volume Spotify accepted for that device (null: it sets its own), when the bar still shows that device; an answer
+   * to a question asked before is older news from then on.
+   */
+  private deviceVolume(device: PlayerDevice, percent: number | null): void {
+    // Once the bar knows a device it always knows one: answers and choices replace it, nothing clears it.
+    const shown = this.deviceState()!;
+    if (shown.id === device.id) {
+      this.deviceState.set({ ...shown, takesVolume: percent !== null, volumePercent: percent });
+    }
+    this.deviceChoice = {};
   }
 
   /** Continues the current track from a position inside it, playing or paused. */
@@ -361,21 +401,30 @@ export class PlayerStore {
     });
   }
 
-  /** Sends one command; only when Spotify accepted it does `applied` change the bar. One at a time. */
-  private async attempt(track: PlayTrack | null, send: () => Promise<void>, applied: () => void): Promise<void> {
+  /**
+   * Sends one command; only when Spotify accepted it does `applied` change the bar. One at a time: while one is on its
+   * way another sends nothing. Answers the failure, null when accepted (or not sent).
+   */
+  private async attempt(track: PlayTrack | null, send: () => Promise<void>, applied: () => void): Promise<PlayerFailure | null> {
     if (this.busyState()) {
-      return;
+      return null;
     }
+    let failure: PlayerFailure | null = null;
     this.busyState.set(true);
     this.errorState.set(null);
     try {
       await send();
       applied();
-    } catch (failure) {
-      this.errorState.set({ code: errorCodeOf(failure), requestId: requestIdOf(failure), retryAt: retryAtOf(failure), track });
+    } catch (refusal) {
+      failure = { code: errorCodeOf(refusal), requestId: requestIdOf(refusal), retryAt: retryAtOf(refusal), track };
+      this.errorState.set(failure);
     } finally {
       this.busyState.set(false);
+      for (const done of this.idle.splice(0)) {
+        done();
+      }
     }
+    return failure;
   }
 
   /** What the bar goes back to when it stops checking without an answer: stopped and ended stay, anything else froze. */

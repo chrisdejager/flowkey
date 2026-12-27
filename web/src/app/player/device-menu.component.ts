@@ -97,6 +97,11 @@ export class DeviceMenuComponent {
     });
   }
 
+  /** Puts the focus on the device button (the volume slider closed by itself with the focus in it). */
+  focus(): void {
+    this.toggle().nativeElement.focus();
+  }
+
   /** Opening asks Spotify for her devices, once per opening; the focus goes into the menu. */
   protected toggleMenu(): void {
     if (this.open()) {

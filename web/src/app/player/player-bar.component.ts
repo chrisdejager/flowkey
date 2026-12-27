@@ -95,8 +95,8 @@ const SKIP_MS = 10_000;
             <span class="state muted sub">{{ label }}</span>
           }
           <div class="tools">
-            <app-device-menu [disabled]="frozen()" />
-            <app-volume-popup [disabled]="frozen()" />
+            <app-device-menu #devices [disabled]="frozen()" />
+            <app-volume-popup [disabled]="frozen()" (focusLost)="devices.focus()" />
           </div>
         }
       </footer>

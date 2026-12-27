@@ -128,13 +128,117 @@ describe('VolumePopupComponent', () => {
     await drag(40);
     await release();
 
-    volumeCommand().flush({ error: 'volume_not_allowed', requestId: 'req-5' }, { status: 409, statusText: 'Conflict' });
+    volumeCommand().flush({ error: 'no_active_device', requestId: 'req-5' }, { status: 409, statusText: 'Conflict' });
     await settle();
 
     expect(slider().value).toBe('70');
     expect(number()).toBe('70');
     expect(toggle().getAttribute('aria-label')).toBe('Volume 70%');
-    expect(store.error()).toMatchObject({ code: 'volume_not_allowed' });
+    expect(store.error()).toMatchObject({ code: 'no_active_device' });
+  });
+
+  it('closes, greyed and disabled at once, when Spotify says the device sets its own volume', async () => {
+    await opened();
+    await drag(40);
+    await release();
+
+    volumeCommand().flush({ error: 'volume_not_allowed', requestId: 'req-5' }, { status: 409, statusText: 'Conflict' });
+    await settle();
+
+    expect(popup()).toBeNull();
+    expect(toggle().disabled).toBe(true);
+    expect(toggle().title).toBe('This device sets its own volume');
+  });
+
+  it('keeps the thumb where her presses put it while they go one after another, and sends the last once the first is answered', async () => {
+    await opened();
+    for (const percent of [71, 72, 73, 74, 75]) {
+      await drag(percent);
+      await release();
+    }
+    const first = volumeCommand();
+    expect(first.request.body).toEqual({ percent: 71 });
+    expect(slider().value).toBe('75');
+
+    first.flush(null, { status: 204, statusText: 'No Content' });
+    await settle();
+    expect(slider().value).toBe('75');
+    expect(number()).toBe('75');
+    const last = volumeCommand();
+    expect(last.request.body).toEqual({ percent: 75 });
+    last.flush(null, { status: 204, statusText: 'No Content' });
+    await settle();
+
+    expect(slider().value).toBe('75');
+    expect(toggle().getAttribute('aria-label')).toBe('Volume 75%');
+  });
+
+  it('keeps the thumb where she drags it on after she let go, while the volume she let go of is on its way', async () => {
+    await opened();
+    await drag(40);
+    await release();
+    await drag(50);
+
+    volumeCommand().flush(null, { status: 204, statusText: 'No Content' });
+    await settle();
+
+    expect(slider().value).toBe('50');
+    expect(toggle().getAttribute('aria-label')).toBe('Volume 40%');
+  });
+
+  it('forgets where she dragged when it closes before she let go: it opens again at the device\'s volume', async () => {
+    const closers: Record<string, () => Promise<unknown>> = {
+      Escape: () => key('Escape'),
+      Tab: () => key('Tab'),
+      'the button': async () => {
+        toggle().click();
+        await settle();
+      },
+      'a click outside': async () => {
+        document.body.click();
+        await settle();
+      },
+    };
+    await playsOn(laptop);
+    for (const [name, close] of Object.entries(closers)) {
+      toggle().click();
+      await settle();
+      await drag(30);
+      await close();
+      expect(popup(), name).toBeNull();
+      toggle().click();
+      await settle();
+      expect(slider().value, name).toBe('70');
+      toggle().click();
+      await settle();
+    }
+
+    toggle().click();
+    await settle();
+    await drag(30);
+    fixture.componentRef.setInput('disabled', true);
+    await settle();
+    fixture.componentRef.setInput('disabled', false);
+    await settle();
+    toggle().click();
+    await settle();
+    expect(slider().value).toBe('70');
+  });
+
+  it('keeps the volume she let go of when it closes while that volume is on its way', async () => {
+    await opened();
+    await drag(40);
+    await release();
+    await key('Escape');
+
+    toggle().click();
+    await settle();
+    expect(slider().value).toBe('40');
+    volumeCommand().flush(null, { status: 204, statusText: 'No Content' });
+    await settle();
+
+    expect(slider().value).toBe('40');
+    expect(toggle().getAttribute('aria-label')).toBe('Volume 40%');
   });
 
   it('moves to a volume a newer answer names, but not while she drags', async () => {

@@ -649,9 +649,12 @@ way: it does not change what plays), and the bar shows that device.
 The button is disabled, and an open menu closes, while the bar is frozen; pinned before anything was played it stays
 enabled, so she can choose where the first play goes. Next to it the volume button (`VolumePopupComponent`, labelled
 "Volume <n>%") opens a vertical slider at the device's volume; the number follows her hand while she drags, and
-`set-volume` goes once, when she lets go (the change event; `PlayerStore.setVolume`, one command at a time, without
-dropping a question on its way). Accepted, the bar's device holds the new volume; refused, the slider goes back to the
-device's volume. A newer answer naming another volume moves the slider, not while she drags; an answer to a question
+`set-volume` goes when she lets go (the change event; `PlayerStore.setVolume`, without dropping a question on its way).
+The newest wins: while a volume or another command is on its way only the last volume she set waits, and goes once
+that one is answered (the arrows let go at every press); the thumb stays where she put it until then. Accepted, the
+bar's device (by id) holds the new volume; refused, the slider goes back to the device's volume, and a
+`volume_not_allowed` marks the device as setting its own volume, so the button greys at once. When the slider closes
+by itself with the focus in it (the device came to set its own volume), the focus goes to the device button. A newer answer naming another volume moves the slider, not while she drags; an answer to a question
 asked before an accepted volume (or play-on) keeps the device as she set it. Disabled, and closed, while Spotify named
 no device, on a device that sets its own volume (titled "This device sets its own volume"), and while the bar is
 frozen.

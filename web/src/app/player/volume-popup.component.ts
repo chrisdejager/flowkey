@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
+import { FocusService } from './focus.service';
 import { PlayerStore } from './player.store';
 
 const OWN_VOLUME = 'This device sets its own volume';
@@ -8,11 +9,14 @@ let popups = 0;
 /**
  * The speaker button on the right of the player bar (design option B), labelled and titled "Volume <n>%": it opens a
  * vertical slider above it at the volume of the device it plays on, with the number under it. The number follows her
- * hand while she drags; Flowkey sends the volume once, when she lets go (the change event). Refused, the slider goes
- * back to the device's volume. A newer answer from Spotify naming another volume moves the slider, but not while she
- * drags. Disabled, and closed, while Spotify named no device, on a device that sets its own volume (titled "This
- * device sets its own volume"), and with the rest of the bar while it is frozen. Escape, a click outside or Tab closes
- * it; Escape gives the focus back to the button.
+ * hand while she drags; Flowkey sends the volume when she lets go (the change event; the store sends only the newest
+ * while one is on its way, as the arrows let go at every press), and the thumb stays where she put it until the last
+ * one is answered. Refused, the slider goes back to the device's volume. A newer answer from Spotify naming another
+ * volume moves the slider, but not while she drags. Disabled, and closed, while Spotify named no device, on a device
+ * that sets its own volume (titled "This device sets its own volume"), and with the rest of the bar while it is
+ * frozen. Escape, a click outside or Tab closes it; Escape gives the focus back to the button. Closing forgets a drag
+ * she did not let go of. When it closes by itself with the focus in it while the window has focus, it says so
+ * (`focusLost`), so the bar can give the focus to the device button.
  */
 @Component({
   selector: 'app-volume-popup',
@@ -44,10 +48,13 @@ let popups = 0;
 })
 export class VolumePopupComponent {
   private readonly player = inject(PlayerStore);
+  private readonly focus = inject(FocusService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
   /** True while the bar is frozen: the button waits, and an open slider closes. */
   readonly disabled = input(false);
+  /** It closed by itself (frozen, or no volume to set any more) while the focus was in it and the window has focus. */
+  readonly focusLost = output();
 
   protected readonly id = `volume-${++popups}`;
   private readonly toggle = viewChild.required<ElementRef<HTMLButtonElement>>('toggle');
@@ -55,6 +62,8 @@ export class VolumePopupComponent {
   protected readonly open = signal(false);
   /** Where the thumb is while she drags it, and until Spotify answered her release; null otherwise. */
   private readonly dragged = signal<number | null>(null);
+  /** The last volume she let go of, until the store sent every volume she set; null when none is on its way. */
+  private released: number | null = null;
   /** The device's volume; null without a device or on one that sets its own. */
   private readonly volume = computed(() => this.player.device()?.volumePercent ?? null);
   protected readonly shown = computed(() => this.dragged() ?? this.volume() ?? 0);
@@ -70,7 +79,13 @@ export class VolumePopupComponent {
   constructor() {
     effect(() => {
       if (this.unavailable()) {
-        untracked(() => this.open.set(false));
+        untracked(() => {
+          const hadFocus = this.host.nativeElement.contains(document.activeElement);
+          this.close();
+          if (hadFocus && this.focus.focused()) {
+            this.focusLost.emit();
+          }
+        });
       }
     });
   }
@@ -78,7 +93,7 @@ export class VolumePopupComponent {
   /** Opening puts the focus on the slider, so the arrows move it at once. */
   protected toggleSlider(): void {
     if (this.open()) {
-      this.open.set(false);
+      this.close();
       return;
     }
     this.open.set(true);
@@ -87,7 +102,7 @@ export class VolumePopupComponent {
 
   protected outside(event: Event): void {
     if (this.open() && !this.host.nativeElement.contains(event.target as Node)) {
-      this.open.set(false);
+      this.close();
     }
   }
 
@@ -95,10 +110,18 @@ export class VolumePopupComponent {
   protected key(event: KeyboardEvent): void {
     if (event.key === 'Escape') {
       event.preventDefault();
-      this.open.set(false);
+      this.close();
       this.toggle().nativeElement.focus();
     } else if (event.key === 'Tab') {
-      this.open.set(false);
+      this.close();
+    }
+  }
+
+  /** Closes; a drag she did not let go of is forgotten, one on its way stays until it is answered. */
+  private close(): void {
+    this.open.set(false);
+    if (this.released === null) {
+      this.dragged.set(null);
     }
   }
 
@@ -107,9 +130,18 @@ export class VolumePopupComponent {
     this.dragged.set(Number((event.target as HTMLInputElement).value));
   }
 
-  /** She let go: the volume is sent once; then the slider shows the device's volume, hers once Spotify accepted it. */
+  /**
+   * She let go: the volume is sent. Once the store sent every volume she set, the slider shows the device's volume
+   * (hers once Spotify accepted it), unless she dragged on meanwhile.
+   */
   protected async release(event: Event): Promise<void> {
-    await this.player.setVolume(Number((event.target as HTMLInputElement).value));
-    this.dragged.set(null);
+    const percent = Number((event.target as HTMLInputElement).value);
+    this.released = percent;
+    // Every release she made meanwhile awaits the same sending, so all of them come back here together.
+    await this.player.setVolume(percent);
+    this.released = null;
+    if (!this.open() || this.dragged() === percent) {
+      this.dragged.set(null);
+    }
   }
 }

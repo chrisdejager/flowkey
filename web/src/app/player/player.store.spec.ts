@@ -1436,25 +1436,108 @@ describe('PlayerStore', () => {
       expect(store.device()).toEqual(phone);
     });
 
-    it('keeps its volume and says why when Spotify refuses it', async () => {
+    it('learns that the device sets its own volume when Spotify refuses it so, and says why', async () => {
       await playsOn(laptop);
 
       await refused(store.setVolume(40), setVolume, 'volume_not_allowed');
 
-      expect(store.device()).toEqual(laptop);
+      expect(store.device()).toEqual({ ...laptop, takesVolume: false, volumePercent: null });
       expect(store.error()).toEqual({ code: 'volume_not_allowed', requestId: 'req-9', retryAt: null, track: copper });
       expect(store.state()).toBe('playing');
     });
 
-    it('sends nothing while another command is on its way', async () => {
+    it('keeps its volume when Spotify refuses it for another reason', async () => {
       await playsOn(laptop);
-      const pause = store.pause();
-      await store.setVolume(40);
-      http.expectOne({ method: 'POST', url: '/api/commands/pause' }).flush(null, { status: 204, statusText: 'No Content' });
-      await pause;
+
+      await refused(store.setVolume(40), setVolume, 'no_active_device');
+
+      expect(store.device()).toEqual(laptop);
+      expect(store.error()).toMatchObject({ code: 'no_active_device' });
+    });
+
+    it('leaves a device Spotify named while the refused volume was on its way as it is', async () => {
+      await playsOn(laptop);
+      const call = store.setVolume(40);
+      await playsOn({ ...laptop, id: 'laptop-9' });
+
+      await refused(call, setVolume, 'volume_not_allowed');
+
+      expect(store.device()).toEqual({ ...laptop, id: 'laptop-9' });
+    });
+
+    it('sends only the newest of the volumes she set while one was on its way, once it is answered', async () => {
+      await playsOn(laptop);
+      const calls = [71, 72, 73, 74, 75].map((percent) => store.setVolume(percent));
+      const first = http.expectOne({ method: 'POST', url: setVolume });
+      expect(first.request.body).toEqual({ percent: 71 });
+
+      first.flush(null, { status: 204, statusText: 'No Content' });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.device()).toMatchObject({ volumePercent: 71 });
+      expect(store.busy()).toBe(true);
+      await answered(Promise.all(calls).then(() => undefined), setVolume, { percent: 75 });
+
+      expect(store.device()).toEqual({ ...laptop, volumePercent: 75 });
+      expect(store.busy()).toBe(false);
+      http.expectNone({ method: 'POST', url: setVolume });
+    });
+
+    it('sends nothing more once the volume on its way was refused', async () => {
+      await playsOn(laptop);
+      const first = store.setVolume(71);
+      const second = store.setVolume(75);
+
+      await refused(Promise.all([first, second]).then(() => undefined), setVolume, 'source_unavailable');
 
       http.expectNone({ method: 'POST', url: setVolume });
       expect(store.device()).toEqual(laptop);
+    });
+
+    it('starts again with the next volume she sets after the last one was answered', async () => {
+      await playsOn(laptop);
+      await answered(store.setVolume(40), setVolume, { percent: 40 });
+
+      await answered(store.setVolume(50), setVolume, { percent: 50 });
+
+      expect(store.device()).toMatchObject({ volumePercent: 50 });
+    });
+
+    it('sends the newest volume she set while another command was on its way once that one is done', async () => {
+      await playsOn(laptop);
+      const pause = store.pause();
+      const first = store.setVolume(40);
+      const second = store.setVolume(45);
+      http.expectNone({ method: 'POST', url: setVolume });
+      http.expectOne({ method: 'POST', url: '/api/commands/pause' }).flush(null, { status: 204, statusText: 'No Content' });
+      await pause;
+
+      await answered(Promise.all([first, second]).then(() => undefined), setVolume, { percent: 45 });
+
+      expect(store.device()).toEqual({ ...laptop, volumePercent: 45 });
+      expect(store.state()).toBe('paused');
+    });
+
+    it('sends nothing waiting when the device came to set its own volume meanwhile', async () => {
+      await playsOn(laptop);
+      const pause = store.pause();
+      const call = store.setVolume(40);
+      await playsOn(phone);
+      http.expectOne({ method: 'POST', url: '/api/commands/pause' }).flush(null, { status: 204, statusText: 'No Content' });
+      await pause;
+      await call;
+
+      http.expectNone({ method: 'POST', url: setVolume });
+      expect(store.device()).toEqual(phone);
+    });
+
+    it('applies the accepted volume to the same device when Spotify named it again meanwhile', async () => {
+      await playsOn(laptop);
+      const call = store.setVolume(40);
+      await playsOn({ ...laptop, name: 'Her laptop (renamed)' });
+
+      await answered(call, setVolume, { percent: 40 });
+
+      expect(store.device()).toEqual({ ...laptop, name: 'Her laptop (renamed)', volumePercent: 40 });
     });
 
     it('keeps the volume she set when an answer asked before it comes after, and shows a newer answer\'s volume', async () => {
