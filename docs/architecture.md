@@ -28,7 +28,7 @@ flowchart LR
     end
     subgraph fakes[fake adapters, FLOWKEY_SOURCE=fake]
         src[FakeMusicSource<br/>state in var/fake-source/]
-        player[FakePlayer<br/>logs commands]
+        player[FakePlayer<br/>logs commands, keeps<br/>what plays per user]
         feat[FakeAudioFeatureProvider<br/>key/BPM from its state]
         idp[FakeIdentityProvider<br/>logs in Test DJ]
     end
@@ -189,8 +189,21 @@ flowchart LR
   its `uris`. On a refusal with Spotify's reason `NO_ACTIVE_DEVICE` (a `404`; also her Spotify app when it is open
   but has not played since it started) play asks `GET /me/player/devices` once and retries on the first device that
   is not restricted, with its `device_id`; none, or the same refusal again, is `NoActiveDevice` (`409
-  no_active_device`). Pause and seek do not retry. A `403` on pause means Spotify is paused already (she paused it
-  outside Flowkey), so pause counts as done. A `401` on any call refreshes her token once (`AccessTokens::refreshedAfter`,
+  no_active_device`). Resume is `PUT /me/player/play` without a body, so Spotify goes on in its own context and queue
+  (an album, a playlist Flowkey does not know). Pause, seek and resume do not retry. A `403` on pause means Spotify is
+  paused already (she paused it outside Flowkey), so pause counts as done. What plays is one `GET
+  /me/player?additional_types=episode` (`now()`), asked only when the player bar asks (`GET /api/player`): a `204` (nothing plays, no active device) or no `item` (an
+  ad, a private session) is nothing; a track goes by its id, an episode or a local file without a reference; a
+  `context` of type `playlist` is the `PlaylistContext`, any other none; its `device` is the `Device` it plays on. Her
+  devices are one `GET /me/player/devices` (`devices()`, also what play's wake-up reads), asked only when she opens the
+  device menu: Spotify's `type` folds into `DeviceKind` (`Computer`; `Smartphone`, `Tablet` → phone; `Speaker`, `AVR`,
+  `AudioDongle`, `CastAudio` → speaker; `TV`, `STB`, `CastVideo` → tv; anything else other), `is_restricted` is "takes
+  no commands", the volume only with `supports_volume`; a device without an id is left out. Play-on is `PUT /me/player
+  {device_ids: [id]}` without `play`, so Spotify keeps it playing or paused; a `404` for another reason than
+  `NO_ACTIVE_DEVICE` is `UnknownDevice` (`404 unknown_device`). The volume is `PUT /me/player/volume?volume_percent=`;
+  Spotify's `403` with the reason `VOLUME_CONTROL_DISALLOW` (a device that sets its own volume) is `VolumeNotAllowed`
+  (`409 volume_not_allowed`). `SpotifyApi::get` answers `[]` for an answer
+  without a body. A `401` on any call refreshes her token once (`AccessTokens::refreshedAfter`,
   under the same lock and re-check) and sends the call again: Spotify can reject a token before it expires, and a
   `401` applied nothing. A refused refresh or a second `401` is `LoginNoLongerAccepted`, a `NotLoggedIn` (`401
   not_logged_in`, in the worker `login_required`): Spotify no longer accepts her login, as when she removed Flowkey's
@@ -211,7 +224,7 @@ flowchart LR
 | Context | Kind | Holds |
 | --- | --- | --- |
 | `Library` | core | Recordings, key/BPM, her playlists and Liked songs as indexed, labels, found on, matching, playlist changes, the index sync |
-| `Playback` | supporting | The one-way remote control: play at a position, pause, seek |
+| `Playback` | supporting | The remote control: play at a position, pause, seek, resume, play on another device, set its volume; what plays and her devices, read only at her moments (focus back, the end of a track, the device menu opening) |
 | `Account` | supporting | Users and their source account (source, external id, display name, tokens sealed at rest by `TokenCipher`), login (`LogIn`), a valid access token for the acting user (`AccessTokens`) and the security glue |
 | Source adapters | generic | One per music source behind `MusicSource`, `Player` and `IdentityProvider`, chosen by `FLOWKEY_SOURCE` (`SourceAdapters`): `Fake`, and `Spotify` (`App\Spotify`: music source, player and identity provider) |
 | Key/BPM providers | generic | Behind `AudioFeatureProvider`: `Fake` now, the provider chain in phase 3. Without a provider the fill step is skipped |
@@ -296,6 +309,11 @@ form cannot send JSON.
 | `POST /api/commands/correct-bpm` | `{recordingId, factor}`: her BPM correction (slice 14, spec US10), factor 0.5 or 2, 1 takes it away; idempotent. Items and suggestions carry `recordingId` and `bpmFactor`, their `bpm` corrected |
 | `POST /api/commands/play` | `{source, reference, positionMs, playlistId?}`: with `playlistId` (one of her playlists, else `404 unknown_playlist`) the track plays as part of that playlist, so the playlist and her transitions go on after it; without, on its own (a suggestion). `409 no_active_device` when there is none |
 | `POST /api/commands/pause` / `seek` | `{}` / `{positionMs}` |
+| `GET /api/player/devices` | Her devices for the device menu: `[{id, name, kind, active, takesCommands, takesVolume, volumePercent}]` (`DeviceView`), empty when no Spotify app is open; `volumePercent` `null` and `takesVolume` false for a device that sets its own volume. Asked once each time she opens the menu (`GetDevicesController` → `GetDevicesHandler`); logs `player.devices` |
+| `POST /api/commands/play-on` | `{deviceId}` (an id from `GET /api/player/devices`): moves what plays to that device, playing or paused as it was; with nothing playing, the next play goes there. `404 unknown_device` when it went away (on the fake player also for one that takes no commands), `409 no_active_device`; logs `player.transferred` |
+| `POST /api/commands/set-volume` | `{percent}` (0 to 100; another number, a fraction or text is `400 invalid_command`, `VolumePercent` refuses above 100): the volume of the device it plays on (`SetVolumeController` → `SetVolume` → `SetVolumeHandler` → `Player::setVolume`). `409 volume_not_allowed` when that device sets its own volume, `409 no_active_device`; logs `player.volume` (`percent`) |
+| `POST /api/commands/resume` | `{}`: goes on where her player paused, in Spotify's own context and queue (play on a paused bar). `409 no_active_device` when there is none, without the wake-up play does |
+| `GET /api/player?reason=focus\|track_end` | What her player plays: `{state: playing\|paused\|nothing, positionMs, track, playlist, device}`. `track` as she sees it in her lists when it is in her library (`LibraryTrackQuery`: among her Liked songs or playlist items): `source`, `reference`, `title`, `artists`, `durationMs`, `inLibrary: true`, `recordingId`, `key`, `bpm` corrected, `bpmFactor` (`PlayerTrackView`); otherwise as Spotify names it, without recording, key or BPM: `source`, `reference`, `title`, `artists`, `durationMs`, `inLibrary: false` (`PlayerSourceTrackView`), `source` and `reference` `null` for an episode or a local file. A position at or past the shown track's duration is `nothing` (also a duration of 0, which Spotify never sends). `playlist` `{id, name}` when Spotify's context is a playlist in her index (`PlaylistsQuery::byReference`; also one of another Spotify user that she follows and Flowkey read), `null` for a playlist not in her index (another Flowkey user's, or one Flowkey has not read), Liked songs, an album or no context, asked only when something plays for the bar (also for a track not in her library, an episode or a local file); `device` `{id, name, kind: computer\|phone\|speaker\|tv\|other, takesVolume, volumePercent}` whenever Spotify names one (also with `nothing` at the end of a track; `PlayerDeviceView`), `null` when nothing plays on any device. `reason` only feeds the log line `player.synced`; another one answers `400 invalid_query`. Asked once when the window gets focus back and once when a track runs out on the bar's clock (plus at most one follow-up of that end, below), never on a timer (`GetPlayerController`, composing `Playback`'s `GetPlayerHandler` with `Library`'s `LibraryTrackQuery` and `PlaylistsQuery`) |
 
 Items are addressed by position, not by recording, because a playlist can hold the same track twice. That position is
 the index's (0, 1, 2, … over the tracks); behind an other entry Spotify's is higher, so every list that numbers its
@@ -510,7 +528,8 @@ same transaction.
 `auto_setup` off); the worker reads queue `library_reads` from it. `cache_items` is the table of Symfony's `doctrine_dbal` cache
 adapter (migration `Version20261219000001`, the adapter's own columns), for the pool `spotify.block_cache`: one row
 holding the moment the last block ends (`SpotifyBlock`); once it has passed the adapter no longer hands it out (it
-filters expired rows on read), and the row stays until the next block replaces it. A `sync_run` row is the `LibraryRead` aggregate;
+filters expired rows on read), and the row stays until the next block replaces it. On fakes the pool
+`fake_player.cache` adds a row per user who played something (`FakePlayer`), until the demo's reset clears them. A `sync_run` row is the `LibraryRead` aggregate;
 `sync_run_playlist` is its listing while it runs (plain SQL, `DbalLibraryReadListing`): what `SourcePlaylist` holds,
 by place, written page by page and deleted when the run ends. `source_call` holds one row per call to the music source
 (`called_at`, indexed; migration `Version20261219000005`, plain SQL in `DbalSourceCalls`): the rolling 24-hour window
@@ -575,9 +594,10 @@ read and the write is not seen, accepted for one DJ on her own set. A reload of 
 snapshot id and items only, not her whole list of playlists: its name and editable flag follow at the next library
 read.
 
-The player bar is frontend-only state: after `play` the client counts the progress itself, freezes on `blur` and
-`visibilitychange`, and on focus resets the bar and sends `refresh-source-playlist`. It never asks the source what is
-playing. `refresh-source-playlist` answers `204` whether or not the playlist changed (`404 unknown_playlist`); the web then
+The player bar's state is the client's: after `play` (or `resume`) it counts the progress itself and freezes on
+`blur` and `visibilitychange`. Play on a paused bar sends `resume`, so Spotify goes on in its own context; on a stopped
+or ended bar it sends `play` with the track from 0:00 (`PlayerStore.toggle`). On focus it sends `refresh-source-playlist` and asks Spotify once what plays (`PlayerStore.sync`,
+below), and once more when a track runs out on its clock (with at most one follow-up for that end); never on a timer. `refresh-source-playlist` answers `204` whether or not the playlist changed (`404 unknown_playlist`); the web then
 reads `GET /api/playlists/{id}` and changes nothing on screen when it is the version it shows: the same snapshot id,
 tracks, other entries and editable flag (`sameVersion` in `SetStore`; the snapshot id alone can be a minute old on Spotify).
 The source playlist and an opened playlist show their items and other entries in Spotify's order (`playlistRows`,
@@ -599,6 +619,97 @@ nothing itself, so it cannot send her there again. While that status says none o
 (`withKeyAndBpm = 0`, her real library until phase 3 brings a provider), `IndexStore.noKeyOrBpm` is true: mode
 Suggestions shows a notice instead of the selected track's matches and `SetStore` asks for no suggestions; once a refresh brings key and
 BPM, it selects the track again and loads them. A single track without key or BPM keeps its own message.
+
+**Back in Flowkey: the bar asks Spotify what plays** (follow-up player sync). Losing focus freezes the bar; when the
+window gets focus back, `PlayerStore.sync('focus')` shows the frozen look with "Checking Spotify…" (`checking`) and
+asks once. The answer applies: `playing` starts the bar's clock at `positionMs` from the moment the answer came,
+`paused` holds there ("Paused"), `nothing` or a failed request (not shown as an error) stops the bar at 0:00 with its
+track, and an ended bar stays ended. A focus change while the question is out drops its answer (the bar goes back to
+how focus left it). Only a change of focus asks: not the start of the app, never a timer. The synced track plays on in
+the playlist of hers Spotify plays it from (`playlist`: its `playlistId`, so play after the end plays in it again), and
+the bar shows "from <name>" under the artist line: a link to `/set/<id>?select=<source>:<reference>` (without `select`
+for an episode or a local file, which has no reference). The set page
+(`SetStore.open(id, select)`, `selectReference`) selects the first position of that track once the playlist is there,
+then drops `select` from the URL; nothing opens on its own. Another playlist than the open one gets a new set screen
+(`ParamsRouteReuseStrategy`: Angular would keep the screen and only change its `playlistId`); on the open one the page
+stays and only selects. A track that is not in her library (`track.inLibrary: false`: `SourceTrack` in the web,
+`PlayTrack` a union on `inLibrary`) shows Spotify's title and artists and "Not in your library" in place of key and
+BPM; play, pause, ±10 and the progress work, a BPM correction does not touch it, and nothing in the set screen takes it
+as a candidate or for labels (the bar's track never feeds those). An episode or a local file has no reference: once
+stopped or ended its play button is disabled (`PlayerStore.canToggle`), and a `no_active_device` refusal comes without
+the "Open … in Spotify" link. An answer that names the device it plays on replaces the bar's (`PlayerStore.device`);
+one that names none (nothing plays, or a failed request) keeps it, as does an answer to a question asked before she
+chose a device (the later news; its track still applies). The device button on the right of the bar
+(`DeviceMenuComponent`) shows its kind and is labelled "Play on: <name>". Opening its menu asks `GET
+/api/player/devices` once (`PlayerStore.loadDevices`; only the last opening's answer shows, and it corrects a stale
+name), with "Play on" and a status (`role="status"`) until the list is in, then the list as a `menu`; a device that
+takes no commands is `aria-disabled`, still reachable by the arrows, and choosing it does nothing. Choosing another
+device sends `play-on` (`PlayerStore.playOn`, one command at a time as the others, without dropping a question on its
+way: it does not change what plays), and the bar shows that device.
+The button is disabled, and an open menu closes, while the bar is frozen; pinned before anything was played it stays
+enabled, so she can choose where the first play goes. Next to it the volume button (`VolumePopupComponent`, labelled
+"Volume <n>%") opens a vertical slider at the device's volume; the number follows her hand while she drags, and
+`set-volume` goes when she lets go (the change event; `PlayerStore.setVolume`, without dropping a question on its way).
+The newest wins: while a volume or another command is on its way only the last volume she set waits, and goes once
+that one is answered (the arrows let go at every press); the thumb stays where she put it until then. Accepted, the
+bar's device (by id) holds the new volume; refused, the slider goes back to the device's volume, and a
+`volume_not_allowed` marks the device as setting its own volume, so the button greys at once. When the slider closes
+by itself with the focus in it (the device came to set its own volume), the focus goes to the device button. A newer answer naming another volume moves the slider, not while she drags; an answer to a question
+asked before an accepted volume (or play-on) keeps the device as she set it. Disabled, and closed, while Spotify named
+no device, on a device that sets its own volume (titled "This device sets its own volume"), and while the bar is
+frozen.
+
+```mermaid
+sequenceDiagram
+    participant Bar as Player bar (PlayerStore)
+    participant Api as GetPlayerController
+    participant Player as Player port (SpotifyPlayer, FakePlayer)
+    participant Spotify
+    participant Lib as Library (LibraryTrackQuery, PlaylistsQuery)
+    Bar->>Bar: focus back: "Checking Spotify…" (frozen look)
+    Bar->>Api: GET /api/player?reason=focus
+    Api->>Player: now() (GetPlayerHandler)
+    Player->>Spotify: GET me/player
+    Spotify-->>Player: item, progress_ms, is_playing, context (or 204)
+    Player-->>Api: NowPlaying in source terms, or null
+    Api->>Lib: byReference(user, source, id) of the track and of the context's playlist
+    Lib-->>Api: her view of the track and her playlist's id and name, each null when not hers
+    Note over Api: a track not in her library: Spotify's title, artists, duration (inLibrary false)
+    Api->>Api: log player.synced
+    Api-->>Bar: state, positionMs, track, playlist, device
+    Bar->>Bar: playing or paused at positionMs, the local clock counts on
+```
+
+**The end of a track** (follow-up player sync). When the bar's clock reaches the duration, the bar is `ended` ("Played
+to its end", the restart button) and `PlayerStore.sync('track_end')` asks once, with `reason=track_end`; the ended look
+stays meanwhile (no `checking`), so a track Spotify did not go on from does not flicker. An answer with another track,
+playing or paused (also one not in her library), applies as on focus and forgets an error about the track that ran out;
+`nothing` or a failed request leaves the bar ended (an earlier error stays). The bar's clock runs ahead of Spotify (it
+starts when the play is sent; Spotify starts after the round trip and its own start-up), so Spotify may still name the
+same track (same reference and title) a little before its end. Playing it with at most 5 s left, the bar stays ended
+and asks once more when that time and 1 s have passed (`BEHIND_MS`, `AFTER_ITS_END_MS`): one follow-up per end, which
+belongs to the same end, not a timer; its answer applies by the same rules, except that the same track with at most
+5 s left again leaves the bar ended. The same track with more than 5 s left (repeat, a restart) plays on at Spotify's
+position; paused, the bar stays ended. Focus going while the question is out, or while the follow-up waits, drops it, as
+does a command Spotify accepts meanwhile (play on the ended bar: the later news). A seek sent before the end and
+accepted after it plays on from its position.
+
+`FakePlayer` keeps what it was told per user (`FakePlayerState`: the track, the playlist, where it was and when,
+playing or paused, the device it plays on, the laptop's volume) in its own cache pool, `fake_player.cache` (`doctrine_dbal`, table `cache_items`, shared by `php`
+and the `worker`, where the demo's nightly reset runs), because previews and the demo ask it across requests; its
+position counts on with Symfony's clock, and `resume` plays on from where it paused. It is stored as a plain array with a version, as it outlives deploys: an
+entry of another version reads as nothing played. It names what plays
+as the fake source does: title, artists and duration from the fake source's catalog (`FakeCatalog`, handed to
+`FakePlayer` as a closure in `services.yaml`, so Playback names nothing of Library), also for a track that is not, or no
+longer, in her library (one she removed after she played it); a reference the catalog does not hold has no name and
+duration 0. For a track of hers the controller shows the library's view; at or past the shown track's duration the controller
+answers `nothing`, so the fake stops at the end of the track (Spotify would go on with the next) and the bar's question
+at the end leaves it ended. It has three fixed devices: "Fake laptop" (computer, takes a volume, where it plays until
+she chooses another), "Fake phone" (sets its own volume) and "Fake TV" (takes no commands: play-on refuses it as
+`UnknownDevice`); play-on moves the state to another device, also before anything was played, so the next play goes
+there. The laptop keeps the volume she sets (in the state, from 70); on the phone the volume is refused as
+`VolumeNotAllowed`, as Spotify refuses it. Without an active device (`FAKE_PLAYER_ACTIVE_DEVICE=false`) it lists none. The demo's reset
+clears the pool (`DemoReset`, `FakePlayer::forgetAll`).
 
 **Login and the first read** (on fakes; with Spotify `GET /api/auth/login` sends her to Spotify's authorize page,
 which sends her back to the callback with a code, and `LogIn` exchanges it and reads her profile there):
@@ -674,7 +785,13 @@ other `NotLoggedIn` (nobody acting) is a programming error and fails as `source_
   purge of fake data does), and `index.source_busy` per wait inside a step; `make worker-logs` follows it. On the
   demo it logs the nightly reset as `command handled` for `ResetDemo` and `demo.reset` (`playlists`).
 - The fake adapters log every call at `info` (`fake_source.insert`, `fake_player.play`), so a session shows what
-  Spotify would have received. The Spotify adapter logs every call as `spotify.call` (method, path with ids and query,
+  Spotify would have received. Every `GET /api/player` logs `player.synced` with what Spotify played, whatever the bar
+  is answered (`reason`; `state`: `playing`, `paused` or `nothing` as Spotify reports it; `in_library`: null when
+  nothing plays; `context`: `playlist` when it plays from a playlist, `other` from another context such as an album or
+  her Liked songs, `none` on its own or when nothing plays; `device_kind`: the kind of device it plays on, null when
+  Spotify names none), one line per question: the success metric of the player sync counts them. Every `GET
+  /api/player/devices` logs `player.devices` (`count`, `taking_commands`, `active_kind`), every accepted play-on
+  `player.transferred` (`device`: the source's id of it), every accepted volume `player.volume` (`percent`). The Spotify adapter logs every call as `spotify.call` (method, path with ids and query,
   status, `duration_ms`, on a `429` or `5xx` Spotify's `retry_after` in seconds when it sends them); never a token, title
   or name. A block logs `spotify.blocked` (`until`, `seconds`, `default`: true for the 30 s of a `429` without a wait,
   `calls_in_window`: the calls Flowkey sent in the last 24 hours, so Spotify's daily quota) once, and each call it holds back `spotify.call_skipped` (`call`,
@@ -776,7 +893,7 @@ adapters, the fixture format, the host nginx config and the deploy.
    Changed in phase 2 (Gate 2, Chris, 2026-12-15): a background run, the `ReadLibrary` message on Messenger's Doctrine
    transport, consumed by the `worker` container; every other command stays synchronous.
 7. Errors: one exception → status + code map in `Library\UI` and `Playback\UI`: `playlist_changed` (409),
-   `playlist_not_editable` (409), `playlist_holds_other_entries` (409), `change_refused` (409), `no_active_device` (409), `unknown_label` (404),
+   `playlist_not_editable` (409), `playlist_holds_other_entries` (409), `change_refused` (409), `no_active_device` (409), `unknown_device` (404), `volume_not_allowed` (409), `unknown_label` (404),
    `label_name_taken` (409), `invalid_label_name` (400); `invalid_command` (400) for a command body of the wrong shape, `invalid_query` (400) for a bad query string, `not_logged_in` (401), `source_unavailable` (503) when the music source is busy or cannot be reached (with `retryAt` when it named the moment, phase 2 follow-up), and `unsupported_media_type` (415) for a POST that is not JSON (`Shared\UI`);
    `unknown_playlist` (404) and `no_item_at_position` (404) for a playlist or position that is not there.
 8. No authentication in phase 1; a fixed seeded user behind `CurrentUser`. Phase 2 replaces it with the Spotify

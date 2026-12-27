@@ -37,9 +37,12 @@ Left, in Chris's order (2026-12-19):
    (`docs/deploy.md`, *A clean history for the public repository*, step 8) and check it on a laptop
    (`docker logout ghcr.io && docker pull ghcr.io/chrisdejager/flowkey-prod-nginx:v0.2.0`); see the first `quality`
    run on a pull request.
-5. **Player sync on focus**: when the window gets focus back, read once what Spotify plays and update the bar (no
-   polling; changes the "one-way remote control" rule in AGENTS.md). Open (Chris): a track not in the library
-   (proposal: title and artist from Spotify, "Not in your library"), and whether a known playlist opens.
+5. **Player sync on focus, device and volume**: done. Plan [11-followup-player-sync.md](11-followup-player-sync.md),
+   Gates 1–4 approved 2026-12-26 (Chris), built in autopilot on one branch: P1–P7 below, each reviewed and proven by
+   one full run (logs in `slices/p<N>-*.md`). **Open (Chris)**, on `main`:
+   check against the real Spotify what the fakes could not: resume while Spotify already plays (a 403?), play-on to a
+   device that went away or takes no commands, a volume refused by a phone, and whether the end of a track picks up
+   the next one (the one follow-up question, *Assumptions*).
 6. **Later**: Sentry (SaaS, EU) for errors in Symfony and Angular with the request id.
 
 Work goes in one git worktree on a local branch (`docs/debugging.md`, *A slice in a git worktree*); the orchestrator
@@ -86,6 +89,16 @@ Plan [10-followup-open-source.md](10-followup-open-source.md), approved 2026-12-
 - [x] O2. Releases for others — [log](slices/o2-releases.md)
 - [x] O3. Checks before going public — [log](slices/o3-checks.md)
 - [x] O4. CI on pull requests — [log](slices/o4-ci.md)
+
+## Follow-up P1–P7 (player sync on focus, device and volume)
+Plan [11-followup-player-sync.md](11-followup-player-sync.md), approved 2026-12-26; autopilot, one branch.
+- [x] P1. Back in Flowkey, the bar shows what plays — [log](slices/p1-back-in-flowkey.md)
+- [x] P2. Play goes on where Spotify paused — [log](slices/p2-resume.md)
+- [x] P3. The playlist it plays from — [log](slices/p3-playlist-context.md)
+- [x] P4. A track not in her library — [log](slices/p4-not-in-library.md)
+- [x] P5. The end of a track — [log](slices/p5-track-end.md)
+- [x] P6. The device it plays on — [log](slices/p6-devices.md)
+- [x] P7. Volume — [log](slices/p7-volume.md)
 
 ## Gate 1 inputs (Chris, 2026-12-10)
 1. Two users log in, each with their own Spotify account: Chris and her, on the `main` environment
@@ -189,6 +202,11 @@ Plan [10-followup-open-source.md](10-followup-open-source.md), approved 2026-12-
   on pull requests once the repository is public (O4).
 
 ## Assumptions and open questions
+- Assumption (orchestrator, P5 review, 2026-12-26, reversible): at the end of a track, when Spotify still names the
+  same track with at most 5 s left, the bar asks **once more** after that time plus 1 s (Gate 3 *Least confident* 5,
+  built bounded); with more than 5 s left it plays on at Spotify's position. Why: after a play from Flowkey the bar's
+  clock runs ahead of Spotify by the round trip, so the first question usually still finds the old track. AGENTS.md's
+  rule says so. Cost to change: one store rule and its tests ([P5 log](slices/p5-track-end.md)).
 - Assumption (orchestrator, F5 review, 2026-12-19, reversible): a read waiting for its daily budget goes on once the
   window has room for `SPOTIFY_READ_RESUME_MARGIN` (50) calls, not at the first call that leaves it; and a paged list a
   read started (items, Liked songs) finishes past the ceiling, only its first page is checked. Why: room coming back a

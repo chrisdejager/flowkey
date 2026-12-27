@@ -5,7 +5,7 @@ import { OtherEntry } from '../api/types';
 import { IndexStore } from '../index/index.store';
 import { FocusService } from '../player/focus.service';
 import { SetStore } from './set.store';
-import { item, playlist, suggestion, suggestions } from './set.testing';
+import { NOTHING_PLAYS, item, playlist, suggestion, suggestions } from './set.testing';
 
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
 
@@ -322,6 +322,7 @@ describe('SetStore, refresh', () => {
       window.dispatchEvent(new Event('focus'));
       TestBed.tick();
 
+      http.expectOne('/api/player?reason=focus').flush(NOTHING_PLAYS);
       http.expectOne({ method: 'POST', url: '/api/commands/refresh-source-playlist' }).flush(null, NO_CONTENT);
       await settled();
       http.expectOne('/api/playlists/p-1').flush(set(['Warm Field', 'Copper Wire', 'Kinetic Bloom'], 's1'));
@@ -335,6 +336,7 @@ describe('SetStore, refresh', () => {
       window.dispatchEvent(new Event('focus'));
       TestBed.tick();
 
+      http.expectOne('/api/player?reason=focus').flush(NOTHING_PLAYS);
       http.expectOne('/api/commands/refresh-source-playlist').flush(null, NO_CONTENT);
       await settled();
       http.expectOne('/api/playlists/p-1').flush(set(['Warm Field', 'Copper Wire'], 's2'));
@@ -354,6 +356,7 @@ describe('SetStore, refresh', () => {
       TestBed.tick();
       window.dispatchEvent(new Event('focus'));
       TestBed.tick();
+      http.expectOne('/api/player?reason=focus').flush(NOTHING_PLAYS);
       http.expectOne('/api/commands/refresh-source-playlist').flush(null, NO_CONTENT);
       await settled();
       http.expectOne('/api/playlists/p-1').flush(set(['Warm Field', 'Copper Wire', 'Kinetic Bloom'], 's1'));

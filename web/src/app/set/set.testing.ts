@@ -1,4 +1,7 @@
-import { BpmFactor, OtherEntry, PlaylistDetail, PlaylistItem, Suggestion, Suggestions } from '../api/types';
+import { BpmFactor, OtherEntry, PlayerSnapshot, PlaylistDetail, PlaylistItem, Suggestion, Suggestions } from '../api/types';
+
+/** GET /api/player when Spotify plays nothing: the player bar's question when focus comes back. */
+export const NOTHING_PLAYS: PlayerSnapshot = { state: 'nothing', positionMs: 0, track: null, playlist: null, device: null };
 
 /** Answers as the API gives them, for the set page's tests. */
 export function item(

@@ -88,7 +88,7 @@ describe('SetStore, BPM correction', () => {
   it('keeps the bar in step: the track that plays shows its corrected BPM', async () => {
     await opened();
     const player = TestBed.inject(PlayerStore);
-    const playing = player.play(half);
+    const playing = player.play({ ...half, inLibrary: true });
     http.expectOne('/api/commands/play').flush(null, { status: 204, statusText: 'No Content' });
     await playing;
 
@@ -99,7 +99,7 @@ describe('SetStore, BPM correction', () => {
     await correcting;
 
     expect(player.track()).toMatchObject({ title: 'Copper Wire', bpm: 112.12, bpmFactor: 2 });
-    player.reset();
+    player.freeze();
   });
 
   it('keeps the request id of a refused correction and reads nothing again', async () => {

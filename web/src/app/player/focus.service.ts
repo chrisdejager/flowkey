@@ -2,8 +2,8 @@ import { DestroyRef, Injectable, inject, signal } from '@angular/core';
 
 /**
  * Whether the app has the DJ's attention: the window has focus and the tab is visible. One signal from `blur`,
- * `focus` and `visibilitychange`. The player bar freezes and resets on it (no request); the set page refreshes the source playlist on
- * the change back to focused.
+ * `focus` and `visibilitychange`. The player bar freezes on it, and asks Spotify once what plays on the change back to
+ * focused; the set page refreshes the source playlist then.
  */
 @Injectable({ providedIn: 'root' })
 export class FocusService {

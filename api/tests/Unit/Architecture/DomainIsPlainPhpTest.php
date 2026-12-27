@@ -14,7 +14,8 @@ use PHPUnit\Framework\TestCase;
  * and Playback's, narrowly (playing in a playlist looks up the playlist's source reference with Library's queries).
  * One exception, on purpose: the fake-data tooling (the fake source's seed, FakeSourceSeed, like FakeDataPurge) is an
  * operation on the fake source and the database, not a use case, and a UI layer may use it from another context's
- * Infrastructure: Account's DemoReset seeds the fake source before it reads it for Test DJ.
+ * Infrastructure: Account's DemoReset seeds the fake source before it reads it for Test DJ. The fake player names what
+ * plays from the fake source's catalog through a closure wired in services.yaml (FakeCatalog), so neither names the other.
  */
 final class DomainIsPlainPhpTest extends TestCase
 {

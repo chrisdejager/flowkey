@@ -70,4 +70,15 @@ final readonly class DbalPlaylistsQuery implements PlaylistsQuery
 
         return false === $row ? throw new UnknownPlaylist($id) : new PlaylistReference(Source::from($row['source']), $row['external_id']);
     }
+
+    public function byReference(UserId $user, string $source, string $externalId): ?PlaylistSummary
+    {
+        /** @var array{id: string, name: string, track_count: int, editable: bool}|false $row */
+        $row = $this->connection->fetchAssociative(
+            'SELECT id, name, track_count, '.PlaylistEditable::COLUMN.' AS editable FROM playlist WHERE user_id = :user AND source = :source AND external_id = :external',
+            ['user' => $user->toString(), 'source' => $source, 'external' => $externalId],
+        );
+
+        return false === $row ? null : self::summary($row);
+    }
 }

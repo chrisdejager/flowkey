@@ -10,8 +10,11 @@ import {
   Label,
   LabelPlaylistLink,
   LibraryReadStatus,
+  ListedDevice,
   Me,
   PlayCommand,
+  PlayOnCommand,
+  PlayerSnapshot,
   PlaylistDetail,
   PlaylistOfTrack,
   PlaylistPage,
@@ -19,8 +22,10 @@ import {
   RefreshSourcePlaylist,
   RemoveTrack,
   SeekCommand,
+  SetVolumeCommand,
   Suggestions,
   SuggestionsQuery,
+  SyncReason,
 } from './types';
 
 /** How many playlists a page of GET /api/playlists holds: the picker's first page, and each "More". */
@@ -123,6 +128,31 @@ export class FlowkeyApi {
 
   async seek(command: SeekCommand): Promise<void> {
     await firstValueFrom(this.http.post('/api/commands/seek', command));
+  }
+
+  /** Goes on where Spotify paused, in its own context and queue; 409 no_active_device as play. */
+  async resume(): Promise<void> {
+    await firstValueFrom(this.http.post('/api/commands/resume', {}));
+  }
+
+  /** What Spotify plays now: asked once at her moment (focus back, the end of a track), never on a timer. */
+  player(reason: SyncReason): Promise<PlayerSnapshot> {
+    return firstValueFrom(this.http.get<PlayerSnapshot>('/api/player', { params: { reason } }));
+  }
+
+  /** Her devices: asked once each time she opens the device menu; empty when no Spotify app is open. */
+  devices(): Promise<readonly ListedDevice[]> {
+    return firstValueFrom(this.http.get<readonly ListedDevice[]>('/api/player/devices'));
+  }
+
+  /** Moves what plays to that device, playing or paused as it was; 404 unknown_device, 409 no_active_device. */
+  async playOn(command: PlayOnCommand): Promise<void> {
+    await firstValueFrom(this.http.post('/api/commands/play-on', command));
+  }
+
+  /** Sets the volume of the device it plays on; 409 volume_not_allowed (it sets its own), 409 no_active_device. */
+  async setVolume(command: SetVolumeCommand): Promise<void> {
+    await firstValueFrom(this.http.post('/api/commands/set-volume', command));
   }
 
   labels(): Promise<readonly Label[]> {

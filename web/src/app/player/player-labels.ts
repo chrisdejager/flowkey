@@ -16,15 +16,19 @@ export function mainButtonLabel(state: PlayerState): string {
 }
 
 /**
- * What the bar says about its track when it does not play or pause it. After the end it claims neither playing nor
- * stopped: Spotify may be playing her next track.
+ * What the bar says about its track when it does not play it. After the end it claims neither playing nor stopped:
+ * Spotify may be playing her next track.
  */
 export function stateText(state: PlayerState): string | null {
   switch (state) {
     case 'stopped':
       return 'Stopped';
+    case 'paused':
+      return 'Paused';
     case 'frozen':
       return 'Frozen';
+    case 'checking':
+      return 'Checking Spotify…';
     case 'ended':
       return 'Played to its end';
     default:

@@ -146,10 +146,13 @@ services:
         arguments:
             $path: '%kernel.project_dir%/var/fake-source/state.json'
 
-    # Phase 1: the fake player has an active device unless FAKE_PLAYER_ACTIVE_DEVICE=false (the no_active_device message).
+    # The fake player has an active device unless FAKE_PLAYER_ACTIVE_DEVICE=false (the no_active_device message). What it
+    # was told per user is in its own pool (fake_player.cache, config/packages/cache.yaml). It names what plays from the
+    # fake source's catalog, handed over as a closure so Playback names nothing of Library.
     App\Playback\Infrastructure\Fake\FakePlayer:
         arguments:
             $activeDevice: '%env(bool:FAKE_PLAYER_ACTIVE_DEVICE)%'
+            $catalog: !closure '@App\Library\Infrastructure\Fake\FakeCatalog'
 
     # Key/BPM lookups per provider call; a real provider's rate limit decides it in phase 3. No provider (null) on a
     # source without one: the fill then does nothing (one-way door 4).

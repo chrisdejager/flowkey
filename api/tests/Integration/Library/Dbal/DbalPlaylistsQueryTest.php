@@ -154,6 +154,23 @@ final class DbalPlaylistsQueryTest extends DatabaseTestCase
         new DbalPlaylistsQuery($this->connection())->reference(UserId::fromString(TestUser::ID), PlaylistId::fromString('019ab0c0-1111-7000-8000-000000000004'));
     }
 
+    /** What the player bar shows of the playlist Spotify plays from: one of hers that Flowkey read, else nothing. */
+    #[Test]
+    public function a_playlist_of_hers_by_its_source_reference_only_when_flowkey_read_it_for_her(): void
+    {
+        $this->connection()->insert('app_user', ['id' => self::OTHER_USER, 'display_name' => 'Other DJ']);
+        $repository = new DoctrinePlaylistRepository($this->entityManager());
+        $repository->save(self::playlist('019ab0c0-1111-7000-8000-000000000001', 'stilte', 'Stilte 2026', trackCount: 3, editable: false));
+        $repository->save(self::playlist('019ab0c0-1111-7000-8000-000000000004', 'other', 'Another user', user: self::OTHER_USER));
+        $query = new DbalPlaylistsQuery($this->connection());
+
+        self::assertEquals(new PlaylistSummary('019ab0c0-1111-7000-8000-000000000001', 'Stilte 2026', 3, false), $query->byReference(self::user(), 'fake', 'stilte'));
+        self::assertNull($query->byReference(self::user(), 'fake', 'other'));
+        self::assertNull($query->byReference(self::user(), 'fake', 'unknown'));
+        self::assertNull($query->byReference(self::user(), 'spotify', 'stilte'));
+        self::assertNull($query->byReference(self::user(), 'radio', 'stilte'));
+    }
+
     private function place(string $externalId, int $place): void
     {
         $this->connection()->executeStatement('UPDATE playlist SET source_position = :place WHERE external_id = :external', ['place' => $place, 'external' => $externalId]);

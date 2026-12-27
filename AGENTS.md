@@ -87,6 +87,9 @@ harmonic key and BPM, sees which earlier sets a track was in, and inserts tracks
 - **A playlist only holds tracks that have a reference in its own source.**
 - **Playlist changes are targeted**: insert one track at a position or remove one track, with the snapshot id. Never
   replace a whole playlist — it would wipe the DJ's mix transitions in Spotify.
-- **Playback is a one-way remote control** of her Spotify app; the app never polls player state.
+- **Playback is a remote control of her Spotify app that reads Spotify's player only at her moments**: once when the
+  window gets focus back, once when a track runs out on the bar's clock (plus at most one follow-up a few seconds later
+  when Spotify still names that track near its end), and her devices when she opens the device menu. Never on a
+  repeating timer, never in the background.
 - **Tests never call Spotify or a key/BPM provider.** They use fakes behind the same interfaces. Phase 1 runs fully
   offline on fakes and fixtures.

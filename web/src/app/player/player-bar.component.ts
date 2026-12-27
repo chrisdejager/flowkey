@@ -1,33 +1,47 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
-import { PlayTrack } from '../api/types';
+import { RouterLink } from '@angular/router';
 import { limitedText } from '../api/source-busy';
 import { BpmComponent } from '../bpm/bpm.component';
+import { DeviceMenuComponent } from './device-menu.component';
 import { formatTime } from './player-clock';
 import { mainButtonLabel, stateText } from './player-labels';
 import { PlayerStore } from './player.store';
+import { VolumePopupComponent } from './volume-popup.component';
 
 const SKIP_MS = 10_000;
 
 /**
  * The player bar across the bottom: title and artist, −10 s, play/pause, +10 s, the progress she can click or drag,
- * and the time. Grey and frozen while the app has no focus. Greyed out at the end of the track, which stays shown
+ * and the time. A track of her library shows her key and BPM; one that is not (Spotify's title and artists, also an
+ * episode or a local file) says "Not in your library" instead, and a stopped episode or local file cannot be played
+ * again (no reference). Under the artist line "from <playlist>" when Spotify said it plays from one of her playlists: a link
+ * that opens it as the source playlist with the track selected (`?select=<source>:<reference>`). Grey and frozen while the app has no focus, and while it asks Spotify what plays after focus came back
+ * ("Checking Spotify…"). Greyed out at the end of the track, which stays shown
  * while the main button offers to play it again from the start (the app no longer knows what Spotify plays then). A refused command shows here too; for no_active_device
  * with a link that opens the track in Spotify, while Spotify limits Flowkey with the time she can try again. Elsewhere it appears once something was played or refused; pinned (the
- * set screen) it is always there, greyed out with every control disabled until a track is played.
+ * set screen) it is always there, greyed out with every control disabled until a track is played, but for the device
+ * button on the right (`app-device-menu`): she can choose the device the first play goes to. Next to it the volume
+ * button (`app-volume-popup`), enabled once Spotify named a device that takes a volume.
  */
 @Component({
   selector: 'app-player-bar',
-  imports: [BpmComponent],
+  imports: [BpmComponent, DeviceMenuComponent, RouterLink, VolumePopupComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let track = player.track();
     @if (track || player.error() || pinned()) {
-      <footer aria-label="Player" [class.frozen]="player.state() === 'frozen'" [class.ended]="player.state() === 'ended'" [class.idle]="!track">
+      <footer aria-label="Player" [class.frozen]="frozen()" [class.ended]="player.state() === 'ended'" [class.idle]="!track">
         @if (player.error(); as failure) {
           <p class="alert" role="alert">
             @if (failure.code === 'no_active_device') {
               No active Spotify device. Open Spotify on one of your devices, then play again.
-              <a [href]="spotifyUrl(failure.track)" target="_blank" rel="noopener">Open {{ failure.track.title }} in Spotify</a>
+              @if (failure.track?.reference; as reference) {
+                <a [href]="spotifyUrl(reference)" target="_blank" rel="noopener">Open {{ failure.track?.title }} in Spotify</a>
+              }
+            } @else if (failure.code === 'unknown_device') {
+              That device is no longer there. Open the device list and choose another one.
+            } @else if (failure.code === 'volume_not_allowed') {
+              This device sets its own volume. Change it in Spotify.
             } @else {
               @if (failure.retryAt; as retryAt) {
                 {{ limited(retryAt) }}
@@ -44,7 +58,7 @@ const SKIP_MS = 10_000;
           <div class="controls">
             <button type="button" class="btn icon" aria-label="Back 10 seconds" [disabled]="!movable()" (click)="player.skip(-skip)">−10</button>
             <button type="button" class="btn icon main" [attr.aria-label]="mainLabel()" [attr.title]="player.state() === 'ended' ? mainLabel() : null"
-              [disabled]="!track || player.state() === 'frozen' || player.busy()" (click)="player.toggle()">
+              [disabled]="!player.canToggle() || player.busy()" (click)="player.toggle()">
               @if (player.state() === 'playing') {
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z" /></svg>
               } @else if (player.state() === 'ended') {
@@ -58,7 +72,14 @@ const SKIP_MS = 10_000;
           <div class="now">
             @if (track) {
               <div class="title">{{ track.title }}</div>
-              <div class="muted sub">{{ track.artists.join(', ') }} · {{ track.key ?? '–' }} · <app-bpm [bpm]="track.bpm" [factor]="track.bpmFactor" /> BPM</div>
+              @if (track.inLibrary) {
+                <div class="muted sub">{{ track.artists.join(', ') }} · {{ track.key ?? '–' }} · <app-bpm [bpm]="track.bpm" [factor]="track.bpmFactor" /> BPM</div>
+              } @else {
+                <div class="muted sub">{{ track.artists.length > 0 ? track.artists.join(', ') + ' · ' : '' }}Not in your library</div>
+              }
+              @if (track.playlistId && track.playlistName) {
+                <a class="from sub" [routerLink]="['/set', track.playlistId]" [queryParams]="track.reference === null ? {} : { select: track.source + ':' + track.reference }">from {{ track.playlistName }}</a>
+              }
             } @else {
               <div class="title">Nothing playing</div>
               <div class="muted sub">Play a track from a list.</div>
@@ -73,6 +94,10 @@ const SKIP_MS = 10_000;
           @if (track && stateText(); as label) {
             <span class="state muted sub">{{ label }}</span>
           }
+          <div class="tools">
+            <app-device-menu #devices [disabled]="frozen()" />
+            <app-volume-popup [disabled]="frozen()" (focusLost)="devices.focus()" />
+          </div>
         }
       </footer>
     }
@@ -80,16 +105,19 @@ const SKIP_MS = 10_000;
   styles: `
     :host { display: block; position: sticky; bottom: 0; }
     footer { background: var(--surface); border-top: 1px solid var(--border); padding: var(--space-3) var(--gutter); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-5); }
-    footer.frozen, footer.idle > :not(.alert), footer.ended > .now, footer.ended > .prog, footer.ended > .state { filter: grayscale(1); opacity: 0.55; }
+    footer.frozen, footer.idle > :not(.alert, .tools), footer.ended > .now, footer.ended > .prog, footer.ended > .state { filter: grayscale(1); opacity: 0.55; }
     .alert { flex: 1 0 100%; margin: 0; }
     .controls { display: flex; gap: var(--space-2); align-items: center; }
     .main { width: var(--touch-large); height: var(--touch-large); background: var(--text); color: var(--bg); }
     .btn:disabled { opacity: 0.5; cursor: default; }
     .now { min-width: 160px; }
     .title { font-size: var(--text-base); font-weight: 500; }
+    .from { color: var(--accent); text-decoration: none; }
+    .from:hover, .from:focus { text-decoration: underline; }
     .prog { flex: 1 1 320px; display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
     .prog input { flex: 1; min-width: 0; accent-color: var(--accent); }
     .time { min-width: 3ch; text-align: center; }
+    .tools { display: flex; align-items: center; gap: var(--space-3); margin-left: auto; }
   `,
 })
 export class PlayerBarComponent {
@@ -105,11 +133,13 @@ export class PlayerBarComponent {
   /** The main button pauses what plays; after the end it plays the track again from 0:00, and says so. */
   protected readonly mainLabel = computed(() => mainButtonLabel(this.player.state()));
   protected readonly stateText = computed(() => stateText(this.player.state()));
+  /** Frozen while the app has no focus and while it asks Spotify what plays: the look and the controls are the same. */
+  protected readonly frozen = computed(() => this.player.state() === 'frozen' || this.player.state() === 'checking');
   /** The progress and ±10 s work while the track plays or is paused. */
   protected readonly movable = computed(() => (this.player.state() === 'playing' || this.player.state() === 'paused') && !this.player.busy());
 
-  protected spotifyUrl(track: PlayTrack): string {
-    return `https://open.spotify.com/track/${encodeURIComponent(track.reference)}`;
+  protected spotifyUrl(reference: string): string {
+    return `https://open.spotify.com/track/${encodeURIComponent(reference)}`;
   }
 
   /** While dragging the thumb only follows her hand; the seek is sent once, when she lets go. */

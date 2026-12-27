@@ -11,3 +11,8 @@ framework:
             # (tests/Support/Database.php).
             spotify.block_cache:
                 adapter: cache.adapter.doctrine_dbal
+            # What the fake player was told per user (FakePlayer), so previews and the demo answer what plays across
+            # requests: in the database like spotify.block_cache, so php and the worker share it (the demo's nightly
+            # reset runs in the worker and clears it); tests empty it with cache_items.
+            fake_player.cache:
+                adapter: cache.adapter.doctrine_dbal

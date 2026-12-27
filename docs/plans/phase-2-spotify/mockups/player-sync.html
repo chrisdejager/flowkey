@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flowkey – Player bar after focus returns</title>
+<style>
+body{margin:0;background:#111316;color:#e8eaed;font-family:Inter,system-ui,sans-serif}
+.wrap{min-height:100vh;display:flex;flex-direction:column}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;padding:16px 28px;border-bottom:1px solid #252930}
+.brand{font-size:20px;font-weight:600}
+.muted{color:#9aa1ab}.mono{font-variant-numeric:tabular-nums}
+.btn{font:inherit;font-size:13px;font-weight:500;color:#e8eaed;background:#262a31;border:1px solid #363b44;border-radius:8px;min-height:36px;padding:0 12px;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+.icon{width:36px;height:36px;padding:0;justify-content:center;border-radius:50%}
+a.btn{text-decoration:none}.ghost{background:transparent;border-color:transparent;color:#9aa1ab}
+main{display:flex;flex-wrap:wrap;gap:24px;padding:24px 28px;align-items:flex-start}
+.card{background:#181b20;border:1px solid #252930;border-radius:12px;overflow:hidden}
+.left{flex:1 1 420px;min-width:0}.right{flex:1.5 1 560px;min-width:0;display:flex;flex-direction:column;gap:16px}
+.cardhead{padding:16px 18px;border-bottom:1px solid #252930;display:flex;justify-content:space-between;align-items:center;gap:12px}
+h2{margin:0;font-size:15px}
+.scroll{overflow-x:auto}
+.src{display:grid;grid-template-columns:36px 20px minmax(0,1fr) 36px 36px 130px 36px;gap:10px;align-items:center;padding:8px 14px;border-bottom:1px solid #20242a;min-width:520px;box-sizing:border-box}
+.sel{background:#1f3447;box-shadow:inset 3px 0 0 #7cc4f5}
+.cand{background:#252a31;box-shadow:inset 3px 0 0 #f2a541}
+.title{font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub{font-size:12px}
+.slotwrap{padding:6px 14px;border-bottom:1px solid #20242a;min-width:520px;box-sizing:border-box}
+.slot{font:inherit;font-size:13px;font-weight:500;width:100%;min-height:44px;display:flex;align-items:center;gap:8px;padding:0 14px;border:1.5px dashed #f2a541;border-radius:8px;background:#2a2114;color:#f7c27a;cursor:pointer;text-align:left}
+.chip{display:inline-flex;font-size:12px;font-weight:500;padding:2px 8px;border-radius:999px;margin:1px 2px 1px 0}
+.r-flowing{background:#16324a;color:#9fd2fa}.r-staccato{background:#3d2a10;color:#f7c27a}.r-chaos{background:#43191c;color:#f5a3a8}.r-lyrisch{background:#2e2147;color:#cfb6fa}.r-stilte{background:#2a2e34;color:#c3cbd4}
+.selcard{padding:18px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px}
+.big{font-size:22px;font-weight:600;margin-top:4px}.val{font-size:20px;font-weight:600}
+nav{display:flex;gap:4px;border-bottom:1px solid #252930}
+nav a,nav span{padding:10px 16px;font-size:14px;text-decoration:none}
+nav .on{font-weight:600;border-bottom:2px solid #7cc4f5;color:#e8eaed}nav a{color:#9aa1ab}
+.filters{display:flex;flex-wrap:wrap;gap:8px}
+.sortsel{font:inherit;font-size:13px;min-height:36px;padding:0 10px;border-radius:8px;border:1px solid #3a3f48;background:#181b20;color:#e8eaed}.filter{font:inherit;font-size:13px;min-height:36px;padding:0 14px;border-radius:999px;border:1px solid #3a3f48;background:transparent;color:#c3c8cf}
+.sug{display:grid;grid-template-columns:44px minmax(0,1fr) 64px 64px 56px 64px 150px;gap:12px;align-items:center;padding:6px 16px;border-bottom:1px solid #20242a;min-height:56px;min-width:680px;box-sizing:border-box}
+.plrow{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:12px;align-items:center;padding:14px 18px;border-bottom:1px solid #20242a;font-size:14px}
+.ctx{display:grid;grid-template-columns:36px 36px minmax(0,1fr) 44px 44px 150px;gap:12px;align-items:center;padding:8px 14px;border-bottom:1px solid #1d2025;min-width:560px;box-sizing:border-box}
+.open{background:#14171b}
+.link{font:inherit;font-size:13px;color:#7cc4f5;background:transparent;border:0;min-height:44px;padding:0 14px}
+footer{margin-top:auto;position:sticky;bottom:0;background:#181b20;border-top:1px solid #2a2f37;padding:12px 28px;display:flex;flex-wrap:wrap;align-items:center;gap:16px 24px}
+.prog{flex:1 1 320px;display:flex;align-items:center;gap:12px;min-width:0}
+.prog input{flex:1;min-width:0;accent-color:#7cc4f5}
+</style>
+<style>
+.states{display:flex;flex-direction:column;gap:28px;padding:28px}
+.cap{font-size:13px;color:#9aa1ab;margin:0 0 8px;max-width:900px;line-height:1.5}.cap b{color:#e8eaed}
+.states footer{position:static;border:1px solid #2a2f37;border-radius:12px}
+.state{margin-left:auto;font-size:12px;color:#9aa1ab}
+.ctxlink{font:inherit;font-size:12px;color:#7cc4f5;background:transparent;border:0;padding:0;cursor:pointer;text-decoration:none}
+.ctxlink:hover{text-decoration:underline}
+.frozen>*:not(.state){filter:grayscale(1);opacity:.55}
+.play{width:44px;height:44px;background:#e8eaed;color:#111316}
+</style>
+</head>
+<body>
+<div class="states">
+
+<section>
+<p class="cap"><b>1. Back from Spotify, playing a track of her library from one of her playlists.</b> She comes back to Flowkey; it reads once what Spotify plays and the bar shows it, at Spotify's position, counting on by itself. Under the title: the playlist it plays from. Clicking it opens that playlist as the source playlist with this track selected. Nothing else in the screen moves.</p>
+<footer aria-label="Player"><div style="display:flex;gap:8px;align-items:center"><button class="btn icon" type="button" aria-label="Back 10 seconds">−10</button><button class="btn icon play" type="button" aria-label="Pause">❚❚</button><button class="btn icon" type="button" aria-label="Forward 10 seconds">+10</button></div><div style="min-width:160px"><div class="title">Copper Wire</div><div class="muted sub">Nordvik Collective · 8A · 104 BPM</div><a class="ctxlink" href="#">from Perjantaitanssit 12.12.2025</a></div><div class="prog"><span class="muted mono sub">2:37</span><input type="range" min="0" max="221" value="157" aria-label="Position in track"><span class="muted mono sub">3:41</span></div></footer>
+</section>
+
+<section>
+<p class="cap"><b>2. Spotify has it paused.</b> The same track, paused at Spotify's position; play goes on from there. (Liked songs, an album or a playlist Flowkey does not know: no "from" line.)</p>
+<footer aria-label="Player"><div style="display:flex;gap:8px;align-items:center"><button class="btn icon" type="button" aria-label="Back 10 seconds">−10</button><button class="btn icon play" type="button" aria-label="Play">▶</button><button class="btn icon" type="button" aria-label="Forward 10 seconds">+10</button></div><div style="min-width:160px"><div class="title">Copper Wire</div><div class="muted sub">Nordvik Collective · 8A · 104 BPM</div></div><div class="prog"><span class="muted mono sub">2:10</span><input type="range" min="0" max="221" value="130" aria-label="Position in track"><span class="muted mono sub">3:41</span></div><span class="state">Paused</span></footer>
+</section>
+
+<section>
+<p class="cap"><b>3. A track that is not in her library.</b> Title and artist as Spotify gives them, "Not in your library" instead of key and BPM. Play, pause, ±10 and the progress bar work as usual; it is not a candidate and has no labels.</p>
+<footer aria-label="Player"><div style="display:flex;gap:8px;align-items:center"><button class="btn icon" type="button" aria-label="Back 10 seconds">−10</button><button class="btn icon play" type="button" aria-label="Pause">❚❚</button><button class="btn icon" type="button" aria-label="Forward 10 seconds">+10</button></div><div style="min-width:160px"><div class="title">Sunday Bells</div><div class="muted sub">Ama Lindqvist · Not in your library</div></div><div class="prog"><span class="muted mono sub">0:48</span><input type="range" min="0" max="305" value="48" aria-label="Position in track"><span class="muted mono sub">5:05</span></div></footer>
+</section>
+
+<section>
+<p class="cap"><b>4. Asking Spotify.</b> Between focus coming back and Spotify's answer (usually well under a second) the bar stays grey with "Checking Spotify…", controls disabled.</p>
+<footer aria-label="Player" class="frozen"><div style="display:flex;gap:8px;align-items:center"><button class="btn icon" type="button" aria-label="Back 10 seconds" disabled>−10</button><button class="btn icon play" type="button" aria-label="Play" disabled>▶</button><button class="btn icon" type="button" aria-label="Forward 10 seconds" disabled>+10</button></div><div style="min-width:160px"><div class="title">Copper Wire</div><div class="muted sub">Nordvik Collective · 8A · 104 BPM</div></div><div class="prog"><span class="muted mono sub">1:24</span><input type="range" min="0" max="221" value="84" aria-label="Position in track" disabled><span class="muted mono sub">3:41</span></div><span class="state">Checking Spotify…</span></footer>
+</section>
+
+<section>
+<p class="cap"><b>5. Spotify plays nothing, is closed, or does not answer.</b> As today: the bar keeps the last track, stopped (an ended bar stays ended).</p>
+<footer aria-label="Player"><div style="display:flex;gap:8px;align-items:center"><button class="btn icon" type="button" aria-label="Back 10 seconds">−10</button><button class="btn icon play" type="button" aria-label="Play">▶</button><button class="btn icon" type="button" aria-label="Forward 10 seconds">+10</button></div><div style="min-width:160px"><div class="title">Copper Wire</div><div class="muted sub">Nordvik Collective · 8A · 104 BPM</div></div><div class="prog"><span class="muted mono sub">0:00</span><input type="range" min="0" max="221" value="0" aria-label="Position in track"><span class="muted mono sub">3:41</span></div><span class="state">Stopped</span></footer>
+</section>
+
+<section>
+<p class="cap"><b>6. A track runs out on the bar's clock.</b> Flowkey reads once what Spotify plays now. Playing the next track of the playlist: the bar shows that one as in 1. Spotify stopped, or no answer: the ended bar of today ("Played to its end", restart button).</p>
+<footer aria-label="Player"><div style="display:flex;gap:8px;align-items:center"><button class="btn icon" type="button" aria-label="Back 10 seconds">−10</button><button class="btn icon play" type="button" aria-label="Pause">❚❚</button><button class="btn icon" type="button" aria-label="Forward 10 seconds">+10</button></div><div style="min-width:160px"><div class="title">Low Tide Hymn</div><div class="muted sub">Sela Marr · 9A · 106 BPM</div><a class="ctxlink" href="#">from Perjantaitanssit 12.12.2025</a></div><div class="prog"><span class="muted mono sub">0:02</span><input type="range" min="0" max="268" value="2" aria-label="Position in track"><span class="muted mono sub">4:28</span></div></footer>
+</section>
+
+</div>
+</body>
+</html>

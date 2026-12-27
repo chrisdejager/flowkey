@@ -4,7 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { PlayerStore } from '../player/player.store';
 import { SetPageComponent } from './set-page.component';
-import { item, playlist } from './set.testing';
+import { NOTHING_PLAYS, item, playlist } from './set.testing';
 
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
 
@@ -25,7 +25,7 @@ describe('SetPageComponent, refresh', () => {
   });
 
   afterEach(() => {
-    TestBed.inject(PlayerStore).reset();
+    TestBed.inject(PlayerStore).freeze();
     http.verify();
   });
 
@@ -91,6 +91,7 @@ describe('SetPageComponent, refresh', () => {
 
     window.dispatchEvent(new Event('focus'));
     await settle();
+    http.expectOne('/api/player?reason=focus').flush(NOTHING_PLAYS);
     await answered('s2', ['Warm Field']);
 
     expect(titles()).toEqual(['Warm Field']);

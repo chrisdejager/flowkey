@@ -44,6 +44,25 @@ final class SpotifyApiTest extends TestCase
     }
 
     #[Test]
+    public function a_get_answered_without_a_body_is_empty(): void
+    {
+        $api = SpotifyTesting::api([new MockResponse('', ['http_code' => 204]), new MockResponse('', ['http_code' => 200])]);
+
+        self::assertSame([], $api->get('me/player'), 'Spotify answers 204 when nothing plays');
+        self::assertSame([], $api->get('me/player'));
+    }
+
+    #[Test]
+    public function a_get_answered_with_something_that_is_not_json_is_unexpected(): void
+    {
+        $api = SpotifyTesting::api([new MockResponse(' ', ['http_code' => 200])]);
+
+        $this->expectException(UnexpectedSpotifyAnswer::class);
+
+        $api->get('me/player');
+    }
+
+    #[Test]
     public function entries_follow_the_next_links_until_there_is_none_and_keep_an_empty_entry(): void
     {
         $urls = [];
