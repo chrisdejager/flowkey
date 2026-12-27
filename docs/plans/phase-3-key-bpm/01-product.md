@@ -16,7 +16,7 @@ The hours per Friday set (baseline about 8, phase 2's target about 4) stay the g
 phase's number, since they depend on more than key and BPM.
 
 ## Announcement — the blog post before the feature
-Suggestions now work on your own library. Flowkey looks up the key and BPM of your tracks by itself, your Liked songs
+Suggestions now work on your own library. Flowkey looks up the key and BPM of your tracks by itself, your newest sets
 first, and you see in the header how many have them. Select a track in your set and Suggestions shows the tracks from
 your whole library that fit: in key on the Camelot wheel and within 10 BPM, your most recent finds first, with their
 labels. A BPM that is half or double? Correct it with ×2 or ½. Every night Flowkey reads your library again and looks
@@ -40,16 +40,19 @@ up the new tracks, so a track you liked yesterday is a suggestion today.
 - Half/double tempo as a match, a BPM margin she sets.
 
 ## Behaviour rules
-- Free sources only. Each source's free limit is kept: Flowkey spreads its lookups (asking for many tracks at once where
-  a source allows it) and, when a source's free share is used up, goes on with the next source or later by itself.
+- Free sources only. Every source has its own free limits (requests per hour or per month, tracks per request), apart
+  from Spotify's daily budget, which lookups do not touch. Flowkey keeps each source's limits, asks for many tracks at
+  once where a source allows it, and when one source's share is used up asks the next one, or goes on later by itself.
+  The sources and their limits: [sources.md](sources.md).
 - Lookups start by themselves after every reading of her library (the first one, "Refresh" and the nightly one), for
-  tracks that have no key and BPM yet: her Liked songs first, then her playlists in her library's order, recent sets
-  first.
+  tracks that have no key and BPM yet, newest first: her playlists in the order Spotify shows them (her recent sets
+  first), within a playlist the tracks added last first, then her Liked songs, the ones liked last first.
 - A key and BPM, once found, belong to the track and are kept; they are not looked up again. A track no source knows is
   marked as not found and not asked again.
 - The two of them share what is looked up: a track in both libraries is looked up once. BPM corrections stay per person.
 - The header shows "Index: 2,140 of 10,083 tracks with key/BPM", followed by "· looking up" while lookups run and
-  "· more tomorrow" while the free lookups are used up; nothing after it once every track has been looked up.
+  "· goes on at 14:30" while every source's free share is used up (with the date when it is not today, as for reading);
+  nothing after it once every track has been looked up.
 - Suggestions come from the tracks with a key and BPM so far; while lookups are not done, a line under the match count
   says so ("From the 2,140 of 10,083 tracks with a key and BPM so far; more follow as they are looked up.").
 - A selected track without a key and BPM gets no suggestions; in their place a notice says either that it has not been

@@ -20,6 +20,10 @@ Plan per slice in `04-slices.md` (Gate 4); the log per slice in `slices/`.
   hardening (backups, Sentry, uptime alerts, privacy and deletion) moves to after this phase, out of phase 3; free
   key/BPM sources if at all possible, with a limiter that keeps each source's free share (some take many tracks per
   request); a spike on 100 of her tracks before Gate 2.
+- 2026-12-27 (Chris, Gate 1 review): every key/BPM source has its own free limits, apart from Spotify's budget: one
+  simple lookup flow for every source, with a setting per source (research and proposal: [sources.md](sources.md),
+  designed at Gate 2). Order everywhere: newest first, as Spotify sorts her playlists; lookups start with the
+  playlists, Liked songs after them.
 
 ## Assumptions and open questions
 - From the spec, to be answered by the spike: may key/BPM from each source be kept for good; the real free limits; how
