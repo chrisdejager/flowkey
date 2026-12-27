@@ -39,7 +39,7 @@ Left, in Chris's order (2026-12-19):
    run on a pull request.
 5. **Player sync on focus, device and volume**: done. Plan [11-followup-player-sync.md](11-followup-player-sync.md),
    Gates 1–4 approved 2026-12-26 (Chris), built in autopilot on one branch: P1–P7 below, each reviewed and proven by
-   one full run (logs in `slices/p<N>-*.md`). **Open (Chris)**: a pull request to `main` when wanted; once on `main`,
+   one full run (logs in `slices/p<N>-*.md`). **Open (Chris)**, on `main`:
    check against the real Spotify what the fakes could not: resume while Spotify already plays (a 403?), play-on to a
    device that went away or takes no commands, a volume refused by a phone, and whether the end of a track picks up
    the next one (the one follow-up question, *Assumptions*).
