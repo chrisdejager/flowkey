@@ -21,7 +21,8 @@ const SKIP_MS = 10_000;
  * with a link that opens the track in Spotify, while Spotify limits Flowkey with the time she can try again. Elsewhere it appears once something was played or refused; pinned (the
  * set screen) it is always there, greyed out with every control disabled until a track is played, but for the device
  * button on the right (`app-device-menu`): she can choose the device the first play goes to. Next to it the volume
- * button (`app-volume-popup`), enabled once Spotify named a device that takes a volume.
+ * button (`app-volume-popup`), enabled once Spotify named a device: the slider when that device takes a volume, else a
+ * note that it sets its own.
  */
 @Component({
   selector: 'app-player-bar',
@@ -41,7 +42,7 @@ const SKIP_MS = 10_000;
             } @else if (failure.code === 'unknown_device') {
               That device is no longer there. Open the device list and choose another one.
             } @else if (failure.code === 'volume_not_allowed') {
-              This device sets its own volume. Change it in Spotify.
+              This device sets its own volume. Change it on the device.
             } @else {
               @if (failure.retryAt; as retryAt) {
                 {{ limited(retryAt) }}

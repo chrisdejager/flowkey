@@ -33,6 +33,7 @@ describe('VolumePopupComponent', () => {
   const popup = (): HTMLElement | null => root().querySelector<HTMLElement>('.pop');
   const slider = (): HTMLInputElement => popup()!.querySelector<HTMLInputElement>('input[type=range]')!;
   const number = (): string => (popup()!.querySelector('.number')?.textContent ?? '').trim();
+  const note = (): string => (popup()!.querySelector('.note')?.textContent ?? '').trim();
   const volumeCommand = (): TestRequest => http.expectOne({ method: 'POST', url: '/api/commands/set-volume' });
 
   async function settle(): Promise<void> {
@@ -146,7 +147,7 @@ describe('VolumePopupComponent', () => {
     await settle();
 
     expect(popup()).toBeNull();
-    expect(toggle().disabled).toBe(true);
+    expect(toggle().classList).toContain('own');
     expect(toggle().title).toBe('This device sets its own volume');
   });
 
@@ -258,20 +259,67 @@ describe('VolumePopupComponent', () => {
     expect(slider().value).toBe('80');
   });
 
-  it('is greyed and disabled on a device that sets its own volume, titled so', async () => {
+  it('is greyed on a device that sets its own volume, titled so, and a tap says so: change it on the device', async () => {
     await playsOn(phone);
 
-    expect(toggle().disabled).toBe(true);
+    expect(toggle().classList).toContain('own');
+    expect(toggle().disabled).toBe(false);
     expect(toggle().title).toBe('This device sets its own volume');
     expect(toggle().getAttribute('aria-label')).toBe('This device sets its own volume');
+
+    toggle().click();
+    await settle();
+
+    expect(note()).toBe('This device sets its own volume. Change it on the device.');
+    expect(popup()!.querySelector('input')).toBeNull();
+    expect(toggle().getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(popup());
   });
 
-  it('closes when the device it plays on comes to set its own volume', async () => {
+  it('closes the note with the button, on Escape with the focus back on the button, and on a click outside', async () => {
+    await opened(phone);
+    toggle().click();
+    await settle();
+    expect(popup()).toBeNull();
+
+    toggle().click();
+    await settle();
+    popup()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await settle();
+    expect(popup()).toBeNull();
+    expect(document.activeElement).toBe(toggle());
+
+    toggle().click();
+    await settle();
+    document.body.click();
+    await settle();
+    expect(popup()).toBeNull();
+  });
+
+  it('closes when the device it plays on comes to set its own volume, or to take one', async () => {
     await opened();
+    await playsOn(phone);
+    expect(popup()).toBeNull();
+
+    toggle().click();
+    await settle();
+    await playsOn(laptop);
+    expect(popup()).toBeNull();
+  });
+
+  it('leaves the focus on the button when the device comes to set its own volume: the button still answers; disabled, it says the focus is lost', async () => {
+    let lost = 0;
+    fixture.componentInstance.focusLost.subscribe(() => lost++);
+    await playsOn(laptop);
+    toggle().focus();
 
     await playsOn(phone);
+    expect(document.activeElement).toBe(toggle());
+    expect(lost).toBe(0);
 
-    expect(popup()).toBeNull();
+    fixture.componentRef.setInput('disabled', true);
+    await settle();
+    expect(lost).toBe(1);
   });
 
   it('closes with the button, on Escape with the focus back on the button, on Tab, and on a click outside', async () => {

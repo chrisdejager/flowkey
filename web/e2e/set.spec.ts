@@ -92,8 +92,11 @@ test('play, then choose another device: the bar plays on there, without a volume
   await menu.getByRole('menuitemradio', { name: 'Fake phone' }).click();
   await expect(menu).toBeHidden();
   await expect(bar.getByRole('button', { name: 'Play on: Fake phone' })).toBeVisible();
-  // The phone sets its own volume: the volume button is greyed and disabled.
-  await expect(bar.getByRole('button', { name: 'This device sets its own volume' })).toBeDisabled();
+  // The phone sets its own volume: the volume button is greyed, and a tap says so.
+  const ownVolume = bar.getByRole('button', { name: 'This device sets its own volume' });
+  await ownVolume.click();
+  await expect(bar.getByRole('status')).toHaveText('This device sets its own volume. Change it on the device.');
+  await ownVolume.click();
 
   // Back from Spotify, the bar still plays the track, on the phone (the fake player keeps both).
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));
