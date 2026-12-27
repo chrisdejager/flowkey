@@ -132,7 +132,9 @@ final readonly class SpotifyPlayer implements Player
     }
 
     /**
-     * A device as Spotify describes it, or null without an id. Its volume only when it takes one (`supports_volume`).
+     * A device as Spotify describes it, or null without an id. Its volume only when it takes one (`supports_volume`, a
+     * number). Lenient, as play's wake-up and the question on focus depend on it: without a type it is Other, without a
+     * name it has an empty one.
      *
      * @param array<string, mixed> $device
      */
@@ -142,11 +144,11 @@ final readonly class SpotifyPlayer implements Player
         if (null === $id) {
             return null;
         }
-        $volume = SpotifyJson::bool($device, 'supports_volume') && null !== ($device['volume_percent'] ?? null)
-            ? new VolumePercent(SpotifyJson::int($device, 'volume_percent'))
-            : null;
+        $percent = $device['volume_percent'] ?? null;
+        $volume = SpotifyJson::bool($device, 'supports_volume') && \is_int($percent) ? new VolumePercent($percent) : null;
+        $type = strtolower(SpotifyJson::optionalString($device, 'type') ?? '');
 
-        return new Device($id, SpotifyJson::text($device, 'name'), self::KINDS[strtolower(SpotifyJson::string($device, 'type'))] ?? DeviceKind::Other,
+        return new Device($id, SpotifyJson::optionalString($device, 'name') ?? '', self::KINDS[$type] ?? DeviceKind::Other,
             SpotifyJson::bool($device, 'is_active'), !SpotifyJson::bool($device, 'is_restricted'), $volume);
     }
 

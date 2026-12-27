@@ -6,8 +6,9 @@ import { PlayerStore } from './player.store';
 /**
  * The device button on the right of the player bar (design option B): the kind of device it plays on, labelled and
  * titled "Play on: <name>". It opens a menu above it that asks Spotify once for her devices ("Play on", kind and name
- * per device, the one it plays on checked, a device that takes no commands greyed "takes no commands"; no device: "No
- * Spotify app is open. …"). Choosing another one moves what plays there; with nothing playing, the next play goes
+ * per device, the one it plays on checked, a device that takes no commands greyed "takes no commands" (aria-disabled,
+ * still reachable by the arrows); while there is no list, a status instead: asking, failed, or no device: "No Spotify
+ * app is open. …"). Choosing another one moves what plays there; with nothing playing, the next play goes
  * there. Disabled, and closed, with the rest of the bar while it is frozen. Escape, a click outside, Tab or a choice
  * closes it; Escape and a choice give the focus back to the button.
  */
@@ -24,28 +25,30 @@ import { PlayerStore } from './player.store';
     </button>
     @if (open()) {
       @let devices = player.devices();
-      <div #menu class="menu" role="menu" aria-label="Play on" tabindex="-1" (keydown)="key($event)">
+      <div #menu class="menu" tabindex="-1" (keydown)="key($event)">
         <div class="head muted sub" aria-hidden="true">Play on</div>
         @if (devices === 'loading') {
-          <p class="note">Asking Spotify…</p>
+          <p class="note" role="status">Asking Spotify…</p>
         } @else if (devices === 'failed') {
-          <p class="note">Could not ask Spotify for your devices.</p>
+          <p class="note" role="status">Could not ask Spotify for your devices.</p>
+        } @else if (devices.length === 0) {
+          <p class="note" role="status">No Spotify app is open. Open Spotify on a device, then try again.</p>
         } @else {
-          @for (listed of devices; track listed.id) {
-            <button type="button" role="menuitemradio" [attr.aria-checked]="listed.active" [class.on]="listed.active" [disabled]="!listed.takesCommands"
-              (click)="choose(listed)">
-              <app-device-icon [kind]="listed.kind" />
-              <span class="name">{{ listed.name }}</span>
-              @if (listed.active) {
-                <span class="check" aria-hidden="true">✓</span>
-              }
-              @if (!listed.takesCommands) {
-                &ngsp;<small>takes no commands</small>
-              }
-            </button>
-          } @empty {
-            <p class="note">No Spotify app is open. Open Spotify on a device, then try again.</p>
-          }
+          <div class="list" role="menu" aria-label="Play on">
+            @for (listed of devices; track listed.id) {
+              <button type="button" role="menuitemradio" [attr.aria-checked]="listed.active" [class.on]="listed.active"
+                [attr.aria-disabled]="listed.takesCommands ? null : 'true'" (click)="choose(listed)">
+                <app-device-icon [kind]="listed.kind" />
+                <span class="name">{{ listed.name }}</span>
+                @if (listed.active) {
+                  <span class="check" aria-hidden="true">✓</span>
+                }
+                @if (!listed.takesCommands) {
+                  &ngsp;<small>takes no commands</small>
+                }
+              </button>
+            }
+          </div>
         }
       </div>
     }
@@ -57,15 +60,16 @@ import { PlayerStore } from './player.store';
       position: absolute; right: 0; bottom: calc(100% + var(--space-2)); z-index: 20; width: 280px; display: flex; flex-direction: column; padding: var(--space-1);
       background: var(--surface-raised); border: 1px solid var(--border-control); border-radius: var(--radius-card); box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
     }
+    .list { display: flex; flex-direction: column; }
     .head { padding: var(--space-2) var(--space-3) var(--space-1); }
     .note { margin: 0; padding: var(--space-2) var(--space-3) var(--space-3); }
     [role='menuitemradio'] {
       display: flex; align-items: center; gap: var(--space-3); min-height: var(--touch-large); padding: 0 var(--space-3); font: inherit; font-size: var(--text-md);
       text-align: left; color: var(--text); background: none; border: 0; border-radius: var(--radius-control); cursor: pointer;
     }
-    [role='menuitemradio']:hover:not(:disabled), [role='menuitemradio']:focus-visible { background: var(--surface-hover); outline: none; }
+    [role='menuitemradio']:hover:not([aria-disabled='true']), [role='menuitemradio']:focus-visible { background: var(--surface-hover); outline: none; }
     [role='menuitemradio'].on { color: var(--accent); }
-    [role='menuitemradio']:disabled { color: var(--text-muted); cursor: default; }
+    [role='menuitemradio'][aria-disabled='true'] { color: var(--text-muted); cursor: default; }
     .check, small { margin-left: auto; }
     small { font-size: var(--text-sm); }
   `,
@@ -118,7 +122,11 @@ export class DeviceMenuComponent {
     }
   }
 
-  /** Escape closes, Tab leaves (and closes); the arrows move between the devices that take commands. */
+  /**
+   * Escape closes, Tab leaves (and closes); the arrows move between the devices, round, also to one that takes no
+   * commands, so its "takes no commands" is read out. From the menu itself ArrowDown goes to the first, ArrowUp to the
+   * last.
+   */
   protected key(event: KeyboardEvent): void {
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -127,14 +135,21 @@ export class DeviceMenuComponent {
       this.close(false);
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
-      const items = Array.from(this.menu()!.nativeElement.querySelectorAll<HTMLButtonElement>('[role=menuitemradio]:enabled'));
-      const step = event.key === 'ArrowDown' ? 1 : items.length - 1;
-      items[(items.indexOf(document.activeElement as HTMLButtonElement) + step) % items.length]?.focus();
+      const items = Array.from(this.menu()!.nativeElement.querySelectorAll<HTMLButtonElement>('[role=menuitemradio]'));
+      const at = items.indexOf(document.activeElement as HTMLButtonElement);
+      const next = event.key === 'ArrowDown' ? at + 1 : (at <= 0 ? items.length : at) - 1;
+      items[next % items.length]?.focus();
     }
   }
 
-  /** The device it plays on already: nothing to move. Another one: what plays moves there. */
+  /**
+   * A device that takes no commands: nothing (it stays in the list to be read out). The device it plays on already:
+   * nothing to move. Another one: what plays moves there.
+   */
   protected choose(device: ListedDevice): void {
+    if (!device.takesCommands) {
+      return;
+    }
     this.close(true);
     if (!device.active) {
       void this.player.playOn(device);

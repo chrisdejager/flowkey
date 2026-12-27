@@ -324,6 +324,28 @@ final class SpotifyPlayerTest extends TestCase
     }
 
     #[Test]
+    public function play_wakes_a_device_spotify_describes_without_a_type_or_a_name(): void
+    {
+        $devices = ['devices' => [
+            ['id' => 'odd-1', 'is_active' => false, 'is_restricted' => true],
+            ['id' => 'odd-2', 'is_active' => false, 'is_restricted' => false, 'volume_percent' => 'loud', 'supports_volume' => true],
+        ]];
+        $player = $this->player([self::noActiveDevice(), SpotifyTesting::json($devices), self::accepted()]);
+
+        $player->play(new TrackReference('spotify', self::TRACK), new PositionMs(0));
+
+        self::assertSame('PUT https://api.spotify.com/v1/me/player/play?device_id=odd-2', $this->calls[2][0]);
+    }
+
+    #[Test]
+    public function what_plays_on_a_device_without_a_type_or_a_name_still_answers_on_an_unnamed_other_device(): void
+    {
+        $player = $this->player([SpotifyTesting::json(['device' => ['id' => 'odd-1', 'is_active' => true]] + self::playerState())]);
+
+        self::assertEquals(new Device('odd-1', '', DeviceKind::Other, true, true, null), $player->now()?->device);
+    }
+
+    #[Test]
     public function a_device_that_sets_its_own_volume_has_none(): void
     {
         $phone = ['id' => 'phone-2', 'is_active' => true, 'is_restricted' => false, 'name' => 'Her phone', 'type' => 'Smartphone', 'volume_percent' => 100, 'supports_volume' => false];

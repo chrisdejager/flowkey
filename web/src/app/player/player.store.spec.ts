@@ -1237,7 +1237,7 @@ describe('PlayerStore', () => {
       expect(store.devices()).toBe('loading');
     });
 
-    it('shows the device Spotify names with each answer, none when Spotify plays nothing, and keeps it when Spotify does not answer', async () => {
+    it('shows the device Spotify names with each answer, and keeps the last one when an answer names none or Spotify does not answer', async () => {
       blur();
       focus();
       await spotifyAnswers({ ...snapshot('playing', 1_000), device: laptop });
@@ -1252,7 +1252,22 @@ describe('PlayerStore', () => {
       blur();
       focus();
       await spotifyAnswers(nothing);
-      expect(store.device()).toBeNull();
+      expect(store.device()).toEqual(laptop);
+
+      blur();
+      focus();
+      await spotifyAnswers({ ...nothing, device: phone });
+      expect(store.device()).toMatchObject({ id: 'phone-2' });
+    });
+
+    it('keeps the device she chose with nothing playing when the next answer names none', async () => {
+      await answered(store.playOn(phone), '/api/commands/play-on', { deviceId: 'phone-2' });
+
+      blur();
+      focus();
+      await spotifyAnswers(nothing);
+
+      expect(store.device()).toMatchObject({ id: 'phone-2' });
     });
 
     it('shows the device Spotify names at the end of a track, also when Spotify stopped there', async () => {
@@ -1367,6 +1382,24 @@ describe('PlayerStore', () => {
 
       expect(store.track()).toMatchObject({ title: 'Copper Wire' });
       expect(store.state()).toBe('playing');
+      // The answer was asked before she chose: its device is older news.
+      expect(store.device()).toMatchObject({ id: 'phone-2' });
+    });
+
+    it('keeps the device she chose while the end\'s follow-up waited, and takes the device of a follow-up asked after it', async () => {
+      await playing(trackE);
+      await vi.advanceTimersByTimeAsync(100_000);
+      const end = endQuestion();
+      await answered(store.playOn(phone), '/api/commands/play-on', { deviceId: 'phone-2' });
+      const stillEnding: PlayerSnapshot = { state: 'playing', positionMs: 98_000, track: trackE, playlist: null, device: laptop };
+      await spotifyAnswers(stillEnding, end);
+      expect(store.device()).toMatchObject({ id: 'phone-2' });
+
+      await vi.advanceTimersByTimeAsync(3_000);
+      await spotifyAnswers({ ...snapshot('playing', 1_000), device: laptop }, endQuestion());
+
+      expect(store.track()).toMatchObject({ title: 'Copper Wire' });
+      expect(store.device()).toEqual(laptop);
     });
   });
 

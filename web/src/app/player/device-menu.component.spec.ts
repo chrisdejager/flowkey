@@ -32,7 +32,10 @@ describe('DeviceMenuComponent', () => {
 
   const root = (): HTMLElement => fixture.nativeElement as HTMLElement;
   const toggle = (): HTMLButtonElement => root().querySelector<HTMLButtonElement>('button[aria-haspopup=menu]')!;
+  /** The popup above the button: "Play on", then a status while there is no list, or the list as the `menu`. */
+  const popup = (): HTMLElement | null => root().querySelector<HTMLElement>('.menu');
   const menu = (): HTMLElement | null => root().querySelector<HTMLElement>('[role=menu]');
+  const status = (): string => text(popup()!.querySelector('[role=status]'));
   const items = (): HTMLButtonElement[] => Array.from(root().querySelectorAll<HTMLButtonElement>('[role=menuitemradio]'));
   const item = (name: string): HTMLButtonElement => items().find((button) => button.querySelector('.name')?.textContent === name)!;
   const text = (element: Element | null): string => (element?.textContent ?? '').replace(/\s+/g, ' ').trim();
@@ -54,13 +57,13 @@ describe('DeviceMenuComponent', () => {
   /** Presses a key in the menu; true when the menu kept the browser from its own reaction to it. */
   const key = async (name: string): Promise<boolean> => {
     const event = new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true });
-    menu()!.dispatchEvent(event);
+    popup()!.dispatchEvent(event);
     await settle();
     return event.defaultPrevented;
   };
 
   it('is closed, labelled to choose a device while Spotify named none', () => {
-    expect(menu()).toBeNull();
+    expect(popup()).toBeNull();
     expect(toggle().getAttribute('aria-label')).toBe('Choose a device to play on');
     expect(toggle().title).toBe('Choose a device to play on');
     expect(toggle().getAttribute('aria-expanded')).toBe('false');
@@ -72,22 +75,26 @@ describe('DeviceMenuComponent', () => {
     await settle();
 
     expect(toggle().getAttribute('aria-expanded')).toBe('true');
-    expect(text(menu()!.querySelector('.head'))).toBe('Play on');
-    expect(text(menu()!.querySelector('.note'))).toBe('Asking Spotify…');
-    expect(document.activeElement).toBe(menu());
+    expect(text(popup()!.querySelector('.head'))).toBe('Play on');
+    expect(status()).toBe('Asking Spotify…');
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(popup());
     devicesQuestion().flush([laptop, phone, tv]);
     await settle();
 
+    expect(menu()!.getAttribute('aria-label')).toBe('Play on');
+    expect(popup()!.querySelector('[role=status]')).toBeNull();
     expect(items().map((button) => text(button))).toEqual(['Her laptop✓', 'Her phone', 'Living room TV takes no commands']);
   });
 
-  it('checks the device it plays on and greys one that takes no commands; each shows its kind', async () => {
+  it('checks the device it plays on and greys one that takes no commands, still reachable so it is announced; each shows its kind', async () => {
     await opened([laptop, phone, tv, speaker]);
 
     expect(items().map((button) => button.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false', 'false']);
     expect(item('Her laptop').classList.contains('on')).toBe(true);
     expect(item('Her phone').classList.contains('on')).toBe(false);
-    expect(items().map((button) => button.disabled)).toEqual([false, false, true, false]);
+    expect(items().map((button) => button.getAttribute('aria-disabled'))).toEqual([null, null, 'true', null]);
+    expect(items().some((button) => button.disabled)).toBe(false);
     expect(items().map((button) => button.querySelector('svg')?.getAttribute('data-kind'))).toEqual(['computer', 'phone', 'tv', 'speaker']);
   });
 
@@ -95,7 +102,7 @@ describe('DeviceMenuComponent', () => {
     await opened();
     toggle().click();
     await settle();
-    expect(menu()).toBeNull();
+    expect(popup()).toBeNull();
     expect(document.activeElement).toBe(toggle());
 
     await opened([phone]);
@@ -106,8 +113,8 @@ describe('DeviceMenuComponent', () => {
   it('says to open Spotify when no device is there', async () => {
     await opened([]);
 
-    expect(text(menu()!.querySelector('.note'))).toBe('No Spotify app is open. Open Spotify on a device, then try again.');
-    expect(items()).toEqual([]);
+    expect(status()).toBe('No Spotify app is open. Open Spotify on a device, then try again.');
+    expect(menu()).toBeNull();
   });
 
   it('says when her devices could not be asked', async () => {
@@ -116,7 +123,8 @@ describe('DeviceMenuComponent', () => {
     devicesQuestion().flush({ error: 'source_busy' }, { status: 503, statusText: 'Service Unavailable' });
     await settle();
 
-    expect(text(menu()!.querySelector('.note'))).toBe('Could not ask Spotify for your devices.');
+    expect(status()).toBe('Could not ask Spotify for your devices.');
+    expect(menu()).toBeNull();
   });
 
   it('moves what plays to the device she chooses, closes, and the button shows it', async () => {
@@ -129,7 +137,7 @@ describe('DeviceMenuComponent', () => {
     request.flush(null, { status: 204, statusText: 'No Content' });
     await settle();
 
-    expect(menu()).toBeNull();
+    expect(popup()).toBeNull();
     expect(document.activeElement).toBe(toggle());
     expect(toggle().getAttribute('aria-label')).toBe('Play on: Her phone');
     expect(toggle().querySelector('svg')?.getAttribute('data-kind')).toBe('phone');
@@ -141,48 +149,76 @@ describe('DeviceMenuComponent', () => {
     item('Her laptop').click();
     await settle();
 
-    expect(menu()).toBeNull();
+    expect(popup()).toBeNull();
+    http.expectNone({ method: 'POST', url: '/api/commands/play-on' });
+  });
+
+  it('does nothing for a device that takes no commands: the menu stays open', async () => {
+    await opened();
+
+    item('Living room TV').click();
+    await settle();
+
+    expect(popup()).not.toBeNull();
     http.expectNone({ method: 'POST', url: '/api/commands/play-on' });
   });
 
   it('closes on Escape with the focus back on the button, on Tab, and on a click outside', async () => {
     await opened();
     expect(await key('Escape')).toBe(true);
-    expect(menu()).toBeNull();
+    expect(popup()).toBeNull();
     expect(document.activeElement).toBe(toggle());
 
     await opened();
     expect(await key('Tab')).toBe(false);
-    expect(menu()).toBeNull();
+    expect(popup()).toBeNull();
     expect(document.activeElement).not.toBe(toggle());
 
     await opened();
-    menu()!.click();
+    popup()!.click();
     await settle();
-    expect(menu()).not.toBeNull();
+    expect(popup()).not.toBeNull();
     document.body.click();
     await settle();
-    expect(menu()).toBeNull();
+    expect(popup()).toBeNull();
     expect(document.activeElement).not.toBe(toggle());
   });
 
-  it('moves with the arrows between the devices that take commands, round', async () => {
-    await opened([laptop, tv, phone, speaker]);
+  it('moves with the arrows between every device, round, also one that takes no commands', async () => {
+    await opened([laptop, tv, phone]);
 
     expect(await key('ArrowDown')).toBe(true);
     expect(document.activeElement).toBe(item('Her laptop'));
     await key('ArrowDown');
-    expect(document.activeElement).toBe(item('Her phone'));
+    expect(document.activeElement).toBe(item('Living room TV'));
     await key('ArrowDown');
-    expect(document.activeElement).toBe(item('Studio speaker'));
+    expect(document.activeElement).toBe(item('Her phone'));
     await key('ArrowDown');
     expect(document.activeElement).toBe(item('Her laptop'));
     expect(await key('ArrowUp')).toBe(true);
-    expect(document.activeElement).toBe(item('Studio speaker'));
-    await key('ArrowUp');
     expect(document.activeElement).toBe(item('Her phone'));
+    await key('ArrowUp');
+    expect(document.activeElement).toBe(item('Living room TV'));
     expect(await key('Enter')).toBe(false);
-    expect(menu()).not.toBeNull();
+    expect(popup()).not.toBeNull();
+  });
+
+  it('goes to the last device with ArrowUp from the menu itself, to the first with ArrowDown', async () => {
+    await opened([laptop, tv, phone, speaker]);
+    expect(document.activeElement).toBe(popup());
+
+    await key('ArrowUp');
+
+    expect(document.activeElement).toBe(item('Studio speaker'));
+  });
+
+  it('moves nowhere with the arrows while there is no list', async () => {
+    toggle().click();
+    await settle();
+
+    expect(await key('ArrowDown')).toBe(true);
+    expect(document.activeElement).toBe(popup());
+    devicesQuestion().flush([]);
   });
 
   it('is disabled with the frozen bar, and an open menu closes', async () => {
@@ -191,7 +227,7 @@ describe('DeviceMenuComponent', () => {
     fixture.componentRef.setInput('disabled', true);
     await settle();
 
-    expect(menu()).toBeNull();
+    expect(popup()).toBeNull();
     expect(toggle().disabled).toBe(true);
     expect(store.devices()).toEqual([laptop, phone, tv]);
   });

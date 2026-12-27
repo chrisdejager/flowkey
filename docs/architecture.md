@@ -308,7 +308,7 @@ form cannot send JSON.
 | `POST /api/commands/play` | `{source, reference, positionMs, playlistId?}`: with `playlistId` (one of her playlists, else `404 unknown_playlist`) the track plays as part of that playlist, so the playlist and her transitions go on after it; without, on its own (a suggestion). `409 no_active_device` when there is none |
 | `POST /api/commands/pause` / `seek` | `{}` / `{positionMs}` |
 | `GET /api/player/devices` | Her devices for the device menu: `[{id, name, kind, active, takesCommands, takesVolume, volumePercent}]` (`DeviceView`), empty when no Spotify app is open; `volumePercent` `null` and `takesVolume` false for a device that sets its own volume. Asked once each time she opens the menu (`GetDevicesController` → `GetDevicesHandler`); logs `player.devices` |
-| `POST /api/commands/play-on` | `{deviceId}` (an id from `GET /api/player/devices`): moves what plays to that device, playing or paused as it was; with nothing playing, the next play goes there. `404 unknown_device` when it went away (or takes no commands), `409 no_active_device`; logs `player.transferred` |
+| `POST /api/commands/play-on` | `{deviceId}` (an id from `GET /api/player/devices`): moves what plays to that device, playing or paused as it was; with nothing playing, the next play goes there. `404 unknown_device` when it went away (on the fake player also for one that takes no commands), `409 no_active_device`; logs `player.transferred` |
 | `POST /api/commands/resume` | `{}`: goes on where her player paused, in Spotify's own context and queue (play on a paused bar). `409 no_active_device` when there is none, without the wake-up play does |
 | `GET /api/player?reason=focus\|track_end` | What her player plays: `{state: playing\|paused\|nothing, positionMs, track, playlist, device}`. `track` as she sees it in her lists when it is in her library (`LibraryTrackQuery`: among her Liked songs or playlist items): `source`, `reference`, `title`, `artists`, `durationMs`, `inLibrary: true`, `recordingId`, `key`, `bpm` corrected, `bpmFactor` (`PlayerTrackView`); otherwise as Spotify names it, without recording, key or BPM: `source`, `reference`, `title`, `artists`, `durationMs`, `inLibrary: false` (`PlayerSourceTrackView`), `source` and `reference` `null` for an episode or a local file. A position at or past the shown track's duration is `nothing` (also a duration of 0, which Spotify never sends). `playlist` `{id, name}` when Spotify's context is a playlist in her index (`PlaylistsQuery::byReference`; also one of another Spotify user that she follows and Flowkey read), `null` for a playlist not in her index (another Flowkey user's, or one Flowkey has not read), Liked songs, an album or no context, asked only when something plays for the bar (also for a track not in her library, an episode or a local file); `device` `{id, name, kind: computer\|phone\|speaker\|tv\|other, takesVolume, volumePercent}` whenever Spotify names one (also with `nothing` at the end of a track; `PlayerDeviceView`), `null` when nothing plays on any device. `reason` only feeds the log line `player.synced`; another one answers `400 invalid_query`. Asked once when the window gets focus back and once when a track runs out on the bar's clock (plus at most one follow-up of that end, below), never on a timer (`GetPlayerController`, composing `Playback`'s `GetPlayerHandler` with `Library`'s `LibraryTrackQuery` and `PlaylistsQuery`) |
 
@@ -634,11 +634,15 @@ stays and only selects. A track that is not in her library (`track.inLibrary: fa
 BPM; play, pause, ±10 and the progress work, a BPM correction does not touch it, and nothing in the set screen takes it
 as a candidate or for labels (the bar's track never feeds those). An episode or a local file has no reference: once
 stopped or ended its play button is disabled (`PlayerStore.canToggle`), and a `no_active_device` refusal comes without
-the "Open … in Spotify" link. Each answer also names the device it plays on (`PlayerStore.device`; a failed request
-keeps the one the bar shows): the device button on the right of the bar (`DeviceMenuComponent`) shows its kind and is
-labelled "Play on: <name>". Opening its menu asks `GET /api/player/devices` once (`PlayerStore.loadDevices`; only the
-last opening's answer shows); choosing another device sends `play-on` (`PlayerStore.playOn`, one command at a time as
-the others, without dropping a question on its way: it does not change what plays), and the bar shows that device.
+the "Open … in Spotify" link. An answer that names the device it plays on replaces the bar's (`PlayerStore.device`);
+one that names none (nothing plays, or a failed request) keeps it, as does an answer to a question asked before she
+chose a device (the later news; its track still applies). The device button on the right of the bar
+(`DeviceMenuComponent`) shows its kind and is labelled "Play on: <name>". Opening its menu asks `GET
+/api/player/devices` once (`PlayerStore.loadDevices`; only the last opening's answer shows, and it corrects a stale
+name), with "Play on" and a status (`role="status"`) until the list is in, then the list as a `menu`; a device that
+takes no commands is `aria-disabled`, still reachable by the arrows, and choosing it does nothing. Choosing another
+device sends `play-on` (`PlayerStore.playOn`, one command at a time as the others, without dropping a question on its
+way: it does not change what plays), and the bar shows that device.
 The button is disabled, and an open menu closes, while the bar is frozen; pinned before anything was played it stays
 enabled, so she can choose where the first play goes.
 

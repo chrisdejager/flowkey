@@ -76,6 +76,10 @@ export class PlayerStore {
   private readonly errorState = signal<PlayerFailure | null>(null);
   private readonly deviceState = signal<PlayerDevice | null>(null);
   private readonly devicesState = signal<DeviceList>('loading');
+  /**
+   * Replaced at every play-on Spotify accepted: an answer to a question asked before the last one names an older device.
+   */
+  private deviceChoice: object = {};
   /** Replaced at every opening of the device menu, so only the last opening's list is shown. */
   private devicesAsked: symbol | null = null;
   /** Where the track was at `startedAt`; also the position while it does not play (0 when stopped). */
@@ -97,8 +101,8 @@ export class PlayerStore {
   readonly busy = this.busyState.asReadonly();
   readonly error = this.errorState.asReadonly();
   /**
-   * The device it plays on, as Spotify said at the last answer or as she chose it; null before Spotify named one, and
-   * when Spotify plays nothing on any device.
+   * The device it plays on, as Spotify named it in the last answer that named one, or as she chose it since; null before
+   * either. An answer that names none (nothing plays, or no answer) keeps it: the menu asks Spotify afresh anyway.
    */
   readonly device = this.deviceState.asReadonly();
   /** The device menu's list, from the question asked when it opened last. */
@@ -211,7 +215,10 @@ export class PlayerStore {
    */
   async playOn(device: ListedDevice): Promise<void> {
     const { id, name, kind, takesVolume, volumePercent } = device;
-    await this.attempt(this.trackState(), () => this.api.playOn({ deviceId: id }), () => this.deviceState.set({ id, name, kind, takesVolume, volumePercent }));
+    await this.attempt(this.trackState(), () => this.api.playOn({ deviceId: id }), () => {
+      this.deviceState.set({ id, name, kind, takesVolume, volumePercent });
+      this.deviceChoice = {};
+    });
   }
 
   /** Continues the current track from a position inside it, playing or paused. */
@@ -296,6 +303,7 @@ export class PlayerStore {
       this.errorState.set(null);
       this.check();
     }
+    const deviceChoice = this.deviceChoice;
     let snapshot: PlayerSnapshot | null = null;
     try {
       snapshot = await this.api.player(question.reason);
@@ -303,6 +311,10 @@ export class PlayerStore {
       // Not shown as an error: the bar is as it was before Flowkey could ask (follow-up player sync, *Endpoints*).
     }
     if (this.checking === question) {
+      // A device she chose while the question was on its way is the later news; the answer's track still applies.
+      if (snapshot?.device && deviceChoice === this.deviceChoice) {
+        this.deviceState.set(snapshot.device);
+      }
       this.answered(snapshot, question);
     }
   }
@@ -367,9 +379,6 @@ export class PlayerStore {
    * with more left is news (repeat, or a restart); paused, it stays ended.
    */
   private answered(snapshot: PlayerSnapshot | null, question: Question): void {
-    if (snapshot !== null) {
-      this.deviceState.set(snapshot.device);
-    }
     const shown = this.trackState();
     let news = snapshot;
     if (question.reason === 'track_end' && snapshot?.track && shown !== null && isSameTrack(snapshot.track, shown)) {
