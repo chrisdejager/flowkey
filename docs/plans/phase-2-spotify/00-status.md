@@ -42,7 +42,7 @@ Left, in Chris's order (2026-12-19):
    volume slider, option B (icon buttons with popups; `docs/design.md`, the player bar). Gate 2 (architecture):
    APPROVED 2026-12-26 (Chris). Gate 3 (program design): APPROVED 2026-12-26
    (Chris). Gate 4 (slice plan P1–P7, the section *Slices* in the plan doc): APPROVED 2026-12-26 (Chris), built in
-   autopilot, one slice after another on one branch (checklist below). P1–P5 done; **next: P6**.
+   autopilot, one slice after another on one branch (checklist below). P1–P6 done; **next: P7**.
 6. **Later**: Sentry (SaaS, EU) for errors in Symfony and Angular with the request id.
 
 Work goes in one git worktree on a local branch (`docs/debugging.md`, *A slice in a git worktree*); the orchestrator
@@ -97,7 +97,7 @@ Plan [11-followup-player-sync.md](11-followup-player-sync.md), approved 2026-12-
 - [x] P3. The playlist it plays from — [log](slices/p3-playlist-context.md)
 - [x] P4. A track not in her library — [log](slices/p4-not-in-library.md)
 - [x] P5. The end of a track — [log](slices/p5-track-end.md)
-- [ ] P6. The device it plays on
+- [x] P6. The device it plays on — [log](slices/p6-devices.md)
 - [ ] P7. Volume
 
 ## Gate 1 inputs (Chris, 2026-12-10)
