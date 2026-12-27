@@ -382,10 +382,12 @@ describe('PlayerStore', () => {
       await vi.advanceTimersByTimeAsync(100_000);
       const otherRelease: SyncedTrack = { ...trackE, reference: 'ref-e2', inLibrary: true };
 
-      await spotifyAnswers({ ...snapshot('playing', 1_500), track: otherRelease }, endQuestion());
+      // Near its end, where the same track would make the bar ask again: only the reference tells them apart.
+      await spotifyAnswers({ ...snapshot('playing', trackE.durationMs - 2_000), track: otherRelease }, endQuestion());
 
       expect(store.state()).toBe('playing');
       expect(store.track()).toEqual(otherRelease);
+      expect(store.positionMs()).toBe(trackE.durationMs - 2_000);
     });
 
     it('takes what Spotify plays when asked about an end with no track in the bar (sync is public; the bar asks so only after a track)', async () => {
