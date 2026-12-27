@@ -6,6 +6,7 @@ import { DeviceMenuComponent } from './device-menu.component';
 import { formatTime } from './player-clock';
 import { mainButtonLabel, stateText } from './player-labels';
 import { PlayerStore } from './player.store';
+import { VolumePopupComponent } from './volume-popup.component';
 
 const SKIP_MS = 10_000;
 
@@ -19,11 +20,12 @@ const SKIP_MS = 10_000;
  * while the main button offers to play it again from the start (the app no longer knows what Spotify plays then). A refused command shows here too; for no_active_device
  * with a link that opens the track in Spotify, while Spotify limits Flowkey with the time she can try again. Elsewhere it appears once something was played or refused; pinned (the
  * set screen) it is always there, greyed out with every control disabled until a track is played, but for the device
- * button on the right (`app-device-menu`): she can choose the device the first play goes to.
+ * button on the right (`app-device-menu`): she can choose the device the first play goes to. Next to it the volume
+ * button (`app-volume-popup`), enabled once Spotify named a device that takes a volume.
  */
 @Component({
   selector: 'app-player-bar',
-  imports: [BpmComponent, DeviceMenuComponent, RouterLink],
+  imports: [BpmComponent, DeviceMenuComponent, RouterLink, VolumePopupComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let track = player.track();
@@ -38,6 +40,8 @@ const SKIP_MS = 10_000;
               }
             } @else if (failure.code === 'unknown_device') {
               That device is no longer there. Open the device list and choose another one.
+            } @else if (failure.code === 'volume_not_allowed') {
+              This device sets its own volume. Change it in Spotify.
             } @else {
               @if (failure.retryAt; as retryAt) {
                 {{ limited(retryAt) }}
@@ -92,6 +96,7 @@ const SKIP_MS = 10_000;
           }
           <div class="tools">
             <app-device-menu [disabled]="frozen()" />
+            <app-volume-popup [disabled]="frozen()" />
           </div>
         }
       </footer>

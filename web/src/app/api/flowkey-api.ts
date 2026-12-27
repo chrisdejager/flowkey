@@ -22,6 +22,7 @@ import {
   RefreshSourcePlaylist,
   RemoveTrack,
   SeekCommand,
+  SetVolumeCommand,
   Suggestions,
   SuggestionsQuery,
   SyncReason,
@@ -147,6 +148,11 @@ export class FlowkeyApi {
   /** Moves what plays to that device, playing or paused as it was; 404 unknown_device, 409 no_active_device. */
   async playOn(command: PlayOnCommand): Promise<void> {
     await firstValueFrom(this.http.post('/api/commands/play-on', command));
+  }
+
+  /** Sets the volume of the device it plays on; 409 volume_not_allowed (it sets its own), 409 no_active_device. */
+  async setVolume(command: SetVolumeCommand): Promise<void> {
+    await firstValueFrom(this.http.post('/api/commands/set-volume', command));
   }
 
   labels(): Promise<readonly Label[]> {

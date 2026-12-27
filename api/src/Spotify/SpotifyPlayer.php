@@ -7,6 +7,7 @@ namespace App\Spotify;
 use App\Playback\Application\Port\NoActiveDevice;
 use App\Playback\Application\Port\Player;
 use App\Playback\Application\Port\UnknownDevice;
+use App\Playback\Application\Port\VolumeNotAllowed;
 use App\Playback\Domain\Device;
 use App\Playback\Domain\DeviceKind;
 use App\Playback\Domain\NowPlaying;
@@ -22,7 +23,7 @@ use App\Playback\Domain\VolumePercent;
  * it goes by its uri. Spotify answers 404 with the reason NO_ACTIVE_DEVICE when no device of hers is active, also
  * when her Spotify app is open but has not played since it started, the common case at the start of a session. So
  * play asks for her devices once and retries on the first that takes commands: one extra call after a refusal, never
- * a poll. Pause, seek and resume do not wake one: for them that refusal is NoActiveDevice straight away. What plays
+ * a poll. Pause, seek, resume and the volume do not wake one: for them that refusal is NoActiveDevice straight away. What plays
  * is read with one `GET me/player`, her devices with one `GET me/player/devices`, only when Flowkey asks at her moment
  * (Player). Spotify's device `type` folds into the kinds the bar shows (DeviceKind); a device without an id (some
  * restricted speakers) cannot be addressed, so it is left out.
@@ -30,6 +31,7 @@ use App\Playback\Domain\VolumePercent;
 final readonly class SpotifyPlayer implements Player
 {
     private const string NO_ACTIVE_DEVICE = 'NO_ACTIVE_DEVICE';
+    private const string VOLUME_CONTROL_DISALLOW = 'VOLUME_CONTROL_DISALLOW';
     private const string SOURCE = 'spotify';
 
     /** Spotify's device types, lowercased, by the kind the bar shows; any other type is Other. */
@@ -128,6 +130,22 @@ final readonly class SpotifyPlayer implements Player
             $this->command('me/player', [], ['device_ids' => [$deviceId]]);
         } catch (SpotifyRefused $refused) {
             throw 404 === $refused->status ? new UnknownDevice($refused->getMessage(), previous: $refused) : $refused;
+        }
+    }
+
+    /**
+     * Spotify refuses a device that sets its own volume (many phones) with the reason VOLUME_CONTROL_DISALLOW.
+     *
+     * @throws VolumeNotAllowed when Spotify names that reason
+     * @throws NoActiveDevice   when Spotify names that reason
+     * @throws SpotifyRefused   any other refusal
+     */
+    public function setVolume(VolumePercent $to): void
+    {
+        try {
+            $this->command('me/player/volume', ['volume_percent' => $to->value], null);
+        } catch (SpotifyRefused $refused) {
+            throw self::VOLUME_CONTROL_DISALLOW === $refused->reason ? new VolumeNotAllowed($refused->getMessage(), previous: $refused) : $refused;
         }
     }
 

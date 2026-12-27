@@ -21,6 +21,7 @@ use App\Playback\Domain\PlayingItem;
 use App\Playback\Domain\PlaylistContext;
 use App\Playback\Domain\PositionMs;
 use App\Playback\Domain\TrackReference;
+use App\Playback\Domain\VolumePercent;
 use App\Playback\UI\Http\GetPlayerController;
 use App\Shared\Domain\UserId;
 use App\Tests\Support\TestUser;
@@ -199,6 +200,10 @@ final class GetPlayerControllerTest extends TestCase
             }
 
             public function playOn(string $deviceId): void
+            {
+            }
+
+            public function setVolume(VolumePercent $to): void
             {
             }
         };

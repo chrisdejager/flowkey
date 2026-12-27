@@ -42,13 +42,14 @@ sequenceDiagram
   `fake_source.insert` and `fake_source.remove` with position, track and new snapshot, `fake_source.refused` with the reason,
   `fake_source.busy` when a test made it answer as a rate-limited Spotify;
   `fake_player.play` with source, reference, position and the playlist it plays in (`null` on its own), `fake_player.pause`, `fake_player.seek`, `fake_player.resume`, `fake_player.play_on` with the device,
-  `fake_player.refused` with the command when there is no active device, or with the device for a play-on to one it
-  does not have or that takes no commands), so a session's log shows what Spotify would have received.
+  `fake_player.volume` with the percent, `fake_player.refused` with the command when there is no active device, with
+  the device for a play-on to one it does not have or that takes no commands, or with `volume_not_allowed` for a
+  volume on the phone, which sets its own), so a session's log shows what Spotify would have received.
   `docker compose logs php | grep fake_player` shows exactly the commands the player bar sent: none on blur or focus.
   On focus back the bar asks what plays: one `player.synced` line per question with what Spotify played (`reason`,
   `state`, `in_library`, `context`: `playlist`, `other` or `none`, `device_kind`), on fakes and on Spotify alike; `grep player.synced`
   counts them. Opening the device menu logs `player.devices` (`count`, `taking_commands`, `active_kind`), choosing a
-  device `player.transferred` (`device`). The fake player answers from what it was last told, per user, in the cache pool `fake_player.cache`
+  device `player.transferred` (`device`), letting go of the volume slider `player.volume` (`percent`). The fake player answers from what it was last told, per user, in the cache pool `fake_player.cache`
   (in the database, table `cache_items`); `make down && make up` does not clear it,
   `docker compose exec php bin/console cache:pool:clear fake_player.cache` does (the demo's reset too).
 - On Spotify (`main`) the adapter logs every call instead, as `spotify.call` with `method`, `path` (ids and query, e.g.

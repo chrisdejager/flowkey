@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Playback\Infrastructure;
 
 use App\Playback\Application\Port\NoActiveDevice;
 use App\Playback\Application\Port\UnknownDevice;
+use App\Playback\Application\Port\VolumeNotAllowed;
 use App\Playback\Domain\Device;
 use App\Playback\Domain\DeviceKind;
 use App\Playback\Domain\NowPlaying;
@@ -58,6 +59,7 @@ final class FakePlayerTest extends TestCase
         $player->seek(new PositionMs(80000));
         $player->pause();
         $player->resume();
+        $player->setVolume(new VolumePercent(40));
         $player->playOn(FakePlayer::PHONE);
         $player->play(new TrackReference('fake', 't2'), new PositionMs(0), new PlaylistContext('fake', 'flowing_2025'));
 
@@ -66,10 +68,11 @@ final class FakePlayerTest extends TestCase
             ['fake_player.seek', ['position_ms' => 80000]],
             ['fake_player.pause', []],
             ['fake_player.resume', []],
+            ['fake_player.volume', ['percent' => 40]],
             ['fake_player.play_on', ['device' => 'fake-phone']],
             ['fake_player.play', ['source' => 'fake', 'reference' => 't2', 'position_ms' => 0, 'playlist' => 'flowing_2025']],
         ], $this->logged());
-        self::assertSame(['play', 'seek', 'pause', 'resume', 'play_on', 'play'], $player->commands());
+        self::assertSame(['play', 'seek', 'pause', 'resume', 'volume', 'play_on', 'play'], $player->commands());
         self::assertEquals(new PlaylistContext('fake', 'flowing_2025'), $player->playedIn());
     }
 
@@ -84,6 +87,7 @@ final class FakePlayerTest extends TestCase
             static fn () => $player->seek(new PositionMs(1)),
             static fn () => $player->resume(),
             static fn () => $player->playOn(FakePlayer::PHONE),
+            static fn () => $player->setVolume(new VolumePercent(40)),
         ] as $command) {
             try {
                 $command();
@@ -96,7 +100,8 @@ final class FakePlayerTest extends TestCase
             ['fake_player.refused', ['command' => 'pause', 'reason' => 'no_active_device']],
             ['fake_player.refused', ['command' => 'seek', 'reason' => 'no_active_device']],
             ['fake_player.refused', ['command' => 'resume', 'reason' => 'no_active_device']],
-            ['fake_player.refused', ['command' => 'play_on', 'reason' => 'no_active_device']]], $this->logged());
+            ['fake_player.refused', ['command' => 'play_on', 'reason' => 'no_active_device']],
+            ['fake_player.refused', ['command' => 'volume', 'reason' => 'no_active_device']]], $this->logged());
         self::assertSame([], $player->commands(), 'a refused command was not played');
     }
 
@@ -230,8 +235,8 @@ final class FakePlayerTest extends TestCase
     /** @return iterable<string, array{mixed}> */
     public static function unreadable(): iterable
     {
-        $now = new FakePlayerState(new TrackReference('fake', 't1'), new PlaylistContext('fake', 'flowing_2025'), 0, 0, true, FakePlayer::LAPTOP)->toArray();
-        yield 'another version' => [['version' => 1] + $now];
+        $now = new FakePlayerState(new TrackReference('fake', 't1'), new PlaylistContext('fake', 'flowing_2025'), 0, 0, true, FakePlayer::LAPTOP, 70)->toArray();
+        yield 'another version' => [['version' => 2] + $now];
         yield 'no version' => [array_diff_key($now, ['version' => true])];
         yield 'an object, as an older shape stored it' => [new \stdClass()];
         yield 'text' => ['t1'];
@@ -242,8 +247,8 @@ final class FakePlayerTest extends TestCase
     {
         $this->player(true)->play(new TrackReference('fake', 't1'), new PositionMs(30000), new PlaylistContext('fake', 'flowing_2025'));
 
-        self::assertSame(['version' => 2, 'track' => ['source' => 'fake', 'id' => 't1'], 'in' => ['source' => 'fake', 'id' => 'flowing_2025'],
-            'positionMs' => 30000, 'atMs' => 1798279200000, 'playing' => true, 'deviceId' => 'fake-laptop'], $this->cache->getItem(TestUser::ID)->get());
+        self::assertSame(['version' => 3, 'track' => ['source' => 'fake', 'id' => 't1'], 'in' => ['source' => 'fake', 'id' => 'flowing_2025'],
+            'positionMs' => 30000, 'atMs' => 1798279200000, 'playing' => true, 'deviceId' => 'fake-laptop', 'volume' => 70], $this->cache->getItem(TestUser::ID)->get());
     }
 
     /** The fake source names what it plays, as Spotify does, whether or not it is in her library; it may not know it. */
@@ -354,6 +359,48 @@ final class FakePlayerTest extends TestCase
     {
         yield 'the TV' => ['fake-tv'];
         yield 'a device it does not have' => ['her-real-phone'];
+    }
+
+    #[Test]
+    public function the_laptop_keeps_the_volume_she_set_also_for_a_new_instance_and_after_another_device(): void
+    {
+        $player = $this->player(true);
+        $player->setVolume(new VolumePercent(40));
+        $player->playOn(FakePlayer::PHONE);
+        $player->playOn(FakePlayer::LAPTOP);
+        $player->play(new TrackReference('fake', 't1'), new PositionMs(0));
+
+        $again = $this->player(true);
+        self::assertEquals(new VolumePercent(40), $again->devices()[0]->volume);
+        self::assertEquals(new VolumePercent(40), $again->now()?->device?->volume);
+    }
+
+    #[Test]
+    public function a_volume_before_anything_played_plays_nothing(): void
+    {
+        $player = $this->player(true);
+        $player->setVolume(new VolumePercent(0));
+
+        self::assertNull($player->now());
+        self::assertEquals(new VolumePercent(0), $player->devices()[0]->volume);
+        self::assertSame('fake-laptop', $player->deviceId());
+    }
+
+    #[Test]
+    public function the_phone_sets_its_own_volume_so_it_refuses_one_as_spotify_does(): void
+    {
+        $player = $this->player(true);
+        $player->playOn(FakePlayer::PHONE);
+
+        try {
+            $player->setVolume(new VolumePercent(40));
+            self::fail('The phone sets its own volume.');
+        } catch (VolumeNotAllowed) {
+        }
+        self::assertSame(['play_on'], $player->commands());
+        self::assertSame([['fake_player.play_on', ['device' => 'fake-phone']],
+            ['fake_player.refused', ['command' => 'volume', 'reason' => 'volume_not_allowed']]], $this->logged());
+        self::assertEquals(new VolumePercent(70), $player->devices()[0]->volume, 'the laptop keeps its own');
     }
 
     private static function laptop(bool $active): Device

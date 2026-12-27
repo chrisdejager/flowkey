@@ -349,6 +349,22 @@ describe('PlayerBarComponent', () => {
     expect(button('Play on: Her phone').title).toBe('Play on: Her phone');
     expect(button('Play on: Her phone').disabled).toBe(false);
     expect(root().querySelector('.tools svg')?.getAttribute('data-kind')).toBe('phone');
+    expect(button('This device sets its own volume').disabled).toBe(true);
+  });
+
+  it('has the volume button of the device it plays on next to the device button, frozen with the bar', async () => {
+    fixture.componentRef.setInput('pinned', true);
+    await settle();
+    expect(button('Volume').disabled).toBe(true);
+    await blur();
+    await focus();
+    await spotifyAnswers({ ...snapshot('playing'), device: { id: 'laptop-1', name: 'Her laptop', kind: 'computer', takesVolume: true, volumePercent: 70 } });
+
+    expect(button('Volume 70%').disabled).toBe(false);
+    expect(Array.from(root().querySelectorAll('.tools button'), (tool) => tool.getAttribute('aria-label'))).toEqual(['Play on: Her laptop', 'Volume 70%']);
+
+    await blur();
+    expect(button('Volume 70%').disabled).toBe(true);
   });
 
   it('says "Paused" when Spotify has it paused', async () => {
@@ -483,6 +499,19 @@ describe('PlayerBarComponent', () => {
 
     expect(text('.alert')).toBe('That device is no longer there. Open the device list and choose another one.');
     expect(text('.title')).toBe('Track D');
+  });
+
+  it('says when the device it plays on sets its own volume after all', async () => {
+    await startTrack();
+    await blur();
+    await focus();
+    await spotifyAnswers({ ...snapshot('playing'), device: { id: 'laptop-1', name: 'Her laptop', kind: 'computer', takesVolume: true, volumePercent: 70 } });
+    void store.setVolume(40);
+    http.expectOne('/api/commands/set-volume').flush({ error: 'volume_not_allowed', requestId: 'req-6' }, { status: 409, statusText: 'Conflict' });
+    await settle();
+
+    expect(text('.alert')).toBe('This device sets its own volume. Change it in Spotify.');
+    expect(button('Volume 70%').disabled).toBe(false);
   });
 
   it('says there is no active device without a link when she chose a device before anything played', async () => {

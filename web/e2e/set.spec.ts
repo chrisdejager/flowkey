@@ -75,7 +75,7 @@ test('play, lose focus, get it back: the bar is frozen, then shows the same trac
   await expect(bar).not.toContainText('Checking Spotify');
 });
 
-test('play, then choose another device: the bar plays on there', async ({ page }) => {
+test('play, then choose another device: the bar plays on there, without a volume on the phone', async ({ page }) => {
   await openSet(page);
   await page.getByRole('button', { name: 'Play Copper Wire' }).click();
   const bar = page.getByRole('contentinfo', { name: 'Player' });
@@ -92,6 +92,8 @@ test('play, then choose another device: the bar plays on there', async ({ page }
   await menu.getByRole('menuitemradio', { name: 'Fake phone' }).click();
   await expect(menu).toBeHidden();
   await expect(bar.getByRole('button', { name: 'Play on: Fake phone' })).toBeVisible();
+  // The phone sets its own volume: the volume button is greyed and disabled.
+  await expect(bar.getByRole('button', { name: 'This device sets its own volume' })).toBeDisabled();
 
   // Back from Spotify, the bar still plays the track, on the phone (the fake player keeps both).
   await page.evaluate(() => window.dispatchEvent(new Event('blur')));

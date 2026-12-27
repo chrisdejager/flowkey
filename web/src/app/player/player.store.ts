@@ -63,7 +63,8 @@ const AFTER_ITS_END_MS = 1_000;
  * asks Spotify once what plays: the bar then plays or pauses at Spotify's position and counts on by itself; when nothing
  * plays or Spotify does not answer it stops at 0:00, an ended bar stays ended. One question per focus and per end of a
  * track, never a request on a timer (follow-up player sync). The device it plays on comes with each answer; her devices
- * are asked only when she opens the device menu, and choosing one moves what plays there.
+ * are asked only when she opens the device menu, and choosing one moves what plays there. Its volume is sent when she
+ * lets go of the slider.
  */
 @Injectable({ providedIn: 'root' })
 export class PlayerStore {
@@ -77,7 +78,8 @@ export class PlayerStore {
   private readonly deviceState = signal<PlayerDevice | null>(null);
   private readonly devicesState = signal<DeviceList>('loading');
   /**
-   * Replaced at every play-on Spotify accepted: an answer to a question asked before the last one names an older device.
+   * Replaced at every play-on and volume Spotify accepted: an answer to a question asked before the last one names an
+   * older device, or the device at its older volume.
    */
   private deviceChoice: object = {};
   /** Replaced at every opening of the device menu, so only the last opening's list is shown. */
@@ -217,6 +219,24 @@ export class PlayerStore {
     const { id, name, kind, takesVolume, volumePercent } = device;
     await this.attempt(this.trackState(), () => this.api.playOn({ deviceId: id }), () => {
       this.deviceState.set({ id, name, kind, takesVolume, volumePercent });
+      this.deviceChoice = {};
+    });
+  }
+
+  /**
+   * Sets the volume of the device it plays on, sent once she lets go of the slider; once Spotify accepted, the bar's
+   * device holds it (unless Spotify named another device meanwhile). Nothing to send without a device or on one that
+   * sets its own volume. Refused, the device keeps its volume.
+   */
+  async setVolume(percent: number): Promise<void> {
+    const device = this.deviceState();
+    if (!device?.takesVolume) {
+      return;
+    }
+    await this.attempt(this.trackState(), () => this.api.setVolume({ percent }), () => {
+      if (this.deviceState() === device) {
+        this.deviceState.set({ ...device, volumePercent: percent });
+      }
       this.deviceChoice = {};
     });
   }

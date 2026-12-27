@@ -232,6 +232,14 @@ export interface PlayOnCommand {
   readonly deviceId: string;
 }
 
+/**
+ * POST /api/commands/set-volume: the volume of the device it plays on, 0 to 100; 409 volume_not_allowed when that
+ * device sets its own volume, 409 no_active_device.
+ */
+export interface SetVolumeCommand {
+  readonly percent: number;
+}
+
 /** POST /api/commands/seek: continue the current track from a position. */
 export interface SeekCommand {
   readonly positionMs: number;

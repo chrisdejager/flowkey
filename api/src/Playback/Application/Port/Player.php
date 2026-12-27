@@ -9,6 +9,7 @@ use App\Playback\Domain\NowPlaying;
 use App\Playback\Domain\PlaylistContext;
 use App\Playback\Domain\PositionMs;
 use App\Playback\Domain\TrackReference;
+use App\Playback\Domain\VolumePercent;
 
 /**
  * The remote control of her player. It sends commands, and reads what plays only at her moments: once when Flowkey's
@@ -43,4 +44,11 @@ interface Player
      * @throws UnknownDevice when it is not among her devices (any more)
      */
     public function playOn(string $deviceId): void;
+
+    /**
+     * Set the volume of the device it plays on.
+     *
+     * @throws VolumeNotAllowed when that device sets its own volume
+     */
+    public function setVolume(VolumePercent $to): void;
 }

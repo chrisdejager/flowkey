@@ -13,7 +13,7 @@ use Monolog\Logger;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
-/** POST /api/commands/play, pause, seek, resume and play-on on the fake player. */
+/** POST /api/commands/play, pause, seek, resume, play-on and set-volume on the fake player. */
 final class PlayTest extends ApiTestCase
 {
     protected function setUp(): void
@@ -132,6 +132,34 @@ final class PlayTest extends ApiTestCase
         yield 'takes no commands' => ['fake-tv'];
     }
 
+    #[Test]
+    public function set_volume_sets_it_on_the_device_it_plays_on_and_logs_it(): void
+    {
+        $log = $this->log();
+
+        $this->post('set-volume', ['percent' => 40]);
+
+        self::assertResponseStatusCodeSame(204);
+        self::assertSame('', $this->client->getResponse()->getContent());
+        self::assertSame(['volume'], $this->service(FakePlayer::class)->commands());
+        self::assertSame(40, $this->service(FakePlayer::class)->devices()[0]->volume?->value);
+        self::assertSame([['percent' => 40]], $this->logged($log, 'player.volume'));
+    }
+
+    #[Test]
+    public function set_volume_on_a_device_that_sets_its_own_answers_409_volume_not_allowed(): void
+    {
+        $this->post('play-on', ['deviceId' => 'fake-phone']);
+        $log = $this->log();
+
+        $this->post('set-volume', ['percent' => 40]);
+
+        self::assertResponseStatusCodeSame(409);
+        self::assertSame('volume_not_allowed', $this->json()['error']);
+        self::assertSame(['play_on'], $this->service(FakePlayer::class)->commands());
+        self::assertSame([], $this->logged($log, 'player.volume'));
+    }
+
     /** @param array<mixed> $body */
     #[Test]
     #[DataProvider('commands')]
@@ -154,6 +182,7 @@ final class PlayTest extends ApiTestCase
         yield 'seek' => ['seek', ['positionMs' => 5]];
         yield 'resume' => ['resume', []];
         yield 'play-on' => ['play-on', ['deviceId' => 'fake-phone']];
+        yield 'set-volume' => ['set-volume', ['percent' => 40]];
     }
 
     /** @param array<mixed> $body */
@@ -177,6 +206,11 @@ final class PlayTest extends ApiTestCase
         yield 'seek without position' => ['seek', []];
         yield 'play-on without a device' => ['play-on', []];
         yield 'play-on with an empty device' => ['play-on', ['deviceId' => '']];
+        yield 'set-volume without a percent' => ['set-volume', []];
+        yield 'set-volume below 0' => ['set-volume', ['percent' => -1]];
+        yield 'set-volume above 100' => ['set-volume', ['percent' => 101]];
+        yield 'set-volume as text' => ['set-volume', ['percent' => '40']];
+        yield 'set-volume with a fraction' => ['set-volume', ['percent' => 40.5]];
     }
 
     /** The app's log from here on (it logs at warning and up to a file in tests). */

@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Spotify;
 
 use App\Playback\Application\Port\NoActiveDevice;
 use App\Playback\Application\Port\UnknownDevice;
+use App\Playback\Application\Port\VolumeNotAllowed;
 use App\Playback\Domain\Device;
 use App\Playback\Domain\DeviceKind;
 use App\Playback\Domain\NowPlaying;
@@ -130,11 +131,12 @@ final class SpotifyPlayerTest extends TestCase
     }
 
     #[Test]
-    public function pause_seek_and_resume_without_an_active_device_are_no_active_device_without_waking_one(): void
+    public function pause_seek_resume_and_volume_without_an_active_device_are_no_active_device_without_waking_one(): void
     {
-        $player = $this->player([self::noActiveDevice(), self::noActiveDevice(), self::noActiveDevice()]);
+        $player = $this->player([self::noActiveDevice(), self::noActiveDevice(), self::noActiveDevice(), self::noActiveDevice()]);
 
-        foreach ([static fn () => $player->pause(), static fn () => $player->seek(new PositionMs(1)), static fn () => $player->resume()] as $command) {
+        foreach ([static fn () => $player->pause(), static fn () => $player->seek(new PositionMs(1)), static fn () => $player->resume(),
+            static fn () => $player->setVolume(new VolumePercent(40))] as $command) {
             try {
                 $command();
                 self::fail('NoActiveDevice expected');
@@ -146,6 +148,7 @@ final class SpotifyPlayerTest extends TestCase
             ['PUT https://api.spotify.com/v1/me/player/pause', null],
             ['PUT https://api.spotify.com/v1/me/player/seek?position_ms=1', null],
             ['PUT https://api.spotify.com/v1/me/player/play', null],
+            ['PUT https://api.spotify.com/v1/me/player/volume?volume_percent=40', null],
         ], $this->calls);
     }
 
@@ -477,6 +480,39 @@ final class SpotifyPlayerTest extends TestCase
             self::fail('A 403 is no unknown device.');
         } catch (SpotifyRefused $refused) {
             self::assertSame(403, $refused->status);
+        }
+    }
+
+    #[Test]
+    public function set_volume_sends_the_percent_in_the_query(): void
+    {
+        $player = $this->player([self::accepted()]);
+
+        $player->setVolume(new VolumePercent(0));
+
+        self::assertSame([['PUT https://api.spotify.com/v1/me/player/volume?volume_percent=0', null]], $this->calls);
+    }
+
+    #[Test]
+    public function a_device_that_sets_its_own_volume_refuses_it(): void
+    {
+        $player = $this->player([SpotifyTesting::json(['error' => ['status' => 403, 'message' => 'Cannot control device volume', 'reason' => 'VOLUME_CONTROL_DISALLOW']], 403)]);
+
+        $this->expectException(VolumeNotAllowed::class);
+
+        $player->setVolume(new VolumePercent(40));
+    }
+
+    #[Test]
+    public function another_refusal_of_the_volume_stays_a_refusal(): void
+    {
+        $player = $this->player([SpotifyTesting::json(['error' => ['status' => 403, 'message' => 'Restriction violated', 'reason' => 'UNKNOWN']], 403)]);
+
+        try {
+            $player->setVolume(new VolumePercent(40));
+            self::fail('Only VOLUME_CONTROL_DISALLOW is a volume not allowed.');
+        } catch (SpotifyRefused $refused) {
+            self::assertSame('UNKNOWN', $refused->reason);
         }
     }
 
