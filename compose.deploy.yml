@@ -1,5 +1,5 @@
-# The preview build: what every pull request gets as a preview, and what she uses: `main` is also an environment with
-# its own hostname, dumped before every deploy by the `dump` service below (compose-deploy,
+# The preview build: what a pull request with the label `preview` gets, and what she uses: `main` is also an environment
+# with its own hostname, dumped before every deploy by the `dump` service below (compose-deploy,
 # .github/workflows/prod-images.yml, docs/deploy.md). On the server, `compose-deploy deploy` runs this file alone with
 # DEPLOY_SHA set to the pushed commit: the images are pulled from GHCR, never built there, and the host nginx in front
 # does HTTPS (no basic auth: main, the demo and every preview are public, docs/deploy.md). The demo
