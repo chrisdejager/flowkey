@@ -120,10 +120,10 @@ sequenceDiagram
   the next "Refresh" then takes it over as usual. To go on sooner on a preview (only when the block is known to be
   over): `update messenger_messages set available_at = now()`.
   **Trying it on fakes** (only where `FLOWKEY_SOURCE=fake`: locally and on previews, never on `main`):
-  `docker compose exec php bin/console flowkey:fake-source:busy 120` (the local preview:
-  `docker compose -p flowkey-preview exec php …`; on the server, a preview instance through compose-deploy) makes the fake source
-  answer every call as busy for two minutes, in php and the worker alike (`fake_source.busy` with `until`; her
-  insert, remove, play and a playlist's refresh then show "Spotify is limiting Flowkey right now; try again after
+  `docker compose exec php bin/console flowkey:fake-source:busy 120` (the local prod build:
+  `docker compose -p flowkey-prod-local exec php …`; on the server, a preview instance through compose-deploy) makes the
+  fake source answer every call as busy for two minutes, in php and the worker alike (`fake_source.busy` with `until`;
+  her insert, remove, play and a playlist's refresh then show "Spotify is limiting Flowkey right now; try again after
   HH:MM."). Then "Refresh": the read's first call meets it and the read waits until then; `… busy 0` ends the busy mode
   early (the waiting read still goes on at its moment), and `make fixtures` resets it too. Up to 60 s a read waits
   inside the step instead, as above.
@@ -167,8 +167,8 @@ sequenceDiagram
   (their `duration_ms` excludes the wait); in php it is 0, so her actions are not slowed. A call the block holds back
   waits for nothing. The value is the worker's environment (`compose.yaml`, `compose.deploy.yml`):
   `docker compose exec worker printenv SPOTIFY_CALL_INTERVAL_MS`. The fake source paces a read's calls the same way
-  with `FAKE_SOURCE_CALL_INTERVAL_MS` on the worker (0; `make e2e` starts its preview with 1000, so the first login
-  watches the picker fill while the read runs; to try it on the local preview:
+  with `FAKE_SOURCE_CALL_INTERVAL_MS` on the worker (0; `make e2e` starts its prod build with 1000, so the first login
+  watches the picker fill while the read runs; to try it on the local prod build:
   `FAKE_SOURCE_CALL_INTERVAL_MS=1000 docker compose -f compose.deploy.yml up -d worker`).
 - **Spotify blocks Flowkey.** Spotify's rate limit is per app, not per user: a `429` blocks every user, and the worker
   and php alike, until the moment its `Retry-After` names, rounded up to a whole second (a `429` that names no wait, or
@@ -268,23 +268,23 @@ normal requests and test runs pay nothing.
   fake source it refuses ("The demo resets only on the fake source …") and changes nothing. A read queued just before
   is dropped as `library_read.gone`. On the server: `compose-deploy logs flowkey demo | grep -E 'demo.reset|ResetDemo'`.
   Whether an instance resets at all: `docker compose exec php bin/console debug:scheduler` lists the schedule `demo`,
-  with its next run when `FLOWKEY_DEMO=true` and "No recurring messages" otherwise. The local preview as the demo, to
+  with its next run when `FLOWKEY_DEMO=true` and "No recurring messages" otherwise. The local prod build as the demo, to
   see the banner: `mkdir -p /tmp/demo && echo FLOWKEY_DEMO=true > /tmp/demo/local.env && DEPLOY_CONFIG=/tmp/demo make
-  preview`, then `docker compose -p flowkey-preview exec php bin/console flowkey:demo:reset`.
+  prod-local`, then `docker compose -p flowkey-prod-local exec php bin/console flowkey:demo:reset`.
 - On the VPS (a branch preview, `docs/deploy.md`): take the request id from the error message, then
   `compose-deploy logs flowkey <branch> | grep <id>` on the server shows the request and the command lines with their
-  payload; replay them locally on the fixtures, or on the same build with `make preview`.
+  payload; replay them locally on the fixtures, or on the same build with `make prod-local`.
 
 ## Tests and gates
 
 - One test: `docker compose exec php vendor/bin/phpunit --filter <name>`; the frontend:
   `docker compose exec web npx ng test --watch=false`.
-- End to end: `make e2e` builds the preview images, starts the preview build from empty (`compose.deploy.yml`, port
+- End to end: `make e2e` builds the prod images, starts the prod build from empty (`compose.deploy.yml`, port
   8090, its volumes removed first), resets its fake source to the fixtures and runs Playwright (`web/e2e/`). One flow: `make e2e E2E_ARGS='--grep insert'`.
   A failed test leaves a trace in `web/test-results/` (in CI: the `playwright-traces` artifact); open it with
   `docker compose run --rm web npx playwright show-trace test-results/<test>/trace.zip` or at trace.playwright.dev.
-  Every flow logs in through the login screen first (`web/e2e/login.ts`); the first login waits until the preview's
-  worker has read the fake library. The preview's own logs: `docker compose -p flowkey-preview logs php nginx worker`.
+  Every flow logs in through the login screen first (`web/e2e/login.ts`); the first login waits until the build's
+  worker has read the fake library. The build's own logs: `docker compose -p flowkey-prod-local logs php nginx worker`.
 - `make quality` runs every gate, cheapest first, and stops at the first red one: PHPStan (max), CRAP < 10 per
   method, Infection (every mutant killed in the PHP files changed since `INFECTION_BASE`, by default the uncommitted ones), the frontend gates
   (`make fe-quality`; Stryker kills every mutant in changed logic files and only reports the changed lines of screen
@@ -309,7 +309,7 @@ and CI never run it. On every start and resume it:
 - runs `make setup`.
 
 `BUILD_CA_CERTS` is not cloud-specific: any machine behind a TLS-intercepting proxy can set it (in `local.mk` or on
-the command line) to a CA bundle with the usual roots plus the proxy's. `make preview-images` then passes it as the
+the command line) to a CA bundle with the usual roots plus the proxy's. `make prod-images` then passes it as the
 optional build secret `ca-certificates`, which `composer install` (`docker/php/Dockerfile`) and `npm ci`
 (`docker/nginx/Dockerfile`) trust. Without it the builds are what they always were.
 
@@ -320,7 +320,7 @@ root-owned files the containers must write.
 ### A slice in a git worktree
 
 A slice-builder works in its own git worktree, so its work in progress stays out of the main checkout (the cloud's
-stop hook asks to commit whatever is uncommitted there). One worktree at a time: the e2e preview
+stop hook asks to commit whatever is uncommitted there). One worktree at a time: the e2e build
 (`compose.deploy.yml`) has a fixed project name, port and image tag, so two `make e2e` runs at once would break each
 other. Compose names the dev stack after the directory, so the worktree gets its own containers and database; only
 the published ports must differ from the main stack's. Tried on 2026-12-15: `make setup` 41 s, PHPUnit and `make e2e`
