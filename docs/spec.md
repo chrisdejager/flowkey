@@ -94,8 +94,9 @@ no focus the button is frozen with the rest of the bar.
 
 Next to it a speaker button, labelled "Volume <n>%", opens a slider at Spotify's volume for that device. The app sends
 the new volume when she lets go, not while she drags; refused, the slider goes back. On a device that sets its own
-volume (many phones) the button is greyed and disabled, titled "This device sets its own volume". A volume changed in
-Spotify meanwhile shows after the next question, not while she drags; while the app has no focus the button is frozen
+volume (many phones) the button is greyed, titled "This device sets its own volume"; as a phone shows no title, a tap
+opens a note in its place: "This device sets its own volume. Change it on the device." A volume changed in Spotify
+meanwhile shows after the next question, not while she drags; while the app has no focus the button is frozen
 with the rest of the bar.
 
 A playlist can hold entries that are no Spotify track: a local file, an episode, or a track Spotify removed. Such a

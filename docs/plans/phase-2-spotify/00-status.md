@@ -200,6 +200,10 @@ Plan [11-followup-player-sync.md](11-followup-player-sync.md), approved 2026-12-
   Chris* 1, way (b)), not her consent.
 - 2026-12-21 (Chris, O1–O4 plan approved): SPDX `AGPL-3.0-only` (Chris decides whether a later AGPL applies); CI back
   on pull requests once the repository is public (O4).
+- 2026-12-27 (Chris, after P7): on her Android phone Spotify says the device sets its own volume, so the volume button
+  was greyed and a tap did nothing: a phone shows no title. The button stays greyed but answers a tap with a note in
+  its popup, "This device sets its own volume. Change it on the device." (option A; not a fixed text next to it). The
+  bar's alert after a refused volume says the same.
 
 ## Assumptions and open questions
 - Assumption (orchestrator, P5 review, 2026-12-26, reversible): at the end of a track, when Spotify still names the

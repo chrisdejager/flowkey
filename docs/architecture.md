@@ -655,9 +655,10 @@ that one is answered (the arrows let go at every press); the thumb stays where s
 bar's device (by id) holds the new volume; refused, the slider goes back to the device's volume, and a
 `volume_not_allowed` marks the device as setting its own volume, so the button greys at once. When the slider closes
 by itself with the focus in it (the device came to set its own volume), the focus goes to the device button. A newer answer naming another volume moves the slider, not while she drags; an answer to a question
-asked before an accepted volume (or play-on) keeps the device as she set it. Disabled, and closed, while Spotify named
-no device, on a device that sets its own volume (titled "This device sets its own volume"), and while the bar is
-frozen.
+asked before an accepted volume (or play-on) keeps the device as she set it. On a device that sets its own volume the
+button is greyed (titled "This device sets its own volume") but opens a note in place of the slider, "This device sets
+its own volume. Change it on the device.", as a phone shows no title. Disabled, and closed, while Spotify named no
+device and while the bar is frozen; closed when the device comes to take a volume or to set its own.
 
 ```mermaid
 sequenceDiagram

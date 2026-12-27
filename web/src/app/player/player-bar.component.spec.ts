@@ -349,7 +349,7 @@ describe('PlayerBarComponent', () => {
     expect(button('Play on: Her phone').title).toBe('Play on: Her phone');
     expect(button('Play on: Her phone').disabled).toBe(false);
     expect(root().querySelector('.tools svg')?.getAttribute('data-kind')).toBe('phone');
-    expect(button('This device sets its own volume').disabled).toBe(true);
+    expect(button('This device sets its own volume').classList).toContain('own');
   });
 
   it('has the volume button of the device it plays on next to the device button, frozen with the bar', async () => {
@@ -510,8 +510,8 @@ describe('PlayerBarComponent', () => {
     http.expectOne('/api/commands/set-volume').flush({ error: 'volume_not_allowed', requestId: 'req-6' }, { status: 409, statusText: 'Conflict' });
     await settle();
 
-    expect(text('.alert')).toBe('This device sets its own volume. Change it in Spotify.');
-    expect(button('This device sets its own volume').disabled).toBe(true);
+    expect(text('.alert')).toBe('This device sets its own volume. Change it on the device.');
+    expect(button('This device sets its own volume').classList).toContain('own');
   });
 
   it('moves the focus from the volume slider to the device button when the device comes to set its own volume', async () => {
