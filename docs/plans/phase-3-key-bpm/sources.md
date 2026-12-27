@@ -26,7 +26,8 @@ in one music service (ReccoBeats: a Spotify reference). Artist, title and ISRC b
 reference is one of the recording's source references, and a source that needs one only gets the tracks that have a
 reference in that service (asking ReccoBeats with another service's id makes no sense). So the flow stays generic when
 other music sources follow. AcousticBrainz stays out (it needs a MusicBrainz id, and its data stops in 2022). The spike
-tests ReccoBeats, GetSongBPM, FreqBlog and Deezer.
+tests ReccoBeats, GetSongBPM and Deezer; FreqBlog is out (Chris, 2026-12-27: 1,000 tracks a month on the free plan
+is too little to matter), kept below only as a fallback.
 
 **One flow, a setting per source.** Every source is asked the same way; its setting says:
 - what it gives (key, BPM or both) and the fields it finds a track by (artist and title, ISRC, or a reference in one
@@ -45,22 +46,18 @@ were not asked before, so nothing is asked twice.
 otherwise:
 1. ReccoBeats for every track with a Spotify reference (free, 40 per request, key and BPM);
 2. GetSongBPM for what is still missing (free, 3,000 an hour, key and BPM);
-3. FreqBlog for the gaps left (its 1,000 a month go where they add most, newest gaps first); dropped if the spike shows
-   it adds little;
-4. Deezer for a BPM still missing.
+3. Deezer for a BPM still missing.
 
 A track is "not found" only when every source has said no. A source that gives only part (Deezer: BPM) keeps that part,
 and only what is missing goes on. A source out of room is skipped until it has room again; when none has room, lookups
 wait and the header says until when.
 
-The spike sets the final order: a source that is clearly more often right moves up, one that adds little goes. If
-FreqBlog is clearly the most right, it goes first for the newest 1,000 tracks each month. Should free not be enough, one month of FreqBlog's cheapest
-paid plan (15,000 tracks) fills her whole library at once, after which the free plan covers her new tracks; only with
-Chris's go-ahead.
+The spike sets the final order: a source that is clearly more often right moves up, one that adds little goes. Only if
+the free sources leave large gaps: FreqBlog as a fallback (one month of its cheapest paid plan, 15,000 tracks, fills her
+whole library at once, after which its free plan covers her new tracks), and only with Chris's go-ahead.
 
 ## The spike
-100 of her tracks, the latest she added (Liked songs and playlists mixed), against ReccoBeats, GetSongBPM, FreqBlog and
-Deezer:
+100 of her tracks, the latest she added (Liked songs and playlists mixed), against ReccoBeats, GetSongBPM and Deezer:
 - found: per source and together, by each field a source takes;
 - right: where sources disagree on key or BPM, and on about 20 tracks Chris or she checks by ear;
 - the real limits and the answers on an overrun;

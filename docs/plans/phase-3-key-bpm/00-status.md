@@ -8,7 +8,7 @@
 Mode: not chosen yet (Gate 4).
 
 ## Resume here
-The spike: 100 of her tracks, the latest she added, against ReccoBeats, GetSongBPM, FreqBlog and Deezer (plan in
+The spike: 100 of her tracks, the latest she added, against ReccoBeats, GetSongBPM and Deezer (plan in
 [sources.md](sources.md), *The spike*); throwaway code, findings in `spike.md`. Then Gate 2.
 
 ## Slices
@@ -24,7 +24,8 @@ Plan per slice in `04-slices.md` (Gate 4); the log per slice in `slices/`.
   designed at Gate 2). Lookups go from now back into the past, over playlists and Liked songs together (her last add
   of a track counts), each track once, in batches. Each source says which fields it finds a track by: artist and
   title, ISRC, or the track's reference in one music service (ReccoBeats: Spotify), so the flow stays generic; a source
-  only gets tracks with the fields it needs. The spike tests ReccoBeats, GetSongBPM, FreqBlog and Deezer (plan in
+  only gets tracks with the fields it needs. The spike tests ReccoBeats, GetSongBPM and Deezer; FreqBlog is out, its free
+  plan (1,000 tracks a month) is too little (plan in
   [sources.md](sources.md)).
 
 ## Assumptions and open questions
