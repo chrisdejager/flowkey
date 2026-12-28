@@ -31,7 +31,7 @@ describe('App', () => {
     TestBed.inject(HttpTestingController).expectOne('/api/about').flush(about);
     await new Promise((resolve) => setTimeout(resolve));
     await fixture.whenStable();
-    return (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>('app-source-footer footer a');
+    return (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>('app-source-footer footer a.source');
   }
 
   it('links the source of the commit that runs in the footer of the login screen, in a new tab', async () => {
@@ -61,16 +61,29 @@ describe('App', () => {
     expect((fixture.nativeElement as HTMLElement).querySelector('app-player-bar + app-source-footer')).not.toBeNull();
   });
 
-  it('shows no footer while it does not know where the source is', async () => {
+  it('shows no source link while it does not know where the source is', async () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
-    expect((fixture.nativeElement as HTMLElement).querySelector('app-source-footer footer')).toBeNull();
+    expect((fixture.nativeElement as HTMLElement).querySelector('app-source-footer a.source')).toBeNull();
 
     TestBed.inject(HttpTestingController).expectOne('/api/about').flush({ error: 'internal', requestId: 'r-1' }, { status: 500, statusText: 'Server Error' });
     await new Promise((resolve) => setTimeout(resolve));
     await fixture.whenStable();
 
-    expect((fixture.nativeElement as HTMLElement).querySelector('app-source-footer footer')).toBeNull();
+    expect((fixture.nativeElement as HTMLElement).querySelector('app-source-footer a.source')).toBeNull();
+  });
+
+  it('credits GetSongBPM in the footer of every screen, also while the source is not known', async () => {
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+
+    const credit = (fixture.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>('app-source-footer footer a.credit');
+
+    expect(credit?.textContent.trim()).toBe('Key and BPM data: GetSongBPM');
+    expect(credit?.getAttribute('href')).toBe('https://getsongbpm.com');
+    expect(credit?.getAttribute('target')).toBe('_blank');
+    expect(credit?.getAttribute('rel')).toBe('noopener');
+    TestBed.inject(HttpTestingController).expectOne('/api/about');
   });
 
   it('before the first navigation shows neither banner, header nor player bar', async () => {

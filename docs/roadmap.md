@@ -1,13 +1,14 @@
 # Roadmap
 
-Three phases, each its own software-factory run (`docs/plans/<phase>/`), built in autopilot and reviewed at the end
+Four phases, each its own software-factory run (`docs/plans/<phase>/`), built in autopilot and reviewed at the end
 of the phase. The whole v1 scope is in [`spec.md`](spec.md).
 
 | Phase | Goal | Done when |
 | --- | --- | --- |
 | 1. Interaction (offline) | The DJ can work with the real screens against fake sources and fixtures: source playlist, Suggestions mode, Playlists mode, candidate + insert slots, remove, player bar, refresh. Runs on the VPS behind basic auth. Plus a spike against the real Spotify API for the risky assumptions. | She has built a set end to end on fixture data on the VPS and the spike's findings are written up. |
 | 2. Spotify | Real Spotify adapter: login, playlist index sync, insert/remove, playback remote control, refresh on focus. | She builds a real Friday set with Flowkey, without key/BPM suggestions yet. |
-| 3. Key/BPM and operations | Key/BPM provider chain with local cache, Suggestions mode on real data, nightly sync, production hardening of the VPS deploy. | Suggestions run on her real library from the VPS. |
+| 3. Key/BPM | Key/BPM provider chain with local cache (free sources), Suggestions mode on real data, nightly sync. | Suggestions run on her real library from the VPS. |
+| 4. Operations | Production hardening of the VPS deploy (backups, error reporting, uptime alerts), privacy policy, end user terms, and disconnect with deletion within 5 days. Moved out of phase 3 (Chris, 2026-12-27). | Set at its own Gate 1. |
 
 ## Phase 1 details
 
