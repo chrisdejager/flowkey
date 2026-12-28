@@ -20,6 +20,9 @@ world, ambient and ecstatic-dance tracks among the older ones.
 
 **BPM: own analysis against ReccoBeats**, on the 89 tracks both have: 82 within 2 BPM (92%), 2 half or double, 5
 further apart.
+Essentia's faster BPM method (`degara`, 0.16 s per track instead of 0.48 s for `multifeature`) does as well: 81
+within 2 BPM, 2 half or double, 6 further apart. With it, own analysis takes about 0.7 s per track, Deezer lookup and
+download included: her 10,000 tracks in about 2 hours, one at a time.
 
 **Key: own analysis against ReccoBeats**, on the same 89, in Camelot:
 
