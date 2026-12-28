@@ -39,8 +39,7 @@ third source.
 
 ## Check against Spotify
 Chris checks 15 tracks where own analysis and ReccoBeats are neither the same, neighbours nor relative (diagonal or
-further apart) against the key
-the Spotify app shows, which he trusts. So far (2026-12-28): of the first 3, own analysis matches Spotify on all 3,
+further apart) against the key the Spotify app shows, which he trusts. So far (2026-12-28): of the first 3, own analysis matches Spotify on all 3,
 ReccoBeats on none. So ReccoBeats is not Spotify's current analysis.
 
 ## What this means
