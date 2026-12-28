@@ -38,7 +38,8 @@ not the truth either (it looks like Spotify's old analysis of the whole track): 
 third source.
 
 ## Check against Spotify
-Chris checks the 15 tracks where own analysis and ReccoBeats are furthest apart (two or more steps) against the key
+Chris checks 15 tracks where own analysis and ReccoBeats are neither the same, neighbours nor relative (diagonal or
+further apart) against the key
 the Spotify app shows, which he trusts. So far (2026-12-28): of the first 3, own analysis matches Spotify on all 3,
 ReccoBeats on none. So ReccoBeats is not Spotify's current analysis.
 
