@@ -37,6 +37,11 @@ and `shaath` do best. Where three profiles agree among themselves, the match wit
 not the truth either (it looks like Spotify's old analysis of the whole track): which one is right needs an ear, or a
 third source.
 
+## Check against Spotify
+Chris checks the 15 tracks where own analysis and ReccoBeats are furthest apart (two or more steps) against the key
+the Spotify app shows, which he trusts. So far (2026-12-28): of the first 3, own analysis matches Spotify on all 3,
+ReccoBeats on none. So ReccoBeats is not Spotify's current analysis.
+
 ## What this means
 - **BPM is solved for 95% of the sample**: ReccoBeats where it knows the track, own analysis of the preview for the
   rest; they agree on 92% of the tracks both know.
