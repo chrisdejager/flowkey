@@ -16,7 +16,7 @@ world, ambient and ecstatic-dance tracks among the older ones.
 | Deezer (by ISRC) | 148 (99%) | 99 | 49 | 150 requests, no limit hit | BPM only on 8 (5%): useless for BPM; a 30-second preview for nearly all |
 | Own analysis of the Deezer preview (Essentia) | 142 (95%) | — | — | about 1.5 s per track, download included | key and BPM; 8 tracks without a preview or failing |
 | ReccoBeats, then own analysis for the rest | 143 (95%) | | | | own analysis covers 53 of the 60 that ReccoBeats lacks |
-| GetSongBPM (by artist and title) | not tested yet | | | | waits for an API key (needs a backlink page); its API documentation does return a key ("Key of a song", also in Open Key notation) |
+| GetSongBPM (by artist and title) | not tested | | | | the key Chris got (2026-12-28) is refused as "Invalid API Key, or inactive", and no activation mail came; its API documentation does return a key ("Key of a song", also in Open Key notation) |
 
 **BPM: own analysis against ReccoBeats**, on the 89 tracks both have: 82 within 2 BPM (92%), 2 half or double, 5
 further apart.

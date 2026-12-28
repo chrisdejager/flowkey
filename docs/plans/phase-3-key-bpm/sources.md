@@ -12,6 +12,8 @@ library and is not touched by these lookups.
 | FreqBlog | key, BPM, more | artist and title, ISRC, Spotify id; bulk | **1,000 requests a month**; a bulk call is billed **per track** that returns data (a track it does not know is free), so about 1,000 tracks a month; 50 requests a minute; 2 bulk batches at once | 50 per bulk call (at most 10 newly queued for analysis per call on Free) | free plan: personal and hobby use only, no commercial use; paid from £9.99 a month for 15,000 (with a commercial licence) |
 | GetSongBPM | key, BPM | artist and title (search) | **3,000 requests an hour**; above it the key is blocked for an hour | 1 | free, API key; a public link back to getsongbpm.com is mandatory, or the account can be suspended |
 | Deezer | BPM only (0 when unknown) | ISRC | about 50 requests per 5 seconds *(unofficial)*; an overrun can come as an error object with HTTP 200 | 1 | no API key; no musical key at all |
+| Songstats API | key, tempo (`/tracks/info`) | Songstats id, Spotify id, ISRC | enterprise only: access, limits and price by agreement (api@songstats.com); no free tier | — | not a free option |
+| Which Key & BPM (Songstats' free site) | key, BPM, Camelot | artist and title, ISRC, a streaming link | 60 searches an hour per IP address | 1 | a web page, not an API: its terms would have to allow automated use |
 | ReccoBeats | key, BPM | Spotify track id only | not published; 429 with `Retry-After` *(unofficial)* | 40; 41 or more is refused *(unofficial)* | no API key; free for personal and commercial use, no abuse *(unofficial)*; coverage has gaps; only for tracks with a Spotify reference |
 | AcousticBrainz | key, BPM | MusicBrainz id | open dumps | — | left out: needs a MusicBrainz id, and frozen since 2022 |
 
@@ -69,4 +71,6 @@ whole library at once, after which its free plan covers her new tracks), and onl
 - [GetSongBPM — API for webmasters](https://getsongbpm.com/api)
 - [Deezer API: ISRC lookup, BPM, limits](https://musicapi.com/blog/deezer-api-developers-endpoints-auth-integration-patterns)
 - [ReccoBeats in developer projects](https://github.com/hadrienbbt/moodmusic/pull/5)
+- [Songstats developer APIs](https://developers.stats.company/llms/developer-apis.txt),
+  [Which Key & BPM](https://whichkeybpm.com/llms/whichkeybpm.txt)
 - [Spotify audio features replacements in 2026](https://dev.to/birrings/spotifys-audiofeatures-api-died-in-2024-heres-what-i-built-to-replace-it-3dn3)
