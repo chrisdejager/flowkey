@@ -8,8 +8,9 @@
 Mode: not chosen yet (Gate 4).
 
 ## Resume here
-The spike: 100 of her tracks, the latest she added, against ReccoBeats, GetSongBPM and Deezer (plan in
-[sources.md](sources.md), *The spike*); throwaway code, findings in `spike.md`. Then Gate 2.
+The spike is half done ([spike.md](spike.md)): ReccoBeats 60%, own analysis of the Deezer preview 95%, BPM agrees on 92%,
+key exactly on 39%. Open: Chris's ear check of about 15 tracks where the keys disagree, and GetSongBPM once its API key
+is there (Chris signs up). Then the conclusion in `spike.md`, and Gate 2.
 
 ## Slices
 Plan per slice in `04-slices.md` (Gate 4); the log per slice in `slices/`.
