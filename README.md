@@ -40,6 +40,11 @@ Flowkey runs on any server with Docker: plain `docker compose` with a release's 
 your own. For Spotify you bring your own Spotify app: in Development Mode an app lets up to 5 Spotify accounts log in
 and has a daily quota of its own. Step by step: [`docs/deploy.md`, *Running your own*](docs/deploy.md#running-your-own).
 
+## Data
+
+Key and BPM data come in part from [GetSongBPM](https://getsongbpm.com), whose free API asks for a link back; the footer
+of every screen carries it too.
+
 ## Licence
 
 Copyright © 2026 Chris de Jager. Flowkey is free software under the GNU Affero General Public License, version 3 only
