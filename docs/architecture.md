@@ -12,9 +12,9 @@ updated by every slice. Phase 2 is designed in `plans/phase-2-spotify/02-archite
 ## Fit
 
 Four containers in docker compose: web, api, the worker that reads her library and runs the scheduled tasks, and the
-database. On the VPS, where she uses `main`, the public demo runs and every pull request gets a preview, the host nginx
-of compose-deploy sits in front (phase 1 decision 11). The API talks to four ports; `FLOWKEY_SOURCE` picks the adapters: `spotify` on `main`, `fake` everywhere
-else (previews, local stacks, tests).
+database. On the VPS, where she uses `main`, the public demo runs and a pull request gets a preview on
+request, the host nginx of compose-deploy sits in front (phase 1 decision 11). The API talks to four ports;
+`FLOWKEY_SOURCE` picks the adapters: `spotify` on `main`, `fake` everywhere else (previews, local stacks, tests).
 
 ```mermaid
 flowchart LR
@@ -65,11 +65,11 @@ flowchart LR
 - On the VPS, compose-deploy runs `main` as an **environment** at `https://flowkey.chrisdejager.nl` (what she uses,
   dumped before every deploy, never removed by cleanup), the public **demo** as a second environment with no git branch
   behind it (`demo`, served as `https://demo-flowkey.chrisdejager.nl`: on fakes, `FLOWKEY_DEMO=true`, reset every
-  night, deployed by a release) and every pull request as a **preview** at
-  `https://flowkey--<branch>-preview.chrisdejager.nl`, removed when the pull request is closed; a branch without one
-  gets nothing. Its host nginx terminates HTTPS and passes each instance to the stack's nginx over a unix socket. In
-  the stack, that nginx serves the built `web/` and passes `/api` to PHP-FPM (`docker/nginx/prod.conf`). Locally, the
-  Angular dev server serves `web/` and proxies `/api`.
+  night, deployed by a release) and a pull request with the label `preview` as a **preview** at
+  `https://flowkey--<branch>-preview.chrisdejager.nl`, removed when the label is taken off or the pull request is
+  closed; anything else gets nothing. Its host nginx terminates HTTPS and passes each instance to the stack's nginx
+  over a unix socket. In the stack, that nginx serves the built `web/` and passes `/api` to PHP-FPM
+  (`docker/nginx/prod.conf`). Locally, the Angular dev server serves `web/` and proxies `/api`.
 - No basic auth (Chris, 2026-12-21): `main`, the demo and the previews are public. The previews and the demo run on
   fakes, where the fake login lets anyone in as "Test DJ" on the made-up library; on `main` the Spotify login and
   Spotify's tester list are the way in. compose-deploy has one `htpasswd` per repo, so a password on the previews would
@@ -84,8 +84,9 @@ flowchart LR
   before the reset finds its run gone (`library_read.gone`). Refused off the fake source. The schedule is stateful (its
   last run in the cache pool `cache.app`, a directory in the worker container), so a reset missed while the worker
   restarted runs once when it starts again.
-- Deploy: CI (`prod-images.yml`) builds the prod images on a push to `main` and on every push to a pull request,
-  tagged with the commit, and compose-deploy's workflow tells the server to pull them and run `compose.deploy.yml`
+- Deploy: CI (`prod-images.yml`) builds the prod images on a push to `main` and on every push to a pull request
+  with the label `preview`, tagged with the commit, and compose-deploy's workflow tells the server to pull
+  them and run `compose.deploy.yml`
   (`compose-deploy deploy flowkey <branch> <sha>` over ssh); nothing is built on the server. The demo is deployed
   only by a **release**: a pushed tag `vX.Y.Z` runs `release.yml`, which checks that the tagged commit's images are
   already in GHCR, tags those images with the version as well (`flowkey-prod-php:v0.2.0`, a manifest copy), makes a
@@ -921,6 +922,8 @@ adapters, the fixture format, the host nginx config and the deploy.
     sets it per repo only, so until it can do so per environment the htpasswd covers `main` too.
     Changed in phase 2 F8 (Chris, 2026-12-21): no basic auth anywhere. The public demo (`demo-flowkey`) is an
     environment of the same repo, so the repo's one htpasswd would have asked its visitors for the previews' password.
+    Changed since (Chris, 2026-12-27): a pull request gets a preview only with the label `preview`, because too many
+    previews at once ran the VPS out of memory (`docs/deploy.md`, *A preview on request*).
 
 ## Decisions (phase 2)
 

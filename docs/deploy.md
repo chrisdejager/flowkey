@@ -4,16 +4,16 @@ Flowkey runs on the VPS through [compose-deploy](https://github.com/chrisdejager
 **environment**: it is what she uses, at `https://flowkey.chrisdejager.nl`, dumped before every deploy and never
 removed by cleanup. The **demo** is a second environment, with no git branch behind it: a public demo on fakes at
 `https://demo-flowkey.chrisdejager.nl`, with the made-up library, reset every night and deployed from the latest
-**release**, a tag `vX.Y.Z` (*The demo* and *The release* below). Every pull
-request gets a **preview** at `https://flowkey--<branch>-preview.chrisdejager.nl`, updated on each push to it and
-removed when it is closed. None of them asks for a password (*No basic auth* below). A branch without a pull request
-builds nothing, to save Actions minutes. Nothing is built on the server. How compose-deploy works (sockets,
-environments, dumps) is in its README; this page holds only what is flowkey's own. Running Flowkey on a server of your
+**release**, a tag `vX.Y.Z` (*The demo* and *The release* below). A pull
+request with the label `preview` gets a **preview** at `https://flowkey--<branch>-preview.chrisdejager.nl` (*A preview
+on request* below). None of them asks for a password (*No basic auth* below). A branch or pull request without the
+label builds nothing. Nothing is built on the server. How compose-deploy works (sockets, environments, dumps) is in its
+README; this page holds only what is flowkey's own. Running Flowkey on a server of your
 own, with plain `docker compose`: *Running your own* below.
 
 ```mermaid
 flowchart LR
-    push([push to main,<br/>or a pull request]) --> ci[prod-images.yml<br/>build job]
+    push([push to main,<br/>or a pull request<br/>with the label preview]) --> ci[prod-images.yml<br/>build job]
     ci -- "flowkey-prod-php:&lt;sha&gt;<br/>flowkey-prod-nginx:&lt;sha&gt;" --> ghcr[(GHCR)]
     ci --> job[preview job<br/>compose-deploy workflow]
     job -- "ssh: compose-deploy deploy flowkey &lt;branch&gt; &lt;sha&gt;<br/>+ compose.deploy.yml" --> server
@@ -40,8 +40,9 @@ flowchart LR
 
 ## What runs
 
-- **Images** (`.github/workflows/prod-images.yml`, on a push to `main` and on a pull request):
-  `docker/php/Dockerfile` target `prod` (the app with `composer install --no-dev`, the fixtures, an entrypoint) and
+- **Images** (`.github/workflows/prod-images.yml`, on a push to `main` and on a pull request with the label
+  `preview`): `docker/php/Dockerfile` target `prod` (the app with `composer install --no-dev`, the fixtures, an
+  entrypoint) and
   `docker/nginx/Dockerfile` (the Angular build plus `docker/nginx/prod.conf`). Both get the repo as the extra build
   context `app`, so the php image has one Dockerfile for dev and prod. Tag: the commit sha; for a pull request its head
   commit.
@@ -102,8 +103,24 @@ flowchart LR
   it is dumped the same way (`flowkey--demo/`), though nothing in it needs keeping.
 - **The URL on the pull request**: the commit status `deploy`, which is why the preview job in `prod-images.yml` has
   `statuses: write`.
-- **Closing a pull request** removes its preview, volumes included. `main` and the demo are kept: an environment is
-  only removed by `compose-deploy remove flowkey <main|demo>` on the server.
+- **Closing a pull request**, or taking its label off, removes its preview, volumes included. `main` and the demo are
+  kept: an environment is only removed by `compose-deploy remove flowkey <main|demo>` on the server.
+
+## A preview on request
+
+Put the label `preview` on the pull request: in GitHub under *Labels*, or
+
+```bash
+gh pr edit <number> --add-label preview       # build and deploy; the link is the commit status `deploy`
+gh pr edit <number> --remove-label preview    # remove the preview, its volumes included
+```
+
+While the label is on, each push to the pull request updates the preview. Of stacked pull requests the last one holds
+the work of all of them, so one preview is usually enough.
+
+Why on request (Chris, 2026-12-27): every pull request used to get one, each with its own nginx, php, worker and
+database. Flowkey shares the VPS (2 GB) with taskmaster, whose ten stacked pull requests ran it out of memory, `main`
+with it.
 
 ## Once: server and repository
 
@@ -115,6 +132,12 @@ on the same server with the same key. For this repository:
 gh variable set PREVIEW_SSH_HOST        -R chrisdejager/flowkey --body 'deploy@<server>'
 gh variable set PREVIEW_SSH_KNOWN_HOSTS -R chrisdejager/flowkey --body "$(ssh-keyscan -t ed25519 <server> 2>/dev/null)"
 gh secret   set PREVIEW_SSH_KEY         -R chrisdejager/flowkey < preview_key
+```
+
+And once, the label:
+
+```bash
+gh label create preview -R chrisdejager/flowkey --description 'Deploy a preview of this pull request'
 ```
 
 Until `PREVIEW_SSH_HOST` is set, `prod-images.yml` builds and pushes the images and skips the deploy, and
@@ -246,10 +269,10 @@ has passed):
 
 1. **Checks that the commit's prod images are in GHCR** (`docker buildx imagetools inspect
    ghcr.io/chrisdejager/flowkey-prod-{php,nginx}:<sha>`, built by `prod-images.yml` on the push to `main` or on a
-   pull request). If they are not, the run fails with "no prod images for v0.1.0 (<sha>) … Tag a commit whose prod
-   images are built", and nothing else happens. This happens when the tag is pushed right after a merge, while
-   `prod-images.yml` still builds that commit: wait for that build, then **Re-run all jobs** on the failed release
-   run (Actions → release). A re-run runs for the same tag and commit.
+   pull request with the label `preview`). If they are not, the run fails with "no prod images for v0.1.0 (<sha>) …
+   Tag a commit whose prod images are built", and nothing else happens. This happens when the tag is pushed right after
+   a merge, while `prod-images.yml` still builds that commit: wait for that build, then **Re-run all jobs** on the
+   failed release run (Actions → release). A re-run runs for the same tag and commit.
 2. **Tags the commit's prod images with the version** (`docker buildx imagetools create -t
    ghcr.io/chrisdejager/flowkey-prod-{php,nginx}:vX.Y.Z …:<sha>`, the job `version-tags`, the only one with
    `packages: write`): it copies the manifest in GHCR, so `flowkey-prod-php:v0.2.0` is the same image as
@@ -267,9 +290,9 @@ has passed):
    deploys waits, so the last tag pushed is what the demo runs.
 
 The tag must be on a commit that has `release.yml` (GitHub runs the tagged commit's workflows), so on a commit after
-plan F8–F9. A tag on a pull request's head commit works too, as its images exist, but a release is meant to come from
-`main`. The app shows no version of its own: the footer's "Source code" links the commit it runs (or the release
-tag, when `DEPLOY_SHA` is one).
+plan F8–F9. A tag on a pull request's head commit works too, if its images exist (the label `preview`), but
+a release is meant to come from `main`. The app shows no version of its own: the footer's "Source code" links the commit
+it runs (or the release tag, when `DEPLOY_SHA` is one).
 
 ## A clean history for the public repository
 

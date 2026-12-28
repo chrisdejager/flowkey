@@ -1,20 +1,21 @@
 # Builds the preview images and tells the server to run them (compose-deploy): a push to main deploys what she uses,
-# and every pull request gets https://flowkey--<branch>-preview.chrisdejager.nl, updated on each push to it and removed
-# when it is closed. A branch without a pull request builds nothing, to save Actions minutes. The images are tagged
-# with the commit (ghcr.io/chrisdejager/flowkey-prod-{php,nginx}:<sha>; for a pull request its head commit, not
-# GitHub's merge commit); compose.deploy.yml names them by ${DEPLOY_SHA}. Server setup and the repository variables:
-# docs/deploy.md.
+# and a pull request with the label `preview` gets https://flowkey--<branch>-preview.chrisdejager.nl, updated on each
+# push to it and removed when the label is taken off or the pull request is closed. Anything else builds nothing: that
+# saves memory on the server (2026-12-27: too many previews at once ran it out). The images are tagged with the commit
+# (ghcr.io/chrisdejager/flowkey-prod-{php,nginx}:<sha>; for a pull request its head commit, not GitHub's merge commit);
+# compose.deploy.yml names them by ${DEPLOY_SHA}. Server setup and the repository variables: docs/deploy.md.
 name: prod images
 
 on:
   push:
     branches: [main]
   pull_request:
-    types: [opened, synchronize, reopened, closed] # closed -> preview removed
+    types: [labeled, unlabeled, synchronize, reopened, closed] # not opened: a label also gives its own event
   workflow_dispatch:
 
-# One run per branch: a newer push replaces a run still going, and closing a pull request cancels its build, so the
-# build cannot redeploy it after the remove. By branch name, as compose-deploy's workflow does.
+# One run per branch: a newer push replaces a run still going, and closing a pull request or taking its label off
+# cancels its build, so the build cannot redeploy it after the remove. By branch name, as compose-deploy's workflow
+# does.
 concurrency:
   group: prod-images-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
@@ -24,7 +25,11 @@ permissions:
 
 jobs:
   build:
-    if: github.event.action != 'closed'
+    # Of the pull requests only those with the label `preview` now. Not "the label just added is `preview`": adding any
+    # other label cancels a build still going (concurrency above), so that run must build the preview again.
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.action != 'closed' && contains(github.event.pull_request.labels.*.name, 'preview'))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -74,7 +79,8 @@ jobs:
           done
 
   # Runs only once the repository variable PREVIEW_SSH_HOST is set (docs/deploy.md); until then the images are built
-  # and nothing is deployed. Also runs when a pull request is closed, when build is skipped.
+  # and nothing is deployed. Also runs when build is skipped: compose-deploy's workflow then removes the preview (the
+  # pull request closed, or its label taken off) or does nothing (a pull request without the label).
   preview:
     needs: build
     if: ${{ !failure() && !cancelled() && vars.PREVIEW_SSH_HOST != '' }}
@@ -85,5 +91,6 @@ jobs:
     with:
       ssh_host: ${{ vars.PREVIEW_SSH_HOST }}
       ssh_known_hosts: ${{ vars.PREVIEW_SSH_KNOWN_HOSTS }}
+      preview_label: preview
     secrets:
       ssh_key: ${{ secrets.PREVIEW_SSH_KEY }}
