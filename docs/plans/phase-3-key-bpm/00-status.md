@@ -10,7 +10,8 @@ Mode: autopilot (Chris, 2026-12-29, all slices). One branch and draft pull reque
 of the plan docs to `main` as their base. Never merged by an agent.
 
 ## Resume here
-Build slice 1 in autopilot (`04-slices.md`); stop for Chris only at slice 2's and 7's settings on `main`.
+Build slice 1 in autopilot (`04-slices.md`). No stop for `main`'s settings: Chris sets them at the deploy after
+every slice is merged (Chris, 2026-12-29); slices 2 and 7 are proven locally and in CI.
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
