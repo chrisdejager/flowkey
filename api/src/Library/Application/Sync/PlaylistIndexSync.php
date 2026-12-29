@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Library\Application\Sync;
 
+use App\Library\Application\Lookup\AudioLookupQueue;
 use App\Library\Application\Port\ItemsNotReadable;
 use App\Library\Application\Port\MusicSource;
 use App\Library\Application\Port\OtherEntry;
@@ -28,15 +29,16 @@ use Psr\Log\LogLevel;
 
 /**
  * Sync 1 brings the index in line with the source: the playlists whose snapshot changed (with their items), her Liked
- * songs, found on, then key/BPM for the recordings that have none. A read lists her playlists once, page by page, and
+ * songs, found on, then queues the key/BPM lookup for the recordings that have none (AudioLookupQueue: the worker looks
+ * them up in steps of its own, LookUpAudioFeaturesHandler). A read lists her playlists once, page by page, and
  * reads the playlists of that listing (what changes in the source meanwhile, the next read sees), each taking its place
  * in that listing, the unchanged ones too (LibraryOrderStore). The worker reads in
  * steps (readStep), keeping the listing with the read, so a read of a big library reports its progress and a deploy
  * waits for one step at most; syncAll reads it in one go, its listing in memory. Sync 2
  * (syncOne) does the same for one playlist in her request, comparing its items too; ensureCurrent checks a playlist
  * right before a change. Every step is
- * idempotent: an unchanged snapshot is skipped, found on only moves earlier and a recording with a key/BPM status is
- * not looked up again, so a second run changes nothing, and a next step goes on where the last one stopped.
+ * idempotent: an unchanged snapshot is skipped, found on only moves earlier and a lookup on its way is not queued
+ * again, so a second run changes nothing, and a next step goes on where the last one stopped.
  *
  * A read waits out a busy source (its Retry-After, at most MAX_WAITS times per call and never longer than
  * MAX_WAIT_SECONDS at once) before it gives up; syncOne, which runs in her request, does not wait.
@@ -54,7 +56,7 @@ final readonly class PlaylistIndexSync
         private FoundOnStore $foundOn,
         private OtherEntryStore $otherEntries,
         private LibraryOrderStore $libraryOrder,
-        private AudioFeatureFill $audioFeatures,
+        private AudioLookupQueue $audioLookup,
         private Transaction $transaction,
         private UnitOfWork $unitOfWork,
         private LoggerInterface $logger,
@@ -145,11 +147,9 @@ final readonly class PlaylistIndexSync
         $progress->likedSongsRead();
         $this->logger->info('index.liked_songs_synced', ['count' => \count($likedSongs), 'ms' => (int) ((hrtime(true) - $started) / 1_000_000)]);
 
-        $started = hrtime(true);
-        $lookedUp = $this->audioFeatures->fillMissing($user);
-        $this->logger->info('index.audio_features_filled', ['count' => $lookedUp, 'ms' => (int) ((hrtime(true) - $started) / 1_000_000)]);
+        $this->audioLookup->queue();
 
-        return new SyncReport($outcomes['added'], $outcomes['changed'], $outcomes['unchanged'], \count($likedSongs), $lookedUp);
+        return new SyncReport($outcomes['added'], $outcomes['changed'], $outcomes['unchanged'], \count($likedSongs));
     }
 
     /** Past $until, once this step has listed a page or read a playlist anew ($moved of them). */
@@ -210,7 +210,7 @@ final readonly class PlaylistIndexSync
             'snapshot_changed' => $snapshotChanged,
             'items_changed' => $itemsChanged,
         ]);
-        $this->audioFeatures->fillMissing($playlist->userId());
+        $this->audioLookup->queue();
     }
 
     /**

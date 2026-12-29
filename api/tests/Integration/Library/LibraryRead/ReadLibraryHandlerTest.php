@@ -7,11 +7,11 @@ namespace App\Tests\Integration\Library\LibraryRead;
 use App\Library\Application\Command\QueueLibraryRead;
 use App\Library\Application\Command\ReadLibrary;
 use App\Library\Application\Command\ReadLibraryHandler;
+use App\Library\Application\Lookup\AudioLookupQueue;
 use App\Library\Application\Port\AudioFeatureProvider;
 use App\Library\Application\Port\MusicSource;
 use App\Library\Application\Port\SourceItems;
 use App\Library\Application\Port\SourcePlaylistPage;
-use App\Library\Application\Sync\AudioFeatureFill;
 use App\Library\Application\Sync\PlaylistIndexSync;
 use App\Library\Application\Sync\RecordingResolver;
 use App\Library\Domain\LibraryRead\LibraryReadRepository;
@@ -19,7 +19,6 @@ use App\Library\Domain\PlaylistReference;
 use App\Library\Domain\Position;
 use App\Library\Domain\SnapshotId;
 use App\Library\Domain\TrackReference;
-use App\Library\Infrastructure\Dbal\DbalAudioFeatureStore;
 use App\Library\Infrastructure\Dbal\DbalLibraryReadListing;
 use App\Library\Infrastructure\Dbal\DbalFoundOnStore;
 use App\Library\Infrastructure\Dbal\DbalOtherEntryStore;
@@ -28,7 +27,9 @@ use App\Library\Infrastructure\Dbal\DbalLikedSongStore;
 use App\Library\Infrastructure\Dbal\DbalRecordingStore;
 use App\Library\Infrastructure\Doctrine\DoctrinePlaylistRepository;
 use App\Library\Infrastructure\Doctrine\DoctrineUnitOfWork;
-use App\Library\Infrastructure\Fake\FakeAudioFeatureProvider;
+use App\Library\Domain\AudioLookup\AudioLookup;
+use App\Library\Domain\AudioLookup\AudioLookupRepository;
+use App\Library\Infrastructure\Doctrine\DoctrineAudioLookupRepository;
 use App\Library\Infrastructure\Fake\FakeMusicSource;
 use App\Library\Infrastructure\Fake\FakePlaylist;
 use App\Library\Infrastructure\Fake\FakeSourceState;
@@ -392,21 +393,22 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
     #[Test]
     public function a_read_taken_over_after_its_last_progress_is_not_marked_done(): void
     {
-        $takeOver = new class($this->connection()) implements AudioFeatureProvider {
-            public function __construct(private readonly Connection $connection)
+        // The last thing a read does is queue the key/BPM lookup: the read is taken over right then.
+        $takeOver = new readonly class($this->connection(), new DoctrineAudioLookupRepository($this->entityManager())) implements AudioLookupRepository {
+            public function __construct(private Connection $connection, private AudioLookupRepository $inner)
             {
             }
 
-            public function name(): string
-            {
-                return 'test';
-            }
-
-            public function lookup(array $recordings): array
+            public function get(): AudioLookup
             {
                 $this->connection->executeStatement("UPDATE sync_run SET state = 'failed', error = 'stalled', finished_at = updated_at");
 
-                return [];
+                return $this->inner->get();
+            }
+
+            public function save(AudioLookup $lookup): void
+            {
+                $this->inner->save($lookup);
             }
         };
 
@@ -433,7 +435,7 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
         );
     }
 
-    private function sync(MusicSource $source, RecordingSleeper $sleeper, ?AudioFeatureProvider $provider = null): PlaylistIndexSync
+    private function sync(MusicSource $source, RecordingSleeper $sleeper, ?AudioLookupRepository $lookups = null): PlaylistIndexSync
     {
         $connection = $this->connection();
 
@@ -445,7 +447,8 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
             new DbalFoundOnStore($connection),
             new DbalOtherEntryStore($connection),
             new DbalLibraryOrderStore($connection),
-            new AudioFeatureFill($provider ?? new FakeAudioFeatureProvider($this->source), new DbalAudioFeatureStore($connection), 50),
+            new AudioLookupQueue($lookups ?? new DoctrineAudioLookupRepository($this->entityManager()), self::createStub(AudioFeatureProvider::class),
+                $this->service(CommandBus::class), new DbalTransaction($connection), $this->clock),
             new DbalTransaction($connection),
             new DoctrineUnitOfWork($this->entityManager()),
             new NullLogger(),

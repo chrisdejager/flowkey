@@ -4,7 +4,9 @@ The current state of Flowkey: phase 1 (interaction, offline) and phase 2 (Spotif
 the pcntl follow-up added the login with Spotify and the `Account` context, her library read in steps by a worker with
 progress, insert and remove in her Spotify playlists, playing in her Spotify app, the suggestions notice while nothing
 has key/BPM, expired and revoked access, and other entries as greyed rows. `main` runs on Spotify once its settings
-file is on the server (`docs/deploy.md`); everything else runs on fakes. Brought over from
+file is on the server (`docs/deploy.md`); everything else runs on fakes. Phase 3 (key and BPM,
+`plans/phase-3-key-bpm/`) is being built: so far key/BPM lookups run as their own step on the worker's queue
+`audio_lookups`, behind one chain of key/BPM sources (`App\AudioSources`), on the fake source only. Brought over from
 `plans/phase-1-interaction/02-architecture.md` at the start of phase 2; that plan file is frozen and this page is
 updated by every slice. Phase 2 is designed in `plans/phase-2-spotify/02-architecture.md`. *Decisions* below are phase
 1's and phase 2's, with why.
@@ -23,19 +25,22 @@ flowchart LR
     subgraph compose[docker compose, on the VPS and locally]
         web[web<br/>Angular 22]
         api[api<br/>nginx + PHP-FPM, Symfony 8.1]
-        worker[worker<br/>messenger:consume library_reads scheduler_demo]
+        worker[worker<br/>messenger:consume library_reads audio_lookups scheduler_demo]
         db[(db<br/>PostgreSQL 18)]
     end
     subgraph fakes[fake adapters, FLOWKEY_SOURCE=fake]
         src[FakeMusicSource<br/>state in var/fake-source/]
         player[FakePlayer<br/>logs commands, keeps<br/>what plays per user]
-        feat[FakeAudioFeatureProvider<br/>key/BPM from its state]
         idp[FakeIdentityProvider<br/>logs in Test DJ]
     end
     subgraph spotifyAdapters[Spotify adapters, FLOWKEY_SOURCE=spotify on main]
         spotifySource[SpotifyMusicSource<br/>reads her library,<br/>inserts and removes]
         spotifyPlayer[SpotifyPlayer<br/>remote control of her app]
         spotifyIdp[SpotifyIdentityProvider<br/>PKCE login, token refresh]
+    end
+    subgraph audioSources[key/BPM sources, FLOWKEY_AUDIO_SOURCES]
+        chain[AudioFeatureChain<br/>the enabled sources in order]
+        feat[FakeAudioSource<br/>key/BPM from the fake state,<br/>only on FLOWKEY_SOURCE=fake]
     end
     fixtures[/fixtures/exportify-sample<br/>made-up export: tests, make e2e/]
     sample[SampleLibrary<br/>made-up library, fixed seed]
@@ -45,14 +50,14 @@ flowchart LR
     edge -- unix socket per instance --> api
     api -- serves the built app --> web
     api --> db
-    api -- queues ReadLibrary in messenger_messages --> db
+    api -- queues ReadLibrary and LookUpAudioFeatures in messenger_messages --> db
     worker -- consumes --> db
     api -- MusicSource --> src
     api -- Player --> player
     api -- IdentityProvider --> idp
     worker -- MusicSource --> src
-    worker -- AudioFeatureProvider --> feat
-    api -- AudioFeatureProvider --> feat
+    worker -- AudioFeatureProvider --> chain
+    chain --> feat
     api -- MusicSource, Player, IdentityProvider --> spotifyAdapters
     worker -- MusicSource --> spotifySource
     spotifyAdapters -- HTTPS, her token --> spotify
@@ -110,7 +115,8 @@ flowchart LR
   current, read the changed ones until the deadline, give every playlist of the listing its place in it, the
   unchanged ones too (`playlist.source_position` through `LibraryOrderStore`: the picker's order, her library's; a
   playlist no longer listed keeps its last place), write the progress to the run after each playlist, and queue the
-  next `ReadLibrary` for the same run; the last step reads her Liked songs and marks the run done. A run that ends
+  next `ReadLibrary` for the same run; the last step reads her Liked songs, queues the key/BPM lookup (below) and marks
+  the run done. A run that ends
   (done, failed, or taken over as stalled) keeps no listing: `DoctrineLibraryReadRepository::save` deletes it in the
   run's own transaction, and the
   rows go with their run (`ON DELETE CASCADE`). What changes in Spotify during a read (a playlist added, removed or
@@ -138,6 +144,19 @@ flowchart LR
   with `wait_reason` `budget` instead of `source_busy`, never inside the step however soon the window has room, and a
   full budget never fails a read. No nightly read yet: phase 3 dispatches `ReadLibrary` from a schedule in the worker,
   as the demo's reset is (`main` only).
+- **The key/BPM lookup** is a step of its own, not part of the read: a read at its end, and a reload of one playlist
+  (`PlaylistIndexSync::syncOne`), call `AudioLookupQueue::queue()`, which under the row lock of `audio_lookup` (one row
+  for the instance: key and BPM are global, `AudioLookup`) moves an idle lookup to `queued` and sends
+  `LookUpAudioFeatures` to the worker's queue `audio_lookups` (same table, its own queue), in one transaction; a lookup
+  on its way is left alone, as its next steps take the new recordings. The worker consumes `library_reads` first, so a
+  read never waits behind lookups. Each step (`LookUpAudioFeaturesHandler`) takes the next 20 recordings without a
+  key/BPM status from anyone's pool (Liked songs first, then by id; `AudioFeatureStore::missing`), asks the provider,
+  and stores the answer and sends the next step in one transaction, so exactly one step is on its way while the lookup
+  runs; with nothing missing it is `idle` again, decided under the lock, so a read that finishes meanwhile is never
+  lost. A step that comes while the lookup is idle is left over and does nothing; a step that fails leaves the lookup
+  idle (no retries), and the next read queues it again. The provider is the chain of the enabled key/BPM sources
+  (`App\AudioSources`, below); with none enabled nothing is queued (door 10). On fakes `TestDjRead` handles the lookup's
+  steps in the foreground after the read, so the demo opens with key and BPM.
 - Login: every `/api` route but `/api/auth/*` needs a session (Symfony Security, one firewall, remember-me for a
   year; both cookies `Secure` when `FLOWKEY_COOKIE_SECURE` is true, on `main` and the demo). On `main`, "Log in with Spotify" goes
   to Spotify's authorize page (Authorization Code with PKCE, no client secret) and back to `/api/auth/callback`; on
@@ -209,7 +228,7 @@ flowchart LR
   `401` applied nothing. A refused refresh or a second `401` is `LoginNoLongerAccepted`, a `NotLoggedIn` (`401
   not_logged_in`, in the worker `login_required`): Spotify no longer accepts her login, as when she removed Flowkey's
   access in her account.
-  Any other refusal is `SpotifyRefused` with its status and reason (`SpotifyJson::errorReason`, also in the call log). No call ever asks what plays. `main` has no key/BPM provider, so the fill step is skipped (door 10).
+  Any other refusal is `SpotifyRefused` with its status and reason (`SpotifyJson::errorReason`, also in the call log). No call ever asks what plays. `main` has no key/BPM source yet (the fake one counts only on the fake music source), so its lookup is never queued (door 10).
 - Changes are checked against the source first: Spotify ignores the snapshot id on a write (spike 2), so right before
   an insert or remove `PlaylistIndexSync::ensureCurrent` reads the playlist's items and compares them, in order, with
   the index; when they differ it reloads the playlist and answers `409 playlist_changed`. The check and the write
@@ -228,7 +247,7 @@ flowchart LR
 | `Playback` | supporting | The remote control: play at a position, pause, seek, resume, play on another device, set its volume; what plays and her devices, read only at her moments (focus back, the end of a track, the device menu opening) |
 | `Account` | supporting | Users and their source account (source, external id, display name, tokens sealed at rest by `TokenCipher`), login (`LogIn`), a valid access token for the acting user (`AccessTokens`) and the security glue |
 | Source adapters | generic | One per music source behind `MusicSource`, `Player` and `IdentityProvider`, chosen by `FLOWKEY_SOURCE` (`SourceAdapters`): `Fake`, and `Spotify` (`App\Spotify`: music source, player and identity provider) |
-| Key/BPM providers | generic | Behind `AudioFeatureProvider`: `Fake` now, the provider chain in phase 3. Without a provider the fill step is skipped |
+| Key/BPM sources | generic | `App\AudioSources` behind `AudioFeatureProvider`: `AudioFeatureChain` asks the sources `FLOWKEY_AUDIO_SOURCES` enables (`AudioSources`), in order, each with its `SourceSettings` (what it finds a recording by, `LookupField`, and its batch size); now only `FakeAudioSource`, which sits with the fake source in `Library\Infrastructure\Fake`. With no source enabled the lookup is never queued |
 | `Shared` | technical | Request id, logging, `CommandBus`, error-code mapping, `UserId` and the acting user (who a request or a worker run is for), the source link of the running build (`GET /api/about`). No domain |
 
 `Library` stays one context: matching needs recordings, Liked songs, labels and found on together, and splitting them
@@ -247,7 +266,7 @@ flowchart TB
     end
     subgraph generic[generic]
         source[Source adapters<br/>Fake, Spotify]
-        provider[Key/BPM providers<br/>Fake, later chain]
+        provider[Key/BPM sources<br/>AudioFeatureChain: fake]
     end
     shared[Shared: UserId, acting user]
     ui[UI layer<br/>composes responses]
@@ -270,11 +289,14 @@ not depend on each other, only their UI layers compose (the architecture test ch
 user from the session on every request (`ActingUserSubscriber`); the worker sets it per run (`ReadLibraryHandler`).
 After a login, `CallbackAuthenticator` dispatches `Library`'s `QueueLibraryRead`: UI code may use any context's
 commands. On fakes `ReadForTestDjCommand` (`Account\UI\Console`, right after the seed) does the same for Test DJ, then
-handles her read's steps from the worker's queue in the foreground (`TestDjRead`, Messenger's `Worker`), watching
-`Library`'s `LibraryReadQuery` until it is finished; the demo's reset (`DemoReset`, next to it) seeds the fake
+handles her read's steps and then the key/BPM lookup's from the worker's queues in the foreground (`TestDjRead`,
+Messenger's `Worker`), watching `Library`'s `LibraryReadQuery` until the read is finished and `AudioLookup` until the
+lookup is idle; the demo's reset (`DemoReset`, next to it) seeds the fake
 source first. That seed (`Library`'s `FakeSourceSeed`) is the one place a UI layer uses another context's
 infrastructure, on purpose: the fake-data tooling (the seed, like `FakeDataPurge`) is an operation on the fake source
-and the database, not a use case, so a UI layer may use it across contexts. Playback's UI reads only `Library`'s queries (`PlayController` reads a playlist's source reference with
+and the database, not a use case, so a UI layer may use it across contexts. `Library` names `App\AudioSources` only in
+its fake key/BPM source (`FakeAudioSource`, which reads the fake source's state); `AudioSources` uses only `Library`'s
+port and domain values (the architecture test checks both). Playback's UI reads only `Library`'s queries (`PlayController` reads a playlist's source reference with
 `PlaylistsQuery`, with `CurrentUser` and `PlaylistId`).
 
 ## Endpoints
@@ -366,10 +388,17 @@ erDiagram
         uuid recording_id PK
         text status "found or not_found"
         text camelot_key "nullable"
-        text key_origin "provider name"
+        text key_origin "the source that found it, or the sources that said no"
         numeric bpm "nullable"
-        text bpm_origin "provider name"
+        text bpm_origin "the source that found it, or the sources that said no"
         timestamptz fetched_at
+    }
+    audio_lookup {
+        smallint id PK "always 1"
+        text state "idle, queued, running or waiting"
+        timestamptz resumes_at "while waiting"
+        text wait_reason "source_busy or source_down, while waiting"
+        timestamptz updated_at
     }
     app_user {
         uuid id PK
@@ -514,6 +543,14 @@ Query outlines:
   (`CorrectedBpm`) for what they hand out and, in the suggestions, for the BPM window; the window is then a filter
   after the `camelot_key` part of `audio_features_key_bpm`, not part of the index range (a few thousand rows at most).
 - **Index status**: count of recordings in her playlists and Liked songs, and of those with `status = found`.
+- **Next batch to look up** (`DbalAudioFeatureStore::missing`): the recordings in anyone's pool (every user's Liked
+  songs and playlist items) without an `audio_features` row, each once, a liked one first, then by recording id,
+  `LIMIT 20`. The answer goes in as one `INSERT … ON CONFLICT DO NOTHING`, so a step run twice stores nothing twice.
+  Both origin columns hold one in every row: a value not found takes the other value's origin, a recording not found
+  the names of the sources that said no (`none` when no enabled source could take it).
+- **The lookup's state** (`audio_lookup`, `DoctrineAudioLookupRepository`): its one row, read anew `FOR UPDATE` by
+  every queue and step (they run in php and the worker). Its `waiting` state, `resumes_at` and `wait_reason` are there
+  for a busy or failing source; nothing sets them yet.
 - **Found on, on sync**: `INSERT … ON CONFLICT DO UPDATE SET found_on = least(found_on.found_on, excluded.found_on)`.
 
 Indexes beyond the keys: `source_reference(recording_id)`, `recording(isrc)`, `playlist(user_id, source,
@@ -526,7 +563,7 @@ her latest read). A queued or running read whose `updated_at` is more than 10 mi
 same transaction.
 
 `messenger_messages` is Messenger's own table for the Doctrine transport (migration `Version20261215000002`,
-`auto_setup` off); the worker reads queue `library_reads` from it. `cache_items` is the table of Symfony's `doctrine_dbal` cache
+`auto_setup` off); the worker reads queues `library_reads` and `audio_lookups` from it. `cache_items` is the table of Symfony's `doctrine_dbal` cache
 adapter (migration `Version20261219000001`, the adapter's own columns), for the pool `spotify.block_cache`: one row
 holding the moment the last block ends (`SpotifyBlock`); once it has passed the adapter no longer hands it out (it
 filters expired rows on read), and the row stays until the next block replaces it. On fakes the pool
@@ -617,7 +654,7 @@ the first page), so it fills as her playlists are read. A read that ends `failed
 when the app loads, sends her to the login screen (`waitsForLogin`), as a
 `401 not_logged_in` on any request does (`notLoggedInInterceptor`); her next login reads again. The login screen asks
 nothing itself, so it cannot send her there again. While that status says none of her tracks has a key and BPM
-(`withKeyAndBpm = 0`, her real library until phase 3 brings a provider), `IndexStore.noKeyOrBpm` is true: mode
+(`withKeyAndBpm = 0`, her real library until phase 3 brings a key/BPM source), `IndexStore.noKeyOrBpm` is true: mode
 Suggestions shows a notice instead of the selected track's matches and `SetStore` asks for no suggestions; once a refresh brings key and
 BPM, it selects the track again and loads them. A single track without key or BPM keeps its own message.
 
@@ -758,7 +795,7 @@ sequenceDiagram
             Worker->>DB: the next ReadLibrary(runId)
         end
     end
-    Worker->>Worker: last step: Liked songs, fill
+    Worker->>Worker: last step: Liked songs, queue the key/BPM lookup (AudioLookupQueue)
     Worker->>DB: run done, its listing deleted
     loop every 2 s while it runs (once a minute while it waits)
         Web->>Auth: GET /api/sync
@@ -775,6 +812,34 @@ which skips the playlists already read. A read the source stops because it no lo
 (`LoginNoLongerAccepted`) is marked `failed` with `error = login_required`, without an error for Messenger; any
 other `NotLoggedIn` (nobody acting) is a programming error and fails as `source_error`.
 
+The key/BPM lookup after a read, one step per message on the worker's queue `audio_lookups`:
+
+```mermaid
+sequenceDiagram
+    participant Q as AudioLookupQueue (end of a read, a reload)
+    participant H as LookUpAudioFeaturesHandler (worker)
+    participant R as AudioLookupRepository
+    participant S as AudioFeatureStore
+    participant C as AudioFeatureChain
+    participant F as FakeAudioSource
+    Q->>R: get (locked), idle to queued, save, LookUpAudioFeatures (one transaction)
+    loop one step per message
+        H->>R: get (locked), when idle a left-over step ends here
+        H->>S: missing(20)
+        alt none missing
+            H->>R: done (idle)
+        else a batch
+            H->>R: started (running)
+            H->>C: lookup(batch)
+            C->>F: lookup(the recordings it can take, in its batches)
+            F-->>C: SourceAnswer (found, not found)
+            C-->>H: LookupAnswer (found with an origin per value, not found)
+            H->>S: save(answer) + the next LookUpAudioFeatures (one transaction)
+        end
+    end
+    Note over H,R: when asking or storing fails, the lookup is idle again and the error goes to Messenger
+```
+
 ## Debugging & observability
 
 - Request id (`X-Request-Id`, taken from the request or generated) in every response, error body and log line.
@@ -785,7 +850,10 @@ other `NotLoggedIn` (nobody acting) is a programming error and fails as `source_
   `library_read.login_required`, `library_read.waiting` (warning: read id, user, `resumes_at`, `reason`: `source_busy` when
   Spotify asks it to wait longer than a minute, `budget` when the reads' daily budget is used), `library_read.gone` (info: the read was deleted while its step was queued, as the
   purge of fake data does), and `index.source_busy` per wait inside a step; `make worker-logs` follows it. On the
-  demo it logs the nightly reset as `command handled` for `ResetDemo` and `demo.reset` (`playlists`).
+  demo it logs the nightly reset as `command handled` for `ResetDemo` and `demo.reset` (`playlists`). Each step of the
+  key/BPM lookup logs `audio_lookup.step` (`batch`, `found`, `not_found`, `ms`), its end `audio_lookup.done`, and a
+  step that came while it was idle `audio_lookup.left_over_step`; `select state, updated_at from audio_lookup` shows
+  where it is.
 - The fake adapters log every call at `info` (`fake_source.insert`, `fake_player.play`), so a session shows what
   Spotify would have received. Every `GET /api/player` logs `player.synced` with what Spotify played, whatever the bar
   is answered (`reason`; `state`: `playing`, `paused` or `nothing` as Spotify reports it; `in_library`: null when
@@ -818,7 +886,7 @@ demo have their own settings file (the demo's `flowkey--demo.env`: `FLOWKEY_DEMO
 and a fixed `APP_SECRET`; `main`'s `flowkey--main.env`: `FLOWKEY_SOURCE`, `FLOWKEY_COOKIE_SECURE`, `APP_SECRET`, the key of the
 remember-me cookie, `SPOTIFY_CLIENT_ID`, `SPOTIFY_REDIRECT_URI`, and `TOKEN_ENCRYPTION_KEYS` with
 `TOKEN_ENCRYPTION_CURRENT_KEY_ID`, the keys that seal her tokens; off fakes the entrypoint refuses to start without
-them); previews run on fakes, where the entrypoint makes an `APP_SECRET` when there is none and `api/.env`'s fixed
+them; `FLOWKEY_AUDIO_SOURCES` is `fake` from `api/.env` everywhere, which counts only on fakes); previews run on fakes, where the entrypoint makes an `APP_SECRET` when there is none and `api/.env`'s fixed
 token key seals the fake tokens. Off fakes every start purges the fake source's data
 (`flowkey:fake-data:purge`). Her Exportify export stays outside the repo: `fixtures/` holds one made-up export,
 `exportify-sample`, written by hand; the made-up library is made in PHP when the fake source is seeded
@@ -860,8 +928,16 @@ Phase 2's (Gate 2):
    waits on: the run holds the progress and the one-read-per-user rule; the message only names it. Protects: the
    nightly read of phase 3 (the same queue, another trigger) and going on after a crash or a deploy mid-read.
 10. **No "not found" without a provider.** `audio_features` rows with `status = not_found` are never asked again (door
-    4). `main` has no key/BPM provider in phase 2, so the fill step is skipped, not run against an empty provider,
-    which would store her whole library as not found. Protects: phase 3 filling every recording.
+    4). With no key/BPM source enabled (`FLOWKEY_AUDIO_SOURCES` empty, or only `fake` on an instance on Spotify, which
+    `AudioSources` leaves out) the lookup is never queued, not run against an empty chain, which would store her whole
+    library as not found. Protects: phase 3 filling every recording.
+
+Phase 3's, continuing the numbering (`plans/phase-3-key-bpm/02-architecture.md`):
+
+13. **"Not found" only when every enabled source that could take a recording said no.** `AudioFeatureChain` marks a
+    recording not found only then, or when no enabled source can take it, and its origin names those sources (`none`);
+    a source that leaves a recording unanswered fails the step, which stores nothing. Protects: a source's gap never
+    marks her library not found for good.
 
 Two-way doors, deliberately light: the HTTP API (only our own web client uses it), the Angular state, the fake
 adapters, the fixture format, the host nginx config and the deploy.
@@ -970,3 +1046,18 @@ From `plans/phase-2-spotify/02-architecture.md`, `03-program-design.md` and its 
     not Symfony's `cron()`, which needs `dragonmantank/cron-expression`, a second package. Alternatives: a cron line on
     the host (app config on the server, against compose-deploy's rule), supercronic in a `cron` container on every
     instance, a service that sleeps until 04:00 (beside the worker's reads).
+
+## Decisions (phase 3)
+
+From `plans/phase-3-key-bpm/02-architecture.md` and `03-program-design.md`; what each slice chose on top is in its log
+(`plans/phase-3-key-bpm/slices/`).
+
+1. **Lookups are their own step on the worker's queue `audio_lookups`**, one batch of 20 per message, each step
+   queueing the next, not part of a read: a real source takes about 0.7 s per track, far past a read's step of a
+   minute. One lookup for the instance (`audio_lookup`), as key and BPM are global.
+2. **One flow for every key/BPM source** (`AudioFeatureChain`): the enabled sources in order, each given only what it
+   can take and what is still missing, never overwriting an earlier value; each value keeps its own origin.
+3. **The fake key/BPM source counts only on the fake music source** (`AudioSources`): `FLOWKEY_AUDIO_SOURCES=fake` is the
+   default of `api/.env`, which every instance shares; on Spotify the fake knows none of her tracks, so the chain would
+   mark them all not found for good (doors 10 and 13). Leaving it out there keeps `main` as it was, with no lookups,
+   until its settings name a real source.

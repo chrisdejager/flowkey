@@ -22,8 +22,8 @@ final class LibraryRead
      * Longer than the transport's redeliver_timeout (5 minutes), so a step cut off is handed to the next worker before
      * its read counts as stalled. A step writes its progress after every playlist; it moves no more for at most the
      * waits for a busy source on one call (three of at most 60 s) plus the call and that playlist's transaction, so a
-     * read whose step is still running is not taken over unless something hangs. The fill at the end writes nothing
-     * (a known gap for phase 3's provider).
+     * read whose step is still running is not taken over unless something hangs. Key and BPM are looked up after the
+     * read, in steps of their own (LookUpAudioFeaturesHandler), so they never hold a read's step.
      */
     public const int STALLS_AFTER_SECONDS = 600;
 

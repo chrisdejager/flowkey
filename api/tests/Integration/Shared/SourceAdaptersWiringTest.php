@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Shared;
 
 use App\Account\Infrastructure\Fake\FakeIdentityProvider;
+use App\AudioSources\AudioSources;
 use App\Library\Infrastructure\Fake\FakeMusicSource;
 use App\Playback\Infrastructure\Fake\FakePlayer;
 use App\Shared\Infrastructure\SourceAdapters;
@@ -47,7 +48,7 @@ final class SourceAdaptersWiringTest extends KernelTestCase
         $identity = $adapters->identityProvider();
         self::assertInstanceOf(SpotifyIdentityProvider::class, $identity);
         self::assertStringContainsString('client_id=the-client-id&response_type=code&redirect_uri=https%3A%2F%2Fflowkey.example%2Fapi%2Fauth%2Fcallback', $identity->authorizeUrl('s', 'c'));
-        self::assertNull($adapters->audioFeatureProvider());
+        self::assertNull($this->audioSources()->chain(), 'the fake key/BPM source of api/.env is left out on Spotify');
         self::assertFalse($adapters->isFake());
     }
 
@@ -59,7 +60,7 @@ final class SourceAdaptersWiringTest extends KernelTestCase
         self::assertInstanceOf(FakeMusicSource::class, $adapters->musicSource());
         self::assertInstanceOf(FakePlayer::class, $adapters->player());
         self::assertInstanceOf(FakeIdentityProvider::class, $adapters->identityProvider());
-        self::assertNotNull($adapters->audioFeatureProvider());
+        self::assertNotNull($this->audioSources()->chain());
     }
 
     #[Test]
@@ -73,6 +74,14 @@ final class SourceAdaptersWiringTest extends KernelTestCase
         $this->expectExceptionMessage('Tests never call Spotify or any other host: GET https://api.spotify.com/v1/me.');
 
         $client->request('GET', 'me');
+    }
+
+    private function audioSources(): AudioSources
+    {
+        $sources = self::getContainer()->get(AudioSources::class);
+        self::assertInstanceOf(AudioSources::class, $sources);
+
+        return $sources;
     }
 
     private function adapters(): SourceAdapters

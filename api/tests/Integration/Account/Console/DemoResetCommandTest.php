@@ -26,6 +26,8 @@ use App\Shared\Domain\UserId;
 use App\Tests\Integration\DatabaseTestCase;
 use App\Tests\Support\InMemorySourceCalls;
 use App\Tests\Support\TestUser;
+use App\Library\Domain\AudioLookup\AudioLookupRepository;
+use App\Shared\Application\Transaction;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use PHPUnit\Framework\Attributes\Test;
@@ -158,7 +160,8 @@ final class DemoResetCommandTest extends DatabaseTestCase
         };
         $messenger = self::getContainer()->get('command.bus');
         self::assertInstanceOf(MessageBusInterface::class, $messenger);
-        $testDjRead = new TestDjRead($this->service(LogIn::class), $this->service(CommandBus::class), $reads, new InMemoryTransport(), $messenger, new NullLogger(), 1);
+        $testDjRead = new TestDjRead($this->service(LogIn::class), $this->service(CommandBus::class), $reads, $this->service(AudioLookupRepository::class),
+            $this->service(Transaction::class), ['library_reads' => new InMemoryTransport()], $messenger, new NullLogger(), 1);
 
         return new DemoReset($this->service(FakeSourceSeed::class), $this->player(), $this->calls, $testDjRead, new Logger('app', [$this->log]), $source);
     }

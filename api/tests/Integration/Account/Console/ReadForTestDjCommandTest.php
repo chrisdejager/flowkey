@@ -17,6 +17,8 @@ use App\Shared\Domain\UserId;
 use App\Shared\Infrastructure\SourceCalls;
 use App\Tests\Integration\DatabaseTestCase;
 use App\Tests\Support\Worker;
+use App\Library\Domain\AudioLookup\AudioLookupRepository;
+use App\Shared\Application\Transaction;
 use PHPUnit\Framework\Attributes\Test;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -51,6 +53,15 @@ final class ReadForTestDjCommandTest extends DatabaseTestCase
         self::assertSame(300, $this->connection()->fetchOne('SELECT count(*) FROM liked_song WHERE user_id = :user', ['user' => $user]));
         self::assertLessThan(600, $this->connection()->fetchOne('SELECT count(*) FROM source_call'), 'only the calls of this read');
         self::assertSame(0, Worker::queued(self::getContainer()));
+        self::assertSame(0, Worker::queued(self::getContainer(), 'audio_lookups'));
+        self::assertSame('idle', $this->connection()->fetchOne('SELECT state FROM audio_lookup'), 'the key/BPM lookup ran in the foreground too');
+        self::assertSame(0, $this->connection()->fetchOne(<<<'SQL'
+            SELECT count(*) FROM source_reference sr
+            WHERE NOT EXISTS (SELECT 1 FROM audio_features af WHERE af.recording_id = sr.recording_id)
+              AND (EXISTS (SELECT 1 FROM liked_song l WHERE l.source = sr.source AND l.external_id = sr.external_id)
+                OR EXISTS (SELECT 1 FROM playlist_item i WHERE i.source = sr.source AND i.external_id = sr.external_id))
+            SQL), 'the demo opens with key and BPM');
+        self::assertGreaterThan(0, $this->connection()->fetchOne("SELECT count(*) FROM audio_features WHERE status = 'found'"));
 
         // Her demo login: what the callback does (CallbackAuthenticator).
         $again = self::service(LogIn::class)(FakeIdentityProvider::codeOf(FakeIdentityProvider::TEST_DJ), 'verifier');
@@ -94,7 +105,8 @@ final class ReadForTestDjCommandTest extends DatabaseTestCase
         };
         $messenger = self::getContainer()->get('command.bus');
         self::assertInstanceOf(MessageBusInterface::class, $messenger);
-        $read = new TestDjRead(self::service(LogIn::class), self::service(CommandBus::class), $reads, new InMemoryTransport(), $messenger, new NullLogger(), 1);
+        $read = new TestDjRead(self::service(LogIn::class), self::service(CommandBus::class), $reads, self::service(AudioLookupRepository::class),
+            self::service(Transaction::class), ['library_reads' => new InMemoryTransport()], $messenger, new NullLogger(), 1);
         $output = new BufferedOutput();
 
         $code = new ReadForTestDjCommand($read, self::service(SourceCalls::class), 'fake')(new SymfonyStyle(new ArrayInput([]), $output));

@@ -7,6 +7,8 @@ namespace App\Tests\Behat;
 use App\Account\UI\Security\SecurityUser;
 use App\Library\Application\Sync\PlaylistIndexSync;
 use App\Tests\Support\TestUser;
+use App\Tests\Support\Worker;
+use Psr\Container\ContainerInterface;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Test\TestBrowserToken;
 use Symfony\Component\HttpFoundation\Request;
@@ -29,6 +31,7 @@ final class TestApi
         private readonly SessionFactoryInterface $sessions,
         private readonly Connection $connection,
         private readonly PlaylistIndexSync $sync,
+        private readonly ContainerInterface $container,
     ) {
     }
 
@@ -40,10 +43,11 @@ final class TestApi
         return $this->kernel->handle($request);
     }
 
-    /** Reads the fake source into her index, as a library read does. */
+    /** Reads the fake source into her index, as a library read does, and looks up key and BPM after it. */
     public function readLibrary(): void
     {
         $this->sync->syncAll(TestUser::id());
+        Worker::run($this->container);
     }
 
     private function logIn(): string

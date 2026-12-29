@@ -66,7 +66,7 @@ sequenceDiagram
   `SpotifyRefused` with its status and reason. `compose-deploy logs flowkey main | grep spotify.call` shows what Flowkey asked
   Spotify and how long each answer took. A play that woke her idle app shows as three lines: `PUT /v1/me/player/play`
   `404` `NO_ACTIVE_DEVICE`, `GET /v1/me/player/devices`, `PUT /v1/me/player/play?device_id=…` `204`.
-- Library reads run in the `worker` container (`messenger:consume library_reads scheduler_demo`), not in php: `make worker-logs`
+- Library reads run in the `worker` container (`messenger:consume library_reads audio_lookups scheduler_demo`), not in php: `make worker-logs`
   follows it. A read is queued by the first login, "Refresh", or the login after a read stopped with `login_required` (`command queued` with `outcome: queued` in php's log),
   then the worker reads it (one exception, on fakes: `flowkey:fake-source:read-for-test-dj` after the seed, in `make
   fixtures` and a preview's first start, logs Test DJ in and handles her first read's steps itself, in the foreground,
@@ -195,10 +195,21 @@ sequenceDiagram
 - The index sync logs its progress at info, so a long refresh is visibly not hung: `index.playlist_synced` per playlist
   that was added or changed (context `n`, `total`, `playlist` (its id in the source, never its name), `outcome`, `ms`;
   an unchanged playlist logs it at debug: a read walks past the playlists that are current),
-  `index.liked_songs_synced` and `index.audio_features_filled` (`count`, `ms`).
+  and `index.liked_songs_synced` (`count`, `ms`).
   `docker compose logs -f worker | grep index\.` follows a refresh; the last `n` shows where a stopped run got to, and the
   next step or run continues there (a playlist is committed whole). On fakes a whole read is one step of a few seconds; a
   first read of her Spotify library (about 1,500 playlists) takes many.
+- **The key/BPM lookup** runs after a read, in the worker too, on its own queue `audio_lookups` (`LookUpAudioFeatures`,
+  `command handled`, and `command queued` for the next step). Each step looks up 20 recordings without a key/BPM status
+  and logs `audio_lookup.step` (`batch`, `found`, `not_found`, `ms`); the last one logs `audio_lookup.done`. Where it
+  is: `make psql`, then `select state, updated_at from audio_lookup` (`idle`: nothing to do; `queued` or `running`: a
+  step is on its way). How far: `select status, key_origin, count(*) from audio_features group by 1, 2` (a not found
+  row's origin names the sources that said no; `none`: no enabled source could take it). Which sources it asks:
+  `FLOWKEY_AUDIO_SOURCES` (`docker compose exec worker printenv FLOWKEY_AUDIO_SOURCES`; the fake one only counts with
+  `FLOWKEY_SOURCE=fake`). A step that fails leaves the lookup `idle` and the error in the worker's log; the next read
+  queues it again. Stuck at `queued` or `running` with no message in `messenger_messages` (`select queue_name,
+  available_at, delivered_at from messenger_messages`; only after a lost row): `update audio_lookup set state = 'idle'`,
+  then a "Refresh" queues it anew.
 - `FAKE_PLAYER_ACTIVE_DEVICE=false` (in `api/.env.local`, then `make down && make up` or just reload: dev reads it per
   request) makes the fake player refuse every command like Spotify without a device: `409 no_active_device`; its device
   menu then lists no device ("No Spotify app is open."). With a device, it has "Fake laptop", "Fake phone" and "Fake

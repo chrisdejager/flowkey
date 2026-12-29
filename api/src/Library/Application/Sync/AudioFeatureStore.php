@@ -4,20 +4,21 @@ declare(strict_types=1);
 
 namespace App\Library\Application\Sync;
 
-use App\Library\Application\Port\AudioFeatures;
+use App\Library\Application\Port\LookupAnswer;
 use App\Library\Application\Port\RecordingLookup;
-use App\Shared\Domain\UserId;
 
+/** The key/BPM status of every recording (audio_features), for the lookup (LookUpAudioFeaturesHandler). */
 interface AudioFeatureStore
 {
-    /** @return list<RecordingLookup> recordings in her playlists or Liked songs without key/BPM status, Liked songs first */
-    public function missing(UserId $user, int $limit): array;
+    /**
+     * @return list<RecordingLookup> recordings in anyone's pool (Liked songs and playlist items) without a key/BPM
+     *                               status, each once: a liked one first, then by id
+     */
+    public function missing(int $limit): array;
 
     /**
-     * Stores the answer for every looked-up recording: found (with what was found) or not found.
-     *
-     * @param list<RecordingLookup>        $lookedUp
-     * @param array<string, AudioFeatures> $found    by recording id
+     * Stores the answer: found (each value with its origin) or not found. A recording with a status keeps it (one-way
+     * door 4: asked once), so saving an answer twice changes nothing.
      */
-    public function save(string $origin, array $lookedUp, array $found): void;
+    public function save(LookupAnswer $answer, \DateTimeImmutable $now): void;
 }

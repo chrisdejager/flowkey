@@ -27,7 +27,7 @@ flowchart LR
         nginx[nginx<br/>built app + /api] --> php[php<br/>PHP-FPM, prod]
         php --> db[(db)]
         php --> vol[(fake-source volume)]
-        worker["worker<br/>messenger:consume library_reads scheduler_demo<br/>(on the demo: its reset at 04:00 Finnish time)"] --> db
+        worker["worker<br/>messenger:consume library_reads audio_lookups scheduler_demo<br/>(on the demo: its reset at 04:00 Finnish time)"] --> db
         worker --> vol
         db -. "pg_dump before each deploy of main or the demo" .-> dumps[(/var/apps/deploy-backups/<br/>flowkey--main/, flowkey--demo/)]
     end
@@ -47,9 +47,10 @@ flowchart LR
   context `app`, so the php image has one Dockerfile for dev and prod. Tag: the commit sha; for a pull request its head
   commit.
 - **`compose.deploy.yml`**: nginx, php, the `worker` (the same php image running `messenger:consume library_reads
-  scheduler_demo`: it reads a library after a login or "Refresh", and runs the scheduled tasks of symfony/scheduler, so
-  far the schedule `demo`, empty unless `FLOWKEY_DEMO=true`; it restarts every hour, and at a stop finishes the step of
-  a read it is on, waiting up to 120 s for it), db and two volumes (database, fake source state). It is the only file the server gets.
+  audio_lookups scheduler_demo`: it reads a library after a login or "Refresh", then looks up the key and BPM of the
+  new tracks in steps of its own, and runs the scheduled tasks of symfony/scheduler, so far the schedule `demo`, empty
+  unless `FLOWKEY_DEMO=true`; it restarts every hour, and at a stop finishes the step of a read or lookup it is on,
+  waiting up to 120 s for it), db and two volumes (database, fake source state). It is the only file the server gets.
   The worker alone sets `SPOTIFY_CALL_INTERVAL_MS` (the least time between two calls to Spotify, `CallPacer`):
   `${SPOTIFY_CALL_INTERVAL_MS:-1000}`, so it can be tuned in the repo's one `.env` below without a commit (a redeploy
   picks it up); in an instance file it has no effect, as `environment:` overrides `env_file`. php keeps 0 from
@@ -76,7 +77,9 @@ flowchart LR
     is the same everywhere.
   - `/var/apps/deploy-config/flowkey/<instance>.env` (`${DEPLOY_CONFIG}/${DEPLOY_NAME}.env`, e.g. `flowkey--main.env`):
     optional, loaded into php and the worker (`env_file`, `required: false`). Only `main` and the demo have one, so
-    every preview runs on fakes as it is. `main`'s holds `FLOWKEY_SOURCE` (`fake` when unset: the fake source and the fake login "Test DJ"),
+    every preview runs on fakes as it is. The key/BPM sources (`FLOWKEY_AUDIO_SOURCES`) are `fake` from `api/.env`
+    everywhere; the fake one counts only with `FLOWKEY_SOURCE=fake`, so `main` on Spotify looks up nothing until its
+    file names a real source (phase 3). `main`'s holds `FLOWKEY_SOURCE` (`fake` when unset: the fake source and the fake login "Test DJ"),
     `FLOWKEY_COOKIE_SECURE=true` (the session and remember-me cookies only travel over HTTPS; the host nginx does
     HTTPS and sets `X-Forwarded-Proto`, which Symfony is not told to trust, so this setting decides) and `APP_SECRET`
     (signs the remember-me cookie: `openssl rand -hex 16`; on fakes the entrypoint makes a random one when it is empty,

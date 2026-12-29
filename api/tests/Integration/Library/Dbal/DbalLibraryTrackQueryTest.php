@@ -14,6 +14,7 @@ use App\Shared\Domain\UserId;
 use App\Tests\Integration\DatabaseTestCase;
 use App\Tests\Support\FakeSource;
 use App\Tests\Support\TestUser;
+use App\Tests\Support\Worker;
 use PHPUnit\Framework\Attributes\Test;
 
 final class DbalLibraryTrackQueryTest extends DatabaseTestCase
@@ -112,5 +113,6 @@ final class DbalLibraryTrackQueryTest extends DatabaseTestCase
             FakeSource::items($liked),
         ));
         $sync->syncAll(TestUser::id());
+        Worker::run(self::getContainer());
     }
 }

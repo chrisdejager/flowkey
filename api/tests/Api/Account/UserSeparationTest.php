@@ -12,6 +12,7 @@ use App\Shared\Domain\UserId;
 use App\Tests\Api\ApiTestCase;
 use App\Tests\Support\FakeSource;
 use App\Tests\Support\TestUser;
+use App\Tests\Support\Worker;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -92,6 +93,7 @@ final class UserSeparationTest extends ApiTestCase
             [FakeSource::track('shared'), FakeSource::track($id.'-own')],
         ));
         $this->service(PlaylistIndexSync::class)->syncAll(UserId::fromString($user));
+        Worker::run(static::getContainer());
     }
 
     /** @return list<mixed> */
