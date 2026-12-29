@@ -6,6 +6,10 @@ namespace App\Tests\Integration\Shared;
 
 use App\Account\Infrastructure\Fake\FakeIdentityProvider;
 use App\AudioSources\AudioSources;
+use App\Library\Application\Port\RecordingLookup;
+use App\Library\Domain\RecordingId;
+use App\Library\Domain\Source;
+use App\Library\Domain\TrackReference;
 use App\Library\Infrastructure\Fake\FakeMusicSource;
 use App\Playback\Infrastructure\Fake\FakePlayer;
 use App\Shared\Infrastructure\SourceAdapters;
@@ -27,7 +31,7 @@ final class SourceAdaptersWiringTest extends KernelTestCase
 
     protected function setUp(): void
     {
-        $this->settings = array_intersect_key($_ENV, self::SPOTIFY);
+        $this->settings = array_intersect_key($_ENV, self::SPOTIFY + ['FLOWKEY_AUDIO_SOURCES' => null]);
     }
 
     protected function tearDown(): void
@@ -61,6 +65,21 @@ final class SourceAdaptersWiringTest extends KernelTestCase
         self::assertInstanceOf(FakePlayer::class, $adapters->player());
         self::assertInstanceOf(FakeIdentityProvider::class, $adapters->identityProvider());
         self::assertNotNull($this->audioSources()->chain());
+    }
+
+    #[Test]
+    public function main_s_key_bpm_source_finds_the_preview_on_deezer(): void
+    {
+        $_ENV = self::SPOTIFY + ['FLOWKEY_AUDIO_SOURCES' => 'deezer_preview'] + $_ENV;
+        self::bootKernel();
+        $chain = $this->audioSources()->chain();
+        self::assertNotNull($chain);
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('Tests never call Spotify or any other host: GET https://api.deezer.com/track/isrc:GBDUW0000059.');
+
+        $chain->lookup([new RecordingLookup(RecordingId::fromString('0195f3a0-0000-7000-8000-000000000001'),
+            new TrackReference(Source::Spotify, 'track-1'), 'GBDUW0000059', 'A track', ['An artist'])]);
     }
 
     #[Test]

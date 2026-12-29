@@ -75,6 +75,22 @@ final class DbalAudioFeatureStoreTest extends DatabaseTestCase
         ], $this->connection()->fetchAllNumeric('SELECT recording_id, status, camelot_key, key_origin, bpm, bpm_origin, fetched_at FROM audio_features ORDER BY 1'));
     }
 
+    #[Test]
+    public function a_recording_is_found_by_its_isrc_whatever_its_status(): void
+    {
+        $this->recording(1, 'other', isrc: 'NLA000000001');
+        $this->recording(2, 'zz-second', ['aa-first'], isrc: 'GBDUW0000059');
+        $this->connection()->insert('audio_features', ['recording_id' => self::id(2), 'status' => 'not_found', 'key_origin' => 'fake', 'bpm_origin' => 'fake', 'fetched_at' => '2026-01-01T00:00:00+00:00']);
+        $store = new DbalAudioFeatureStore($this->connection());
+
+        $recording = $store->recordingWithIsrc('gbduw0000059');
+
+        self::assertNotNull($recording);
+        self::assertSame([self::id(2), 'fake', 'aa-first', 'GBDUW0000059', 'Title 2', ['Ilse Dun', 'Kay']],
+            [$recording->recording->toString(), $recording->reference->source->value, $recording->reference->externalId, $recording->isrc, $recording->title, $recording->artists]);
+        self::assertNull($store->recordingWithIsrc('NLA000000009'));
+    }
+
     private function insertPlaylist(string $id, string $user): void
     {
         $this->connection()->insert('playlist', ['id' => $id, 'user_id' => $user, 'source' => 'fake', 'external_id' => $id, 'name' => 'Set',

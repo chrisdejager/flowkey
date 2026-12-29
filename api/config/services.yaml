@@ -166,6 +166,19 @@ services:
             $musicSource: '%env(FLOWKEY_SOURCE)%'
             $locator: !service_locator
                 fake: '@App\Library\Infrastructure\Fake\FakeAudioSource'
+                deezer_preview: '@App\AudioSources\DeezerPreviewSource'
+    # deezer_preview: Deezer's public API, paced at a call per DEEZER_CALL_INTERVAL_MS (200: half of Deezer's limit),
+    # and the analyser container at ANALYSER_URL (api/.env).
+    flowkey.deezer.pacer:
+        class: App\Shared\Infrastructure\CallPacer
+        arguments:
+            $intervalMs: '%env(int:DEEZER_CALL_INTERVAL_MS)%'
+    App\AudioSources\Deezer\DeezerApi:
+        arguments:
+            $pacer: '@flowkey.deezer.pacer'
+    App\AudioSources\Analyser\AnalyserClient:
+        arguments:
+            $analyserUrl: '%env(ANALYSER_URL)%'
     App\Library\Application\Lookup\AudioLookupQueue:
         arguments:
             $provider: !service
@@ -179,6 +192,12 @@ services:
                 factory: ['@App\AudioSources\AudioSources', 'chain']
             $batchSize: 20
         tags: [{ name: messenger.message_handler, bus: command.bus }]
+    # One recording through the same sources, by hand (make analyse).
+    App\Library\Infrastructure\Console\AnalyseCommand:
+        arguments:
+            $provider: !service
+                class: App\AudioSources\AudioFeatureChain
+                factory: ['@App\AudioSources\AudioSources', 'chain']
 
 when@test:
     services:

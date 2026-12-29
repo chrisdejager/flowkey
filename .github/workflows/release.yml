@@ -52,7 +52,7 @@ jobs:
         run: |
           set -u
           missing=""
-          for image in php nginx; do
+          for image in php nginx analyser; do
             ref="ghcr.io/${GITHUB_REPOSITORY,,}-prod-$image:$SHA"
             docker buildx imagetools inspect "$ref" >/dev/null 2>&1 || missing="$missing $ref"
           done
@@ -62,7 +62,7 @@ jobs:
           fi
           echo "Prod images found for $SHA."
 
-  # The release's version as a tag on both prod images (flowkey-prod-php:v0.2.0 is the image of v0.2.0's commit), so a
+  # The release's version as a tag on the three prod images (flowkey-prod-php:v0.2.0 is the image of v0.2.0's commit), so a
   # self-hoster runs a release by its version (docs/deploy.md, *Running your own*). It copies the manifest list in
   # GHCR: nothing is built or pulled. A job of its own, so the check above stays read-only and the release and the
   # demo's deploy wait for nothing but that check; a re-run sets the tag again to the same images. A moved git tag
@@ -88,7 +88,7 @@ jobs:
           set -eu
           [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] \
             || { echo "::error::$GITHUB_REF_NAME is not vX.Y.Z or vX.Y.Z-<pre-release>: no image tag"; exit 1; }
-          for image in php nginx; do
+          for image in php nginx analyser; do
             repo="ghcr.io/${GITHUB_REPOSITORY,,}-prod-$image"
             docker buildx imagetools create -t "$repo:$GITHUB_REF_NAME" "$repo:$SHA"
             echo "$repo:$GITHUB_REF_NAME = $repo:$SHA" >> "$GITHUB_STEP_SUMMARY"

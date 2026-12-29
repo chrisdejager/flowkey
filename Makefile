@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 .PHONY: help setup up down sh logs psql php-image fixtures test phpunit behat phpstan coverage crap infection infection-all \
-	quality audit db-migrate db-test-reset docs-check worker-logs analyser-image analyser-logs fe-sh fe-test fe-build fe-lint fe-mutation fe-mutation-all fe-quality \
+	quality audit db-migrate db-test-reset docs-check worker-logs analyser-image analyser-logs analyse fe-sh fe-test fe-build fe-lint fe-mutation fe-mutation-all fe-quality \
 	preview-images preview e2e
 
 # Containers run as the host user, so the files they create are yours.
@@ -81,6 +81,11 @@ worker-logs: ## Follow the worker's log: the library reads (docs/debugging.md)
 
 analyser-logs: ## Follow the analyser's log: one line per analysis, with its X-Request-Id (docs/debugging.md)
 	docker compose logs -f analyser
+
+# One recording of the library through the key/BPM source deezer_preview (Deezer and the analyser), each step logged,
+# nothing stored. Calls Deezer for real: the one command that does (docs/debugging.md).
+analyse: ## Look up one recording's key and BPM from its Deezer preview, e.g. make analyse ISRC=GBDUW0000059
+	docker compose exec -e FLOWKEY_AUDIO_SOURCES=deezer_preview php bin/console flowkey:audio:analyse $(ISRC)
 
 test: phpunit behat fe-test ## Run all tests (backend PHPUnit and Behat, frontend Vitest)
 
@@ -201,9 +206,10 @@ PREVIEW := docker compose -f compose.deploy.yml -f compose.e2e.yml
 comma := ,
 BUILD_SECRETS := $(if $(BUILD_CA_CERTS),--secret id=ca-certificates$(comma)src=$(BUILD_CA_CERTS))
 
-preview-images: ## Build the preview images (php prod stage, nginx with the built app) with the tag `local`
+preview-images: ## Build the preview images (php prod stage, nginx with the built app, the analyser) with the tag `local`
 	docker buildx build docker/php --target prod --build-context app=. $(BUILD_SECRETS) --load -t ghcr.io/chrisdejager/flowkey-prod-php:local
 	docker buildx build docker/nginx --build-context app=. $(BUILD_SECRETS) --load -t ghcr.io/chrisdejager/flowkey-prod-nginx:local
+	docker buildx build docker/analyser $(BUILD_SECRETS) --load -t ghcr.io/chrisdejager/flowkey-prod-analyser:local
 
 preview: preview-images ## Build and start the preview build locally (keeps its data), on FLOWKEY_PREVIEW_PORT (8090)
 	$(PREVIEW) up -d --wait

@@ -16,6 +16,9 @@ interface AudioFeatureStore
      */
     public function missing(int $limit): array;
 
+    /** A recording with this ISRC (in capitals or not), whatever its status: one lookup by hand (flowkey:audio:analyse). */
+    public function recordingWithIsrc(string $isrc): ?RecordingLookup;
+
     /**
      * Stores the answer: found (each value with its origin) or not found. A recording with a status keeps it (one-way
      * door 4: asked once), so saving an answer twice changes nothing.

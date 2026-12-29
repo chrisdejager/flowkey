@@ -1,0 +1,140 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\AudioSources;
+
+use App\AudioSources\Analyser\AnalyserClient;
+use App\AudioSources\Analyser\AnalyserDown;
+use App\AudioSources\Deezer\DeezerApi;
+use App\AudioSources\Deezer\DeezerUnavailable;
+use App\AudioSources\DeezerPreviewSource;
+use App\AudioSources\LookupField;
+use App\AudioSources\SourceSettings;
+use App\Library\Application\Port\AudioFeatures;
+use App\Library\Application\Port\RecordingLookup;
+use App\Library\Domain\Bpm;
+use App\Library\Domain\CamelotKey;
+use App\Library\Domain\RecordingId;
+use App\Library\Domain\Source;
+use App\Library\Domain\TrackReference;
+use App\Shared\Infrastructure\CallPacer;
+use App\Tests\Support\SleepingClock;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
+
+final class DeezerPreviewSourceTest extends TestCase
+{
+    private const string FIRST = '0195f3a0-0000-7000-8000-000000000001';
+    private const string SECOND = '0195f3a0-0000-7000-8000-000000000002';
+    private const string THIRD = '0195f3a0-0000-7000-8000-000000000003';
+
+    #[Test]
+    public function it_is_the_analysis_of_the_deezer_preview_found_by_isrc(): void
+    {
+        $source = self::source([], []);
+
+        self::assertSame('deezer_preview/essentia-1', $source->name(), 'a new method or version is a new origin (one-way door 11)');
+        self::assertEquals(new SourceSettings([LookupField::isrc()], 20), $source->settings());
+    }
+
+    #[Test]
+    public function each_recording_s_preview_is_found_on_deezer_and_analysed(): void
+    {
+        $analysed = [];
+        $deezer = [self::track(11, 'https://cdn/11.mp3'), new MockResponse('first mp3'), self::track(12, 'https://cdn/12.mp3'), new MockResponse('second mp3')];
+        $analyser = static function (string $method, string $url, array $options) use (&$analysed): MockResponse {
+            $analysed[] = $options['body'];
+
+            return new MockResponse('first mp3' === $options['body'] ? '{"key": "8A", "bpm": 124.1}' : '{"key": null, "bpm": 99}');
+        };
+        $log = new TestHandler();
+
+        $answer = self::source($deezer, $analyser, $log)->lookup([self::recording(self::FIRST, 'gbduw0000059'), self::recording(self::SECOND, 'NLA000000002')]);
+
+        self::assertEquals([
+            self::FIRST => new AudioFeatures(CamelotKey::fromString('8A'), new Bpm(124.1)),
+            self::SECOND => new AudioFeatures(null, new Bpm(99.0)),
+        ], $answer->found);
+        self::assertSame([], $answer->notFound);
+        self::assertSame(['first mp3', 'second mp3'], $analysed, 'the bytes go to the analyser as they came, one recording at a time');
+        $line = $log->getRecords()[0];
+        self::assertSame('deezer_preview.analysed', $line->message);
+        self::assertSame(['recording' => self::FIRST, 'isrc' => 'gbduw0000059', 'deezer_track' => 11, 'key' => '8A', 'bpm' => 124.1], array_diff_key($line->context, ['ms' => 0]));
+        self::assertIsInt($line->context['ms']);
+    }
+
+    #[Test]
+    public function a_recording_deezer_has_no_preview_for_or_the_analyser_cannot_read_is_not_found(): void
+    {
+        $deezer = [
+            new MockResponse('{"error": {"type": "DataException", "message": "no data", "code": 800}}'),
+            self::track(12, 'https://cdn/12.mp3'), new MockResponse('unreadable'),
+            self::track(13, 'https://cdn/13.mp3'), new MockResponse('silence'),
+        ];
+        $analyser = [new MockResponse('{"error": "unreadable audio"}', ['http_code' => 422]), new MockResponse('{"key": null, "bpm": null}')];
+        $log = new TestHandler();
+
+        $answer = self::source($deezer, $analyser, $log)->lookup([self::recording(self::FIRST), self::recording(self::SECOND), self::recording(self::THIRD)]);
+
+        self::assertSame([], $answer->found);
+        self::assertEquals([RecordingId::fromString(self::FIRST), RecordingId::fromString(self::SECOND), RecordingId::fromString(self::THIRD)], $answer->notFound);
+        self::assertSame(
+            [['deezer_preview.not_found', 'no preview on Deezer', null], ['deezer_preview.not_found', 'the analyser cannot read the preview', 12],
+                ['deezer_preview.not_found', 'the analyser found neither key nor BPM', 13]],
+            array_map(static fn ($record): array => [$record->message, $record->context['why'], $record->context['deezer_track']], $log->getRecords()),
+        );
+    }
+
+    #[Test]
+    public function a_recording_without_an_isrc_is_not_found_without_asking(): void
+    {
+        $answer = self::source([], [])->lookup([self::recording(self::FIRST, null)]);
+
+        self::assertEquals([RecordingId::fromString(self::FIRST)], $answer->notFound);
+    }
+
+    #[Test]
+    public function an_unavailable_deezer_fails_the_lookup(): void
+    {
+        $this->expectException(DeezerUnavailable::class);
+        self::source([new MockResponse('', ['http_code' => 503])], [])->lookup([self::recording(self::FIRST)]);
+    }
+
+    #[Test]
+    public function an_analyser_that_is_down_fails_the_lookup(): void
+    {
+        $this->expectException(AnalyserDown::class);
+        self::source([self::track(11, 'https://cdn/11.mp3'), new MockResponse('mp3')], [new MockResponse('', ['http_code' => 502])])
+            ->lookup([self::recording(self::FIRST)]);
+    }
+
+    private static function track(int $id, string $preview): MockResponse
+    {
+        return new MockResponse(json_encode(['id' => $id, 'preview' => $preview], \JSON_THROW_ON_ERROR));
+    }
+
+    private static function recording(string $id, ?string $isrc = 'NLA000000001'): RecordingLookup
+    {
+        return new RecordingLookup(RecordingId::fromString($id), new TrackReference(Source::Spotify, 'sp-'.substr($id, -1)), $isrc, 'A track', ['An artist']);
+    }
+
+    /**
+     * @param callable|list<MockResponse> $deezer
+     * @param callable|list<MockResponse> $analyser
+     */
+    private static function source(callable|array $deezer, callable|array $analyser, ?TestHandler $log = null): DeezerPreviewSource
+    {
+        $logger = new Logger('test', [$log ?? new TestHandler()]);
+
+        return new DeezerPreviewSource(
+            new DeezerApi(new MockHttpClient($deezer), new CallPacer(new SleepingClock('2026-12-29 12:00:00'), 0), $logger),
+            new AnalyserClient(new MockHttpClient($analyser), 'http://analyser:8000'),
+            $logger,
+        );
+    }
+}

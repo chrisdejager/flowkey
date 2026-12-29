@@ -1,0 +1,175 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Unit\AudioSources\Deezer;
+
+use App\AudioSources\Deezer\DeezerApi;
+use App\AudioSources\Deezer\DeezerTrack;
+use App\AudioSources\Deezer\DeezerUnavailable;
+use App\Shared\Infrastructure\CallPacer;
+use App\Tests\Support\SleepingClock;
+use Monolog\Handler\TestHandler;
+use Monolog\Logger;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
+
+final class DeezerApiTest extends TestCase
+{
+    private const string PREVIEW = 'https://cdnt-preview.dzcdn.net/api/1/1/a/b/c/0/abc.mp3?hdnea=exp=1767000000~hmac=x';
+
+    #[Test]
+    public function a_track_is_found_by_its_isrc_with_its_preview(): void
+    {
+        $urls = [];
+        $api = self::api(static function (string $method, string $url) use (&$urls): MockResponse {
+            $urls[] = $method.' '.$url;
+
+            return self::json(['id' => 3135556, 'title' => 'Harder, Better, Faster, Stronger', 'preview' => self::PREVIEW]);
+        });
+
+        $track = $api->byIsrc('gbduw0000059');
+
+        self::assertEquals(new DeezerTrack(3135556, self::PREVIEW), $track);
+        self::assertSame(['GET https://api.deezer.com/track/isrc:GBDUW0000059'], $urls, 'Deezer knows ISRCs in capitals');
+    }
+
+    #[Test]
+    public function an_isrc_deezer_does_not_know_or_a_track_without_a_preview_is_no_track(): void
+    {
+        $api = self::api([
+            self::json(['error' => ['type' => 'DataException', 'message' => 'no data', 'code' => 800]]),
+            self::json(['id' => 1, 'preview' => '']),
+            self::json(['id' => 2]),
+        ]);
+
+        self::assertNull($api->byIsrc('NLA000000001'));
+        self::assertNull($api->byIsrc('NLA000000002'));
+        self::assertNull($api->byIsrc('NLA000000003'));
+    }
+
+    #[Test]
+    public function the_preview_is_fetched_as_bytes(): void
+    {
+        $urls = [];
+        $api = self::api(static function (string $method, string $url) use (&$urls): MockResponse {
+            $urls[] = $method.' '.$url;
+
+            return new MockResponse("ID3\x04mp3 bytes", ['response_headers' => ['content-type' => 'audio/mpeg']]);
+        });
+
+        self::assertSame("ID3\x04mp3 bytes", $api->preview(new DeezerTrack(1, self::PREVIEW)));
+        self::assertSame(['GET '.self::PREVIEW], $urls);
+    }
+
+    /** @return iterable<string, array{MockResponse}> */
+    public static function refusals(): iterable
+    {
+        yield 'too many requests' => [new MockResponse('{"error":"slow down"}', ['http_code' => 429, 'response_headers' => ['retry-after' => '5']])];
+        yield 'quota as an error object' => [self::json(['error' => ['type' => 'Exception', 'message' => 'Quota limit exceeded', 'code' => 4]])];
+        yield 'a server error' => [new MockResponse('{"error":"oops"}', ['http_code' => 503])];
+        yield 'an answer that is not json' => [new MockResponse('<html>maintenance</html>')];
+        yield 'a track without an id' => [self::json(['preview' => self::PREVIEW])];
+    }
+
+    #[Test]
+    #[DataProvider('refusals')]
+    public function a_refusal_is_logged_whole_and_makes_deezer_unavailable(MockResponse $response): void
+    {
+        $log = new TestHandler();
+        $api = self::api([$response], log: $log);
+
+        try {
+            $api->byIsrc('GBDUW0000059');
+            self::fail('Deezer refused');
+        } catch (DeezerUnavailable) {
+        }
+
+        self::assertCount(1, $log->getRecords());
+        $record = $log->getRecords()[0];
+        self::assertSame('deezer.refused', $record->message);
+        self::assertSame('https://api.deezer.com/track/isrc:GBDUW0000059', $record->context['url']);
+        self::assertSame($response->getInfo('http_code'), $record->context['status']);
+        self::assertIsArray($record->context['headers']);
+        self::assertNotSame('', $record->context['body'], 'what Deezer sent, to see how it blocks');
+    }
+
+    #[Test]
+    public function the_headers_of_a_refusal_are_logged(): void
+    {
+        $log = new TestHandler();
+        $api = self::api([new MockResponse('{}', ['http_code' => 429, 'response_headers' => ['retry-after' => '5']])], log: $log);
+
+        try {
+            $api->byIsrc('GBDUW0000059');
+        } catch (DeezerUnavailable) {
+        }
+
+        $headers = $log->getRecords()[0]->context['headers'];
+        self::assertIsArray($headers);
+        self::assertSame(['5'], $headers['retry-after'] ?? null);
+        self::assertSame('{}', $log->getRecords()[0]->context['body']);
+    }
+
+    #[Test]
+    public function a_preview_that_cannot_be_fetched_makes_deezer_unavailable(): void
+    {
+        $log = new TestHandler();
+        $api = self::api([new MockResponse('<Error>AccessDenied</Error>', ['http_code' => 403])], log: $log);
+
+        try {
+            $api->preview(new DeezerTrack(1, self::PREVIEW));
+            self::fail('the preview was refused');
+        } catch (DeezerUnavailable) {
+        }
+
+        self::assertSame(self::PREVIEW, $log->getRecords()[0]->context['url']);
+        self::assertSame('<Error>AccessDenied</Error>', $log->getRecords()[0]->context['body']);
+    }
+
+    #[Test]
+    public function no_answer_makes_deezer_unavailable(): void
+    {
+        $api = self::api([new MockResponse('', ['error' => 'Operation timed out']), new MockResponse('', ['error' => 'Connection reset'])]);
+
+        try {
+            $api->byIsrc('GBDUW0000059');
+            self::fail('Deezer did not answer');
+        } catch (DeezerUnavailable $unavailable) {
+            self::assertStringContainsString('Operation timed out', $unavailable->getMessage());
+        }
+        $this->expectException(DeezerUnavailable::class);
+        $api->preview(new DeezerTrack(1, self::PREVIEW));
+    }
+
+    #[Test]
+    public function calls_keep_the_pacer_s_interval(): void
+    {
+        $clock = new SleepingClock('2026-12-29 12:00:00');
+        $api = new DeezerApi(new MockHttpClient([self::json(['id' => 1, 'preview' => self::PREVIEW]), new MockResponse('mp3')]),
+            new CallPacer($clock, 200), new Logger('test'));
+
+        $track = $api->byIsrc('GBDUW0000059');
+        self::assertNotNull($track);
+        $api->preview($track);
+
+        self::assertCount(1, $clock->slept, 'two calls per track, 200 ms apart: half of what Deezer allows');
+        self::assertEqualsWithDelta(0.2, $clock->slept[0], 0.001);
+    }
+
+    /** @param array<string, mixed> $body */
+    private static function json(array $body): MockResponse
+    {
+        return new MockResponse(json_encode($body, \JSON_THROW_ON_ERROR), ['response_headers' => ['content-type' => 'application/json']]);
+    }
+
+    /** @param callable|list<MockResponse> $responses */
+    private static function api(callable|array $responses, ?TestHandler $log = null): DeezerApi
+    {
+        return new DeezerApi(new MockHttpClient($responses), new CallPacer(new SleepingClock('2026-12-29 12:00:00'), 0),
+            new Logger('test', [$log ?? new TestHandler()]));
+    }
+}

@@ -39,13 +39,31 @@ final readonly class DbalAudioFeatureStore implements AudioFeatureStore
             LIMIT :limit
             SQL, ['limit' => $limit]);
 
-        return array_map(static function (array $row): RecordingLookup {
-            /** @var list<string> $artists */
-            $artists = json_decode($row['artists'], true, flags: \JSON_THROW_ON_ERROR);
+        return array_map(self::lookup(...), $rows);
+    }
 
-            return new RecordingLookup(RecordingId::fromString($row['id']), new TrackReference(Source::from($row['source']), $row['external_id']),
-                $row['isrc'], $row['title'], $artists);
-        }, $rows);
+    public function recordingWithIsrc(string $isrc): ?RecordingLookup
+    {
+        /** @var array{id: string, source: string, external_id: string, isrc: string|null, title: string, artists: string}|false $row */
+        $row = $this->connection->fetchAssociative(<<<'SQL'
+            SELECT r.id, sr.source, sr.external_id, r.isrc, r.title, array_to_json(r.artists) AS artists
+            FROM recording r JOIN source_reference sr ON sr.recording_id = r.id
+            WHERE upper(r.isrc) = upper(:isrc)
+            ORDER BY r.id, sr.source, sr.external_id
+            LIMIT 1
+            SQL, ['isrc' => $isrc]);
+
+        return false === $row ? null : self::lookup($row);
+    }
+
+    /** @param array{id: string, source: string, external_id: string, isrc: string|null, title: string, artists: string} $row */
+    private static function lookup(array $row): RecordingLookup
+    {
+        /** @var list<string> $artists */
+        $artists = json_decode($row['artists'], true, flags: \JSON_THROW_ON_ERROR);
+
+        return new RecordingLookup(RecordingId::fromString($row['id']), new TrackReference(Source::from($row['source']), $row['external_id']),
+            $row['isrc'], $row['title'], $artists);
     }
 
     public function save(LookupAnswer $answer, \DateTimeImmutable $now): void

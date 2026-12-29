@@ -210,6 +210,21 @@ sequenceDiagram
   leaves the lookup `idle` and the error in the worker's log; the next read queues it again. Stuck at `queued` or `running` with no message in `messenger_messages` (`select queue_name,
   available_at, delivered_at from messenger_messages`; only after a lost row): `update audio_lookup set state = 'idle'`,
   then a "Refresh" queues it anew.
+- **The Deezer preview source** (`deezer_preview`, on `main`) logs one line per recording: `deezer_preview.analysed`
+  (`recording`, `isrc`, `deezer_track`, `key`, `bpm`, `ms` with both Deezer calls and the analysis) or
+  `deezer_preview.not_found` with `why`: `no preview on Deezer` (Deezer does not know the ISRC, or has no preview for
+  it), `the analyser cannot read the preview` (its 422) or `the analyser found neither key nor BPM`. A Deezer refusal
+  (429, HTTP 200 with an error object other than "no data", 5xx, an answer without a track) is logged whole as
+  `deezer.refused` (warning: `url`, `status`, `headers`, `body`), then fails the step as `DeezerUnavailable`; no answer
+  at all (a timeout) is `DeezerUnavailable` without that line. An analyser that does not answer as agreed is
+  `AnalyserDown`, whose message names the analysis id. **The analyser** logs one JSON line per analysis to its stderr:
+  `analyser.analysed` (`request_id`: the `X-Request-Id` Flowkey sends, a new id for every analysis, `ms`, `key`,
+  `bpm`) or `analyser.refused` (`status` 422, `error`). `make analyser-logs` follows it locally, `compose-deploy logs
+  flowkey main analyser` on the server; `docker compose ps analyser` shows its health (`GET /health`).
+- **One recording by hand**: `make analyse ISRC=<isrc>` runs the recording of the library with that ISRC through
+  `deezer_preview` (`flowkey:audio:analyse` in php, with `FLOWKEY_AUDIO_SOURCES=deezer_preview`): the source's log
+  lines on stderr, the answer on the console, nothing stored, so it can be run again. It calls Deezer for real (no
+  test does). On the server, inside the worker: `bin/console flowkey:audio:analyse <isrc>` asks `main`'s own sources.
 - `FAKE_PLAYER_ACTIVE_DEVICE=false` (in `api/.env.local`, then `make down && make up` or just reload: dev reads it per
   request) makes the fake player refuse every command like Spotify without a device: `409 no_active_device`; its device
   menu then lists no device ("No Spotify app is open."). With a device, it has "Fake laptop", "Fake phone" and "Fake

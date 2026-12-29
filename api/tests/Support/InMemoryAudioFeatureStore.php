@@ -35,6 +35,18 @@ final class InMemoryAudioFeatureStore implements AudioFeatureStore
         return $this->missing;
     }
 
+    /** One of the missing recordings, as the real store finds any recording by its ISRC. */
+    public function recordingWithIsrc(string $isrc): ?RecordingLookup
+    {
+        foreach ($this->missing as $recording) {
+            if (strtoupper($isrc) === $recording->isrc) {
+                return $recording;
+            }
+        }
+
+        return null;
+    }
+
     public function save(LookupAnswer $answer, \DateTimeImmutable $now): void
     {
         $this->saved[] = [$answer, $now->format('Y-m-d H:i')];
