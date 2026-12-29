@@ -69,6 +69,19 @@ final class AudioFeatureChainTest extends TestCase
     }
 
     #[Test]
+    public function a_source_that_finds_neither_key_nor_bpm_said_no(): void
+    {
+        $first = self::source('first', ['t1' => self::features(null, null), 't2' => self::features(null, null)]);
+        $second = self::source('second', ['t2' => self::features('8A', null)]);
+
+        $answer = new AudioFeatureChain([$first, $second])->lookup([self::recording('1'), self::recording('2')]);
+
+        self::assertSame([['t1', 't2']], $second->asked);
+        self::assertSame([self::id('1') => 'first,second'], $answer->notFound);
+        self::assertEquals([self::id('2') => new FoundFeatures(CamelotKey::fromString('8A'), 'second', null, null)], $answer->found);
+    }
+
+    #[Test]
     public function a_recording_no_source_can_take_is_not_found_and_asked_of_none(): void
     {
         $source = self::source('fake', ['t1' => self::features('8A', 112.0)], [LookupField::referenceIn(Source::Fake)]);

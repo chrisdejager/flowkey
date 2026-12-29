@@ -9,7 +9,8 @@ use App\Library\Domain\CamelotKey;
 
 /**
  * The key and BPM found for one recording, each with the source that found it (its origin, e.g. `fake`). One source
- * may find the key and another the BPM; a value comes with its origin, and only a value has one.
+ * may find the key and another the BPM; a value comes with its origin, and only a value has one. At least one is
+ * found: a recording with neither is not found.
  */
 final readonly class FoundFeatures
 {
@@ -17,6 +18,9 @@ final readonly class FoundFeatures
     {
         if ((null === $key) !== (null === $keyOrigin) || (null === $bpm) !== (null === $bpmOrigin)) {
             throw new \InvalidArgumentException('A found key or BPM comes with its origin, and only a found one has one.');
+        }
+        if (null === $key && null === $bpm) {
+            throw new \InvalidArgumentException('Found means a key or a BPM: a recording with neither is not found.');
         }
     }
 

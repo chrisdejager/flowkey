@@ -15,7 +15,7 @@ use App\Library\Domain\RecordingId;
  * each asked only for the recordings it can take that still lack a key or a BPM, in its own batches. What a later
  * source finds fills in what an earlier one did not, never over it, each value with its own origin. A recording is not
  * found only when every source that could take it said no, or none could (one-way door 13): its origin then names
- * those sources, or `none`.
+ * those sources, or `none`. A source that calls a recording found with neither key nor BPM said no.
  */
 final readonly class AudioFeatureChain implements AudioFeatureProvider
 {
@@ -66,11 +66,11 @@ final readonly class AudioFeatureChain implements AudioFeatureProvider
         $no = array_flip(array_map(static fn (RecordingId $id): string => $id->toString(), $answer->notFound));
         foreach ($batch as $recording) {
             $id = $recording->recording->toString();
-            if (isset($answer->found[$id])) {
+            if (isset($answer->found[$id]) && !$answer->found[$id]->isEmpty()) {
                 $found[$id] = isset($found[$id])
                     ? $found[$id]->withMissingFrom($answer->found[$id], $source->name())
                     : FoundFeatures::from($answer->found[$id], $source->name());
-            } elseif (isset($no[$id])) {
+            } elseif (isset($no[$id]) || isset($answer->found[$id])) {
                 $saidNo[$id][] = $source->name();
             } else {
                 throw new \LogicException(\sprintf('The key/BPM source %s left recording %s unanswered.', $source->name(), $id));

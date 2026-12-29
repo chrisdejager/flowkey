@@ -22,7 +22,7 @@ final class FoundFeaturesTest extends TestCase
         self::assertFalse(new FoundFeatures($key, 'fake', null, null)->complete());
         self::assertFalse(new FoundFeatures(null, null, $bpm, 'fake')->complete());
 
-        foreach ([[$key, null, null, null], [null, 'fake', null, null], [null, null, $bpm, null], [null, null, null, 'fake']] as [$k, $ko, $b, $bo]) {
+        foreach ([[null, null, null, null], [$key, null, null, null], [null, 'fake', null, null], [null, null, $bpm, null], [null, null, null, 'fake']] as [$k, $ko, $b, $bo]) {
             try {
                 new FoundFeatures($k, $ko, $b, $bo);
                 self::fail('refused');
