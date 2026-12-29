@@ -139,7 +139,7 @@ In reading order: domain, application, infrastructure, UI, tests.
 
 ## Review
 
-Verdict: approve with minor findings. All fixed, test first, in one commit:
+Verdict: approve with minor findings. All fixed, test first (`89117bf`; `b02c30f` pins two status edges Infection found):
 
 1. **One bad track stopped the lookup for everyone** (major). A preview refused with a 4xx other than 429 (a CDN 403 or
    404 for one track) was `DeezerUnavailable`, and as `missing()` keeps its order the same batch failed at every read.
