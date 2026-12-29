@@ -105,6 +105,23 @@ In reading order: domain, application, infrastructure, UI, tests.
 AGENTS.md, *Stack*, still says ReadLibrary is the one message on the async transport and the worker consumes
 `library_reads scheduler_<name>`; Gate 2 (approved) adds `LookUpAudioFeatures` on `audio_lookups`.
 
+## Review
+
+Fixed:
+
+1. **A step that failed finding its batch left the lookup stuck** (major). `nextBatch()` (the lock, `missing()`, the
+   save) ran outside the `try`: a database error there dropped the message (no retries) and left the lookup queued or
+   running with no step on its way, so no read could queue it again. Every part of a step is now inside the `try`; any
+   failure leaves it idle (`LookUpAudioFeaturesHandlerTest`, `missing()` throws). Architecture and debugging updated.
+2. **A found answer with neither key nor BPM** (minor) made a `FoundFeatures` without values, whose NULL origins the
+   table refuses, failing that batch in every step. `FoundFeatures` now refuses it, and the chain counts such an answer
+   as the source saying no (`AudioFeatures::isEmpty`; `FoundFeaturesTest`, `AudioFeatureChainTest`). `AudioFeatures`
+   itself still allows it, so a source's odd answer is a no, not a failing step.
+3. **Stale comments** in `DemoSchedule` and `DemoScheduleWiringTest`: the worker's queues now include `audio_lookups`.
+
+Left open (for Chris, in the pull request): a stall rule for a lookup stuck `queued` or `running` (e.g. after a lost
+message row); checking `FLOWKEY_AUDIO_SOURCES` at start instead of when the service is built; AGENTS.md's *Stack*.
+
 ## Proof
 
 See the report of the gate run (`make quality INFECTION_BASE=origin/claude/quirky-knuth-8i0h9x`, `make e2e`) on the
