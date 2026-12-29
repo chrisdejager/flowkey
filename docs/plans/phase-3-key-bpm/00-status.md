@@ -8,9 +8,9 @@
 Mode: not chosen yet (Gate 4).
 
 ## Resume here
-The spike is half done ([spike.md](spike.md)): ReccoBeats 60%, own analysis of the Deezer preview 95%, BPM agrees on 92%,
-key exactly on 39%. Open: Chris's ear check of about 15 tracks where the keys disagree, and GetSongBPM once its API key
-is there (Chris signs up). Then the conclusion in `spike.md`, and Gate 2.
+The spike is done ([spike.md](spike.md), *Conclusion*): own analysis of the Deezer preview (Essentia) as the main key/BPM
+source, 95% of her sample. Next: Gate 2 (architecture), starting from `docs/architecture.md` and the code; open points
+in `spike.md`, *Open for Gate 2*.
 
 ## Slices
 Plan per slice in `04-slices.md` (Gate 4); the log per slice in `slices/`.

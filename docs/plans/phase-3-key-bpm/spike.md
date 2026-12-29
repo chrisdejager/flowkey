@@ -45,6 +45,14 @@ Chris checks 15 tracks where own analysis and ReccoBeats are neither the same, n
 further apart) against the key the Spotify app shows, which he trusts. So far (2026-12-28): of the first 3, own analysis matches Spotify on all 3,
 ReccoBeats on none. So ReccoBeats is not Spotify's current analysis.
 
+Chris then sent screenshots of another playlist in Spotify's mix mode (22 tracks, mostly Dutch pop, hip-hop and live
+versions, not from the sample). Found on Deezer by artist and title and analysed the same way: 9 usable (12 not on
+Deezer with a preview, 1 wrong match). Key against Spotify: 6 the same, 2 neighbours, 1 diagonal. BPM: 4 within 2,
+2 half or double, 3 further apart; several were live versions on Spotify against a studio version on Deezer.
+Together with the first 3: **own analysis gives Spotify's key on 9 of 12 tracks, and is within one step on the other
+3**; its BPM is right in the house and techno of her sample (92% agree with ReccoBeats) and off more often in other
+genres, where half or double is what her BPM correction (×2, ½) is for.
+
 ## What this means
 - **BPM is solved for 95% of the sample**: ReccoBeats where it knows the track, own analysis of the preview for the
   rest; they agree on 92% of the tracks both know.
@@ -52,6 +60,13 @@ ReccoBeats on none. So ReccoBeats is not Spotify's current analysis.
   checks about 15 tracks where they disagree (by ear or with a DJ tool he trusts); GetSongBPM is the third opinion once
   its key is there.
 - **Deezer is a preview source, not a BPM source.**
+
+## Conclusion (2026-12-29)
+Chris finds this enough. **Own analysis of the Deezer preview is the main source**: free, 95% of her sample, found by
+ISRC (and by artist and title when the ISRC is not found), so it does not depend on Spotify, about 0.7 s per track
+(her library in about 2 hours), and its key is closest to the one she sees in Spotify. ReccoBeats adds almost nothing
+next to it (1 track of 150) and its key is further from Spotify's; GetSongBPM, FreqBlog, Songstats and TIDAL are not
+needed now. The lookup flow keeps a setting per source, so another source can be added later.
 
 ## Open for Gate 2
 - Own analysis means a new dependency: Essentia (C++ with Python bindings, AGPL-3.0, so compatible with Flowkey's
