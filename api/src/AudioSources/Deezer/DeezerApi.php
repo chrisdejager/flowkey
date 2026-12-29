@@ -33,18 +33,19 @@ final readonly class DeezerApi
     }
 
     /**
-     * Null when Deezer does not know the ISRC, or has no preview for it. A code that is no ISRC (12 letters and digits)
-     * is not asked: Deezer refuses a URL with a blank or a slash in it (403, 404), which would hold up the lookup on this
-     * one track for ever.
+     * Null when Deezer does not know the ISRC, or has no preview for it. Separators and blanks in the code are left out
+     * (GB-DUW-00-00059), as Deezer knows it without them. What is then no ISRC (12 letters and digits) is not asked:
+     * Deezer refuses some of those URLs (403, 404), which would hold up the lookup on this one track for ever.
      *
      * @throws DeezerUnavailable
      */
     public function byIsrc(string $isrc): ?DeezerTrack
     {
-        if (12 !== \strlen($isrc) || !ctype_alnum($isrc)) {
+        $code = strtoupper(preg_replace('/[^a-z0-9]/i', '', $isrc) ?? '');
+        if (12 !== \strlen($code)) {
             return null;
         }
-        $url = self::BASE.'track/isrc:'.rawurlencode(strtoupper($isrc));
+        $url = self::BASE.'track/isrc:'.$code;
         [$response, $body] = $this->answer($url);
         $track = 200 === $response->getStatusCode() ? json_decode($body, true) : null;
         if (!\is_array($track)) {

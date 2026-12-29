@@ -203,11 +203,12 @@ sequenceDiagram
   `command handled`, and `command queued` for the next step). Each step looks up 20 recordings without a key/BPM status
   and logs `audio_lookup.step` (`batch`, `found`, `not_found`, `ms`); the last one logs `audio_lookup.done`. Where it
   is: `make psql`, then `select state, resumes_at, wait_reason, updated_at from audio_lookup` (`idle`: nothing to do;
-  `queued` or `running`: a step is on its way; `waiting`: a source is busy or down, below). How far: `select status, key_origin, count(*) from audio_features group by 1, 2` (a not found
-  row's origin names the sources that said no; `none`: no enabled source could take it). Which sources it asks:
-  `FLOWKEY_AUDIO_SOURCES` (`docker compose exec worker printenv FLOWKEY_AUDIO_SOURCES`; the fake one only counts with
-  `FLOWKEY_SOURCE=fake`). A step that fails, wherever (finding the batch, a source, storing, the database going away),
-  leaves the lookup `idle` and the error in the worker's log; the next read queues it again. Stuck with no message in `messenger_messages` (`select queue_name,
+  `queued` or `running`: a step is on its way; `waiting`: a source is busy or down, below). How far: `select status,
+  key_origin, count(*) from audio_features group by 1, 2` (a not found row's origin names the sources that said no;
+  `none`: no enabled source could take it). Which sources it asks: `FLOWKEY_AUDIO_SOURCES` (`docker compose exec worker
+  printenv FLOWKEY_AUDIO_SOURCES`; the fake one only counts with `FLOWKEY_SOURCE=fake`). A step that fails, wherever
+  (finding the batch, a source, storing, the database going away), leaves the lookup `idle` and the error in the
+  worker's log; the next read queues it again. Stuck with no message in `messenger_messages` (`select queue_name,
   available_at, delivered_at from messenger_messages`; only after a lost row): `update audio_lookup set state = 'idle',
   resumes_at = null, wait_reason = null`, then a "Refresh" queues it anew.
 - **A lookup that waits** (`waiting`) goes on by itself at `resumes_at`: a source was busy (`wait_reason` `source_busy`:
@@ -225,25 +226,36 @@ sequenceDiagram
   COMMIT;
   ```
 
-  Moving only the message makes its step early: it ends quietly (`audio_lookup.early_step`) and nothing goes on. Waiting
-  again and again at the same `recording`: Deezer or the analyser refuses that one track every time (`why`) and it holds
-  up the ones after it.
+  Moving only the message makes its step early: it ends quietly (`audio_lookup.early_step`) and nothing goes on.
+- **One track holds up the lookup**: `deezer_preview.stopped` names the same `recording` after every wait, and the ones
+  after it are never looked up. When `why` is a timeout of the analyser, restart that first (`docker compose restart
+  analyser`; on the server `docker restart` with the name `docker ps` gives it): it handles one request at a time, so it
+  can still be stuck on an earlier one, and docker does not restart an unhealthy container by itself. If it still stops
+  there, give up on that track by hand, with its id from the log line:
+
+  ```sql
+  INSERT INTO audio_features (recording_id, status, key_origin, bpm_origin, fetched_at)
+  VALUES ('<recording>', 'not_found', 'deezer_preview/essentia-1', 'deezer_preview/essentia-1', now());
+  ```
+
+  The lookup goes on without it at its next step (or now, with the block above). Deleting the row has it asked again.
 - **The Deezer preview source** (`deezer_preview`, on `main`) logs one line per recording: `deezer_preview.analysed`
-  (`recording`, `isrc`, `deezer_track`, `analysis`, `key`, `bpm`; the step's `ms` in `audio_lookup.step`, the
-  analysis's in the analyser's line) or `deezer_preview.not_found` with `why`: `no preview on Deezer` (Deezer does not
-  know the ISRC, or has no preview for it, or the ISRC is not one: 12 letters and digits), `Deezer refused the preview` (a 4xx other than 429 on the preview's link:
-  this track only), `the analyser cannot analyse the preview` (its 422) or `the analyser found neither key nor BPM`
-  (silence and noise: a BPM outside 40–250 counts as none). `analysis` is the id the analyser's own line carries as
-  `request_id`: grep for it to join the two. A Deezer refusal (429, HTTP 200 with an error object other than "no
-  data", 5xx, an answer without a track, and the preview's 4xx above) is logged whole as `deezer.refused` (warning:
-  `url`, `status`, `headers`, `body`, audio left out); all but the preview's 4xx are `DeezerUnavailable`, as is no answer
-  at all (a timeout, without that line). An analyser that does not answer as agreed is `AnalyserDown`, whose message
-  names the analysis id. Either stops the batch (`deezer_preview.stopped`, with that message as `why`) and makes the
-  lookup wait. **The analyser** logs one JSON line per
-  analysis to its stderr: `analyser.analysed` (`request_id`, `ms`, `key`, `bpm`) or `analyser.refused` (`status` 422,
-  `error`: unreadable audio, samples that are no numbers, more than 5 MB, or `analysis failed` with Essentia's
-  exception). It answers one request at a time and drops a connection silent for 60 s. `make analyser-logs` follows it locally, `compose-deploy logs
-  flowkey main analyser` on the server; `docker compose ps analyser` shows its health (`GET /health`).
+  (`recording`, `isrc`, `deezer_track`, `analysis`, `key`, `bpm`; the step's `ms` in `audio_lookup.step`, the analysis's
+  in the analyser's line) or `deezer_preview.not_found` with `why`: `no preview on Deezer` (Deezer does not know the
+  ISRC, or has no preview for it, or the ISRC is not one: 12 letters and digits, separators left out), `Deezer refused
+  the preview` (a 4xx other than 429 on the preview's link: this track only), `the analyser cannot analyse the preview`
+  (its 422) or `the analyser found neither key nor BPM` (silence and noise: a BPM outside 40–250 counts as none).
+  `analysis` is the id the analyser's own line carries as `request_id`: grep for it to join the two. A Deezer refusal
+  (429, HTTP 200 with an error object other than "no data", 5xx, an answer without a track, and the preview's 4xx above)
+  is logged whole as `deezer.refused` (warning: `url`, `status`, `headers`, `body`, audio left out); all but the
+  preview's 4xx are `DeezerUnavailable`, as is no answer at all (a timeout, without that line). An analyser that does
+  not answer as agreed is `AnalyserDown`, whose message names the analysis id. Either stops the batch
+  (`deezer_preview.stopped`, with that message as `why`) and makes the lookup wait. **The analyser** logs one JSON line
+  per analysis to its stderr: `analyser.analysed` (`request_id`, `ms`, `key`, `bpm`) or `analyser.refused` (`status`
+  422, `error`: unreadable audio, samples that are no numbers, more than 5 MB, or `analysis failed` with Essentia's
+  exception). It answers one request at a time and drops a connection silent for 60 s. `make analyser-logs` follows it
+  locally, `compose-deploy logs flowkey main analyser` on the server; `docker compose ps analyser` shows its health
+  (`GET /health`).
 - **One recording by hand**: `make analyse ISRC=<isrc>` runs the recording of the library with that ISRC through
   `deezer_preview` (`flowkey:audio:analyse` in php, with `FLOWKEY_AUDIO_SOURCES=deezer_preview`): the source's log
   lines on stderr, the answer on the console (or that a source cannot answer now, and until when), nothing stored, so

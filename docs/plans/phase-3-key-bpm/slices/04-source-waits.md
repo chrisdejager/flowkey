@@ -45,7 +45,8 @@ In reading order: domain, port, sources, application, UI, tests.
 - **Every refusal waits, not only the four named ones**: also another error object, a 403 or 404 of the API itself or
   an answer that is no JSON, as they were refusals in slice 2 already. Marking not found for them could mark her whole
   library when Deezer blocks the server (door 13).
-- **A code that is no ISRC is not asked** (`DeezerApi::byIsrc`: 12 letters and digits). Checked by hand on Deezer:
+- **A code that is no ISRC is not asked** (`DeezerApi::byIsrc`: 12 letters and digits, separators and blanks left out
+  first). Checked by hand on Deezer:
   unknown or oddly written codes are "no data" (800), but a blank in the URL is a 403 page and a slash a 404 page. With
   the wait, one such track would be asked again every minute for ever and hold up all others.
 - **At most a week** for a `Retry-After`: a longer one, or a nonsense number, is cut to that, as nothing else ends a wait.
@@ -70,3 +71,23 @@ In reading order: domain, port, sources, application, UI, tests.
   `TEST_TOKEN=1`, `doctrine.yaml` turns that into the database `flowkey_test1`, which nothing creates, so every
   database test fails and "kills" any mutant it covers. This slice's logic files were therefore checked with the
   coverage of the unit tests alone: every covered mutant killed.
+
+## Review
+
+Verdict: approve with minor findings. All fixed, the first one test first:
+
+1. **A valid ISRC written with separators or blanks** (`GB-DUW-00-00059`, a trailing blank) was not asked and so stored
+   as not found for good. `DeezerApi::byIsrc` now leaves out everything that is no letter or digit, and only then
+   requires 12 characters (`DeezerApiTest`).
+2. **No way out when one track holds up the lookup**: `docs/debugging.md`, *One track holds up the lookup*: restart the
+   analyser first when it timed out (one request at a time; docker does not restart an unhealthy container by itself),
+   else store that recording as not found by hand. The SQL was run once on the test database.
+3. Lines past the width around them, in `MessengerCommandBus` and `docs/debugging.md`.
+
+Left open:
+
+- **For Chris: a track that is refused every time stalls the lookup**, accepted for now (*Known limits*). The reviewer's
+  alternative: remember the recording the lookup stopped at and put it last in the next batch, which changes door 13.
+- **Known gap: a redelivered step can start a second chain of steps.** Harmless: both do the same work and end together.
+- **For slice 6**: `waiting` with a `resumes_at` in the past can last for minutes, while a library read goes first in the
+  worker, so the header must not say "goes on at" a moment that has passed.

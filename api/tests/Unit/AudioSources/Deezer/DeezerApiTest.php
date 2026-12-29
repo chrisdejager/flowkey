@@ -53,6 +53,29 @@ final class DeezerApiTest extends TestCase
     }
 
     /** @return iterable<string, array{string}> */
+    public static function isrcsWrittenOtherwise(): iterable
+    {
+        yield 'with hyphens' => ['GB-DUW-00-00059'];
+        yield 'padded' => [' gbduw0000059 '];
+        yield 'in groups' => ['GB DUW 00 00059'];
+    }
+
+    #[Test]
+    #[DataProvider('isrcsWrittenOtherwise')]
+    public function an_isrc_with_separators_or_blanks_is_asked_without_them(string $isrc): void
+    {
+        $urls = [];
+        $api = self::api(static function (string $method, string $url) use (&$urls): MockResponse {
+            $urls[] = $url;
+
+            return self::json(['id' => 3135556, 'preview' => self::PREVIEW]);
+        });
+
+        self::assertNotNull($api->byIsrc($isrc));
+        self::assertSame(['https://api.deezer.com/track/isrc:GBDUW0000059'], $urls);
+    }
+
+    /** @return iterable<string, array{string}> */
     public static function noIsrcs(): iterable
     {
         yield 'blank (Deezer answers 403)' => ['  '];
