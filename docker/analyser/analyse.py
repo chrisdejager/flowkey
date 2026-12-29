@@ -1,8 +1,9 @@
 """Flowkey's analyser: the key and BPM of a short audio file, nothing stored.
 
 POST /analyse with the audio's bytes as the body (a Deezer preview: a 30-second MP3) answers 200 with
-{"key": "8A", "bpm": 120.2} (either may be null), or 422 when the bytes are no audio it can read. GET /health answers
-200. The audio is decoded from memory (soundfile on BytesIO, libsndfile reads MP3), never written to disk: no audio is
+{"key": "8A", "bpm": 120.2} (either may be null), or 422 when it cannot analyse them: no audio it can read, or an
+analysis that fails. Flowkey counts 422 as not found; a fault in the method that answers 422 for good previews is
+undone by a new origin version (docs/architecture.md, door 11). GET /health answers 200. The audio is decoded from memory (soundfile on BytesIO, libsndfile reads MP3), never written to disk: no audio is
 ever stored (docs/architecture.md, one-way door 12). The method is fixed: a change to it is a new origin version in
 DeezerPreviewSource (deezer_preview/essentia-1), so earlier values can be selected and analysed again (door 11).
 One log line per request to stderr, with the caller's X-Request-Id.
@@ -21,8 +22,12 @@ import soundfile
 
 # What the analysis expects: Essentia's rhythm and key extractors are tuned for 44.1 kHz.
 SAMPLE_RATE = 44100
-# A preview is about 1 MB; anything far beyond that is no preview.
-MAX_BYTES = 20 * 1024 * 1024
+# A preview is about 0.5 MB. 5 MB of MP3 decode to about 110 MB of samples, which fits the container's memory limit
+# (compose.deploy.yml) with Essentia's own buffers; 20 MB did not.
+MAX_BYTES = 5 * 1024 * 1024
+# A tempo outside this range is no tempo of a track but what the rhythm extractor makes of silence or noise (738 BPM
+# for a second of silence): no BPM.
+BPM_RANGE = (40.0, 250.0)
 
 PITCH_CLASSES = {"C": 0, "C#": 1, "Db": 1, "D": 2, "D#": 3, "Eb": 3, "E": 4, "F": 5, "F#": 6, "Gb": 6, "G": 7,
                  "G#": 8, "Ab": 8, "A": 9, "A#": 10, "Bb": 10, "B": 11}
@@ -57,6 +62,9 @@ def decode(audio: bytes) -> np.ndarray:
         raise Unreadable(str(error)) from error
     if len(samples) == 0:
         raise Unreadable("no samples")
+    if not np.isfinite(samples).all():
+        # Essentia loops for ever on NaN.
+        raise Unreadable("samples that are no numbers")
     mono = np.ascontiguousarray(samples.mean(axis=1), dtype=np.float32)
     if rate != SAMPLE_RATE:
         mono = es.Resample(inputSampleRate=float(rate), outputSampleRate=float(SAMPLE_RATE))(mono)
@@ -76,12 +84,15 @@ def analyse(audio: bytes) -> dict:
     key, scale, strength = key_extractor(mono)
     return {
         "key": camelot(key, scale) if strength > 0 else None,
-        "bpm": round(bpm, 1) if bpm > 0 else None,
+        "bpm": round(bpm, 1) if BPM_RANGE[0] <= bpm <= BPM_RANGE[1] else None,
     }
 
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "flowkey-analyser"
+    # Seconds a connection may stay silent: one that stops sending half-way cannot hold the one-request-at-a-time
+    # server for good.
+    timeout = 60
 
     def do_GET(self):
         if self.path == "/health":
@@ -96,12 +107,23 @@ class Handler(BaseHTTPRequestHandler):
         started = time.monotonic()
         length = int(self.headers.get("Content-Length") or 0)
         if length <= 0 or length > MAX_BYTES:
+            self.discard(length)
             self.answer(422, {"error": f"expected 1 to {MAX_BYTES} bytes of audio, got {length}"}, started)
             return
         try:
             self.answer(200, analyse(self.rfile.read(length)), started)
         except Unreadable as error:
             self.answer(422, {"error": f"unreadable audio: {error}"}, started)
+        except Exception as error:  # noqa: BLE001 - any failure of the analysis is this audio's, not the server's
+            self.answer(422, {"error": f"analysis failed: {type(error).__name__}: {error}"}, started)
+
+    def discard(self, length: int):
+        """Reads a body that is too large and keeps none of it, so the caller gets the 422 instead of a closed socket."""
+        while length > 0:
+            chunk = self.rfile.read(min(length, 64 * 1024))
+            if not chunk:
+                return
+            length -= len(chunk)
 
     def answer(self, status: int, body: dict, started: float | None = None):
         payload = json.dumps(body).encode()

@@ -15,26 +15,25 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 final class AnalyserClientTest extends TestCase
 {
     #[Test]
-    public function the_audio_goes_to_the_analyser_with_an_id_of_its_own_and_comes_back_as_key_and_bpm(): void
+    public function the_audio_goes_to_the_analyser_with_the_analysis_id_and_comes_back_as_key_and_bpm(): void
     {
         $requests = [];
         $client = self::client(static function (string $method, string $url, array $options) use (&$requests): MockResponse {
             $headers = $options['headers'] ?? [];
             self::assertIsArray($headers);
             $ids = array_filter($headers, static fn (mixed $header): bool => \is_string($header) && str_starts_with($header, 'X-Request-Id: '));
-            $requests[] = [$method, $url, $options['body'] ?? null, \is_string($id = reset($ids)) ? $id : ''];
+            $requests[] = [$method, $url, $options['body'] ?? null, \is_string($id = reset($ids)) ? $id : '', $options['timeout'] ?? null];
 
             return new MockResponse('{"key": "8A", "bpm": 120.4}');
         });
 
-        $features = $client->analyse('the preview bytes');
+        $features = $client->analyse('the preview bytes', 'analysis-1');
 
         self::assertSame('8A', $features?->key?->toString());
         self::assertSame(120.4, $features->bpm?->value);
         self::assertCount(1, $requests);
-        [$method, $url, $body, $requestId] = $requests[0];
-        self::assertSame(['POST', 'http://analyser:8000/analyse', 'the preview bytes'], [$method, $url, $body]);
-        self::assertMatchesRegularExpression('/^X-Request-Id: [0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}$/', $requestId, 'its log line can be found by it');
+        self::assertSame([['POST', 'http://analyser:8000/analyse', 'the preview bytes', 'X-Request-Id: analysis-1', 30.0]], $requests,
+            'the analyser logs the id; an analyser that hangs fails after 30 s');
     }
 
     #[Test]
@@ -42,8 +41,8 @@ final class AnalyserClientTest extends TestCase
     {
         $client = self::client([new MockResponse('{"key": null, "bpm": 98}'), new MockResponse('{"key": "11B", "bpm": null}')]);
 
-        $bpmOnly = $client->analyse('a');
-        $keyOnly = $client->analyse('b');
+        $bpmOnly = $client->analyse('a', 'analysis-1');
+        $keyOnly = $client->analyse('b', 'analysis-1');
 
         self::assertNull($bpmOnly?->key);
         self::assertSame(98.0, $bpmOnly?->bpm?->value);
@@ -56,7 +55,7 @@ final class AnalyserClientTest extends TestCase
     {
         $client = self::client([new MockResponse('{"error": "unreadable audio"}', ['http_code' => 422])]);
 
-        self::assertNull($client->analyse('garbage'));
+        self::assertNull($client->analyse('garbage', 'analysis-1'));
     }
 
     /** @return iterable<string, array{MockResponse}> */
@@ -84,7 +83,7 @@ final class AnalyserClientTest extends TestCase
         $client = self::client([$response]);
 
         $this->expectException(AnalyserDown::class);
-        $client->analyse('the preview bytes');
+        $client->analyse('the preview bytes', 'analysis-1');
     }
 
     /** @param callable|list<MockResponse> $responses */

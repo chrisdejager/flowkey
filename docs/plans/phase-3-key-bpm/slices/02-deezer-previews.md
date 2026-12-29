@@ -39,22 +39,23 @@ In reading order: domain, application, infrastructure, UI, tests.
    (Essentia's algorithms are not thread-safe); `POST /analyse` decodes the body in memory (`soundfile`, after the ID3
    tag), mono, resampled to 44.1 kHz when it is not, `RhythmExtractor2013(method="degara")`,
    `KeyExtractor(profileType="edma")`, Camelot; answers `{"key": "8A", "bpm": 120.2}` (either may be null), 422 for
-   bytes it cannot read or more than 20 MB; `GET /health`. One JSON line per analysis to stderr with the caller's
+   bytes it cannot read or cannot analyse, or more than 5 MB (after review); a BPM outside 40–250 is none; `GET /health`. One JSON line per analysis to stderr with the caller's
    `X-Request-Id`. `Dockerfile`: `python:3.13-slim`, `requirements.txt` with every package pinned (installed with
    `--no-deps`), a non-root user, a healthcheck; the optional build secret `ca-certificates` for pip behind a proxy.
-4. **The analyser's client** (`AnalyserClientTest`). `AudioSources\Analyser\AnalyserClient::analyse(string): ?AudioFeatures`:
-   `POST {ANALYSER_URL}/analyse` with a new UUIDv7 per analysis as `X-Request-Id`; 422 is null; any other status, no
+4. **The analyser's client** (`AnalyserClientTest`). `AudioSources\Analyser\AnalyserClient::analyse(string, string): ?AudioFeatures`:
+   `POST {ANALYSER_URL}/analyse` with the caller's analysis id as `X-Request-Id` (after review); 422 is null; any other status, no
    answer, or an answer not as agreed (not JSON, no `key`/`bpm`, a key that is no Camelot code, a BPM of 0) is
    `AnalyserDown`, whose message names the analysis id.
 5. **Deezer** (`DeezerApiTest`). `AudioSources\Deezer\DeezerApi`: `byIsrc` (`GET https://api.deezer.com/track/isrc:{ISRC}`,
    in capitals) returns a `DeezerTrack` (id, preview URL), null for Deezer's "no data" (error code 800) or a track
    without a preview; `preview` returns the MP3's bytes. Every call is paced (`CallPacer`, `DEEZER_CALL_INTERVAL_MS`,
    200 in `api/.env`: two calls per track, 200 ms apart). Anything but a usable answer (429, another error object such
-   as code 4, 5xx, not JSON, a track without an id, a refused preview) is logged whole (`deezer.refused`: URL, status,
-   headers, body) and thrown as `DeezerUnavailable`; no answer at all (a timeout) is `DeezerUnavailable` too.
+   as code 4, 5xx, not JSON, a track without an id) is logged whole (`deezer.refused`: URL, status, headers, body) and
+   thrown as `DeezerUnavailable`; no answer at all (a timeout) is `DeezerUnavailable` too. A preview refused with a 4xx
+   other than 429 is no preview (after review).
 6. **The source** (`DeezerPreviewSourceTest`). `AudioSources\DeezerPreviewSource` (`deezer_preview/essentia-1`, needs
    an ISRC, batches of 20): per recording, one at a time, the track by ISRC, its preview, the analyser. Not found: no
-   preview on Deezer, the analyser cannot read it (422), or it found neither key nor BPM. One log line per recording
+   preview on Deezer, Deezer refused the preview, the analyser cannot analyse it (422), or it found neither key nor BPM. One log line per recording
    (`deezer_preview.analysed` with key and BPM, or `deezer_preview.not_found` with `why`). The preview's bytes
    exist only inside one private call. `DeezerUnavailable` and `AnalyserDown` go on up and fail the step, which leaves
    the lookup idle (slice 1), so nothing is marked not found for them (door 13).
@@ -98,8 +99,8 @@ In reading order: domain, application, infrastructure, UI, tests.
 - **One log line per recording** (`deezer_preview.analysed` / `.not_found`) at info: grep an ISRC to see why a track
   has no key or BPM, and `flowkey:audio:analyse` shows its steps on stderr through the same lines. About 10,000 lines
   over her first lookup, then only her new tracks.
-- **A new request id per analysis**: a lookup runs in the worker, outside any request, so there is no request id to
-  pass on; `deezer_preview.analysed` does not carry it, but an `AnalyserDown` message does.
+- **An id per analysis** (a UUIDv7 the source makes): a lookup runs in the worker, outside any request, so there is no
+  request id to pass on; the source's line logs it as `analysis`, the analyser's as `request_id` (after review).
 - **The analyser's filesystem is read-only** in both compose files, so door 12 is enforced by the container, not only
   by its code.
 - **`requirements.txt` pins every Python package**, Essentia's and soundfile's dependencies too, installed with
@@ -112,7 +113,7 @@ In reading order: domain, application, infrastructure, UI, tests.
   untouched; its generator sits next to it.
 - **`AnalyserClient::analyse` returns `?AudioFeatures`**, not a separate `Analysis`: the same two nullable values with
   the same meaning already exist in the port; and it takes no `RequestIdHolder` (none exists, and no analysis runs in a
-  request: a new id per analysis instead).
+  request: the source passes an id per analysis instead).
 - **`DeezerTrack` holds the id and the preview URL only**: artists and duration are for the match rule of slice 5,
   which adds them with `search`. `DeezerApi` takes no clock yet: the retry moment is slice 4's.
 - **`AnalyseCommand` sits in `Library\Infrastructure\Console`**, with Library's five other console commands, not in
@@ -135,6 +136,37 @@ In reading order: domain, application, infrastructure, UI, tests.
   `internal` network for it is left out, as compose-deploy's rules for networks are not known here.
 - `mem_limit: 384m`: the analyser took about 145 MB after the 89 previews.
 - Deezer's "no data" is error code 800 (seen in the spike); every other error object is a refusal.
+
+## Review
+
+Verdict: approve with minor findings. All fixed, test first, in one commit:
+
+1. **One bad track stopped the lookup for everyone** (major). A preview refused with a 4xx other than 429 (a CDN 403 or
+   404 for one track) was `DeezerUnavailable`, and as `missing()` keeps its order the same batch failed at every read.
+   It is now no preview, still logged whole: the recording is not found (`Deezer refused the preview`). In the analyser
+   any exception of the analysis closed the socket (`AnalyserDown`, the same stall); it is now caught per request,
+   logged with the request id and answered 422 (not found; Gate 3 decision 4 accepts that through the origin version).
+   `AnalyserTest` shows it with a WAV at 100 Hz, which Essentia cannot resample.
+2. **Silence gave 738.3 BPM**, stored as found: a BPM outside 40–250 is now none, so silence is not found (slice 1's
+   rule for a found answer with neither value). `AnalyserTest`: a second of silence has neither.
+3. **The analyser's limits**: at most 5 MB (20 MB decoded to about 440 MB and would be killed under 384 MB; a larger
+   body is read and dropped in chunks, so the caller gets the 422 instead of a closed socket), and a connection silent
+   for 60 s is dropped (`Handler.timeout`). Found while testing: **Essentia loops for ever on NaN samples**, which
+   would hold the one-request-at-a-time analyser for good; samples that are no numbers are now unreadable (422).
+   `AnalyserTest` covers both.
+4. **Door 12 by construction**: the preview's response is buffered in `php://memory` (HttpClient's `php://temp`
+   spills to a file above 2 MB; `DeezerApiTest` checks the buffer); `deezer.refused` leaves out a body of type
+   `audio/*`.
+5. `AnalyserClientTest` asserts the 30 s timeout.
+6. **Joinable logs**: `DeezerPreviewSource` makes the analysis id and passes it to `AnalyserClient::analyse`;
+   `deezer_preview.analysed` and `.not_found` log it as `analysis`.
+7. **The analyser's own logic** in `AnalyserTest`: a 48 kHz WAV built in the test (the resample path) is `8A` at 120
+   BPM, and an ID3v2.4 tag with its footer flag in front of the MP3 is skipped.
+8. `docs/deploy.md`, *Key and BPM on `main`*: what turning the source on before slices 4 and 5 means, and how to clear
+   those not-found rows by origin.
+
+Left open: nothing from the review. Still open for Chris, as before: where compose-deploy takes
+`COMPOSE_PROFILES=analysis` for `main` alone.
 
 ## Proof
 

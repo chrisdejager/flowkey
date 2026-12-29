@@ -14,9 +14,10 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  * Deezer's public API, without a key: a track by its ISRC, and the bytes of its 30-second preview, kept in memory only
  * (one-way door 12). Every call waits for the interval since the one before (CallPacer, DEEZER_CALL_INTERVAL_MS: 200,
  * half of Deezer's about 50 requests per 5 seconds; Chris, 2026-12-29: do not hammer their servers), so a track takes
- * two calls 200 ms apart. Anything but a usable answer is DeezerUnavailable, and a refusal is logged whole
- * (`deezer.refused`: URL, status, headers and body), to see exactly what Deezer sends when it blocks. Nothing outside
- * App\AudioSources\Deezer knows a Deezer URL or JSON shape.
+ * two calls 200 ms apart. Anything but a usable answer is DeezerUnavailable, but for a preview refused with a 4xx
+ * other than 429: that is this track's preview (gone, or its link refused), not Deezer being down, so it is no
+ * preview. Every refusal is logged whole (`deezer.refused`: URL, status, headers and body, audio left out), to see
+ * exactly what Deezer sends when it blocks. Nothing outside App\AudioSources\Deezer knows a Deezer URL or JSON shape.
  */
 final readonly class DeezerApi
 {
@@ -37,8 +38,8 @@ final readonly class DeezerApi
     public function byIsrc(string $isrc): ?DeezerTrack
     {
         $url = self::BASE.'track/isrc:'.rawurlencode(strtoupper($isrc));
-        [$response, $body] = $this->get($url);
-        $track = json_decode($body, true);
+        [$response, $body] = $this->answer($url);
+        $track = 200 === $response->getStatusCode() ? json_decode($body, true) : null;
         if (!\is_array($track)) {
             throw $this->refused($url, $response, $body);
         }
@@ -54,28 +55,40 @@ final readonly class DeezerApi
     }
 
     /**
-     * The preview's MP3, as bytes: for the analyser, never written anywhere.
+     * The preview's MP3, as bytes: for the analyser, never written anywhere. The response is buffered in memory, not
+     * in HttpClient's php://temp, which spills to a file above 2 MB (one-way door 12). Null when Deezer refuses this
+     * track's preview (a 4xx other than 429).
      *
      * @throws DeezerUnavailable
      */
-    public function preview(DeezerTrack $track): string
+    public function preview(DeezerTrack $track): ?string
     {
-        return $this->get($track->preview)[1];
+        $memory = fopen('php://memory', 'w+');
+        \assert(false !== $memory);
+        [$response, $body] = $this->answer($track->preview, ['buffer' => $memory]);
+        $status = $response->getStatusCode();
+        if (200 === $status) {
+            return $body;
+        }
+        $refusal = $this->refused($track->preview, $response, $body);
+
+        return $status >= 400 && $status < 500 && 429 !== $status ? null : throw $refusal;
     }
 
     /**
-     * @return array{ResponseInterface, string} an answer with status 200, and its body
+     * @param array<string, mixed> $options
      *
-     * @throws DeezerUnavailable
+     * @return array{ResponseInterface, string} whatever Deezer answered, and its body
+     *
+     * @throws DeezerUnavailable when it does not answer
      */
-    private function get(string $url): array
+    private function answer(string $url, array $options = []): array
     {
         $this->pacer->pace();
         try {
-            $response = $this->http->request('GET', $url, ['timeout' => self::TIMEOUT_SECONDS]);
-            $body = $response->getContent(false);
+            $response = $this->http->request('GET', $url, ['timeout' => self::TIMEOUT_SECONDS] + $options);
 
-            return 200 === $response->getStatusCode() ? [$response, $body] : throw $this->refused($url, $response, $body);
+            return [$response, $response->getContent(false)];
         } catch (ExceptionInterface $failed) {
             throw new DeezerUnavailable(\sprintf('Deezer did not answer %s: %s', $url, $failed->getMessage()), previous: $failed);
         }
@@ -83,7 +96,9 @@ final readonly class DeezerApi
 
     private function refused(string $url, ResponseInterface $response, string $body): DeezerUnavailable
     {
-        $this->logger->warning('deezer.refused', ['url' => $url, 'status' => $response->getStatusCode(), 'headers' => $response->getHeaders(false), 'body' => $body]);
+        $type = $response->getHeaders(false)['content-type'][0] ?? '';
+        $this->logger->warning('deezer.refused', ['url' => $url, 'status' => $response->getStatusCode(), 'headers' => $response->getHeaders(false),
+            'body' => str_starts_with($type, 'audio/') ? \sprintf('(%s, %d bytes, left out)', $type, \strlen($body)) : $body]);
 
         return new DeezerUnavailable(\sprintf('Deezer refused %s with %d.', $url, $response->getStatusCode()));
     }

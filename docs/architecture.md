@@ -169,8 +169,10 @@ flowchart LR
   steps in the foreground after the read, so the demo opens with key and BPM. The real source, `deezer_preview`, takes
   the recordings with an ISRC, one at a time: Deezer's track by ISRC and then its 30-second preview (two calls 200 ms
   apart, half of Deezer's limit), whose bytes go straight to the analyser (`POST /analyse`) and come back as a key and a
-  BPM; the bytes are dropped at once (door 12). No preview on Deezer, a preview the analyser cannot read (422) or finds
-  nothing in: not found. A Deezer that refuses or does not answer, or an analyser that is down, fails the step, so
+  BPM; the bytes are dropped at once (door 12). No preview on Deezer, a preview Deezer refuses for this track (a 4xx
+  other than 429), one the analyser cannot analyse (422: unreadable, or the analysis failed) or finds nothing in (a BPM
+  outside 40–250 counts as none): not found. A Deezer that refuses otherwise (429, an error object, 5xx) or does not
+  answer, or an analyser that is down, fails the step, so
   nothing is marked not found for it (door 13), and the next read queues the lookup again.
 - Login: every `/api` route but `/api/auth/*` needs a session (Symfony Security, one firewall, remember-me for a
   year; both cookies `Secure` when `FLOWKEY_COOKIE_SECURE` is true, on `main` and the demo). On `main`, "Log in with Spotify" goes
@@ -881,10 +883,11 @@ sequenceDiagram
   key/BPM lookup logs `audio_lookup.step` (`batch`, `found`, `not_found`, `ms`), its end `audio_lookup.done`, and a
   step that came while it was idle `audio_lookup.left_over_step`; `select state, updated_at from audio_lookup` shows
   where it is. `deezer_preview` logs one line per recording: `deezer_preview.analysed` (recording, ISRC,
-  `deezer_track`, key, BPM) or `deezer_preview.not_found` (`why`: no preview on Deezer, the analyser cannot read
-  it, or found neither key nor BPM); a Deezer refusal is logged whole as `deezer.refused` (warning: URL, status, headers,
-  body). The analyser logs one JSON line per analysis to its stderr (`analyser.analysed` or `analyser.refused`, with
-  the `X-Request-Id` Flowkey sends, a new id per analysis, `ms`, key and BPM or the error); `make analyser-logs`
+  `deezer_track`, `analysis`, key, BPM) or `deezer_preview.not_found` (`why`: no preview on Deezer, Deezer refused
+  the preview, the analyser cannot analyse it, or found neither key nor BPM); a Deezer refusal is logged whole as
+  `deezer.refused` (warning: URL, status, headers, body; audio left out). The analyser logs one JSON line per analysis
+  to its stderr (`analyser.analysed` or `analyser.refused`, with the `X-Request-Id` Flowkey sends, the `analysis` id
+  of the source's line, `ms`, key and BPM or the error); `make analyser-logs`
   follows it. `make analyse ISRC=…` runs one recording of the library through `deezer_preview` and prints the answer
   without storing it; `select key_origin, count(*) from audio_features group by 1` shows how far the lookup got.
 - The fake adapters log every call at `info` (`fake_source.insert`, `fake_player.play`), so a session shows what

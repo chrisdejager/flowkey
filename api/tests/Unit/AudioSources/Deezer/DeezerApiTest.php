@@ -66,6 +66,9 @@ final class DeezerApiTest extends TestCase
         $api = self::api(static function (string $method, string $url, array $options) use (&$urls): MockResponse {
             $urls[] = $method.' '.$url;
             self::assertSame(10.0, $options['timeout'] ?? null);
+            $buffer = $options['buffer'] ?? null;
+            self::assertIsResource($buffer, 'the preview is buffered in memory, never in a file (door 12)');
+            self::assertSame('php://memory', stream_get_meta_data($buffer)['uri'] ?? null);
 
             return new MockResponse("ID3\x04mp3 bytes", ['response_headers' => ['content-type' => 'audio/mpeg']]);
         });
@@ -123,20 +126,54 @@ final class DeezerApiTest extends TestCase
         self::assertSame('{}', $log->getRecords()[0]->context['body']);
     }
 
+    /** @return iterable<string, array{int}> */
+    public static function previewsRefusedForThisTrack(): iterable
+    {
+        yield 'forbidden' => [403];
+        yield 'not found' => [404];
+        yield 'gone' => [410];
+    }
+
     #[Test]
-    public function a_preview_that_cannot_be_fetched_makes_deezer_unavailable(): void
+    #[DataProvider('previewsRefusedForThisTrack')]
+    public function a_preview_refused_for_this_track_is_no_preview_and_logged_whole(int $status): void
     {
         $log = new TestHandler();
-        $api = self::api([new MockResponse('<Error>AccessDenied</Error>', ['http_code' => 403])], log: $log);
+        $api = self::api([new MockResponse('<Error>AccessDenied</Error>', ['http_code' => $status])], log: $log);
 
-        try {
-            $api->preview(new DeezerTrack(1, self::PREVIEW));
-            self::fail('the preview was refused');
-        } catch (DeezerUnavailable) {
-        }
+        self::assertNull($api->preview(new DeezerTrack(1, self::PREVIEW)), 'one track\'s preview, not Deezer being down');
 
-        self::assertSame(self::PREVIEW, $log->getRecords()[0]->context['url']);
-        self::assertSame('<Error>AccessDenied</Error>', $log->getRecords()[0]->context['body']);
+        $record = $log->getRecords()[0];
+        self::assertSame(['deezer.refused', self::PREVIEW, $status, '<Error>AccessDenied</Error>'],
+            [$record->message, $record->context['url'], $record->context['status'], $record->context['body']]);
+    }
+
+    /** @return iterable<string, array{int}> */
+    public static function previewsRefusedForNow(): iterable
+    {
+        yield 'too many requests' => [429];
+        yield 'a server error' => [503];
+    }
+
+    #[Test]
+    #[DataProvider('previewsRefusedForNow')]
+    public function a_preview_refused_for_now_makes_deezer_unavailable(int $status): void
+    {
+        $api = self::api([new MockResponse('busy', ['http_code' => $status])]);
+
+        $this->expectException(DeezerUnavailable::class);
+        $api->preview(new DeezerTrack(1, self::PREVIEW));
+    }
+
+    #[Test]
+    public function audio_in_a_refusal_is_left_out_of_its_log_line(): void
+    {
+        $log = new TestHandler();
+        $api = self::api([new MockResponse('mp3 bytes', ['http_code' => 404, 'response_headers' => ['content-type' => 'audio/mpeg']])], log: $log);
+
+        $api->preview(new DeezerTrack(1, self::PREVIEW));
+
+        self::assertSame('(audio/mpeg, 9 bytes, left out)', $log->getRecords()[0]->context['body']);
     }
 
     #[Test]

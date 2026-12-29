@@ -12,15 +12,17 @@ use App\AudioSources\Deezer\DeezerUnavailable;
 use App\Library\Application\Port\AudioFeatures;
 use App\Library\Application\Port\RecordingLookup;
 use Psr\Log\LoggerInterface;
+use Symfony\Component\Uid\Uuid;
 
 /**
  * The main key/BPM source (FLOWKEY_AUDIO_SOURCES=deezer_preview; Chris, 2026-12-29, at his own risk under Deezer's
  * terms): a recording's 30-second preview, found on Deezer by its ISRC, analysed by the analyser container (Essentia).
  * One recording at a time, as Deezer has no batch lookup. The preview's bytes live only inside analysed() and are
- * dropped when it returns: no audio is ever stored (one-way door 12). A recording Deezer has no preview for, or whose
- * preview the analyser cannot read or finds nothing in, is not found; a Deezer or analyser that is unavailable fails
- * the lookup (DeezerUnavailable, AnalyserDown), so nothing is marked not found for it (door 13). One log line per
- * recording, to see why a track has no key and BPM.
+ * dropped when it returns: no audio is ever stored (one-way door 12). A recording Deezer has no preview for (or
+ * refuses its preview), or whose preview the analyser cannot analyse or finds nothing in, is not found; a Deezer or
+ * analyser that is unavailable fails the lookup (DeezerUnavailable, AnalyserDown), so nothing is marked not found for
+ * it (door 13). One log line per recording, to see why a track has no key and BPM, with the analysis's id that the
+ * analyser's own line carries.
  */
 final readonly class DeezerPreviewSource implements AudioSource
 {
@@ -67,31 +69,42 @@ final readonly class DeezerPreviewSource implements AudioSource
     {
         $track = null === $recording->isrc ? null : $this->deezer->byIsrc($recording->isrc);
         if (null === $track) {
-            return $this->notFound($recording, null, 'no preview on Deezer');
+            return $this->notFound($recording, null, null, 'no preview on Deezer');
         }
-        $features = $this->analysed($track);
+        $analysis = Uuid::v7()->toRfc4122();
+        $features = $this->analysed($track, $analysis);
+        if (false === $features) {
+            return $this->notFound($recording, $track, null, 'Deezer refused the preview');
+        }
         if (null === $features) {
-            return $this->notFound($recording, $track, 'the analyser cannot read the preview');
+            return $this->notFound($recording, $track, $analysis, 'the analyser cannot analyse the preview');
         }
         if ($features->isEmpty()) {
-            return $this->notFound($recording, $track, 'the analyser found neither key nor BPM');
+            return $this->notFound($recording, $track, $analysis, 'the analyser found neither key nor BPM');
         }
         $this->logger->info('deezer_preview.analysed', ['recording' => $recording->recording->toString(), 'isrc' => $recording->isrc,
-            'deezer_track' => $track->id, 'key' => $features->key?->toString(), 'bpm' => $features->bpm?->value]);
+            'deezer_track' => $track->id, 'analysis' => $analysis, 'key' => $features->key?->toString(), 'bpm' => $features->bpm?->value]);
 
         return $features;
     }
 
-    /** The preview's bytes exist only in this call. */
-    private function analysed(DeezerTrack $track): ?AudioFeatures
+    /**
+     * The preview's bytes exist only in this call.
+     *
+     * @return AudioFeatures|false|null false: Deezer refused this preview; null: the analyser could not analyse it
+     */
+    private function analysed(DeezerTrack $track, string $analysis): AudioFeatures|false|null
     {
-        return $this->analyser->analyse($this->deezer->preview($track));
+        $audio = $this->deezer->preview($track);
+
+        return null === $audio ? false : $this->analyser->analyse($audio, $analysis);
     }
 
-    private function notFound(RecordingLookup $recording, ?DeezerTrack $track, string $why): null
+    /** @param ?string $analysis the id the analyser logged its line with, when it was asked */
+    private function notFound(RecordingLookup $recording, ?DeezerTrack $track, ?string $analysis, string $why): null
     {
         $this->logger->info('deezer_preview.not_found', ['recording' => $recording->recording->toString(), 'isrc' => $recording->isrc,
-            'deezer_track' => $track?->id, 'why' => $why]);
+            'deezer_track' => $track?->id, 'analysis' => $analysis, 'why' => $why]);
 
         return null;
     }

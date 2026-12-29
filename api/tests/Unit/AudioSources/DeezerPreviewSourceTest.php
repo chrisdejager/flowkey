@@ -49,9 +49,11 @@ final class DeezerPreviewSourceTest extends TestCase
         $deezer = [self::track(11, 'https://cdn/11.mp3'), new MockResponse('first mp3'), self::track(12, 'https://cdn/12.mp3'), new MockResponse('second mp3'),
             self::track(13, 'https://cdn/13.mp3'), new MockResponse('third mp3')];
         $answers = ['first mp3' => '{"key": "8A", "bpm": 124.1}', 'second mp3' => '{"key": "11B", "bpm": null}', 'third mp3' => '{"key": null, "bpm": 99}'];
-        $analyser = static function (string $method, string $url, array $options) use (&$analysed, $answers): MockResponse {
+        $ids = [];
+        $analyser = static function (string $method, string $url, array $options) use (&$analysed, &$ids, $answers): MockResponse {
             self::assertIsString($options['body'] ?? null);
             $analysed[] = $options['body'];
+            $ids[] = self::analysisId($options);
 
             return new MockResponse($answers[$options['body']]);
         };
@@ -68,32 +70,46 @@ final class DeezerPreviewSourceTest extends TestCase
         self::assertSame([], $answer->notFound);
         self::assertSame(['first mp3', 'second mp3', 'third mp3'], $analysed, 'the bytes go to the analyser as they came, one recording at a time');
         self::assertSame([
-            ['deezer_preview.analysed', ['recording' => self::FIRST, 'isrc' => 'gbduw0000059', 'deezer_track' => 11, 'key' => '8A', 'bpm' => 124.1]],
-            ['deezer_preview.analysed', ['recording' => self::SECOND, 'isrc' => 'NLA000000002', 'deezer_track' => 12, 'key' => '11B', 'bpm' => null]],
-            ['deezer_preview.analysed', ['recording' => self::THIRD, 'isrc' => 'NLA000000003', 'deezer_track' => 13, 'key' => null, 'bpm' => 99.0]],
-        ], array_map(static fn ($record): array => [$record->message, $record->context], $log->getRecords()));
+            ['deezer_preview.analysed', ['recording' => self::FIRST, 'isrc' => 'gbduw0000059', 'deezer_track' => 11, 'analysis' => $ids[0], 'key' => '8A', 'bpm' => 124.1]],
+            ['deezer_preview.analysed', ['recording' => self::SECOND, 'isrc' => 'NLA000000002', 'deezer_track' => 12, 'analysis' => $ids[1], 'key' => '11B', 'bpm' => null]],
+            ['deezer_preview.analysed', ['recording' => self::THIRD, 'isrc' => 'NLA000000003', 'deezer_track' => 13, 'analysis' => $ids[2], 'key' => null, 'bpm' => 99.0]],
+        ], array_map(static fn ($record): array => [$record->message, $record->context], $log->getRecords()), 'joined to the analyser\'s line by the analysis id');
+        self::assertCount(3, array_unique($ids));
+        self::assertMatchesRegularExpression('/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}$/', $ids[0]);
     }
 
     #[Test]
-    public function a_recording_deezer_has_no_preview_for_or_the_analyser_cannot_read_is_not_found(): void
+    public function a_recording_without_a_preview_or_one_the_analyser_cannot_analyse_is_not_found(): void
     {
         $deezer = [
             new MockResponse('{"error": {"type": "DataException", "message": "no data", "code": 800}}'),
-            self::track(12, 'https://cdn/12.mp3'), new MockResponse('unreadable'),
-            self::track(13, 'https://cdn/13.mp3'), new MockResponse('silence'),
+            self::track(12, 'https://cdn/12.mp3'), new MockResponse('<Error>Gone</Error>', ['http_code' => 404]),
+            self::track(13, 'https://cdn/13.mp3'), new MockResponse('unreadable'),
+            self::track(14, 'https://cdn/14.mp3'), new MockResponse('silence'),
         ];
-        $analyser = [new MockResponse('{"error": "unreadable audio"}', ['http_code' => 422]), new MockResponse('{"key": null, "bpm": null}')];
-        $log = new TestHandler();
+        $ids = [];
+        $answers = [new MockResponse('{"error": "unreadable audio"}', ['http_code' => 422]), new MockResponse('{"key": null, "bpm": null}')];
+        $analyser = static function (string $method, string $url, array $options) use (&$ids, &$answers): MockResponse {
+            $ids[] = self::analysisId($options);
 
-        $answer = self::source($deezer, $analyser, $log)->lookup([self::recording(self::FIRST), self::recording(self::SECOND), self::recording(self::THIRD)]);
+            return array_shift($answers) ?? throw new \LogicException('asked once too often');
+        };
+        $log = new TestHandler();
+        $fourth = '0195f3a0-0000-7000-8000-000000000004';
+
+        $answer = self::source($deezer, $analyser, $log)->lookup([self::recording(self::FIRST), self::recording(self::SECOND), self::recording(self::THIRD),
+            self::recording($fourth)]);
 
         self::assertSame([], $answer->found);
-        self::assertEquals([RecordingId::fromString(self::FIRST), RecordingId::fromString(self::SECOND), RecordingId::fromString(self::THIRD)], $answer->notFound);
+        self::assertEquals([RecordingId::fromString(self::FIRST), RecordingId::fromString(self::SECOND), RecordingId::fromString(self::THIRD),
+            RecordingId::fromString($fourth)], $answer->notFound, 'one track\'s refused preview stops nothing');
+        $notFound = array_values(array_filter($log->getRecords(), static fn ($record): bool => 'deezer_preview.not_found' === $record->message));
         self::assertSame([
-            ['deezer_preview.not_found', ['recording' => self::FIRST, 'isrc' => 'NLA000000001', 'deezer_track' => null, 'why' => 'no preview on Deezer']],
-            ['deezer_preview.not_found', ['recording' => self::SECOND, 'isrc' => 'NLA000000001', 'deezer_track' => 12, 'why' => 'the analyser cannot read the preview']],
-            ['deezer_preview.not_found', ['recording' => self::THIRD, 'isrc' => 'NLA000000001', 'deezer_track' => 13, 'why' => 'the analyser found neither key nor BPM']],
-        ], array_map(static fn ($record): array => [$record->message, $record->context], $log->getRecords()));
+            ['recording' => self::FIRST, 'isrc' => 'NLA000000001', 'deezer_track' => null, 'analysis' => null, 'why' => 'no preview on Deezer'],
+            ['recording' => self::SECOND, 'isrc' => 'NLA000000001', 'deezer_track' => 12, 'analysis' => null, 'why' => 'Deezer refused the preview'],
+            ['recording' => self::THIRD, 'isrc' => 'NLA000000001', 'deezer_track' => 13, 'analysis' => $ids[0], 'why' => 'the analyser cannot analyse the preview'],
+            ['recording' => $fourth, 'isrc' => 'NLA000000001', 'deezer_track' => 14, 'analysis' => $ids[1], 'why' => 'the analyser found neither key nor BPM'],
+        ], array_map(static fn ($record): array => $record->context, $notFound));
     }
 
     #[Test]
@@ -117,6 +133,19 @@ final class DeezerPreviewSourceTest extends TestCase
         $this->expectException(AnalyserDown::class);
         self::source([self::track(11, 'https://cdn/11.mp3'), new MockResponse('mp3')], [new MockResponse('', ['http_code' => 502])])
             ->lookup([self::recording(self::FIRST)]);
+    }
+
+    /** @param array<mixed> $options */
+    private static function analysisId(array $options): string
+    {
+        $headers = $options['headers'] ?? [];
+        self::assertIsArray($headers);
+        foreach ($headers as $header) {
+            if (\is_string($header) && str_starts_with($header, 'X-Request-Id: ')) {
+                return substr($header, \strlen('X-Request-Id: '));
+            }
+        }
+        self::fail('no X-Request-Id');
     }
 
     private static function track(int $id, string $preview): MockResponse

@@ -8,15 +8,15 @@ use App\Library\Application\Port\AudioFeatures;
 use App\Library\Domain\Bpm;
 use App\Library\Domain\CamelotKey;
 use App\Library\Domain\InvalidValue;
-use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 /**
  * The analyser container (docker/analyser/analyse.py, ANALYSER_URL): the audio's bytes go there in memory and come
  * back as a key and a BPM, either of which it may not know; it keeps nothing (one-way door 12). Every analysis carries
- * an id of its own in X-Request-Id, which the analyser logs with its line: a lookup runs in the worker, outside any
- * request. Audio it cannot read (422) is no analysis; anything else it answers is AnalyserDown.
+ * the caller's id for it in X-Request-Id, which the analyser logs with its line (a lookup runs in the worker, outside
+ * any request, so there is no request id to pass on). Audio it cannot analyse (422) is no analysis; anything else it
+ * answers is AnalyserDown.
  */
 final readonly class AnalyserClient
 {
@@ -27,10 +27,13 @@ final readonly class AnalyserClient
     {
     }
 
-    /** @throws AnalyserDown */
-    public function analyse(string $audio): ?AudioFeatures
+    /**
+     * @param string $requestId this analysis's id, which the caller logs too
+     *
+     * @throws AnalyserDown
+     */
+    public function analyse(string $audio, string $requestId): ?AudioFeatures
     {
-        $requestId = Uuid::v7()->toRfc4122();
         try {
             $response = $this->http->request('POST', $this->analyserUrl.'/analyse', [
                 'body' => $audio,

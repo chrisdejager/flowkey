@@ -211,15 +211,19 @@ sequenceDiagram
   available_at, delivered_at from messenger_messages`; only after a lost row): `update audio_lookup set state = 'idle'`,
   then a "Refresh" queues it anew.
 - **The Deezer preview source** (`deezer_preview`, on `main`) logs one line per recording: `deezer_preview.analysed`
-  (`recording`, `isrc`, `deezer_track`, `key`, `bpm`; the step's `ms` in `audio_lookup.step`, the analysis's in the analyser's line) or
-  `deezer_preview.not_found` with `why`: `no preview on Deezer` (Deezer does not know the ISRC, or has no preview for
-  it), `the analyser cannot read the preview` (its 422) or `the analyser found neither key nor BPM`. A Deezer refusal
-  (429, HTTP 200 with an error object other than "no data", 5xx, an answer without a track) is logged whole as
-  `deezer.refused` (warning: `url`, `status`, `headers`, `body`), then fails the step as `DeezerUnavailable`; no answer
-  at all (a timeout) is `DeezerUnavailable` without that line. An analyser that does not answer as agreed is
-  `AnalyserDown`, whose message names the analysis id. **The analyser** logs one JSON line per analysis to its stderr:
-  `analyser.analysed` (`request_id`: the `X-Request-Id` Flowkey sends, a new id for every analysis, `ms`, `key`,
-  `bpm`) or `analyser.refused` (`status` 422, `error`). `make analyser-logs` follows it locally, `compose-deploy logs
+  (`recording`, `isrc`, `deezer_track`, `analysis`, `key`, `bpm`; the step's `ms` in `audio_lookup.step`, the
+  analysis's in the analyser's line) or `deezer_preview.not_found` with `why`: `no preview on Deezer` (Deezer does not
+  know the ISRC, or has no preview for it), `Deezer refused the preview` (a 4xx other than 429 on the preview's link:
+  this track only), `the analyser cannot analyse the preview` (its 422) or `the analyser found neither key nor BPM`
+  (silence and noise: a BPM outside 40–250 counts as none). `analysis` is the id the analyser's own line carries as
+  `request_id`: grep for it to join the two. A Deezer refusal (429, HTTP 200 with an error object other than "no
+  data", 5xx, an answer without a track, and the preview's 4xx above) is logged whole as `deezer.refused` (warning:
+  `url`, `status`, `headers`, `body`, audio left out); all but the preview's 4xx then fail the step as
+  `DeezerUnavailable`. No answer at all (a timeout) is `DeezerUnavailable` without that line. An analyser that does
+  not answer as agreed is `AnalyserDown`, whose message names the analysis id. **The analyser** logs one JSON line per
+  analysis to its stderr: `analyser.analysed` (`request_id`, `ms`, `key`, `bpm`) or `analyser.refused` (`status` 422,
+  `error`: unreadable audio, samples that are no numbers, more than 5 MB, or `analysis failed` with Essentia's
+  exception). It answers one request at a time and drops a connection silent for 60 s. `make analyser-logs` follows it locally, `compose-deploy logs
   flowkey main analyser` on the server; `docker compose ps analyser` shows its health (`GET /health`).
 - **One recording by hand**: `make analyse ISRC=<isrc>` runs the recording of the library with that ISRC through
   `deezer_preview` (`flowkey:audio:analyse` in php, with `FLOWKEY_AUDIO_SOURCES=deezer_preview`): the source's log

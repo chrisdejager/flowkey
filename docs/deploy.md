@@ -277,7 +277,18 @@ at his own risk under Deezer's terms, `docs/plans/phase-3-key-bpm/spike.md`). Un
 3. **Deploy `main`.** The next read (a login, "Refresh") queues the lookup; `compose-deploy logs flowkey main | grep
    -E "audio_lookup|deezer"` shows it go, about 0.7 s per track (her 10,000 tracks in about 2 hours).
 
-The analyser takes about 150 MB once warm (`mem_limit: 384m`). Deezer is asked at most once per 200 ms
+Turning it on before phase 3's slices 4 and 5 are deployed means: before slice 4, a Deezer that refuses or times out
+once stops that lookup until her next read (nothing is marked not found for it); before slice 5, tracks whose ISRC
+Deezer does not know are marked not found, as no search by artist and title finds them yet. Those rows keep their
+origin, so once slice 5 is there they can be cleared to be looked up again, in psql on `main`'s database:
+
+```sql
+DELETE FROM audio_features WHERE status = 'not_found' AND key_origin = 'deezer_preview/essentia-1';
+```
+
+The next read queues the lookup, which then asks those recordings again.
+
+The analyser takes about 150 MB once warm (`mem_limit: 384m`; it refuses a body over 5 MB). Deezer is asked at most once per 200 ms
 (`DEEZER_CALL_INTERVAL_MS` in `api/.env`, half of Deezer's limit; the instance file can change it). Turning the source
 off is taking `deezer_preview` out of `FLOWKEY_AUDIO_SOURCES` again; what it found stays, with its origin
 (`deezer_preview/essentia-1`), so it can be removed by origin if its terms require it.
