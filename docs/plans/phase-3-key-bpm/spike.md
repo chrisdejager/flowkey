@@ -62,7 +62,7 @@ genres, where half or double is what her BPM correction (×2, ½) is for.
 - **Deezer is a preview source, not a BPM source.**
 
 ## Conclusion (2026-12-29)
-Chris finds this enough. **Own analysis of the Deezer preview is the main source**: free, 95% of her sample, found by
+**On hold: Deezer's terms (below, *Open for Gate 2*) may not allow analysing its previews.** Chris finds this enough. **Own analysis of the Deezer preview is the main source**: free, 95% of her sample, found by
 ISRC (and by artist and title when the ISRC is not found), so it does not depend on Spotify, about 0.7 s per track
 (her library in about 2 hours), and its key is closest to the one she sees in Spotify. ReccoBeats adds almost nothing
 next to it (1 track of 150) and its key is further from Spotify's; GetSongBPM, FreqBlog, Songstats and TIDAL are not
@@ -71,5 +71,15 @@ needed now. The lookup flow keeps a setting per source, so another source can be
 ## Open for Gate 2
 - Own analysis means a new dependency: Essentia (C++ with Python bindings, AGPL-3.0, so compatible with Flowkey's
   licence) in its own container or the worker, and about 4 hours of CPU for her 10,000 tracks.
-- Deezer's terms for downloading and analysing previews: to check before it is built.
+- **Deezer's terms** (Terms of Use, last updated 27 October 2026; developer guidelines), read 2026-12-29: no clause
+  names audio analysis, but several come close. Use is for "private, personal and non-commercial purpose(s)" only
+  (III.1), and any change of use needs Deezer's prior approval (IV.6). The Developer may not "make any local copy of
+  any Content" (III.4), and users reach sound recordings "only ... through the Deezer Widget" (III.3). Nor may Content
+  be used with AI systems or "to carry out text or data mining on any Content" (III.8). The guidelines add: "Local
+  Storage/Offline Storage of audio data is strictly forbidden." Analysing a preview in memory and keeping only key and
+  BPM is not named, so it is a judgment call; a strict reading of III.8 and III.4 forbids it. Flowkey's licence offers
+  commercial use (dual licensing), which does not fit "non-commercial" either. **Own analysis of Deezer previews is
+  therefore not cleared**: Chris decides (ask Deezer in writing through developers.deezer.com/support, or choose
+  another source). Sources: [terms](https://developers.deezer.com/termsofuse),
+  [guidelines](https://developers.deezer.com/guidelines).
 - ReccoBeats publishes no limits and no terms page was found; a 429 has not been seen.
