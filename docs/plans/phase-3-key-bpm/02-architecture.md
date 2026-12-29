@@ -214,8 +214,7 @@ Phase 3's, continuing the numbering of `docs/architecture.md`:
 8. **Chris's risk, recorded**: own analysis of Deezer previews is not cleared by Deezer's terms (spike, *Open for
    Gate 2*); Chris chose it on 2026-12-29. Turning it off is one setting (`FLOWKEY_AUDIO_SOURCES`).
 
-Open for Chris at this gate:
-- How compose-deploy starts a profile for one instance only (`main`), or whether the analyser should simply run on
-  every instance (idle memory to be measured; the VPS has 2 GB).
-- The analyser's own tests: one PHP integration test against the real container (a generated tone with a known key
-  and tempo) and no Python test tooling in `make quality` — or a small pytest suite in its image.
+Decided at the gate (Chris, 2026-12-29):
+- The analyser runs on `main` only (a compose profile `analysis` that the `main` instance turns on).
+- It is tested by one PHP integration test against the real container (a generated tone with a known key and tempo);
+  no Python test tooling in `make quality`.

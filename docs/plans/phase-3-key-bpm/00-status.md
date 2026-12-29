@@ -1,15 +1,14 @@
 # Status: phase 3 — Key and BPM
 
 - Gate 1 — Product: APPROVED 2026-12-27
-- Gate 2 — Architecture: in progress
-- Gate 3 — Program Design: pending
+- Gate 2 — Architecture: APPROVED 2026-12-29
+- Gate 3 — Program Design: in progress
 - Gate 4 — Slice plan: pending
 
 Mode: not chosen yet (Gate 4).
 
 ## Resume here
-Gate 2: [02-architecture.md](02-architecture.md) waits for Chris's approval, with two open points at its end (the
-analyser on `main` only, and how it is tested).
+Gate 3: [03-program-design.md](03-program-design.md) waits for Chris's approval.
 
 ## Slices
 Plan per slice in `04-slices.md` (Gate 4); the log per slice in `slices/`.
