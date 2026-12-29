@@ -1,15 +1,15 @@
 # Status: phase 3 — Key and BPM
 
 - Gate 1 — Product: APPROVED 2026-12-27
-- Gate 2 — Architecture: pending (after the spike)
+- Gate 2 — Architecture: in progress
 - Gate 3 — Program Design: pending
 - Gate 4 — Slice plan: pending
 
 Mode: not chosen yet (Gate 4).
 
 ## Resume here
-The spike points to own analysis of the Deezer preview (Essentia), 95% of her sample ([spike.md](spike.md)), but
-Deezer's terms may not allow analysing previews (*Open for Gate 2*). Chris decides the source first; then Gate 2.
+Gate 2: [02-architecture.md](02-architecture.md) waits for Chris's approval, with two open points at its end (the
+analyser on `main` only, and how it is tested).
 
 ## Slices
 Plan per slice in `04-slices.md` (Gate 4); the log per slice in `slices/`.
@@ -27,6 +27,13 @@ Plan per slice in `04-slices.md` (Gate 4); the log per slice in `slices/`.
   only gets tracks with the fields it needs. The spike tests ReccoBeats, GetSongBPM and Deezer; FreqBlog is out, its free
   plan (1,000 tracks a month) is too little (plan in
   [sources.md](sources.md)).
+
+- 2026-12-29 (Chris, after the spike): own analysis of the Deezer preview (Essentia) is the main key/BPM source, at his
+  own risk: Deezer's terms do not clear it (non-commercial only, no local copy, no data mining on content); spike.md,
+  *Open for Gate 2*. His reading: Flowkey asks for a known list of tracks, not general data mining; for her own
+  non-commercial use; it uses their content only indirectly, through its own analysis, with the preview only in memory
+  and dropped at once, keeping no audio, only the key and BPM it derives. Not Deezer's permission: they can stop access,
+  so the setting per source stays, for another source. Deezer's servers are not hammered: at most one track a second.
 
 ## Assumptions and open questions
 - From the spec, to be answered by the spike: may key/BPM from each source be kept for good; the real free limits; how

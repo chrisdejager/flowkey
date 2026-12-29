@@ -62,7 +62,7 @@ genres, where half or double is what her BPM correction (×2, ½) is for.
 - **Deezer is a preview source, not a BPM source.**
 
 ## Conclusion (2026-12-29)
-**On hold: Deezer's terms (below, *Open for Gate 2*) may not allow analysing its previews.** Chris finds this enough. **Own analysis of the Deezer preview is the main source**: free, 95% of her sample, found by
+Deezer's terms (below, *Open for Gate 2*) may not allow analysing its previews; **Chris chose own analysis anyway, at his own risk (2026-12-29).** His reading: a known list of tracks, not general data mining; non-commercial; their content used only indirectly through own analysis, in memory, no audio kept. Chris finds the evidence enough. **Own analysis of the Deezer preview is the main source**: free, 95% of her sample, found by
 ISRC (and by artist and title when the ISRC is not found), so it does not depend on Spotify, about 0.7 s per track
 (her library in about 2 hours), and its key is closest to the one she sees in Spotify. ReccoBeats adds almost nothing
 next to it (1 track of 150) and its key is further from Spotify's; GetSongBPM, FreqBlog, Songstats and TIDAL are not
