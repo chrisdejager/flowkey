@@ -20,8 +20,10 @@ use Psr\Log\LoggerInterface;
  * is on its way while the lookup runs. With nothing missing the lookup is idle again, decided under its lock, so a read
  * that finishes meanwhile either sees it running (and this step sees that read's recordings) or queues it anew. A
  * step that comes while the lookup is idle is left over (a redelivery after the step that ended it) and does nothing;
- * a second chain of steps, should one start that way, ends with the first. When asking or storing fails, the lookup is
- * idle again, so the next read queues it, and the error goes on to Messenger.
+ * a second chain of steps, should one start that way, ends with the first. When anything in a step fails (finding the
+ * batch, asking, storing: a source, or the database going away), the lookup is idle again, so the next read queues it,
+ * and the error goes on to Messenger, which does not retry it: otherwise it would stay queued or running with no step
+ * on its way, and no read could queue it again.
  */
 final readonly class LookUpAudioFeaturesHandler
 {
@@ -40,19 +42,18 @@ final readonly class LookUpAudioFeaturesHandler
     public function __invoke(LookUpAudioFeatures $message): void
     {
         $started = hrtime(true);
-        $batch = $this->nextBatch();
-        if (null === $batch) {
-            $this->logger->info('audio_lookup.left_over_step');
-
-            return;
-        }
-        if (null === $this->provider || [] === $batch) {
-            $this->logger->info('audio_lookup.done');
-
-            return;
-        }
-
         try {
+            $batch = $this->nextBatch();
+            if (null === $batch) {
+                $this->logger->info('audio_lookup.left_over_step');
+
+                return;
+            }
+            if (null === $this->provider || [] === $batch) {
+                $this->logger->info('audio_lookup.done');
+
+                return;
+            }
             $answer = $this->provider->lookup($batch);
             $this->transaction->run(function () use ($answer): void {
                 $this->store->save($answer, $this->clock->now());

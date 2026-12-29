@@ -142,6 +142,27 @@ final class LookUpAudioFeaturesHandlerTest extends TestCase
         self::assertSame([], $this->logged('audio_lookup.step'));
     }
 
+    #[Test]
+    public function when_finding_the_next_batch_fails_the_lookup_is_idle_again_and_the_error_goes_on(): void
+    {
+        $store = new InMemoryAudioFeatureStore([], new \RuntimeException('connection lost'));
+        $provider = self::provider(new LookupAnswer([], []));
+        $this->clock->modify('+1 minute');
+
+        try {
+            $this->handler($store, $provider)(new LookUpAudioFeatures());
+            self::fail('the error goes on');
+        } catch (\RuntimeException $error) {
+            self::assertSame('connection lost', $error->getMessage());
+        }
+
+        self::assertSame(LookupState::Idle, $this->lookups->lookup->state(), 'the next read queues it again');
+        self::assertEquals(new \DateTimeImmutable('2026-12-29T10:01:00+00:00'), $this->lookups->lookup->updatedAt());
+        self::assertSame(1, $this->lookups->saves);
+        self::assertSame([], $provider->asked);
+        self::assertSame([], $this->bus->sent);
+    }
+
     private function handler(AudioFeatureStore $store, ?AudioFeatureProvider $provider, int $batchSize = 20): LookUpAudioFeaturesHandler
     {
         return new LookUpAudioFeaturesHandler($this->lookups, $store, $provider, $this->bus, $this->transaction, $this->clock,

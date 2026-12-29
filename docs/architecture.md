@@ -153,8 +153,9 @@ flowchart LR
   key/BPM status from anyone's pool (Liked songs first, then by id; `AudioFeatureStore::missing`), asks the provider,
   and stores the answer and sends the next step in one transaction, so exactly one step is on its way while the lookup
   runs; with nothing missing it is `idle` again, decided under the lock, so a read that finishes meanwhile is never
-  lost. A step that comes while the lookup is idle is left over and does nothing; a step that fails leaves the lookup
-  idle (no retries), and the next read queues it again. The provider is the chain of the enabled key/BPM sources
+  lost. A step that comes while the lookup is idle is left over and does nothing; a step that fails anywhere (finding
+  the batch, asking, storing: a source, or the database going away) leaves the lookup idle (no retries), and the next
+  read queues it again. A source that calls a recording found with neither key nor BPM said no. The provider is the chain of the enabled key/BPM sources
   (`App\AudioSources`, below); with none enabled nothing is queued (door 10). On fakes `TestDjRead` handles the lookup's
   steps in the foreground after the read, so the demo opens with key and BPM.
 - Login: every `/api` route but `/api/auth/*` needs a session (Symfony Security, one firewall, remember-me for a
@@ -837,7 +838,7 @@ sequenceDiagram
             H->>S: save(answer) + the next LookUpAudioFeatures (one transaction)
         end
     end
-    Note over H,R: when asking or storing fails, the lookup is idle again and the error goes to Messenger
+    Note over H,R: when anything in a step fails, the lookup is idle again and the error goes to Messenger
 ```
 
 ## Debugging & observability

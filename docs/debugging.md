@@ -206,8 +206,8 @@ sequenceDiagram
   step is on its way). How far: `select status, key_origin, count(*) from audio_features group by 1, 2` (a not found
   row's origin names the sources that said no; `none`: no enabled source could take it). Which sources it asks:
   `FLOWKEY_AUDIO_SOURCES` (`docker compose exec worker printenv FLOWKEY_AUDIO_SOURCES`; the fake one only counts with
-  `FLOWKEY_SOURCE=fake`). A step that fails leaves the lookup `idle` and the error in the worker's log; the next read
-  queues it again. Stuck at `queued` or `running` with no message in `messenger_messages` (`select queue_name,
+  `FLOWKEY_SOURCE=fake`). A step that fails, wherever (finding the batch, a source, storing, the database going away),
+  leaves the lookup `idle` and the error in the worker's log; the next read queues it again. Stuck at `queued` or `running` with no message in `messenger_messages` (`select queue_name,
   available_at, delivered_at from messenger_messages`; only after a lost row): `update audio_lookup set state = 'idle'`,
   then a "Refresh" queues it anew.
 - `FAKE_PLAYER_ACTIVE_DEVICE=false` (in `api/.env.local`, then `make down && make up` or just reload: dev reads it per

@@ -21,13 +21,16 @@ final class InMemoryAudioFeatureStore implements AudioFeatureStore
     public ?\Closure $onSave = null;
 
     /** @param list<RecordingLookup> $missing */
-    public function __construct(private readonly array $missing = [])
+    public function __construct(private readonly array $missing = [], private readonly ?\Throwable $missingFails = null)
     {
     }
 
     public function missing(int $limit): array
     {
         $this->limits[] = $limit;
+        if (null !== $this->missingFails) {
+            throw $this->missingFails;
+        }
 
         return $this->missing;
     }
