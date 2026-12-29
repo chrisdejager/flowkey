@@ -33,7 +33,8 @@ Plan per slice in `04-slices.md` (Gate 4); the log per slice in `slices/`.
   *Open for Gate 2*. His reading: Flowkey asks for a known list of tracks, not general data mining; for her own
   non-commercial use; it uses their content only indirectly, through its own analysis, with the preview only in memory
   and dropped at once, keeping no audio, only the key and BPM it derives. Not Deezer's permission: they can stop access,
-  so the setting per source stays, for another source. Deezer's servers are not hammered: at most one track a second.
+  so the setting per source stays, for another source. Deezer's servers are not hammered: half of their limit (25 requests per 5 s),
+  and a refusal is logged whole to see what they send.
 
 ## Assumptions and open questions
 - From the spec, to be answered by the spike: may key/BPM from each source be kept for good; the real free limits; how

@@ -17,7 +17,7 @@ What changes:
   endpoint: audio bytes in, key and BPM out. It holds no state, writes nothing to disk and has no network access of its
   own: Flowkey fetches the preview and hands it over in memory, so no audio is ever stored (Deezer's terms, III.4).
   Only on instances that analyse (`main`); the demo and the previews run on the fake provider.
-- **Lookups leave the library read.** At about 1.2 s per track with Deezer's pause (her library: about 3½ hours) they
+- **Lookups leave the library read.** At about 0.7 s per track with Deezer's pause (her library: about 2 hours) they
   cannot run inline in a read step of 60 s. A new message, `LookUpAudioFeatures`, on its own queue (`audio_lookups`, the same Doctrine
   transport) does one batch per step and queues the next while recordings are missing, like `ReadLibrary` does. The one
   worker consumes `library_reads` first, then `audio_lookups`, then the schedules: a read never waits behind lookups.
@@ -168,12 +168,13 @@ step then runs in the foreground too, on the fake provider, so the demo opens wi
 
 - **Deezer public API**, no key: `GET https://api.deezer.com/track/isrc:{ISRC}`, `GET /search?q=…`, the preview URL it
   returns (signed, short-lived: fetched right before the analysis, never stored). About 50 requests per 5 seconds per
-  IP (unofficial); an overrun can come as HTTP 200 with error code 4, which counts as busy. Flowkey stays far below it
-  (Chris, 2026-12-29: do not hammer their servers): at most one track a second, two requests, one at a time, and a
-  quota error makes the lookup wait before it goes on.
+  IP (unofficial); an overrun can come as HTTP 200 with error code 4, which counts as busy. Flowkey keeps to half of it
+  (Chris, 2026-12-29: do not hammer their servers): 25 requests per 5 seconds, one at a time (200 ms apart; two per
+  track). A refusal (HTTP 429, or HTTP 200 with an error object) is logged whole (`deezer.refused`: status, headers,
+  body), so we see exactly what Deezer sends when it blocks, and the lookup waits before it goes on.
 - **Essentia** (AGPL-3.0, compatible with Flowkey's licence) and NumPy in the `analyser` image, from PyPI.
 - Env names: `FLOWKEY_AUDIO_SOURCES` (ordered list: `deezer_preview` on `main`, `fake` on fakes, empty: no lookups),
-  `DEEZER_CALL_INTERVAL_MS` (default 500: two requests per track, so at most one track a second), `ANALYSER_URL` (`http://analyser:8000`), `FLOWKEY_NIGHTLY_READ`.
+  `DEEZER_CALL_INTERVAL_MS` (default 200: half of Deezer's limit), `ANALYSER_URL` (`http://analyser:8000`), `FLOWKEY_NIGHTLY_READ`.
 
 ## One-way doors
 
@@ -196,7 +197,7 @@ Phase 3's, continuing the numbering of `docs/architecture.md`:
    new runtime in the stack: Chris's approval at this gate. Alternative: Essentia's prebuilt command-line extractor in
    the worker image, called per file: no HTTP, but a file on disk per analysis (door 12) and a much slower full
    extractor.
-2. **Lookups on their own queue in the same worker, one batch of 20 per step** (about 25 s), the next step queued by
+2. **Lookups on their own queue in the same worker, one batch of 20 per step** (about 15 s), the next step queued by
    the handler — the same proven shape as `ReadLibrary`: a deploy pauses it, a crash loses one batch at most, and a read
    goes first. Alternative: a second worker: twice the memory, and two processes pacing the same source.
 3. **Settings per source, but only what the chosen source needs**: needs, batch size, pause between requests (the
