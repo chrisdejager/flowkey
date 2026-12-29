@@ -3,12 +3,14 @@
 - Gate 1 — Product: APPROVED 2026-12-27
 - Gate 2 — Architecture: APPROVED 2026-12-29
 - Gate 3 — Program Design: APPROVED 2026-12-29
-- Gate 4 — Slice plan: in progress
+- Gate 4 — Slice plan: APPROVED 2026-12-29
 
-Mode: not chosen yet (Gate 4).
+Mode: autopilot (Chris, 2026-12-29, all slices). One branch and draft pull request per slice
+(`phase-3-key-bpm/01-lookup-step` … `07-nightly-read`), stacked where a slice depends on another; first a pull request
+of the plan docs to `main` as their base. Never merged by an agent.
 
 ## Resume here
-Gate 4: [04-slices.md](04-slices.md) waits for Chris's approval and his choice of build mode.
+Build slice 1 in autopilot (`04-slices.md`); stop for Chris only at slice 2's and 7's settings on `main`.
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
