@@ -277,10 +277,12 @@ at his own risk under Deezer's terms, `docs/plans/phase-3-key-bpm/spike.md`). Un
 3. **Deploy `main`.** The next read (a login, "Refresh") queues the lookup; `compose-deploy logs flowkey main | grep
    -E "audio_lookup|deezer"` shows it go, about 0.7 s per track (her 10,000 tracks in about 2 hours).
 
-Turning it on before phase 3's slices 4 and 5 are deployed means: before slice 4, a Deezer that refuses or times out
-once stops that lookup until her next read (nothing is marked not found for it); before slice 5, tracks whose ISRC
-Deezer does not know are marked not found, as no search by artist and title finds them yet. Those rows keep their
-origin, so once slice 5 is there they can be cleared to be looked up again, in psql on `main`'s database:
+Turning it on before phase 3's slice 4 is deployed means that a Deezer that refuses or times out once stops that lookup
+until her next read (nothing is marked not found for it).
+
+Tracks that were looked up before the search by artist and title was there (phase 3's slice 5) are marked not found when
+Deezer did not have them by ISRC. Those rows keep their origin, so they can be cleared to be looked up again, in psql on
+`main`'s database:
 
 ```sql
 DELETE FROM audio_features WHERE status = 'not_found' AND key_origin = 'deezer_preview/essentia-1';

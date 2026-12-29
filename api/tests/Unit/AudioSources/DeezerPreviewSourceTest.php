@@ -7,6 +7,7 @@ namespace App\Tests\Unit\AudioSources;
 use App\AudioSources\Analyser\AnalyserClient;
 use App\AudioSources\Analyser\AnalyserDown;
 use App\AudioSources\Deezer\DeezerApi;
+use App\AudioSources\Deezer\DeezerPreviewFinder;
 use App\AudioSources\Deezer\DeezerUnavailable;
 use App\AudioSources\DeezerPreviewSource;
 use App\AudioSources\LookupField;
@@ -34,12 +35,12 @@ final class DeezerPreviewSourceTest extends TestCase
     private const string THIRD = '0195f3a0-0000-7000-8000-000000000003';
 
     #[Test]
-    public function it_is_the_analysis_of_the_deezer_preview_found_by_isrc(): void
+    public function it_is_the_analysis_of_the_deezer_preview_found_by_isrc_or_artist_and_title(): void
     {
         $source = self::source([], []);
 
         self::assertSame('deezer_preview/essentia-1', $source->name(), 'a new method or version is a new origin (one-way door 11)');
-        self::assertEquals(new SourceSettings([LookupField::isrc()], 20), $source->settings());
+        self::assertEquals(new SourceSettings([LookupField::isrc(), LookupField::artistAndTitle()], 20), $source->settings());
     }
 
     #[Test]
@@ -82,7 +83,7 @@ final class DeezerPreviewSourceTest extends TestCase
     public function a_recording_without_a_preview_or_one_the_analyser_cannot_analyse_is_not_found(): void
     {
         $deezer = [
-            new MockResponse('{"error": {"type": "DataException", "message": "no data", "code": 800}}'),
+            new MockResponse('{"error": {"type": "DataException", "message": "no data", "code": 800}}'), new MockResponse('{"data": [], "total": 0}'),
             self::track(12, 'https://cdn/12.mp3'), new MockResponse('<Error>Gone</Error>', ['http_code' => 404]),
             self::track(13, 'https://cdn/13.mp3'), new MockResponse('unreadable'),
             self::track(14, 'https://cdn/14.mp3'), new MockResponse('silence'),
@@ -113,11 +114,13 @@ final class DeezerPreviewSourceTest extends TestCase
     }
 
     #[Test]
-    public function a_recording_without_an_isrc_is_not_found_without_asking(): void
+    public function a_recording_without_an_isrc_is_found_by_artist_and_title_and_analysed(): void
     {
-        $answer = self::source([], [])->lookup([self::recording(self::FIRST, null)]);
+        $deezer = [new MockResponse('{"data": [{"id": 21, "preview": "https://cdn/21.mp3", "duration": 200, "artist": {"name": "An artist"}}]}'), new MockResponse('mp3')];
 
-        self::assertEquals([RecordingId::fromString(self::FIRST)], $answer->notFound);
+        $answer = self::source($deezer, [new MockResponse('{"key": "8A", "bpm": 124.1}')])->lookup([self::recording(self::FIRST, null)]);
+
+        self::assertEquals([self::FIRST => new AudioFeatures(CamelotKey::fromString('8A'), new Bpm(124.1))], $answer->found);
     }
 
     #[Test]
@@ -155,7 +158,7 @@ final class DeezerPreviewSourceTest extends TestCase
 
     private static function recording(string $id, ?string $isrc = 'NLA000000001'): RecordingLookup
     {
-        return new RecordingLookup(RecordingId::fromString($id), new TrackReference(Source::Spotify, 'sp-'.substr($id, -1)), $isrc, 'A track', ['An artist']);
+        return new RecordingLookup(RecordingId::fromString($id), new TrackReference(Source::Spotify, 'sp-'.substr($id, -1)), $isrc, 'A track', ['An artist'], 200_000);
     }
 
     /**
@@ -166,8 +169,11 @@ final class DeezerPreviewSourceTest extends TestCase
     {
         $logger = new Logger('test', [$log ?? new TestHandler()]);
 
+        $api = new DeezerApi(new MockHttpClient($deezer), new CallPacer(new SleepingClock('2026-12-29 12:00:00'), 0), $logger);
+
         return new DeezerPreviewSource(
-            new DeezerApi(new MockHttpClient($deezer), new CallPacer(new SleepingClock('2026-12-29 12:00:00'), 0), $logger),
+            new DeezerPreviewFinder($api, $logger),
+            $api,
             new AnalyserClient(new MockHttpClient($analyser), 'http://analyser:8000'),
             $logger,
         );

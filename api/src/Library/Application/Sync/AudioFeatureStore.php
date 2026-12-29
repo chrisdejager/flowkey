@@ -20,6 +20,12 @@ interface AudioFeatureStore
     public function recordingWithIsrc(string $isrc): ?RecordingLookup;
 
     /**
+     * A recording called so by one of its artists (the whole title and artist, case ignored), whatever its status: one
+     * lookup by hand of a recording without an ISRC. Of several always the same one, the first by id.
+     */
+    public function recordingByArtistAndTitle(string $artist, string $title): ?RecordingLookup;
+
+    /**
      * Stores the answer: found (each value with its origin) or not found. A recording with a status keeps it (one-way
      * door 4: asked once), so saving an answer twice changes nothing.
      */

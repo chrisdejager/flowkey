@@ -7,6 +7,7 @@ namespace App\AudioSources;
 use App\AudioSources\Analyser\AnalyserClient;
 use App\AudioSources\Analyser\AnalyserDown;
 use App\AudioSources\Deezer\DeezerApi;
+use App\AudioSources\Deezer\DeezerPreviewFinder;
 use App\AudioSources\Deezer\DeezerTrack;
 use App\AudioSources\Deezer\DeezerUnavailable;
 use App\Library\Application\Port\AudioFeatures;
@@ -16,7 +17,8 @@ use Symfony\Component\Uid\Uuid;
 
 /**
  * The main key/BPM source (FLOWKEY_AUDIO_SOURCES=deezer_preview; Chris, 2026-12-29, at his own risk under Deezer's
- * terms): a recording's 30-second preview, found on Deezer by its ISRC, analysed by the analyser container (Essentia).
+ * terms): a recording's 30-second preview, found on Deezer by its ISRC or else by artist
+ * and title (DeezerPreviewFinder), analysed by the analyser container (Essentia).
  * One recording at a time, as Deezer has no batch lookup. The preview's bytes live only inside analysed() and are
  * dropped when it returns: no audio is ever stored (one-way door 12). A recording Deezer has no preview for (or
  * refuses its preview), or whose preview the analyser cannot analyse or finds nothing in, is not found; a Deezer or
@@ -31,7 +33,7 @@ final readonly class DeezerPreviewSource implements AudioSource
     /** As many as a lookup step hands over: they are looked up one at a time anyway. */
     private const int BATCH_SIZE = 20;
 
-    public function __construct(private DeezerApi $deezer, private AnalyserClient $analyser, private LoggerInterface $logger)
+    public function __construct(private DeezerPreviewFinder $finder, private DeezerApi $deezer, private AnalyserClient $analyser, private LoggerInterface $logger)
     {
     }
 
@@ -42,7 +44,7 @@ final readonly class DeezerPreviewSource implements AudioSource
 
     public function settings(): SourceSettings
     {
-        return new SourceSettings([LookupField::isrc()], self::BATCH_SIZE);
+        return new SourceSettings([LookupField::isrc(), LookupField::artistAndTitle()], self::BATCH_SIZE);
     }
 
     /**
@@ -67,7 +69,7 @@ final readonly class DeezerPreviewSource implements AudioSource
 
     private function featuresOf(RecordingLookup $recording): ?AudioFeatures
     {
-        $track = null === $recording->isrc ? null : $this->deezer->byIsrc($recording->isrc);
+        $track = $this->finder->find($recording);
         if (null === $track) {
             return $this->notFound($recording, null, null, 'no preview on Deezer');
         }

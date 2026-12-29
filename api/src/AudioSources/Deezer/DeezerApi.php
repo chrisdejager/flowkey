@@ -11,10 +11,12 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
 /**
- * Deezer's public API, without a key: a track by its ISRC, and the bytes of its 30-second preview, kept in memory only
- * (one-way door 12). Every call waits for the interval since the one before (CallPacer, DEEZER_CALL_INTERVAL_MS: 200,
+ * Deezer's public API, without a key: a track by its ISRC, tracks by artist and title, and the bytes of a track's
+ * 30-second preview, kept in memory only (one-way door 12).
+ * Every call waits for the interval since the one before (CallPacer, DEEZER_CALL_INTERVAL_MS: 200,
  * half of Deezer's about 50 requests per 5 seconds; Chris, 2026-12-29: do not hammer their servers), so a track takes
- * two calls 200 ms apart. Anything but a usable answer is DeezerUnavailable, but for a preview refused with a 4xx
+ * two calls 200 ms apart, or three when it is searched for.
+ * Anything but a usable answer is DeezerUnavailable, but for a preview refused with a 4xx
  * other than 429: that is this track's preview (gone, or its link refused), not Deezer being down, so it is no
  * preview. Every refusal is logged whole (`deezer.refused`: URL, status, headers and body, audio left out), to see
  * exactly what Deezer sends when it blocks. Nothing outside App\AudioSources\Deezer knows a Deezer URL or JSON shape.
@@ -22,7 +24,7 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
 final readonly class DeezerApi
 {
     private const string BASE = 'https://api.deezer.com/';
-    /** Deezer's error code for "no data": it does not know the ISRC. Every other error object is a refusal. */
+    /** Deezer's error code for "no data": it does not know what was asked for. Every other error object is a refusal. */
     private const int NO_DATA = 800;
     private const int TIMEOUT_SECONDS = 10;
 
@@ -37,21 +39,66 @@ final readonly class DeezerApi
      */
     public function byIsrc(string $isrc): ?DeezerTrack
     {
-        $url = self::BASE.'track/isrc:'.rawurlencode(strtoupper($isrc));
-        [$response, $body] = $this->answer($url);
-        $track = 200 === $response->getStatusCode() ? json_decode($body, true) : null;
-        if (!\is_array($track)) {
-            throw $this->refused($url, $response, $body);
-        }
-        if (\is_array($track['error'] ?? null)) {
-            return self::NO_DATA === ($track['error']['code'] ?? null) ? null : throw $this->refused($url, $response, $body);
-        }
-        if (!\is_int($track['id'] ?? null)) {
-            throw $this->refused($url, $response, $body);
-        }
-        $preview = $track['preview'] ?? null;
+        return self::track($this->json('track/isrc:'.rawurlencode(strtoupper($isrc)), static fn (array $answer): bool => \is_int($answer['id'] ?? null)));
+    }
 
-        return \is_string($preview) && '' !== $preview ? new DeezerTrack($track['id'], $preview) : null;
+    /**
+     * The tracks with a preview that Deezer finds for this artist and title, in its own order. Its search is loose, so
+     * whether a hit is the track asked for is up to the caller (DeezerPreviewFinder).
+     *
+     * @return list<DeezerTrack>
+     *
+     * @throws DeezerUnavailable
+     */
+    public function search(string $artist, string $title): array
+    {
+        $query = \sprintf('artist:"%s" track:"%s"', self::field($artist), self::field($title));
+        $answer = $this->json('search?q='.rawurlencode($query), static fn (array $answer): bool => \is_array($answer['data'] ?? null));
+        $hits = $answer['data'] ?? [];
+
+        return \is_array($hits) ? array_values(array_filter(array_map(self::track(...), $hits))) : [];
+    }
+
+    /** Deezer documents no way to escape a quote inside a field of its query, so what could end the field is a space. */
+    private static function field(string $value): string
+    {
+        return trim(str_replace(['"', '\\'], ' ', $value));
+    }
+
+    /** Null when it is no track, or one without a preview. */
+    private static function track(mixed $track): ?DeezerTrack
+    {
+        if (!\is_array($track) || !\is_int($track['id'] ?? null) || !\is_string($track['preview'] ?? null) || '' === $track['preview']) {
+            return null;
+        }
+        $artist = \is_array($track['artist'] ?? null) ? $track['artist']['name'] ?? null : null;
+        $seconds = $track['duration'] ?? null;
+
+        return new DeezerTrack($track['id'], $track['preview'], \is_string($artist) ? [$artist] : [], \is_int($seconds) ? $seconds * 1000 : null);
+    }
+
+    /**
+     * Deezer's answer to a GET; null when it has no data. Anything but a usable answer is a refusal.
+     *
+     * @param \Closure(array<mixed>): bool $usable
+     *
+     * @return array<mixed>|null
+     *
+     * @throws DeezerUnavailable
+     */
+    private function json(string $path, \Closure $usable): ?array
+    {
+        $url = self::BASE.$path;
+        [$response, $body] = $this->answer($url);
+        $answer = 200 === $response->getStatusCode() ? json_decode($body, true) : null;
+        if (!\is_array($answer)) {
+            throw $this->refused($url, $response, $body);
+        }
+        if (\is_array($answer['error'] ?? null)) {
+            return self::NO_DATA === ($answer['error']['code'] ?? null) ? null : throw $this->refused($url, $response, $body);
+        }
+
+        return $usable($answer) ? $answer : throw $this->refused($url, $response, $body);
     }
 
     /**

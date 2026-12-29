@@ -84,8 +84,8 @@ analyser-logs: ## Follow the analyser's log: one line per analysis, with its X-R
 
 # One recording of the library through the key/BPM source deezer_preview (Deezer and the analyser), each step logged,
 # nothing stored. Calls Deezer for real: the one command that does (docs/debugging.md).
-analyse: ## Look up one recording's key and BPM from its Deezer preview, e.g. make analyse ISRC=GBDUW0000059
-	docker compose exec -e FLOWKEY_AUDIO_SOURCES=deezer_preview php bin/console flowkey:audio:analyse $(ISRC)
+analyse: ## Look up one recording's key and BPM from its Deezer preview, e.g. make analyse ISRC=GBDUW0000059 or TRACK="Daft Punk - One More Time"
+	docker compose exec -e FLOWKEY_AUDIO_SOURCES=deezer_preview php bin/console flowkey:audio:analyse $(if $(TRACK),'$(subst ','\'',$(value TRACK))',$(ISRC))
 
 test: phpunit behat fe-test ## Run all tests (backend PHPUnit and Behat, frontend Vitest)
 

@@ -47,7 +47,7 @@ flowchart LR
         feat[FakeAudioSource<br/>key/BPM from the fake state,<br/>only on FLOWKEY_SOURCE=fake]
         deezerSource[DeezerPreviewSource<br/>deezer_preview/essentia-1]
     end
-    deezer[(Deezer public API<br/>track by ISRC, preview MP3)]
+    deezer[(Deezer public API<br/>track by ISRC, search, preview MP3)]
     fixtures[/fixtures/exportify-sample<br/>made-up export: tests, make e2e/]
     sample[SampleLibrary<br/>made-up library, fixed seed]
     spotify[(Spotify Web API<br/>and accounts service)]
@@ -167,9 +167,11 @@ flowchart LR
   read queues it again. A source that calls a recording found with neither key nor BPM said no. The provider is the chain of the enabled key/BPM sources
   (`App\AudioSources`, below); with none enabled nothing is queued (door 10). On fakes `TestDjRead` handles the lookup's
   steps in the foreground after the read, so the demo opens with key and BPM. The real source, `deezer_preview`, takes
-  the recordings with an ISRC, one at a time: Deezer's track by ISRC and then its 30-second preview (two calls 200 ms
-  apart, half of Deezer's limit), whose bytes go straight to the analyser (`POST /analyse`) and come back as a key and a
-  BPM; the bytes are dropped at once (door 12). No preview on Deezer, a preview Deezer refuses for this track (a 4xx
+  the recordings with an ISRC or an artist and title, one at a time: Deezer's track by ISRC, else (no ISRC, or Deezer
+  does not know it or has no preview for it) the first hit of a search on the first artist and the title whose artist
+  is one of the recording's (accents and case ignored) and whose duration is within 3 s (`DeezerPreviewFinder`); then
+  its 30-second preview (two calls, or three with a search, 200 ms apart, half of Deezer's limit), whose bytes go
+  straight to the analyser (`POST /analyse`) and come back as a key and a BPM; the bytes are dropped at once (door 12). No preview on Deezer, a preview Deezer refuses for this track (a 4xx
   other than 429), one the analyser cannot analyse (422: unreadable, or the analysis failed) or finds nothing in (a BPM
   outside 40–250 counts as none): not found. A Deezer that refuses otherwise (429, an error object, 5xx) or does not
   answer, or an analyser that is down, fails the step, so
@@ -264,7 +266,7 @@ flowchart LR
 | `Playback` | supporting | The remote control: play at a position, pause, seek, resume, play on another device, set its volume; what plays and her devices, read only at her moments (focus back, the end of a track, the device menu opening) |
 | `Account` | supporting | Users and their source account (source, external id, display name, tokens sealed at rest by `TokenCipher`), login (`LogIn`), a valid access token for the acting user (`AccessTokens`) and the security glue |
 | Source adapters | generic | One per music source behind `MusicSource`, `Player` and `IdentityProvider`, chosen by `FLOWKEY_SOURCE` (`SourceAdapters`): `Fake`, and `Spotify` (`App\Spotify`: music source, player and identity provider) |
-| Key/BPM sources | generic | `App\AudioSources` behind `AudioFeatureProvider`: `AudioFeatureChain` asks the sources `FLOWKEY_AUDIO_SOURCES` enables (`AudioSources`), in order, each with its `SourceSettings` (what it finds a recording by, `LookupField`, and its batch size): `FakeAudioSource`, which sits with the fake source in `Library\Infrastructure\Fake`, and `DeezerPreviewSource` (`deezer_preview/essentia-1`: `Deezer\DeezerApi` finds the track by ISRC and fetches its preview, `Analyser\AnalyserClient` has the analyser container analyse it). With no source enabled the lookup is never queued |
+| Key/BPM sources | generic | `App\AudioSources` behind `AudioFeatureProvider`: `AudioFeatureChain` asks the sources `FLOWKEY_AUDIO_SOURCES` enables (`AudioSources`), in order, each with its `SourceSettings` (what it finds a recording by, `LookupField`, and its batch size): `FakeAudioSource`, which sits with the fake source in `Library\Infrastructure\Fake`, and `DeezerPreviewSource` (`deezer_preview/essentia-1`: `Deezer\DeezerPreviewFinder` finds the track through `Deezer\DeezerApi`, by ISRC or else by artist, title and duration, `DeezerApi` fetches its preview, `Analyser\AnalyserClient` has the analyser container analyse it). With no source enabled the lookup is never queued |
 | `Shared` | technical | Request id, logging, `CommandBus`, error-code mapping, `UserId` and the acting user (who a request or a worker run is for), the source link of the running build (`GET /api/about`). No domain |
 
 `Library` stays one context: matching needs recordings, Liked songs, labels and found on together, and splitting them
@@ -855,9 +857,13 @@ sequenceDiagram
             H->>C: lookup(batch)
             C->>F: lookup(the recordings it can take, in its batches)
             F-->>C: SourceAnswer (found, not found)
-            C->>D: lookup(those with an ISRC, still missing a value)
+            C->>D: lookup(those with an ISRC or artist and title, still missing a value)
             loop each recording, one at a time
-                D->>Z: GET /track/isrc:{isrc}, then the preview (200 ms apart)
+                D->>Z: GET /track/isrc:{isrc}
+                opt no ISRC, or no track with a preview for it
+                    D->>Z: GET /search?q= artist and title (a hit with our artist, within 3 s)
+                end
+                D->>Z: GET the preview (calls 200 ms apart)
                 D->>A: POST /analyse (the bytes, in memory)
                 A-->>D: key and BPM, or 422 (not found)
             end
@@ -884,11 +890,12 @@ sequenceDiagram
   step that came while it was idle `audio_lookup.left_over_step`; `select state, updated_at from audio_lookup` shows
   where it is. `deezer_preview` logs one line per recording: `deezer_preview.analysed` (recording, ISRC,
   `deezer_track`, `analysis`, key, BPM) or `deezer_preview.not_found` (`why`: no preview on Deezer, Deezer refused
-  the preview, the analyser cannot analyse it, or found neither key nor BPM); a Deezer refusal is logged whole as
+  the preview, the analyser cannot analyse it, or found neither key nor BPM), and before it `deezer_preview.searched` when it searched by artist and title
+  (`artist`, `title`, `duration_ms`, `hits`, `matched`); a Deezer refusal is logged whole as
   `deezer.refused` (warning: URL, status, headers, body; audio left out). The analyser logs one JSON line per analysis
   to its stderr (`analyser.analysed` or `analyser.refused`, with the `X-Request-Id` Flowkey sends, the `analysis` id
   of the source's line, `ms`, key and BPM or the error); `make analyser-logs`
-  follows it. `make analyse ISRC=…` runs one recording of the library through `deezer_preview` and prints the answer
+  follows it. `make analyse ISRC=…` (or `TRACK="<artist> - <title>"`) runs one recording of the library through `deezer_preview` and prints the answer
   without storing it; `select key_origin, count(*) from audio_features group by 1` shows how far the lookup got.
 - The fake adapters log every call at `info` (`fake_source.insert`, `fake_player.play`), so a session shows what
   Spotify would have received. Every `GET /api/player` logs `player.synced` with what Spotify played, whatever the bar
@@ -1108,7 +1115,10 @@ From `plans/phase-3-key-bpm/02-architecture.md` and `03-program-design.md`; what
    until its settings name a real source.
 4. **Own analysis of the Deezer preview is the main key/BPM source** (Chris, 2026-12-29, at his own risk: Deezer's terms
    do not clear it, `plans/phase-3-key-bpm/spike.md`); turning it off is one setting (`FLOWKEY_AUDIO_SOURCES`). Deezer
-   is asked at half its limit (25 requests per 5 s) and a refusal is logged whole.
+   is asked at half its limit (25 requests per 5 s) and a refusal is logged whole. A track not on Deezer by ISRC is
+   searched for by artist and title, and a hit counts only with one of its artists and a duration within 3 s: the
+   spike's one wrong match, another track by the same artist, is refused so. The title is only what Deezer searches by,
+   not compared, as services write versions differently ("- Extended Mix", "(Extended Mix)").
 5. **The analysis runs in its own `analyser` container** (Python, Essentia, NumPy, soundfile; a small HTTP server of
    the standard library), not in the PHP image: Essentia has no PHP binding, and Python in the PHP image would grow
    every php and worker container and every preview. On the VPS on `main` only (profile `analysis`); locally and in CI

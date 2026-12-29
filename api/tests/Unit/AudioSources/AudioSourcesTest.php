@@ -69,7 +69,7 @@ final class AudioSourcesTest extends TestCase
 
     private static function recording(): RecordingLookup
     {
-        return new RecordingLookup(RecordingId::fromString(self::id()), new TrackReference(Source::Fake, 'copper'), null, 'Copper', ['Ilse Dun']);
+        return new RecordingLookup(RecordingId::fromString(self::id()), new TrackReference(Source::Fake, 'copper'), null, 'Copper', ['Ilse Dun'], 200_000);
     }
 
     private static function id(): string

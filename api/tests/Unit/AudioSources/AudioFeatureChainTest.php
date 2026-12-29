@@ -144,7 +144,7 @@ final class AudioFeatureChainTest extends TestCase
     /** Recording number $n, titled t$n. */
     private static function recording(string $n, ?string $isrc = null, Source $source = Source::Fake): RecordingLookup
     {
-        return new RecordingLookup(RecordingId::fromString(self::id($n)), new TrackReference($source, 't'.$n), $isrc, 't'.$n, ['Ilse Dun']);
+        return new RecordingLookup(RecordingId::fromString(self::id($n)), new TrackReference($source, 't'.$n), $isrc, 't'.$n, ['Ilse Dun'], 200_000);
     }
 
     private static function id(string $n): string

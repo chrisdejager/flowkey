@@ -53,6 +53,82 @@ final class DeezerApiTest extends TestCase
     }
 
     #[Test]
+    public function a_search_by_artist_and_title_gives_the_hits_with_a_preview_in_deezer_s_order(): void
+    {
+        $urls = [];
+        $api = self::api(static function (string $method, string $url, array $options) use (&$urls): MockResponse {
+            $urls[] = $method.' '.$url;
+            self::assertSame(10.0, $options['timeout'] ?? null);
+
+            return self::json(['data' => [
+                ['id' => 7, 'title' => 'One More Time', 'duration' => 320, 'preview' => self::PREVIEW, 'artist' => ['id' => 27, 'name' => 'Daft Punk']],
+                ['id' => 8, 'duration' => 321, 'preview' => '', 'artist' => ['name' => 'Daft Punk']],
+                ['id' => 9, 'preview' => 'https://cdn/9.mp3'],
+                ['preview' => 'https://cdn/10.mp3'],
+                'no track',
+            ], 'total' => 5]);
+        });
+
+        self::assertEquals([new DeezerTrack(7, self::PREVIEW, ['Daft Punk'], 320_000), new DeezerTrack(9, 'https://cdn/9.mp3', [], null)],
+            $api->search('Daft Punk', 'One More Time'));
+        self::assertSame(['GET https://api.deezer.com/search?q=artist%3A%22Daft%20Punk%22%20track%3A%22One%20More%20Time%22'], $urls);
+    }
+
+    /** @return iterable<string, array{string, string, string}> artist, title, the query Deezer gets */
+    public static function specialCharacters(): iterable
+    {
+        yield 'quotes and backslashes, which would end the field' => ['"Weird Al" Yankovic', 'Say "Yes\\"', 'artist:"Weird Al  Yankovic" track:"Say  Yes"'];
+        yield 'characters with a meaning in a URL' => ['Simon & Garfunkel', '100% #1 + more? a=b/c', 'artist:"Simon & Garfunkel" track:"100% #1 + more? a=b/c"'];
+        yield 'accents and other alphabets' => ['RÜFÜS', 'Ёлка', 'artist:"RÜFÜS" track:"Ёлка"'];
+    }
+
+    #[Test]
+    #[DataProvider('specialCharacters')]
+    public function special_characters_stay_inside_their_field_of_the_query(string $artist, string $title, string $query): void
+    {
+        $api = self::api(static function (string $method, string $url) use ($query): MockResponse {
+            $parts = explode('q=', $url);
+            self::assertSame([2, 'https://api.deezer.com/search?'], [\count($parts), $parts[0]]);
+            self::assertStringNotContainsString('&', $parts[1]);
+            self::assertStringNotContainsString('#', $parts[1]);
+            self::assertSame($query, rawurldecode($parts[1]));
+
+            return self::json(['data' => []]);
+        });
+
+        self::assertSame([], $api->search($artist, $title));
+    }
+
+    #[Test]
+    public function a_search_deezer_has_no_data_for_has_no_hits(): void
+    {
+        self::assertSame([], self::api([self::json(['error' => ['message' => 'no data', 'code' => 800]])])->search('Ilse Dun', 'Copper'));
+    }
+
+    /** @return iterable<string, array{MockResponse}> */
+    public static function refusedSearches(): iterable
+    {
+        yield 'too many requests' => [new MockResponse('{"data":[]}', ['http_code' => 429])];
+        yield 'quota as an error object' => [self::json(['error' => ['message' => 'Quota limit exceeded', 'code' => 4]])];
+        yield 'an answer without hits' => [self::json(['total' => 0])];
+    }
+
+    #[Test]
+    #[DataProvider('refusedSearches')]
+    public function a_refused_search_is_logged_whole_and_makes_deezer_unavailable(MockResponse $response): void
+    {
+        $log = new TestHandler();
+        try {
+            self::api([$response], log: $log)->search('Ilse Dun', 'Copper');
+            self::fail('Deezer refused');
+        } catch (DeezerUnavailable) {
+        }
+
+        self::assertSame(['deezer.refused', 'https://api.deezer.com/search?q=artist%3A%22Ilse%20Dun%22%20track%3A%22Copper%22'],
+            [$log->getRecords()[0]->message, $log->getRecords()[0]->context['url']]);
+    }
+
+    #[Test]
     public function a_track_without_a_preview_cannot_be_made(): void
     {
         $this->expectException(\InvalidArgumentException::class);
