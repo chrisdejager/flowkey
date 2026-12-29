@@ -12,7 +12,8 @@ interface AudioFeatureStore
 {
     /**
      * @return list<RecordingLookup> recordings in anyone's pool (Liked songs and playlist items) without a key/BPM
-     *                               status, each once: a liked one first, then by id
+     *                               status, each once: the one added last by anyone first, one
+     *                               without a date last, then by id
      */
     public function missing(int $limit): array;
 

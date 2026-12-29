@@ -22,20 +22,21 @@ final readonly class DbalAudioFeatureStore implements AudioFeatureStore
     public function missing(int $limit): array
     {
         // Every reference anyone has (Liked songs and playlist items; key and BPM belong to the recording, not to a
-        // user), one row per recording without a status: a liked one first, then by recording id so batches are stable.
+        // user), one row per recording without a status, its latest add. From now back into the past: the latest added
+        // first, one without a date last, then by recording id so batches are stable.
         /** @var list<array{id: string, source: string, external_id: string, isrc: string|null, title: string, artists: string}> $rows */
         $rows = $this->connection->fetchAllAssociative(<<<'SQL'
             SELECT id, source, external_id, isrc, title, artists FROM (
-                SELECT DISTINCT ON (r.id) r.id, pool.source, pool.external_id, r.isrc, r.title, array_to_json(r.artists) AS artists, pool.liked
-                FROM (SELECT source, external_id, true AS liked FROM liked_song
+                SELECT DISTINCT ON (r.id) r.id, pool.source, pool.external_id, r.isrc, r.title, array_to_json(r.artists) AS artists, pool.added_at
+                FROM (SELECT source, external_id, added_at FROM liked_song
                       UNION ALL
-                      SELECT source, external_id, false FROM playlist_item) pool
+                      SELECT source, external_id, added_at FROM playlist_item) pool
                 JOIN source_reference sr ON sr.source = pool.source AND sr.external_id = pool.external_id
                 JOIN recording r ON r.id = sr.recording_id
                 WHERE NOT EXISTS (SELECT 1 FROM audio_features af WHERE af.recording_id = r.id)
-                ORDER BY r.id, pool.liked DESC, pool.source, pool.external_id
+                ORDER BY r.id, pool.added_at DESC NULLS LAST, pool.source, pool.external_id
             ) missing
-            ORDER BY liked DESC, id
+            ORDER BY added_at DESC NULLS LAST, id
             LIMIT :limit
             SQL, ['limit' => $limit]);
 

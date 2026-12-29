@@ -20,34 +20,53 @@ final class DbalAudioFeatureStoreTest extends DatabaseTestCase
     private const string THEIR_PLAYLIST = '019ab0c0-4444-7000-8000-000000000002';
 
     #[Test]
-    public function the_missing_recordings_of_every_user_s_pool_come_once_liked_first_then_by_id(): void
+    public function the_missing_recordings_of_every_user_s_pool_come_once_the_latest_added_first_then_by_id(): void
     {
-        $connection = $this->connection();
-        $connection->insert('app_user', ['id' => self::OTHER_USER, 'display_name' => 'Other DJ']);
-        $this->insertPlaylist(self::PLAYLIST, TestUser::ID);
-        $this->insertPlaylist(self::THEIR_PLAYLIST, self::OTHER_USER);
-        $this->recording(1, 'listed', ['listed-too']);
-        $this->recording(2, 'theirs');
-        $this->recording(3, 'liked', isrc: 'ISRC3');
+        $this->givenTwoDjsWithAPlaylistEach();
+        $this->recording(1, 'undated');
+        $this->recording(2, 'undated-liked');
+        $this->recording(3, 'liked-long-ago', isrc: 'ISRC3');
         $this->recording(4, 'their-liked');
         $this->recording(5, 'looked-up');
         $this->recording(6, 'nowhere');
-        $this->item(self::PLAYLIST, 0, 'listed');
-        $this->item(self::PLAYLIST, 1, 'listed-too');
-        $this->item(self::PLAYLIST, 2, 'looked-up');
-        $this->item(self::THEIR_PLAYLIST, 0, 'theirs');
-        $this->item(self::THEIR_PLAYLIST, 1, 'liked');
-        $connection->insert('liked_song', ['user_id' => TestUser::ID, 'source' => 'fake', 'external_id' => 'liked']);
-        $connection->insert('liked_song', ['user_id' => self::OTHER_USER, 'source' => 'fake', 'external_id' => 'their-liked']);
-        $connection->insert('audio_features', ['recording_id' => self::id(5), 'status' => 'not_found', 'key_origin' => 'fake', 'bpm_origin' => 'fake', 'fetched_at' => '2026-01-01T00:00:00+00:00']);
-        $store = new DbalAudioFeatureStore($connection);
+        $this->recording(7, 'theirs');
+        $this->recording(8, 'listed-twice');
+        $this->recording(9, 'liked-lately');
+        $this->recording(10, 'same-moment');
+        $this->liked(TestUser::ID, 'undated-liked', null);
+        $this->liked(TestUser::ID, 'liked-long-ago', '2019-05-01T20:00:00+00:00');
+        $this->liked(TestUser::ID, 'liked-lately', '2026-11-01T20:00:00+00:00');
+        $this->liked(self::OTHER_USER, 'their-liked', '2026-10-01T20:00:00+00:00');
+        $this->item(self::PLAYLIST, 0, 'same-moment', '2026-09-01T20:00:00+00:00');
+        $this->item(self::PLAYLIST, 1, 'listed-twice', '2020-01-01T20:00:00+00:00');
+        $this->item(self::PLAYLIST, 2, 'listed-twice', '2026-09-01T20:00:00+00:00');
+        $this->item(self::PLAYLIST, 3, 'looked-up', '2026-12-28T20:00:00+00:00');
+        $this->item(self::PLAYLIST, 4, 'undated');
+        $this->item(self::THEIR_PLAYLIST, 0, 'liked-long-ago', '2026-12-20T20:00:00+00:00');
+        $this->item(self::THEIR_PLAYLIST, 1, 'theirs', '2025-01-01T20:00:00+00:00');
+        $this->connection()->insert('audio_features', ['recording_id' => self::id(5), 'status' => 'not_found', 'key_origin' => 'fake', 'bpm_origin' => 'fake', 'fetched_at' => '2026-01-01T00:00:00+00:00']);
+        $store = new DbalAudioFeatureStore($this->connection());
 
-        $missing = $store->missing(10);
+        $missing = $store->missing(20);
 
-        self::assertSame([[self::id(3), 'liked', 'ISRC3'], [self::id(4), 'their-liked', null], [self::id(1), 'listed', null], [self::id(2), 'theirs', null]],
-            array_map(static fn (RecordingLookup $lookup): array => [$lookup->recording->toString(), $lookup->reference->externalId, $lookup->isrc], $missing));
-        self::assertSame(['Title 3', ['Ilse Dun', 'Kay']], [$missing[0]->title, $missing[0]->artists]);
-        self::assertCount(2, $store->missing(2));
+        self::assertSame(['liked-long-ago', 'liked-lately', 'their-liked', 'listed-twice', 'same-moment', 'theirs', 'undated', 'undated-liked'], self::references($missing));
+        self::assertSame([self::id(3), 'ISRC3', 'Title 3', ['Ilse Dun', 'Kay']], [$missing[0]->recording->toString(), $missing[0]->isrc, $missing[0]->title, $missing[0]->artists]);
+        self::assertSame(['liked-long-ago', 'liked-lately'], self::references($store->missing(2)));
+    }
+
+    #[Test]
+    public function a_missing_recording_under_several_references_comes_with_the_latest_added_one(): void
+    {
+        $this->givenTwoDjsWithAPlaylistEach();
+        $this->recording(1, 'a-undated', ['b-liked-before', 'c-latest']);
+        $this->recording(2, 'e-same-moment', ['d-same-moment']);
+        $this->item(self::PLAYLIST, 0, 'a-undated');
+        $this->liked(TestUser::ID, 'b-liked-before', '2026-01-01T20:00:00+00:00');
+        $this->item(self::THEIR_PLAYLIST, 0, 'c-latest', '2026-03-01T20:00:00+00:00');
+        $this->item(self::PLAYLIST, 1, 'e-same-moment', '2026-02-01T20:00:00+00:00');
+        $this->item(self::PLAYLIST, 2, 'd-same-moment', '2026-02-01T20:00:00+00:00');
+
+        self::assertSame(['c-latest', 'd-same-moment'], self::references(new DbalAudioFeatureStore($this->connection())->missing(20)));
     }
 
     #[Test]
@@ -91,6 +110,13 @@ final class DbalAudioFeatureStoreTest extends DatabaseTestCase
         self::assertNull($store->recordingWithIsrc('NLA000000009'));
     }
 
+    private function givenTwoDjsWithAPlaylistEach(): void
+    {
+        $this->connection()->insert('app_user', ['id' => self::OTHER_USER, 'display_name' => 'Other DJ']);
+        $this->insertPlaylist(self::PLAYLIST, TestUser::ID);
+        $this->insertPlaylist(self::THEIR_PLAYLIST, self::OTHER_USER);
+    }
+
     private function insertPlaylist(string $id, string $user): void
     {
         $this->connection()->insert('playlist', ['id' => $id, 'user_id' => $user, 'source' => 'fake', 'external_id' => $id, 'name' => 'Set',
@@ -106,9 +132,24 @@ final class DbalAudioFeatureStoreTest extends DatabaseTestCase
         }
     }
 
-    private function item(string $playlist, int $position, string $externalId): void
+    private function item(string $playlist, int $position, string $externalId, ?string $addedAt = null): void
     {
-        $this->connection()->insert('playlist_item', ['playlist_id' => $playlist, 'position' => $position, 'source' => 'fake', 'external_id' => $externalId]);
+        $this->connection()->insert('playlist_item', ['playlist_id' => $playlist, 'position' => $position, 'source' => 'fake', 'external_id' => $externalId, 'added_at' => $addedAt]);
+    }
+
+    private function liked(string $user, string $externalId, ?string $addedAt): void
+    {
+        $this->connection()->insert('liked_song', ['user_id' => $user, 'source' => 'fake', 'external_id' => $externalId, 'added_at' => $addedAt]);
+    }
+
+    /**
+     * @param list<RecordingLookup> $lookups
+     *
+     * @return list<string>
+     */
+    private static function references(array $lookups): array
+    {
+        return array_map(static fn (RecordingLookup $lookup): string => $lookup->reference->externalId, $lookups);
     }
 
     private static function id(int $n): string

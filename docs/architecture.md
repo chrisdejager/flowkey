@@ -159,7 +159,7 @@ flowchart LR
   `LookUpAudioFeatures` to the worker's queue `audio_lookups` (same table, its own queue), in one transaction; a lookup
   on its way is left alone, as its next steps take the new recordings. The worker consumes `library_reads` first, so a
   read never waits behind lookups. Each step (`LookUpAudioFeaturesHandler`) takes the next 20 recordings without a
-  key/BPM status from anyone's pool (Liked songs first, then by id; `AudioFeatureStore::missing`), asks the provider,
+  key/BPM status from anyone's pool (the track added last goes first; `AudioFeatureStore::missing`), asks the provider,
   and stores the answer and sends the next step in one transaction, so exactly one step is on its way while the lookup
   runs; with nothing missing it is `idle` again, decided under the lock, so a read that finishes meanwhile is never
   lost. A step that comes while the lookup is idle is left over and does nothing; a step that fails anywhere (finding
@@ -563,8 +563,11 @@ Query outlines:
   after the `camelot_key` part of `audio_features_key_bpm`, not part of the index range (a few thousand rows at most).
 - **Index status**: count of recordings in her playlists and Liked songs, and of those with `status = found`.
 - **Next batch to look up** (`DbalAudioFeatureStore::missing`): the recordings in anyone's pool (every user's Liked
-  songs and playlist items) without an `audio_features` row, each once, a liked one first, then by recording id,
-  `LIMIT 20`. The answer goes in as one `INSERT … ON CONFLICT DO NOTHING`, so a step run twice stores nothing twice.
+  songs and playlist items) without an `audio_features` row, each once, by its latest `added_at` over all of them,
+  newest first, one without a date last, then by recording id, `LIMIT 20`; its reference is the one of that latest add.
+  It sorts every add of a recording without a status in memory, about 85 ms per step at most (measured on 10,000
+  recordings in 28,000 adds, none with a status), so it needs no index of its own. The answer goes in as one
+  `INSERT … ON CONFLICT DO NOTHING`, so a step run twice stores nothing twice.
   Both origin columns hold one in every row: a value not found takes the other value's origin, a recording not found
   the names of the sources that said no (`none` when no enabled source could take it).
 - **The lookup's state** (`audio_lookup`, `DoctrineAudioLookupRepository`): its one row, read anew `FOR UPDATE` by
