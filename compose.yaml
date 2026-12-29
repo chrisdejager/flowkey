@@ -51,6 +51,16 @@ services:
       db:
         condition: service_healthy
 
+  # The key and BPM of a preview's bytes (docker/analyser, the key/BPM source deezer_preview; ANALYSER_URL in api/.env).
+  # Always on here and in CI: the one test against it (tests/Integration/AudioSources/AnalyserTest) needs it. Built by
+  # `make analyser-image` before every start (seconds when nothing changed), so it matches docker/analyser/. No port:
+  # only the php and worker containers reach it. Its log: make analyser-logs.
+  analyser:
+    image: flowkey-analyser:local
+    build: docker/analyser
+    # It writes nothing (no audio is ever stored): a read-only filesystem makes sure.
+    read_only: true
+
   nginx:
     image: nginx:1.30-alpine
     ports:
