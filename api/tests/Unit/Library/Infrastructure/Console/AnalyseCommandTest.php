@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Library\Infrastructure\Console;
 
 use App\Library\Application\Port\AudioFeatureProvider;
+use App\Library\Application\Port\AudioSourceUnavailable;
 use App\Library\Application\Port\FoundFeatures;
 use App\Library\Application\Port\LookupAnswer;
 use App\Library\Application\Port\RecordingLookup;
@@ -60,6 +61,19 @@ final class AnalyseCommandTest extends TestCase
 
         self::assertSame(Command::SUCCESS, $exit);
         self::assertStringContainsString('Not found (deezer_preview/essentia-1). Nothing stored.', $output);
+    }
+
+    #[Test]
+    public function a_source_that_cannot_answer_now_is_not_shown_as_not_found(): void
+    {
+        $provider = new ScriptedAudioFeatureProvider(new LookupAnswer([], [],
+            new AudioSourceUnavailable('deezer_preview/essentia-1', true, new \DateTimeImmutable('2026-12-29T10:15:00+00:00'))));
+
+        [$exit, $output] = self::analyse(self::store(), $provider, 'GBDUW0000059');
+
+        self::assertSame(Command::FAILURE, $exit);
+        self::assertStringContainsString('deezer_preview/essentia-1 cannot answer now; try again after 2026-12-29T10:15:00+00:00. Its log line says why.', $output);
+        self::assertStringNotContainsString('Not found', $output);
     }
 
     #[Test]

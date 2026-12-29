@@ -9,6 +9,7 @@ use App\Library\Application\Lookup\AudioLookupQueue;
 use App\Library\Application\Port\AudioFeatureProvider;
 use App\Library\Domain\AudioLookup\AudioLookup;
 use App\Library\Domain\AudioLookup\LookupState;
+use App\Library\Domain\AudioLookup\LookupWaitReason;
 use App\Tests\Support\InlineTransaction;
 use App\Tests\Support\InMemoryAudioLookups;
 use App\Tests\Support\RecordingCommandBus;
@@ -36,6 +37,23 @@ final class AudioLookupQueueTest extends TestCase
         self::assertSame(1, $lookups->saves);
         self::assertEquals([[new LookUpAudioFeatures(), 0]], $bus->sent);
         self::assertSame(2, $transaction->runs);
+    }
+
+    #[Test]
+    public function a_waiting_lookup_is_left_alone_as_its_next_step_is_on_its_way(): void
+    {
+        $clock = new MockClock('2026-12-29T10:00:00+00:00');
+        $lookup = AudioLookup::idle($clock->now());
+        $lookup->queue($clock->now());
+        $lookup->waitUntil($clock->now()->modify('+1 minute'), LookupWaitReason::SourceBusy, $clock->now());
+        $lookups = new InMemoryAudioLookups($lookup);
+        $bus = new RecordingCommandBus();
+
+        new AudioLookupQueue($lookups, self::createStub(AudioFeatureProvider::class), $bus, new InlineTransaction(), $clock)->queue();
+
+        self::assertSame(LookupState::Waiting, $lookup->state());
+        self::assertSame(0, $lookups->saves);
+        self::assertSame([], $bus->sent);
     }
 
     #[Test]

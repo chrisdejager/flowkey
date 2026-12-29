@@ -13,8 +13,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
  * One recording of the library through the key/BPM sources this instance asks (FLOWKEY_AUDIO_SOURCES), as one lookup
- * step would, in the foreground: each source logs its steps (deezer_preview: deezer_preview.analysed or .not_found,
- * on stderr), the answer is shown, and nothing is stored, so it can be run again. `make analyse ISRC=…` runs it with
+ * step would, in the foreground: each source logs its steps (deezer_preview: deezer_preview.analysed, .not_found or
+ * .stopped, on stderr), the answer is shown, and nothing is stored, so it can be run again. `make analyse ISRC=…` runs it with
  * deezer_preview (docs/debugging.md).
  */
 #[AsCommand('flowkey:audio:analyse', 'Look up one recording\'s key and BPM by its ISRC, without storing the answer')]
@@ -41,6 +41,11 @@ final readonly class AnalyseCommand
         $io->writeln(\sprintf('%s by %s (ISRC %s, recording %s)', $recording->title, implode(', ', $recording->artists), $recording->isrc, $id));
 
         $answer = $this->provider->lookup([$recording]);
+        if (null !== $answer->stopped) {
+            $io->error(\sprintf('%s cannot answer now; try again after %s. Its log line says why.', $answer->stopped->source, $answer->stopped->retryAt->format(\DATE_ATOM)));
+
+            return Command::FAILURE;
+        }
         $found = $answer->found[$id] ?? null;
         $io->success(null === $found
             ? \sprintf('Not found (%s). Nothing stored.', $answer->notFound[$id] ?? '?')

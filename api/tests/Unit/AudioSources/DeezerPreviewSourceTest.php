@@ -5,13 +5,12 @@ declare(strict_types=1);
 namespace App\Tests\Unit\AudioSources;
 
 use App\AudioSources\Analyser\AnalyserClient;
-use App\AudioSources\Analyser\AnalyserDown;
 use App\AudioSources\Deezer\DeezerApi;
-use App\AudioSources\Deezer\DeezerUnavailable;
 use App\AudioSources\DeezerPreviewSource;
 use App\AudioSources\LookupField;
 use App\AudioSources\SourceSettings;
 use App\Library\Application\Port\AudioFeatures;
+use App\Library\Application\Port\AudioSourceUnavailable;
 use App\Library\Application\Port\RecordingLookup;
 use App\Library\Domain\Bpm;
 use App\Library\Domain\CamelotKey;
@@ -32,6 +31,7 @@ final class DeezerPreviewSourceTest extends TestCase
     private const string FIRST = '0195f3a0-0000-7000-8000-000000000001';
     private const string SECOND = '0195f3a0-0000-7000-8000-000000000002';
     private const string THIRD = '0195f3a0-0000-7000-8000-000000000003';
+    private const string FOURTH = '0195f3a0-0000-7000-8000-000000000004';
 
     #[Test]
     public function it_is_the_analysis_of_the_deezer_preview_found_by_isrc(): void
@@ -95,20 +95,19 @@ final class DeezerPreviewSourceTest extends TestCase
             return array_shift($answers) ?? throw new \LogicException('asked once too often');
         };
         $log = new TestHandler();
-        $fourth = '0195f3a0-0000-7000-8000-000000000004';
 
         $answer = self::source($deezer, $analyser, $log)->lookup([self::recording(self::FIRST), self::recording(self::SECOND), self::recording(self::THIRD),
-            self::recording($fourth)]);
+            self::recording(self::FOURTH)]);
 
         self::assertSame([], $answer->found);
         self::assertEquals([RecordingId::fromString(self::FIRST), RecordingId::fromString(self::SECOND), RecordingId::fromString(self::THIRD),
-            RecordingId::fromString($fourth)], $answer->notFound, 'one track\'s refused preview stops nothing');
+            RecordingId::fromString(self::FOURTH)], $answer->notFound, 'one track\'s refused preview stops nothing');
         $notFound = array_values(array_filter($log->getRecords(), static fn ($record): bool => 'deezer_preview.not_found' === $record->message));
         self::assertSame([
             ['recording' => self::FIRST, 'isrc' => 'NLA000000001', 'deezer_track' => null, 'analysis' => null, 'why' => 'no preview on Deezer'],
             ['recording' => self::SECOND, 'isrc' => 'NLA000000001', 'deezer_track' => 12, 'analysis' => null, 'why' => 'Deezer refused the preview'],
             ['recording' => self::THIRD, 'isrc' => 'NLA000000001', 'deezer_track' => 13, 'analysis' => $ids[0], 'why' => 'the analyser cannot analyse the preview'],
-            ['recording' => $fourth, 'isrc' => 'NLA000000001', 'deezer_track' => 14, 'analysis' => $ids[1], 'why' => 'the analyser found neither key nor BPM'],
+            ['recording' => self::FOURTH, 'isrc' => 'NLA000000001', 'deezer_track' => 14, 'analysis' => $ids[1], 'why' => 'the analyser found neither key nor BPM'],
         ], array_map(static fn ($record): array => $record->context, $notFound));
     }
 
@@ -121,18 +120,62 @@ final class DeezerPreviewSourceTest extends TestCase
     }
 
     #[Test]
-    public function an_unavailable_deezer_fails_the_lookup(): void
+    public function a_deezer_that_refuses_stops_the_batch_and_keeps_what_was_answered(): void
     {
-        $this->expectException(DeezerUnavailable::class);
-        self::source([new MockResponse('', ['http_code' => 503])], [])->lookup([self::recording(self::FIRST)]);
+        $deezer = [self::track(11, 'https://cdn/11.mp3'), new MockResponse('mp3'),
+            new MockResponse('{"error": {"message": "no data", "code": 800}}'),
+            new MockResponse('{"error": {"message": "Quota limit exceeded", "code": 4}}')];
+        $log = new TestHandler();
+
+        $answer = self::source($deezer, [new MockResponse('{"key": "8A", "bpm": 124.1}')], $log)
+            ->lookup([self::recording(self::FIRST), self::recording(self::SECOND), self::recording(self::THIRD), self::recording(self::FOURTH)]);
+
+        self::assertSame([self::FIRST], array_keys($answer->found));
+        self::assertEquals([RecordingId::fromString(self::SECOND)], $answer->notFound, 'neither the refused recording nor the one after it');
+        self::assertEquals(new AudioSourceUnavailable('deezer_preview/essentia-1', true, new \DateTimeImmutable('2026-12-29 12:01:00')), $answer->stopped);
+        self::assertSame([['recording' => self::THIRD, 'isrc' => 'NLA000000001', 'why' => 'Deezer refused https://api.deezer.com/track/isrc:NLA000000001 with 200.',
+            'retry_at' => '2026-12-29T12:01:00+00:00']], self::stops($log));
+        self::assertTrue($log->hasWarning('deezer_preview.stopped'));
     }
 
     #[Test]
-    public function an_analyser_that_is_down_fails_the_lookup(): void
+    public function a_preview_deezer_does_not_give_now_stops_the_batch_too(): void
     {
-        $this->expectException(AnalyserDown::class);
-        self::source([self::track(11, 'https://cdn/11.mp3'), new MockResponse('mp3')], [new MockResponse('', ['http_code' => 502])])
-            ->lookup([self::recording(self::FIRST)]);
+        $answer = self::source([self::track(11, 'https://cdn/11.mp3'), new MockResponse('', ['error' => 'Operation timed out'])], [])->lookup([self::recording(self::FIRST)]);
+
+        self::assertSame([[], []], [$answer->found, $answer->notFound]);
+        self::assertEquals(new AudioSourceUnavailable('deezer_preview/essentia-1', false, new \DateTimeImmutable('2026-12-29 12:01:00')), $answer->stopped);
+    }
+
+    #[Test]
+    public function an_analyser_that_is_down_stops_the_batch_for_a_quarter_of_an_hour(): void
+    {
+        $log = new TestHandler();
+        $deezer = [self::track(11, 'https://cdn/11.mp3'), new MockResponse('mp3'), self::track(12, 'https://cdn/12.mp3'), new MockResponse('mp3')];
+
+        $answer = self::source($deezer, [new MockResponse('{"key": "8A", "bpm": 124.1}'), new MockResponse('', ['error' => 'Connection refused'])], $log)
+            ->lookup([self::recording(self::FIRST), self::recording(self::SECOND), self::recording(self::THIRD)]);
+
+        self::assertSame([self::FIRST], array_keys($answer->found));
+        self::assertSame([], $answer->notFound);
+        self::assertEquals(new AudioSourceUnavailable('deezer_preview/essentia-1', false, new \DateTimeImmutable('2026-12-29 12:15:00')), $answer->stopped);
+        $stop = self::stops($log)[0];
+        self::assertSame([self::SECOND, '2026-12-29T12:15:00+00:00'], [$stop['recording'], $stop['retry_at']]);
+        self::assertIsString($stop['why']);
+        self::assertStringContainsString('Connection refused', $stop['why']);
+    }
+
+    #[Test]
+    public function a_batch_answered_whole_did_not_stop(): void
+    {
+        self::assertNull(self::source([], [])->lookup([self::recording(self::FIRST, null)])->stopped);
+    }
+
+    /** @return list<array<array-key, mixed>> */
+    private static function stops(TestHandler $log): array
+    {
+        return array_values(array_map(static fn ($record): array => $record->context,
+            array_filter($log->getRecords(), static fn ($record): bool => 'deezer_preview.stopped' === $record->message)));
     }
 
     /** @param array<mixed> $options */
@@ -165,10 +208,12 @@ final class DeezerPreviewSourceTest extends TestCase
     private static function source(callable|array $deezer, callable|array $analyser, ?TestHandler $log = null): DeezerPreviewSource
     {
         $logger = new Logger('test', [$log ?? new TestHandler()]);
+        $clock = new SleepingClock('2026-12-29 12:00:00');
 
         return new DeezerPreviewSource(
-            new DeezerApi(new MockHttpClient($deezer), new CallPacer(new SleepingClock('2026-12-29 12:00:00'), 0), $logger),
+            new DeezerApi(new MockHttpClient($deezer), new CallPacer($clock, 0), $clock, $logger),
             new AnalyserClient(new MockHttpClient($analyser), 'http://analyser:8000'),
+            $clock,
             $logger,
         );
     }

@@ -44,7 +44,8 @@ framework:
                     # again, as nothing of them was stored.
                     redeliver_timeout: 300
                 # No retries: a step that fails leaves the lookup idle (LookUpAudioFeaturesHandler), the next read
-                # queues it again.
+                # queues it again. A busy or failing key/BPM source is no failure: the lookup waits, its next step here
+                # with an available_at.
                 retry_strategy:
                     max_retries: 0
         routing:

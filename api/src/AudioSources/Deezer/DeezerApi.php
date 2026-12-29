@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\AudioSources\Deezer;
 
 use App\Shared\Infrastructure\CallPacer;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -14,7 +15,8 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  * Deezer's public API, without a key: a track by its ISRC, and the bytes of its 30-second preview, kept in memory only
  * (one-way door 12). Every call waits for the interval since the one before (CallPacer, DEEZER_CALL_INTERVAL_MS: 200,
  * half of Deezer's about 50 requests per 5 seconds; Chris, 2026-12-29: do not hammer their servers), so a track takes
- * two calls 200 ms apart. Anything but a usable answer is DeezerUnavailable, but for a preview refused with a 4xx
+ * two calls 200 ms apart. Anything but a usable answer is DeezerUnavailable until the moment Deezer's Retry-After names
+ * (RetryAfter: else a minute from now), whichever call it was (refused(), answer()), but for a preview refused with a 4xx
  * other than 429: that is this track's preview (gone, or its link refused), not Deezer being down, so it is no
  * preview. Every refusal is logged whole (`deezer.refused`: URL, status, headers and body, audio left out), to see
  * exactly what Deezer sends when it blocks. Nothing outside App\AudioSources\Deezer knows a Deezer URL or JSON shape.
@@ -26,17 +28,22 @@ final readonly class DeezerApi
     private const int NO_DATA = 800;
     private const int TIMEOUT_SECONDS = 10;
 
-    public function __construct(private HttpClientInterface $http, private CallPacer $pacer, private LoggerInterface $logger)
+    public function __construct(private HttpClientInterface $http, private CallPacer $pacer, private ClockInterface $clock, private LoggerInterface $logger)
     {
     }
 
     /**
-     * Null when Deezer does not know the ISRC, or has no preview for it.
+     * Null when Deezer does not know the ISRC, or has no preview for it. A code that is no ISRC (12 letters and digits)
+     * is not asked: Deezer refuses a URL with a blank or a slash in it (403, 404), which would hold up the lookup on this
+     * one track for ever.
      *
      * @throws DeezerUnavailable
      */
     public function byIsrc(string $isrc): ?DeezerTrack
     {
+        if (12 !== \strlen($isrc) || !ctype_alnum($isrc)) {
+            return null;
+        }
         $url = self::BASE.'track/isrc:'.rawurlencode(strtoupper($isrc));
         [$response, $body] = $this->answer($url);
         $track = 200 === $response->getStatusCode() ? json_decode($body, true) : null;
@@ -90,16 +97,19 @@ final readonly class DeezerApi
 
             return [$response, $response->getContent(false)];
         } catch (ExceptionInterface $failed) {
-            throw new DeezerUnavailable(\sprintf('Deezer did not answer %s: %s', $url, $failed->getMessage()), previous: $failed);
+            throw new DeezerUnavailable(\sprintf('Deezer did not answer %s: %s', $url, $failed->getMessage()), false, RetryAfter::moment('', $this->clock->now()), $failed);
         }
     }
 
     private function refused(string $url, ResponseInterface $response, string $body): DeezerUnavailable
     {
-        $type = $response->getHeaders(false)['content-type'][0] ?? '';
-        $this->logger->warning('deezer.refused', ['url' => $url, 'status' => $response->getStatusCode(), 'headers' => $response->getHeaders(false),
+        $status = $response->getStatusCode();
+        $headers = $response->getHeaders(false);
+        $type = $headers['content-type'][0] ?? '';
+        $this->logger->warning('deezer.refused', ['url' => $url, 'status' => $status, 'headers' => $headers,
             'body' => str_starts_with($type, 'audio/') ? \sprintf('(%s, %d bytes, left out)', $type, \strlen($body)) : $body]);
 
-        return new DeezerUnavailable(\sprintf('Deezer refused %s with %d.', $url, $response->getStatusCode()));
+        return new DeezerUnavailable(\sprintf('Deezer refused %s with %d.', $url, $status), $status < 500,
+            RetryAfter::moment($headers['retry-after'][0] ?? '', $this->clock->now()));
     }
 }
