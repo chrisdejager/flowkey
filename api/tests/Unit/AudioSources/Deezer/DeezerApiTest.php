@@ -129,6 +129,7 @@ final class DeezerApiTest extends TestCase
     /** @return iterable<string, array{int}> */
     public static function previewsRefusedForThisTrack(): iterable
     {
+        yield 'a bad request' => [400];
         yield 'forbidden' => [403];
         yield 'not found' => [404];
         yield 'gone' => [410];
@@ -152,7 +153,8 @@ final class DeezerApiTest extends TestCase
     public static function previewsRefusedForNow(): iterable
     {
         yield 'too many requests' => [429];
-        yield 'a server error' => [503];
+        yield 'a server error' => [500];
+        yield 'unavailable' => [503];
     }
 
     #[Test]
