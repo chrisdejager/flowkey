@@ -1,5 +1,8 @@
 # 5 — Found by artist and title
 
+Built on `phase-3-key-bpm/05-search` from slice 2; slice 3 was merged in after the build, so its pull request is stacked on
+`phase-3-key-bpm/03-newest-first`.
+
 A track without a preview on Deezer by its ISRC (it has no ISRC, or Deezer does not know it or has no preview for it) is
 found by artist and title, accepted only when an artist matches and the duration is within 3 s.
 
@@ -42,9 +45,9 @@ found by artist and title, accepted only when an artist matches and the duration
 
 ## Assumptions
 
-- The search's query form and answer (`data[]` with `id`, `duration` in seconds, `preview`, `artist.name`) follow
-  Deezer's public documentation; the spike kept no search answer, and this slice never called Deezer. First check on the
-  real one: `make analyse TRACK="<artist> - <title>"` for a recording without an ISRC.
+- The search's query form and answer (`data[]` with `id`, `duration` in seconds, `preview`, `artist.name`) were built
+  from Deezer's public documentation, as the spike kept no search answer; one real search by hand afterwards (a well-known
+  track) answered in exactly that shape. No test calls Deezer.
 
 ## Proof
 
