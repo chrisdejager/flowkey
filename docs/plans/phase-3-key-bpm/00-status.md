@@ -2,16 +2,24 @@
 
 - Gate 1 — Product: APPROVED 2026-12-27
 - Gate 2 — Architecture: APPROVED 2026-12-29
-- Gate 3 — Program Design: in progress
-- Gate 4 — Slice plan: pending
+- Gate 3 — Program Design: APPROVED 2026-12-29
+- Gate 4 — Slice plan: in progress
 
 Mode: not chosen yet (Gate 4).
 
 ## Resume here
-Gate 3: [03-program-design.md](03-program-design.md) waits for Chris's approval.
+Gate 4: [04-slices.md](04-slices.md) waits for Chris's approval and his choice of build mode.
 
 ## Slices
-Plan per slice in `04-slices.md` (Gate 4); the log per slice in `slices/`.
+Plan per slice in `04-slices.md`; the log per slice in `slices/`.
+
+- [ ] 1. Lookups as their own step, on fakes — `slices/01-lookup-step.md`
+- [ ] 2. Key and BPM from Deezer previews — `slices/02-deezer-previews.md`
+- [ ] 3. From now back into the past — `slices/03-newest-first.md`
+- [ ] 4. A busy or failing source waits — `slices/04-source-waits.md`
+- [ ] 5. Found by artist and title — `slices/05-search.md`
+- [ ] 6. She sees the lookup — `slices/06-lookup-status.md`
+- [ ] 7. The nightly read — `slices/07-nightly-read.md`
 
 ## Decisions
 - 2026-12-27 (Chris, Gate 1 inputs): the success metric is the share of her library with key and BPM; production

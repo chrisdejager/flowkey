@@ -13,7 +13,7 @@ Repo root, docker and docs.
 | `docker/analyser/Dockerfile` | `python:3.13-slim`, `pip install essentia==2.1b6.dev1389 soundfile numpy` (pinned); runs `analyse.py` as a non-root user; no volume |
 | `docker/analyser/analyse.py` | The analyser: `http.server` (standard library), `POST /analyse` and `GET /health`; decodes the MP3 from memory (`soundfile` on `BytesIO`), `RhythmExtractor2013(method="degara")`, `KeyExtractor(profileType="edma")`, Camelot mapping; one log line per request to stderr with `X-Request-Id` |
 | `compose.yaml` | `analyser` service (built from `docker/analyser`, always on in dev and CI, for the integration test); worker consumes `library_reads audio_lookups scheduler_nightly scheduler_demo`; `FLOWKEY_AUDIO_SOURCES=fake`, `ANALYSER_URL` |
-| `compose.deploy.yml` | `analyser` service with `profiles: [analysis]` (image `flowkey-prod-analyser:${DEPLOY_SHA}`, no ports, `mem_limit`), worker's new queues and variables, defaults `FLOWKEY_AUDIO_SOURCES=fake`, `FLOWKEY_NIGHTLY_READ=false` |
+| `compose.deploy.yml` | `analyser` service with `profiles: [analysis]` (image `flowkey-prod-analyser:${DEPLOY_SHA}`, no ports, `mem_limit`), worker's new queues and variables, defaults `FLOWKEY_AUDIO_SOURCES=fake`, `FLOWKEY_NIGHTLY_READ=false`, `FLOWKEY_NIGHTLY_READ_AT=03:00` |
 | `.github/workflows/prod-images.yml` | Builds a third image, `analyser` |
 | `Makefile` | `analyse ISRC=…` (one recording through the chain, `flowkey:audio:analyse`); `analyser-logs` |
 | `docs/deploy.md` | `main`'s `.env`: `COMPOSE_PROFILES=analysis`, `FLOWKEY_AUDIO_SOURCES=deezer_preview`, `FLOWKEY_NIGHTLY_READ=true`; the analyser's memory |
@@ -65,7 +65,7 @@ AudioSources/                                  new, generic: the key/BPM sources
   DeezerPreviewSource.php                      AudioSource `deezer_preview/essentia-1`: finder → preview bytes → analyser
 Account/
   Domain/SourceAccountRepository.php           + usersOf(string $source): list<UserId>
-  UI/Schedule/NightlySchedule.php              #[AsSchedule('nightly')]: ReadNightly at 03:00 Europe/Helsinki when FLOWKEY_NIGHTLY_READ
+  UI/Schedule/NightlySchedule.php              #[AsSchedule('nightly')]: ReadNightly at FLOWKEY_NIGHTLY_READ_AT (default 03:00) Europe/Helsinki when FLOWKEY_NIGHTLY_READ
   UI/Schedule/ReadNightly.php + ReadNightlyHandler.php    QueueLibraryRead(nightly) for every user with a source login
   UI/Console/TestDjRead.php                    changed: also runs the lookup's steps in the foreground (audio_lookups)
 Shared/
@@ -288,7 +288,8 @@ API (PHPUnit; Deezer and the analyser behind fakes, except the one integration t
   10-second MP3 (A minor chord pulsed at 120 BPM, built in the test with no file kept) comes back as `8A` and BPM within
   2 of 120; garbage bytes come back as 422.
 - `tests/Integration/Account/ReadNightlyHandlerTest` — queues a nightly read for every user with a source login, none for
-  one whose read is on its way; `NightlySchedule` is empty unless `FLOWKEY_NIGHTLY_READ`.
+  one whose read is on its way; `NightlySchedule` is empty unless `FLOWKEY_NIGHTLY_READ`, and runs at
+  `FLOWKEY_NIGHTLY_READ_AT` (a malformed time fails at start).
 - `tests/Api/IndexStatusTest`, `tests/Api/PlaylistDetailTest` — the new fields through the real container.
 - `tests/Unit/Architecture/DomainIsPlainPhpTest` — + only `AudioSources` knows `AudioSources\Deezer` and
   `AudioSources\Analyser`; Library knows no `AudioSources`.
@@ -304,6 +305,10 @@ Web (Vitest, TestBed with the real store and `HttpTestingController`).
 E2E: none new (the fake source fills at once; the flows are unchanged). Behat: none.
 
 ## Least confident decisions
+
+Decided at the gate (Chris, 2026-12-29): the time of the nightly read is a setting, `FLOWKEY_NIGHTLY_READ_AT`
+(`HH:MM` on Finnish time, default 03:00); the header asks for the status every 60 s only while the lookup runs or
+waits, never while it is idle. The points below are approved as they are.
 
 1. **MP3 decoded in memory with `soundfile`** (libsndfile ≥ 1.1 reads MP3), not Essentia's `MonoLoader`, which wants a
    file (door 12). The spike used files; the first slice checks that the numbers stay the same on the spike's previews.
