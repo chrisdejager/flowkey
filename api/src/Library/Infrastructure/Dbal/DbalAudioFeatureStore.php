@@ -93,13 +93,10 @@ final readonly class DbalAudioFeatureStore implements AudioFeatureStore
         foreach ($answer->notFound as $recording => $origin) {
             $rows[] = ['recording' => $recording, 'status' => 'not_found', 'key' => null, 'key_origin' => $origin, 'bpm' => null, 'bpm_origin' => $origin];
         }
-        if ([] === $rows) {
-            return;
-        }
 
-        // One statement for the whole batch: it is all or nothing by itself. Both origin columns hold one in every row,
-        // so a row can be selected by it and asked again (one-way door 11): a value not found takes the origin of the
-        // other one, a recording not found the sources that said no.
+        // One statement for the whole batch: it is all or nothing by itself, and an empty one stores nothing. Both
+        // origin columns hold one in every row, so a row can be selected by it and asked again (one-way door 11): a
+        // value not found takes the origin of the other one, a recording not found the sources that said no.
         $this->connection->executeStatement(<<<'SQL'
             INSERT INTO audio_features (recording_id, status, camelot_key, key_origin, bpm, bpm_origin, fetched_at)
             SELECT r.recording, r.status, r.key, COALESCE(r.key_origin, r.bpm_origin), r.bpm, COALESCE(r.bpm_origin, r.key_origin), :now

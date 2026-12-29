@@ -168,12 +168,14 @@ flowchart LR
   (`App\AudioSources`, below); with none enabled nothing is queued (door 10). On fakes `TestDjRead` handles the lookup's
   steps in the foreground after the read, so the demo opens with key and BPM. The real source, `deezer_preview`, takes
   the recordings with an ISRC or an artist and title, one at a time: Deezer's track by ISRC, else (no ISRC, or Deezer
-  does not know it or has no preview for it) the first hit of a search on the first artist and the title whose artist
-  is one of the recording's (accents and case ignored) and whose duration is within 3 s (`DeezerPreviewFinder`); then
+  does not know it or has no preview for it) the hit of a search on the first artist and the title that has one of the
+  recording's artists (accents and case ignored) and a duration within 3 s, the closest of several
+  (`DeezerPreviewFinder`); a query Deezer rejects has no hits; then
   its 30-second preview (two calls, or three with a search, 200 ms apart, half of Deezer's limit), whose bytes go
-  straight to the analyser (`POST /analyse`) and come back as a key and a BPM; the bytes are dropped at once (door 12). No preview on Deezer, a preview Deezer refuses for this track (a 4xx
+  straight to the analyser (`POST /analyse`) and come back as a key and a BPM; the bytes are dropped at once (door
+  12). No preview on Deezer, a preview Deezer refuses for this track (a 4xx
   other than 429), one the analyser cannot analyse (422: unreadable, or the analysis failed) or finds nothing in (a BPM
-  outside 40–250 counts as none): not found. A Deezer that refuses otherwise (429, an error object, 5xx) or does not
+  outside 40–250 counts as none): not found. A Deezer that refuses otherwise (429, another error object, 5xx) or does not
   answer, or an analyser that is down, fails the step, so
   nothing is marked not found for it (door 13), and the next read queues the lookup again.
 - Login: every `/api` route but `/api/auth/*` needs a session (Symfony Security, one firewall, remember-me for a
@@ -893,8 +895,9 @@ sequenceDiagram
   step that came while it was idle `audio_lookup.left_over_step`; `select state, updated_at from audio_lookup` shows
   where it is. `deezer_preview` logs one line per recording: `deezer_preview.analysed` (recording, ISRC,
   `deezer_track`, `analysis`, key, BPM) or `deezer_preview.not_found` (`why`: no preview on Deezer, Deezer refused
-  the preview, the analyser cannot analyse it, or found neither key nor BPM), and before it `deezer_preview.searched` when it searched by artist and title
-  (`artist`, `title`, `duration_ms`, `hits`, `matched`); a Deezer refusal is logged whole as
+  the preview, the analyser cannot analyse it, or found neither key nor BPM), and before it
+  `deezer_preview.searched` when it searched by artist and title (`artist`, `title`, `duration_ms`, `hits`, `matched`,
+  `matched_title`); a Deezer refusal is logged whole as
   `deezer.refused` (warning: URL, status, headers, body; audio left out). The analyser logs one JSON line per analysis
   to its stderr (`analyser.analysed` or `analyser.refused`, with the `X-Request-Id` Flowkey sends, the `analysis` id
   of the source's line, `ms`, key and BPM or the error); `make analyser-logs`

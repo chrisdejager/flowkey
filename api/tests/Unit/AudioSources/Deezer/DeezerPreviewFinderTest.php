@@ -53,15 +53,16 @@ final class DeezerPreviewFinderTest extends TestCase
 
         self::assertSame(21, self::finder($http, $log)->find(self::recording($isrc))?->id);
         self::assertSame(\count($answers) + 1, $http->getRequestsCount());
-        self::assertSame(['deezer_preview.searched', ['recording' => self::ID, 'artist' => 'Ilse Dun', 'title' => 'Copper', 'duration_ms' => 200000, 'hits' => 1, 'matched' => 21]],
+        self::assertSame(['deezer_preview.searched', ['recording' => self::ID, 'artist' => 'Ilse Dun', 'title' => 'Copper', 'duration_ms' => 200000, 'hits' => 1, 'matched' => 21, 'matched_title' => 'Copper']],
             [$log->getRecords()[0]->message, $log->getRecords()[0]->context]);
     }
 
-    /** @return iterable<string, array{list<array{int, string, int}>, ?int}> hits (id, artist, seconds), the one taken; ours is Copper by Ilse Dun and Kay, 200 s */
+    /** @return iterable<string, array{list<array{0: int, 1: string, 2: int, 3?: string}>, ?int}> hits (id, artist, seconds, title when not Copper), the one taken; ours is Copper by Ilse Dun and Kay, 200 s */
     public static function searches(): iterable
     {
         yield 'nothing' => [[], null];
-        yield 'the spike\'s wrong match: another track by the same artist' => [[[1, 'Ilse Dun', 247]], null];
+        yield 'the spike\'s wrong match: another track by the same artist' => [[[1, 'Ilse Dun', 247, 'Morning Tide']], null];
+        yield 'the known consequence of not comparing titles: another track by the same artist, as long' => [[[1, 'Ilse Dun', 202, 'Morning Tide']], 1];
         yield 'another artist with a track as long' => [[[1, 'Ilse Dunn', 200]], null];
         yield 'an artist whose name holds ours' => [[[1, 'Ilse Dun Tribute', 200]], null];
         yield 'our second artist' => [[[1, 'Kay', 200]], 1];
@@ -70,10 +71,11 @@ final class DeezerPreviewFinderTest extends TestCase
         yield '3 s shorter' => [[[1, 'Ilse Dun', 197]], 1];
         yield '4 s longer' => [[[1, 'Ilse Dun', 204]], null];
         yield '4 s shorter' => [[[1, 'Ilse Dun', 196]], null];
-        yield 'the first that matches, in Deezer\'s order' => [[[1, 'Ilse Dun', 380], [2, 'Someone else', 200], [3, 'Ilse Dun', 202], [4, 'Ilse Dun', 200]], 3];
+        yield 'of several the closest in duration' => [[[1, 'Ilse Dun', 380], [2, 'Someone else', 200], [3, 'Ilse Dun', 202], [4, 'Ilse Dun', 199], [5, 'Kay', 203]], 4];
+        yield 'of several as close the first in Deezer\'s order' => [[[1, 'Ilse Dun', 203], [2, 'Ilse Dun', 199], [3, 'Kay', 201], [4, 'Ilse Dun', 201]], 2];
     }
 
-    /** @param list<array{int, string, int}> $hits */
+    /** @param list<array{0: int, 1: string, 2: int, 3?: string}> $hits */
     #[Test]
     #[DataProvider('searches')]
     public function a_hit_counts_only_with_one_of_our_artists_and_a_duration_within_three_seconds(array $hits, ?int $taken): void
@@ -127,8 +129,25 @@ final class DeezerPreviewFinderTest extends TestCase
 
         self::assertNull(self::finder($http)->find(self::recording(null, artists: [])));
         self::assertNull(self::finder($http)->find(self::recording(null, artists: [''])));
-        self::assertNull(self::finder($http)->find(self::recording(null, title: '')));
+        self::assertNull(self::finder($http)->find(self::recording(null, title: '""')));
         self::assertSame(0, $http->getRequestsCount());
+    }
+
+    #[Test]
+    public function a_name_with_nothing_to_compare_never_matches(): void
+    {
+        foreach (["\u{301}", ' ', ''] as $nothing) {
+            $recording = self::recording(null, artists: ['Ilse Dun', $nothing]);
+
+            self::assertNull(self::finder(self::http([self::hits([1, "\u{301}", 200], [2, '', 200], [3, ' ', 200])]))->find($recording));
+        }
+        self::assertNotNull(self::finder(self::http([self::hits([1, '0', 200])]))->find(self::recording(null, artists: ['0'])), 'a name all the same');
+    }
+
+    #[Test]
+    public function a_search_deezer_rejects_is_a_miss(): void
+    {
+        self::assertNull(self::finder(self::http(['{"error": {"message": "invalid query", "code": 600}}']))->find(self::recording(null)));
     }
 
     #[Test]
@@ -138,10 +157,10 @@ final class DeezerPreviewFinderTest extends TestCase
         self::finder(self::http([self::NO_DATA, '{"error": {"message": "Quota limit exceeded", "code": 4}}']))->find(self::recording());
     }
 
-    /** @param array{int, string, int} ...$hits id, artist, duration in seconds */
+    /** @param array{0: int, 1: string, 2: int, 3?: string} ...$hits id, artist, duration in seconds, title */
     private static function hits(array ...$hits): string
     {
-        return json_encode(['data' => array_map(static fn (array $hit): array => ['id' => $hit[0], 'title' => 'Copper', 'duration' => $hit[2],
+        return json_encode(['data' => array_map(static fn (array $hit): array => ['id' => $hit[0], 'title' => $hit[3] ?? 'Copper', 'duration' => $hit[2],
             'preview' => 'https://cdn/'.$hit[0].'.mp3', 'artist' => ['id' => 5, 'name' => $hit[1]]], array_values($hits)), 'total' => \count($hits)], \JSON_THROW_ON_ERROR);
     }
 

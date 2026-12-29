@@ -34,7 +34,7 @@ final class DeezerApiTest extends TestCase
 
         $track = $api->byIsrc('gbduw0000059');
 
-        self::assertEquals(new DeezerTrack(3135556, self::PREVIEW), $track);
+        self::assertEquals(new DeezerTrack(3135556, self::PREVIEW, title: 'Harder, Better, Faster, Stronger'), $track);
         self::assertSame(['GET https://api.deezer.com/track/isrc:GBDUW0000059'], $urls, 'Deezer knows ISRCs in capitals');
     }
 
@@ -69,7 +69,7 @@ final class DeezerApiTest extends TestCase
             ], 'total' => 5]);
         });
 
-        self::assertEquals([new DeezerTrack(7, self::PREVIEW, ['Daft Punk'], 320_000), new DeezerTrack(9, 'https://cdn/9.mp3', [], null)],
+        self::assertEquals([new DeezerTrack(7, self::PREVIEW, ['Daft Punk'], 320_000, 'One More Time'), new DeezerTrack(9, 'https://cdn/9.mp3')],
             $api->search('Daft Punk', 'One More Time'));
         self::assertSame(['GET https://api.deezer.com/search?q=artist%3A%22Daft%20Punk%22%20track%3A%22One%20More%20Time%22'], $urls);
     }
@@ -110,7 +110,58 @@ final class DeezerApiTest extends TestCase
     {
         yield 'too many requests' => [new MockResponse('{"data":[]}', ['http_code' => 429])];
         yield 'quota as an error object' => [self::json(['error' => ['message' => 'Quota limit exceeded', 'code' => 4]])];
+        yield 'too many requests, whatever its body says' => [self::json(['error' => ['code' => 600]], 429)];
+        yield 'forbidden: our address blocked, not this query' => [new MockResponse('<html>Forbidden</html>', ['http_code' => 403])];
+        yield 'forbidden, whatever its body says' => [self::json(['error' => ['code' => 600]], 403)];
+        yield 'not allowed in' => [new MockResponse('Unauthorized', ['http_code' => 401])];
+        yield 'busy' => [self::json(['error' => ['message' => 'Service busy', 'code' => 700]])];
+        yield 'busy with a 4xx' => [self::json(['error' => ['message' => 'Quota limit exceeded', 'code' => 4]], 400)];
+        yield 'a code we do not know' => [self::json(['error' => ['message' => 'new', 'code' => 999]])];
+        yield 'an error without a code' => [self::json(['error' => ['message' => 'oops']])];
+        yield 'a server error' => [new MockResponse('oops', ['http_code' => 500])];
+        yield 'a server error, whatever its body says' => [self::json(['error' => ['code' => 600]], 500)];
+        yield 'an answer that is not json' => [new MockResponse('<html>maintenance</html>')];
         yield 'an answer without hits' => [self::json(['total' => 0])];
+    }
+
+    /** @return iterable<string, array{MockResponse}> */
+    public static function rejectedQueries(): iterable
+    {
+        yield 'a parameter it cannot use' => [self::json(['error' => ['type' => 'ParameterException', 'message' => 'Wrong parameter', 'code' => 500]])];
+        yield 'a missing parameter' => [self::json(['error' => ['message' => 'Missing parameters', 'code' => 501]])];
+        yield 'an invalid query' => [self::json(['error' => ['message' => 'Invalid query', 'code' => 600]])];
+        yield 'an invalid query with a 4xx' => [self::json(['error' => ['message' => 'Invalid query', 'code' => 600]], 400)];
+        yield 'no data with a 4xx' => [self::json(['error' => ['message' => 'no data', 'code' => 800]], 404)];
+        yield 'a bad request' => [new MockResponse('Bad Request', ['http_code' => 400])];
+        yield 'not found' => [new MockResponse('Not Found', ['http_code' => 404])];
+        yield 'a request too long' => [new MockResponse('URI Too Long', ['http_code' => 414])];
+    }
+
+    #[Test]
+    #[DataProvider('rejectedQueries')]
+    public function a_query_deezer_rejects_has_no_hits_and_is_logged_whole(MockResponse $response): void
+    {
+        $log = new TestHandler();
+
+        self::assertSame([], self::api([$response], log: $log)->search('Ilse Dun', 'Copper'), 'this track only: the lookup goes on');
+        self::assertSame(['deezer.refused'], array_map(static fn ($record): string => $record->message, $log->getRecords()));
+    }
+
+    #[Test]
+    #[DataProvider('rejectedQueries')]
+    public function the_same_answer_to_an_isrc_makes_deezer_unavailable(MockResponse $response): void
+    {
+        $this->expectException(DeezerUnavailable::class);
+        self::api([$response])->byIsrc('GBDUW0000059');
+    }
+
+    #[Test]
+    public function an_artist_or_title_with_nothing_to_search_by_is_not_searched(): void
+    {
+        $api = self::api([]);
+
+        self::assertSame([], $api->search('""', 'Copper'));
+        self::assertSame([], $api->search('Ilse Dun', ' \\ '));
     }
 
     #[Test]
@@ -285,9 +336,9 @@ final class DeezerApiTest extends TestCase
     }
 
     /** @param array<string, mixed> $body */
-    private static function json(array $body): MockResponse
+    private static function json(array $body, int $status = 200): MockResponse
     {
-        return new MockResponse(json_encode($body, \JSON_THROW_ON_ERROR), ['response_headers' => ['content-type' => 'application/json']]);
+        return new MockResponse(json_encode($body, \JSON_THROW_ON_ERROR), ['http_code' => $status, 'response_headers' => ['content-type' => 'application/json']]);
     }
 
     /** @param callable|list<MockResponse> $responses */

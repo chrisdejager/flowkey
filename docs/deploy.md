@@ -281,11 +281,11 @@ Turning it on before phase 3's slice 4 is deployed means that a Deezer that refu
 until her next read (nothing is marked not found for it).
 
 Tracks that were looked up before the search by artist and title was there (phase 3's slice 5) are marked not found when
-Deezer did not have them by ISRC. Those rows keep their origin, so they can be cleared to be looked up again, in psql on
-`main`'s database:
+Deezer did not have them by ISRC (origin `deezer_preview/essentia-1`) or when they have none (origin `none`: no enabled
+source could take them). So they can be cleared by origin to be looked up again, in psql on `main`'s database:
 
 ```sql
-DELETE FROM audio_features WHERE status = 'not_found' AND key_origin = 'deezer_preview/essentia-1';
+DELETE FROM audio_features WHERE status = 'not_found' AND key_origin IN ('deezer_preview/essentia-1', 'none');
 ```
 
 The next read queues the lookup, which then asks those recordings again.

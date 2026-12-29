@@ -26,6 +26,8 @@ final readonly class DeezerApi
     private const string BASE = 'https://api.deezer.com/';
     /** Deezer's error code for "no data": it does not know what was asked for. Every other error object is a refusal. */
     private const int NO_DATA = 800;
+    /** Deezer's error codes about the query itself: a wrong parameter, a missing one, an invalid query. */
+    private const array QUERY_REJECTED = [500, 501, 600];
     private const int TIMEOUT_SECONDS = 10;
 
     public function __construct(private HttpClientInterface $http, private CallPacer $pacer, private LoggerInterface $logger)
@@ -44,7 +46,9 @@ final readonly class DeezerApi
 
     /**
      * The tracks with a preview that Deezer finds for this artist and title, in its own order. Its search is loose, so
-     * whether a hit is the track asked for is up to the caller (DeezerPreviewFinder).
+     * whether a hit is the track asked for is up to the caller (DeezerPreviewFinder). None when there is no artist or
+     * title to search by, or when Deezer rejects this query: that is about this track, and the same query again would
+     * stop the lookup of every other one.
      *
      * @return list<DeezerTrack>
      *
@@ -52,8 +56,12 @@ final readonly class DeezerApi
      */
     public function search(string $artist, string $title): array
     {
-        $query = \sprintf('artist:"%s" track:"%s"', self::field($artist), self::field($title));
-        $answer = $this->json('search?q='.rawurlencode($query), static fn (array $answer): bool => \is_array($answer['data'] ?? null));
+        [$artist, $title] = [self::field($artist), self::field($title)];
+        if ('' === $artist || '' === $title) {
+            return [];
+        }
+        $query = \sprintf('artist:"%s" track:"%s"', $artist, $title);
+        $answer = $this->json('search?q='.rawurlencode($query), static fn (array $answer): bool => \is_array($answer['data'] ?? null), search: true);
         $hits = $answer['data'] ?? [];
 
         return \is_array($hits) ? array_values(array_filter(array_map(self::track(...), $hits))) : [];
@@ -73,12 +81,15 @@ final readonly class DeezerApi
         }
         $artist = \is_array($track['artist'] ?? null) ? $track['artist']['name'] ?? null : null;
         $seconds = $track['duration'] ?? null;
+        $title = $track['title'] ?? null;
 
-        return new DeezerTrack($track['id'], $track['preview'], \is_string($artist) ? [$artist] : [], \is_int($seconds) ? $seconds * 1000 : null);
+        return new DeezerTrack($track['id'], $track['preview'], \is_string($artist) ? [$artist] : [], \is_int($seconds) ? $seconds * 1000 : null,
+            \is_string($title) ? $title : null);
     }
 
     /**
-     * Deezer's answer to a GET; null when it has no data. Anything but a usable answer is a refusal.
+     * Deezer's answer to a GET; null when it has no data. Anything but a usable answer is a refusal, always
+     * logged; for a search one about the query itself is null too.
      *
      * @param \Closure(array<mixed>): bool $usable
      *
@@ -86,19 +97,41 @@ final readonly class DeezerApi
      *
      * @throws DeezerUnavailable
      */
-    private function json(string $path, \Closure $usable): ?array
+    private function json(string $path, \Closure $usable, bool $search = false): ?array
     {
         $url = self::BASE.$path;
         [$response, $body] = $this->answer($url);
-        $answer = 200 === $response->getStatusCode() ? json_decode($body, true) : null;
-        if (!\is_array($answer)) {
-            throw $this->refused($url, $response, $body);
+        $status = $response->getStatusCode();
+        $answer = json_decode($body, true);
+        $code = self::errorCode($answer);
+        if (200 === $status && self::NO_DATA === $code) {
+            return null;
         }
-        if (\is_array($answer['error'] ?? null)) {
-            return self::NO_DATA === ($answer['error']['code'] ?? null) ? null : throw $this->refused($url, $response, $body);
+        if (200 === $status && \is_array($answer) && null === $code && $usable($answer)) {
+            return $answer;
+        }
+        $refusal = $this->refused($url, $response, $body);
+
+        return $search && self::isAboutTheQuery($status, $code) ? null : throw $refusal;
+    }
+
+    /** Null when the answer holds no error object; 'none' for one without a code. */
+    private static function errorCode(mixed $answer): mixed
+    {
+        return \is_array($answer) && \is_array($answer['error'] ?? null) ? $answer['error']['code'] ?? 'none' : null;
+    }
+
+    /**
+     * Whether Deezer rejects this one query, by its error code or else by a 4xx. Never when it is busy (429, 5xx) or
+     * does not let us in (401, 403: a block of our address, which must not mark a track not found for good, door 13).
+     */
+    private static function isAboutTheQuery(int $status, mixed $code): bool
+    {
+        if ($status >= 500 || \in_array($status, [401, 403, 429], true)) {
+            return false;
         }
 
-        return $usable($answer) ? $answer : throw $this->refused($url, $response, $body);
+        return null === $code ? $status >= 400 : \in_array($code, [self::NO_DATA, ...self::QUERY_REJECTED], true);
     }
 
     /**

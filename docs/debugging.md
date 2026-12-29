@@ -218,13 +218,16 @@ sequenceDiagram
   (silence and noise: a BPM outside 40–250 counts as none). `analysis` is the id the analyser's own line carries as
   `request_id`: grep for it to join the two.
   A recording without a preview by ISRC logs `deezer_preview.searched` first (`recording`, `artist`, `title`,
-  `duration_ms`, `hits`: how many tracks with a preview the search gave, `matched`: the Deezer track taken, null when no
-  hit had one of its artists and a duration within 3 s). A wrong key or BPM may be a wrong match, so compare
-  `https://www.deezer.com/track/<matched>` with her track.
+  `duration_ms`, `hits`: how many tracks with a preview the search gave, `matched` and `matched_title`: the Deezer
+  track taken, null when no hit had one of its artists and a duration within 3 s). The title is not compared, so a wrong
+  key or BPM may be a wrong match: compare `matched_title` with `title`, or listen at
+  `https://www.deezer.com/track/<matched>`.
   A Deezer refusal (429, HTTP 200 with an error object other than "no
-  data", 5xx, an answer without a track or a list of hits, and the preview's 4xx above) is logged whole as `deezer.refused` (warning:
-  `url`, `status`, `headers`, `body`, audio left out); all but the preview's 4xx then fail the step as
-  `DeezerUnavailable`. No answer at all (a timeout) is `DeezerUnavailable` without that line. An analyser that does
+  data", 5xx, an answer without a track or a list of hits, and the preview's 4xx above)
+  is logged whole as `deezer.refused` (warning:
+  `url`, `status`, `headers`, `body`, audio left out); all but the preview's 4xx and a search
+  whose query Deezer rejects (error codes 500, 501 and 600, or a 4xx other than 401, 403 and 429 without another error
+  code: no hits for this track) then fail the step as `DeezerUnavailable`. No answer at all (a timeout) is `DeezerUnavailable` without that line. An analyser that does
   not answer as agreed is `AnalyserDown`, whose message names the analysis id. **The analyser** logs one JSON line per
   analysis to its stderr: `analyser.analysed` (`request_id`, `ms`, `key`, `bpm`) or `analyser.refused` (`status` 422,
   `error`: unreadable audio, samples that are no numbers, more than 5 MB, or `analysis failed` with Essentia's
