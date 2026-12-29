@@ -86,8 +86,9 @@ behat: ## Run the Behat scenarios (api/features/)
 phpstan: ## Static analysis (PHPStan at max level)
 	docker compose exec php vendor/bin/phpstan analyse --memory-limit=512M --no-progress
 
+# 512M: writing the HTML report outgrew PHP's default 128M after every test had passed (phase 3, ~1,200 tests).
 coverage: ## PHPUnit with coverage: HTML in api/var/coverage/html, plus the reports make crap and make infection read
-	docker compose exec -e XDEBUG_MODE=coverage php vendor/bin/phpunit \
+	docker compose exec -e XDEBUG_MODE=coverage php php -d memory_limit=512M vendor/bin/phpunit \
 		--coverage-html var/coverage/html --coverage-crap4j var/coverage/crap4j.xml \
 		--coverage-xml var/coverage/coverage-xml --log-junit var/coverage/junit.xml \
 		--coverage-text --only-summary-for-coverage-text
