@@ -66,9 +66,14 @@ final class AnalyserClientTest extends TestCase
         yield 'not there' => [new MockResponse('', ['http_code' => 404])];
         yield 'no answer' => [new MockResponse('', ['error' => 'Connection refused'])];
         yield 'not json' => [new MockResponse('<html>')];
+        yield 'json that is no object' => [new MockResponse('120')];
         yield 'no key field' => [new MockResponse('{"bpm": 120}')];
+        yield 'no bpm field' => [new MockResponse('{"key": "8A"}')];
+        yield 'a key that is no string' => [new MockResponse('{"key": 8, "bpm": 120}')];
         yield 'a key that is no Camelot code' => [new MockResponse('{"key": "H", "bpm": 120}')];
         yield 'a bpm that is no number' => [new MockResponse('{"key": "8A", "bpm": "fast"}')];
+        yield 'a bpm as a string' => [new MockResponse('{"key": "8A", "bpm": "120"}')];
+        yield 'no content' => [new MockResponse('', ['http_code' => 204])];
         yield 'a bpm of 0' => [new MockResponse('{"key": "8A", "bpm": 0}')];
     }
 

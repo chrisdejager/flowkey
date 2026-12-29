@@ -65,7 +65,6 @@ final readonly class DeezerPreviewSource implements AudioSource
 
     private function featuresOf(RecordingLookup $recording): ?AudioFeatures
     {
-        $started = hrtime(true);
         $track = null === $recording->isrc ? null : $this->deezer->byIsrc($recording->isrc);
         if (null === $track) {
             return $this->notFound($recording, null, 'no preview on Deezer');
@@ -78,8 +77,7 @@ final readonly class DeezerPreviewSource implements AudioSource
             return $this->notFound($recording, $track, 'the analyser found neither key nor BPM');
         }
         $this->logger->info('deezer_preview.analysed', ['recording' => $recording->recording->toString(), 'isrc' => $recording->isrc,
-            'deezer_track' => $track->id, 'key' => $features->key?->toString(), 'bpm' => $features->bpm?->value,
-            'ms' => (int) ((hrtime(true) - $started) / 1_000_000)]);
+            'deezer_track' => $track->id, 'key' => $features->key?->toString(), 'bpm' => $features->bpm?->value]);
 
         return $features;
     }

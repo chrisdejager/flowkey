@@ -55,7 +55,7 @@ In reading order: domain, application, infrastructure, UI, tests.
 6. **The source** (`DeezerPreviewSourceTest`). `AudioSources\DeezerPreviewSource` (`deezer_preview/essentia-1`, needs
    an ISRC, batches of 20): per recording, one at a time, the track by ISRC, its preview, the analyser. Not found: no
    preview on Deezer, the analyser cannot read it (422), or it found neither key nor BPM. One log line per recording
-   (`deezer_preview.analysed` with key, BPM and `ms`, or `deezer_preview.not_found` with `why`). The preview's bytes
+   (`deezer_preview.analysed` with key and BPM, or `deezer_preview.not_found` with `why`). The preview's bytes
    exist only inside one private call. `DeezerUnavailable` and `AnalyserDown` go on up and fail the step, which leaves
    the lookup idle (slice 1), so nothing is marked not found for them (door 13).
 7. **Wiring** (`SourceAdaptersWiringTest`). `services.yaml`: `deezer_preview` in the `AudioSources` locator, its pacer

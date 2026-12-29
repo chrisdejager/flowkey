@@ -25,8 +25,9 @@ final class DeezerApiTest extends TestCase
     public function a_track_is_found_by_its_isrc_with_its_preview(): void
     {
         $urls = [];
-        $api = self::api(static function (string $method, string $url) use (&$urls): MockResponse {
+        $api = self::api(static function (string $method, string $url, array $options) use (&$urls): MockResponse {
             $urls[] = $method.' '.$url;
+            self::assertSame(10.0, $options['timeout'] ?? null, 'a Deezer that hangs does not hold the step');
 
             return self::json(['id' => 3135556, 'title' => 'Harder, Better, Faster, Stronger', 'preview' => self::PREVIEW]);
         });
@@ -52,11 +53,19 @@ final class DeezerApiTest extends TestCase
     }
 
     #[Test]
+    public function a_track_without_a_preview_cannot_be_made(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        new DeezerTrack(1, '');
+    }
+
+    #[Test]
     public function the_preview_is_fetched_as_bytes(): void
     {
         $urls = [];
-        $api = self::api(static function (string $method, string $url) use (&$urls): MockResponse {
+        $api = self::api(static function (string $method, string $url, array $options) use (&$urls): MockResponse {
             $urls[] = $method.' '.$url;
+            self::assertSame(10.0, $options['timeout'] ?? null);
 
             return new MockResponse("ID3\x04mp3 bytes", ['response_headers' => ['content-type' => 'audio/mpeg']]);
         });

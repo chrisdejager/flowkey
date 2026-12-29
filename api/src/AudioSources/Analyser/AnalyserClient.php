@@ -32,19 +32,16 @@ final readonly class AnalyserClient
     {
         $requestId = Uuid::v7()->toRfc4122();
         try {
-            $response = $this->http->request('POST', rtrim($this->analyserUrl, '/').'/analyse', [
+            $response = $this->http->request('POST', $this->analyserUrl.'/analyse', [
                 'body' => $audio,
-                'headers' => ['Content-Type' => 'application/octet-stream', 'X-Request-Id' => $requestId],
+                'headers' => ['X-Request-Id' => $requestId],
                 'timeout' => self::TIMEOUT_SECONDS,
             ]);
-            $status = $response->getStatusCode();
-            if (422 === $status) {
+            if (422 === $response->getStatusCode()) {
                 return null;
             }
-            if (200 !== $status) {
-                throw new AnalyserDown(\sprintf('The analyser answered %d to analysis %s.', $status, $requestId));
-            }
 
+            // Any other status but 2xx throws here, as no answer at all does.
             return self::features($response->getContent(), $requestId);
         } catch (ExceptionInterface $failed) {
             throw new AnalyserDown(\sprintf('The analyser did not answer analysis %s: %s', $requestId, $failed->getMessage()), previous: $failed);
@@ -58,15 +55,28 @@ final readonly class AnalyserClient
             if (!\is_array($answer) || !\array_key_exists('key', $answer) || !\array_key_exists('bpm', $answer)) {
                 throw new \UnexpectedValueException('no key and bpm');
             }
-            $key = $answer['key'];
-            $bpm = $answer['bpm'];
-            if ((null !== $key && !\is_string($key)) || (null !== $bpm && !\is_int($bpm) && !\is_float($bpm))) {
-                throw new \UnexpectedValueException('a key or bpm of the wrong type');
-            }
 
-            return new AudioFeatures(null === $key ? null : CamelotKey::fromString($key), null === $bpm ? null : new Bpm((float) $bpm));
+            return new AudioFeatures(self::key($answer['key']), self::bpm($answer['bpm']));
         } catch (\JsonException|\UnexpectedValueException|InvalidValue $unexpected) {
             throw new AnalyserDown(\sprintf('The analyser answered analysis %s with %s: %s', $requestId, $body, $unexpected->getMessage()), previous: $unexpected);
         }
+    }
+
+    private static function key(mixed $key): ?CamelotKey
+    {
+        if (null === $key) {
+            return null;
+        }
+
+        return \is_string($key) ? CamelotKey::fromString($key) : throw new \UnexpectedValueException('a key that is no string');
+    }
+
+    private static function bpm(mixed $bpm): ?Bpm
+    {
+        if (null === $bpm) {
+            return null;
+        }
+
+        return \is_int($bpm) || \is_float($bpm) ? new Bpm((float) $bpm) : throw new \UnexpectedValueException('a bpm that is no number');
     }
 }

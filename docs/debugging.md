@@ -211,7 +211,7 @@ sequenceDiagram
   available_at, delivered_at from messenger_messages`; only after a lost row): `update audio_lookup set state = 'idle'`,
   then a "Refresh" queues it anew.
 - **The Deezer preview source** (`deezer_preview`, on `main`) logs one line per recording: `deezer_preview.analysed`
-  (`recording`, `isrc`, `deezer_track`, `key`, `bpm`, `ms` with both Deezer calls and the analysis) or
+  (`recording`, `isrc`, `deezer_track`, `key`, `bpm`; the step's `ms` in `audio_lookup.step`, the analysis's in the analyser's line) or
   `deezer_preview.not_found` with `why`: `no preview on Deezer` (Deezer does not know the ISRC, or has no preview for
   it), `the analyser cannot read the preview` (its 422) or `the analyser found neither key nor BPM`. A Deezer refusal
   (429, HTTP 200 with an error object other than "no data", 5xx, an answer without a track) is logged whole as

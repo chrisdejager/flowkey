@@ -881,7 +881,7 @@ sequenceDiagram
   key/BPM lookup logs `audio_lookup.step` (`batch`, `found`, `not_found`, `ms`), its end `audio_lookup.done`, and a
   step that came while it was idle `audio_lookup.left_over_step`; `select state, updated_at from audio_lookup` shows
   where it is. `deezer_preview` logs one line per recording: `deezer_preview.analysed` (recording, ISRC,
-  `deezer_track`, key, BPM, `ms`) or `deezer_preview.not_found` (`why`: no preview on Deezer, the analyser cannot read
+  `deezer_track`, key, BPM) or `deezer_preview.not_found` (`why`: no preview on Deezer, the analyser cannot read
   it, or found neither key nor BPM); a Deezer refusal is logged whole as `deezer.refused` (warning: URL, status, headers,
   body). The analyser logs one JSON line per analysis to its stderr (`analyser.analysed` or `analyser.refused`, with
   the `X-Request-Id` Flowkey sends, a new id per analysis, `ms`, key and BPM or the error); `make analyser-logs`

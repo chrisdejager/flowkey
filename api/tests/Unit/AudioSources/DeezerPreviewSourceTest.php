@@ -46,26 +46,32 @@ final class DeezerPreviewSourceTest extends TestCase
     public function each_recording_s_preview_is_found_on_deezer_and_analysed(): void
     {
         $analysed = [];
-        $deezer = [self::track(11, 'https://cdn/11.mp3'), new MockResponse('first mp3'), self::track(12, 'https://cdn/12.mp3'), new MockResponse('second mp3')];
-        $analyser = static function (string $method, string $url, array $options) use (&$analysed): MockResponse {
+        $deezer = [self::track(11, 'https://cdn/11.mp3'), new MockResponse('first mp3'), self::track(12, 'https://cdn/12.mp3'), new MockResponse('second mp3'),
+            self::track(13, 'https://cdn/13.mp3'), new MockResponse('third mp3')];
+        $answers = ['first mp3' => '{"key": "8A", "bpm": 124.1}', 'second mp3' => '{"key": "11B", "bpm": null}', 'third mp3' => '{"key": null, "bpm": 99}'];
+        $analyser = static function (string $method, string $url, array $options) use (&$analysed, $answers): MockResponse {
+            self::assertIsString($options['body'] ?? null);
             $analysed[] = $options['body'];
 
-            return new MockResponse('first mp3' === $options['body'] ? '{"key": "8A", "bpm": 124.1}' : '{"key": null, "bpm": 99}');
+            return new MockResponse($answers[$options['body']]);
         };
         $log = new TestHandler();
 
-        $answer = self::source($deezer, $analyser, $log)->lookup([self::recording(self::FIRST, 'gbduw0000059'), self::recording(self::SECOND, 'NLA000000002')]);
+        $answer = self::source($deezer, $analyser, $log)->lookup([self::recording(self::FIRST, 'gbduw0000059'), self::recording(self::SECOND, 'NLA000000002'),
+            self::recording(self::THIRD, 'NLA000000003')]);
 
         self::assertEquals([
             self::FIRST => new AudioFeatures(CamelotKey::fromString('8A'), new Bpm(124.1)),
-            self::SECOND => new AudioFeatures(null, new Bpm(99.0)),
+            self::SECOND => new AudioFeatures(CamelotKey::fromString('11B'), null),
+            self::THIRD => new AudioFeatures(null, new Bpm(99.0)),
         ], $answer->found);
         self::assertSame([], $answer->notFound);
-        self::assertSame(['first mp3', 'second mp3'], $analysed, 'the bytes go to the analyser as they came, one recording at a time');
-        $line = $log->getRecords()[0];
-        self::assertSame('deezer_preview.analysed', $line->message);
-        self::assertSame(['recording' => self::FIRST, 'isrc' => 'gbduw0000059', 'deezer_track' => 11, 'key' => '8A', 'bpm' => 124.1], array_diff_key($line->context, ['ms' => 0]));
-        self::assertIsInt($line->context['ms']);
+        self::assertSame(['first mp3', 'second mp3', 'third mp3'], $analysed, 'the bytes go to the analyser as they came, one recording at a time');
+        self::assertSame([
+            ['deezer_preview.analysed', ['recording' => self::FIRST, 'isrc' => 'gbduw0000059', 'deezer_track' => 11, 'key' => '8A', 'bpm' => 124.1]],
+            ['deezer_preview.analysed', ['recording' => self::SECOND, 'isrc' => 'NLA000000002', 'deezer_track' => 12, 'key' => '11B', 'bpm' => null]],
+            ['deezer_preview.analysed', ['recording' => self::THIRD, 'isrc' => 'NLA000000003', 'deezer_track' => 13, 'key' => null, 'bpm' => 99.0]],
+        ], array_map(static fn ($record): array => [$record->message, $record->context], $log->getRecords()));
     }
 
     #[Test]
@@ -83,11 +89,11 @@ final class DeezerPreviewSourceTest extends TestCase
 
         self::assertSame([], $answer->found);
         self::assertEquals([RecordingId::fromString(self::FIRST), RecordingId::fromString(self::SECOND), RecordingId::fromString(self::THIRD)], $answer->notFound);
-        self::assertSame(
-            [['deezer_preview.not_found', 'no preview on Deezer', null], ['deezer_preview.not_found', 'the analyser cannot read the preview', 12],
-                ['deezer_preview.not_found', 'the analyser found neither key nor BPM', 13]],
-            array_map(static fn ($record): array => [$record->message, $record->context['why'], $record->context['deezer_track']], $log->getRecords()),
-        );
+        self::assertSame([
+            ['deezer_preview.not_found', ['recording' => self::FIRST, 'isrc' => 'NLA000000001', 'deezer_track' => null, 'why' => 'no preview on Deezer']],
+            ['deezer_preview.not_found', ['recording' => self::SECOND, 'isrc' => 'NLA000000001', 'deezer_track' => 12, 'why' => 'the analyser cannot read the preview']],
+            ['deezer_preview.not_found', ['recording' => self::THIRD, 'isrc' => 'NLA000000001', 'deezer_track' => 13, 'why' => 'the analyser found neither key nor BPM']],
+        ], array_map(static fn ($record): array => [$record->message, $record->context], $log->getRecords()));
     }
 
     #[Test]
