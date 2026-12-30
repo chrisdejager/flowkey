@@ -218,13 +218,8 @@ final class SampleLibrary
      */
     private static function withDuplicate(array $tracks, int $lyricalStart, SampleTrack $twin): array
     {
-        foreach (\array_slice($tracks, $lyricalStart, preserve_keys: true) as $at => $track) {
-            if ($track !== $twin) {
-                array_splice($tracks, $at + 3, 0, [$track]);
-
-                return $tracks;
-            }
-        }
+        $at = $tracks[$lyricalStart] === $twin ? $lyricalStart + 1 : $lyricalStart;
+        array_splice($tracks, $at + 3, 0, [$tracks[$at]]);
 
         return $tracks;
     }

@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup up down sh logs psql php-image fixtures test phpunit behat phpstan coverage crap infection infection-all \
+.PHONY: help setup up down sh logs psql php-image fixtures test phpunit behat phpstan coverage coverage-check coverage-unit crap infection infection-all \
 	quality audit db-migrate db-test-reset docs-check worker-logs fe-sh fe-test fe-build fe-lint fe-mutation fe-mutation-all fe-quality \
 	preview-images preview e2e
 
@@ -86,11 +86,15 @@ behat: ## Run the Behat scenarios (api/features/)
 phpstan: ## Static analysis (PHPStan at max level)
 	docker compose exec php vendor/bin/phpstan analyse --memory-limit=512M --no-progress
 
-coverage: ## PHPUnit with coverage: HTML in api/var/coverage/html, plus the reports make crap and make infection read
+# --disable-coverage-ignore: code is left out in api/phpunit.dist.xml only, never by an annotation in the code.
+coverage: ## PHPUnit with coverage: HTML in api/var/coverage/html, plus the reports make crap and make coverage-check read
 	docker compose exec -e XDEBUG_MODE=coverage php vendor/bin/phpunit \
 		--coverage-html var/coverage/html --coverage-crap4j var/coverage/crap4j.xml \
-		--coverage-xml var/coverage/coverage-xml --log-junit var/coverage/junit.xml \
+		--coverage-clover var/coverage/clover.xml --disable-coverage-ignore \
 		--coverage-text --only-summary-for-coverage-text
+
+coverage-check: coverage ## Fail when any line of api/src is run by no PHPUnit test (left out: api/phpunit.dist.xml)
+	docker compose exec php php tools/coverage-check.php var/coverage/clover.xml
 
 crap: coverage ## Fail when any method has a CRAP score of 10 or more
 	docker compose exec php php tools/crap-check.php var/coverage/crap4j.xml
@@ -101,26 +105,34 @@ crap: coverage ## Fail when any method has a CRAP score of 10 or more
 # fe-mutation-all mutate everything; nobody needs them for a slice (Chris, 2026-11-23: changed files only).
 INFECTION_BASE ?= HEAD
 
-# Infection reuses the coverage of make coverage instead of running PHPUnit itself. Make builds a prerequisite once
-# per run, so make quality runs PHPUnit with coverage once for crap and infection. --ignore-msi-with-no-mutations: a
-# change with nothing to mutate (an interface) is not a 0% MSI failure. 512M: with every mutant of api/src
-# (make infection-all) its clean-up of var/infection/tmp ran out of PHP's default 128M after the report.
+# Mutation testing is for code the unit tests cover, and runs only the unit tests (Chris, 2026-12-30); make
+# coverage-check proves that the rest is tested. Before, it ran the database tests too, each Infection thread on a
+# database of its own that did not exist, and every such error counted as a killed mutant. So the database is
+# unreachable here: a unit test that needs one goes red in this run instead of passing for a kill.
+coverage-unit: ## PHPUnit's unit suite with coverage and without a database: what make infection reads
+	docker compose exec -e XDEBUG_MODE=coverage -e DATABASE_URL=postgresql://unit-tests-have-no-database.invalid/none \
+		php vendor/bin/phpunit --testsuite unit --no-progress \
+		--coverage-xml var/coverage-unit/coverage-xml --log-junit var/coverage-unit/junit.xml
+
+# Infection reuses the coverage of make coverage-unit instead of running PHPUnit itself, and runs only the tests in it.
+# --ignore-msi-with-no-mutations: a change with nothing to mutate (an interface, or code only other tests cover) is not
+# a 0% MSI failure. 512M: with every mutant of api/src (make infection-all) its clean-up of var/infection/tmp ran out
+# of PHP's default 128M after the report.
 INFECTION := docker compose exec php php -d memory_limit=512M vendor/bin/infection --threads=max --no-progress \
-	--coverage=var/coverage --skip-initial-tests --ignore-msi-with-no-mutations
+	--coverage=var/coverage-unit --skip-initial-tests --ignore-msi-with-no-mutations
 
 # The changed files are found with git on the host: the php container has no git and only sees api/. Changed = added
 # or modified since the merge base with INFECTION_BASE (committed or not), plus new files git does not track yet.
-# --with-uncovered --min-msi=100: changed code must be covered by PHPUnit too, so a new file without a test fails.
 # Left out as in infection.json5: Kernel.php and the made-up library's generator (Fake/Sample: light tests by decision).
-infection: coverage ## Mutation testing on the PHP files changed since INFECTION_BASE (default: uncommitted): every mutant must be killed
+infection: coverage-unit ## Mutation testing on the PHP files changed since INFECTION_BASE (default: uncommitted): every mutant in unit-tested code must be killed
 	@files=$$( { git diff --name-only --diff-filter=AM $$(git merge-base $(INFECTION_BASE) HEAD) -- api/src; \
 		git ls-files --others --exclude-standard -- api/src; } | grep '\.php$$' | grep -v -e '^api/src/Kernel\.php$$' -e '^api/src/Library/Infrastructure/Fake/Sample/' \
 		| sed 's|^api/||' | sort -u ); \
 	if [ -z "$$files" ]; then echo "No changed PHP files in api/src since $(INFECTION_BASE): nothing to mutate."; exit 0; fi; \
 	echo "Mutating the files changed since $(INFECTION_BASE):"; echo "$$files" | sed 's/^/  /'; \
-	$(INFECTION) --with-uncovered --min-msi=100 --filter="$$(echo $$files | tr ' ' ',')"
+	$(INFECTION) --filter="$$(echo $$files | tr ' ' ',')"
 
-infection-all: coverage ## Mutation testing on all of api/src (run now and then; report in api/var/infection)
+infection-all: coverage-unit ## Mutation testing on all unit-tested code of api/src (run now and then; report in api/var/infection)
 	$(INFECTION)
 
 # Mermaid's own parser (tools/docs-check, a small Node package), run in the web container, which mounts tools/ and
@@ -129,7 +141,7 @@ docs-check: ## Check that every Mermaid diagram in docs/ parses with Mermaid's o
 	docker compose run --rm --no-deps -w /tools/docs-check web sh -c "node --test --test-reporter=dot && node check.mjs /docs"
 
 # Cheapest first; make stops at the first red gate.
-quality: phpstan crap infection behat fe-quality docs-check ## Every quality gate: backend (PHPStan max, CRAP < 10, MSI 100 on changed files, Behat), frontend (fe-quality), Mermaid parses
+quality: phpstan crap coverage-check infection behat fe-quality docs-check ## Every quality gate: backend (PHPStan max, CRAP < 10, every line tested, MSI 100 on changed files, Behat), frontend (fe-quality), Mermaid parses
 
 # Not part of quality: it needs the internet and can turn red without a change of ours. Reads only the lock files, so
 # it runs in throw-away containers and needs no running stack. Both always run, so one report shows everything.
@@ -163,19 +175,19 @@ fe-build: ## Strict production build of the frontend, plus a type check of the s
 fe-lint: ## Lint the frontend (angular-eslint, typed rules: recommendedTypeChecked + stylisticTypeChecked)
 	docker compose exec web npx ng lint
 
-# Two levels (code-quality; Chris, 2026-12-14, as in taskmaster). Logic, a .ts without a template (the stores,
-# the api client, rules): mutated whole, every mutant killed (stryker.config.mjs, break 100). Screen components, a
-# .ts with template: or templateUrl:: reported only (stryker.screens.config.mjs, no break), and fe-mutation
-# mutates only their changed lines. Both run incrementally (web/reports/*-incremental.json); STRYKER_ARGS=--force
-# reruns every mutant. tools/fe-mutation.sh runs on the host, the web container has no git.
+# Same rule as the backend (Chris, 2026-12-30): only code unit specs cover, with only the unit specs. That is the
+# logic, a .ts without a template (the stores, the api client, rules): mutated whole, every mutant killed
+# (web/tools/stryker/). Screen components, tested through the DOM, are not mutated. Incremental
+# (web/reports/stryker-incremental-logic.json); STRYKER_ARGS=--force reruns every mutant. tools/fe-mutation.sh runs on
+# the host, the web container has no git.
 STRYKER_ARGS ?=
 
-# Same rule as make infection: the TypeScript files in web/src added or modified since the merge base with
-# INFECTION_BASE (committed or not) plus untracked new files; specs, their *.testing.ts helpers and main.ts excluded.
-fe-mutation: ## Mutation testing (Stryker) on the frontend changed since INFECTION_BASE: logic files 100%, changed lines of screen components reported
+# The files as in make infection: added or modified in web/src since the merge base with INFECTION_BASE (committed or
+# not) plus untracked new files. tools/fe-mutation.sh says what is left out.
+fe-mutation: ## Mutation testing (Stryker) on the frontend's logic files changed since INFECTION_BASE: every mutant must be killed
 	@tools/fe-mutation.sh changed $(INFECTION_BASE) $(STRYKER_ARGS)
 
-fe-mutation-all: ## Mutation testing on all of web/src, same two levels, whole files (STRYKER_ARGS=--force: no incremental reuse)
+fe-mutation-all: ## Mutation testing on all logic files of web/src (STRYKER_ARGS=--force: no incremental reuse)
 	@tools/fe-mutation.sh all $(STRYKER_ARGS)
 
 fe-quality: fe-build fe-lint fe-test fe-mutation ## The frontend gates: strict build, typed lint, tests, mutation testing on the changed code

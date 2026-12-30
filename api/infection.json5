@@ -21,6 +21,7 @@
     "mutators": {
         "@default": true
     },
-    // Every mutant in code PHPUnit covers must be killed (code-quality).
+    // Every mutant in code the unit tests cover must be killed (make coverage-unit). Code only other tests cover is not
+    // mutated; make coverage-check proves it is tested.
     "minCoveredMsi": 100
 }

@@ -20,12 +20,12 @@ describe('playlistRows', () => {
 
     const rows = playlistRows({ items: [a, b], otherEntries: [other(0, 'Intro'), other(2, 'Middle'), other(4, 'Outro')] });
 
-    expect(rows.map((row) => [row.sourcePosition, row.kind === 'item' ? row.item.title : row.entry.name])).toEqual([
-      [0, 'Intro'],
-      [1, 'a'],
-      [2, 'Middle'],
-      [3, 'b'],
-      [4, 'Outro'],
+    expect(rows.map((row) => [row.sourcePosition, row.kind, row.kind === 'item' ? row.item.title : row.entry.name])).toEqual([
+      [0, 'other', 'Intro'],
+      [1, 'item', 'a'],
+      [2, 'other', 'Middle'],
+      [3, 'item', 'b'],
+      [4, 'other', 'Outro'],
     ]);
   });
 });
