@@ -1,16 +1,17 @@
 # Status: UI refresh
 
-- Gate 1 — Product: in progress
-- Gate 2 — Architecture: pending
+- Gate 1 — Product: APPROVED 2026-12-30
+- Gate 2 — Architecture: in progress
 - Gate 3 — Program Design: pending
 - Gate 4 — Slice plan: pending
 
 Mode: not chosen yet (Gate 4). Runs in parallel with phase 3 (`../phase-3-key-bpm/`).
 
 ## Resume here
-[01-product.md](01-product.md) and the mockup ([mockups/app.html](mockups/app.html)) wait for Chris's approval of Gate 1.
-Then update `docs/spec.md` (move and create are out of scope there today), the "targeted changes" constraint in
-`AGENTS.md` and `docs/design.md`, and start Gate 2.
+[02-architecture.md](02-architecture.md) waits for Chris: approval of Gate 2, the choice of `@angular/cdk` (decision 3),
+and the move test with his Spotify account (`spike/reorder.py`; remove `spike/` once its result is in the plan). Then
+Gate 3. The Dusk tokens and new components go into `docs/design.md` with the slice that builds them; until then the
+mockup is the reference.
 
 ## Slices
 None yet (Gate 4).
@@ -31,6 +32,4 @@ None yet (Gate 4).
 ## Assumptions and open questions
 - Open, not blocking: which sorts help the DJ? Chris asks her. Until then today's sort menu stays, with newest found as
   the default; removing or adding a sort later is a small change.
-- Spotify's own reorder call was not in that spike. Check at Gate 2, on a test playlist, that it keeps the other
-  transitions and a track's added date. Moving by remove and insert is the fallback, but would give the track a new
-  added date.
+- Spotify's own reorder call was not in the phase 1 spike: `spike/reorder.py` tests it (02-architecture.md, External).

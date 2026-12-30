@@ -21,6 +21,8 @@ The phasing of this scope is in [`roadmap.md`](roadmap.md). Terms are defined in
 - A player bar that remote-controls her Spotify app; every track is playable, including in the source playlist
 - Insert a candidate above or below the selected track, and remove tracks from the source playlist; every change goes
   to Spotify immediately
+- Create an empty playlist in Spotify, search her whole library by title or artist, and move a track within the source
+  playlist (UI refresh, Chris, 2026-12-30; US11–US13)
 - The source playlist refreshes automatically when she returns to the app, plus a refresh button
 - Correct a BPM that is half or double the real one: ×2 or ½ per track, saved per user; the corrected BPM is shown and
   matched everywhere (US10)
@@ -36,7 +38,7 @@ The phasing of this scope is in [`roadmap.md`](roadmap.md). Terms are defined in
 - Label groups (e.g. rhythm and energy, filtered with "or" inside a group and "and" across groups)
 - Building whole sets automatically
 - Copying tracks to Liked songs
-- Drag and drop, reordering
+- Dragging a suggestion into the source playlist, moving several tracks at once
 
 ## Terms
 
@@ -530,6 +532,60 @@ Scenario: The options show on hover only
   Then I see "BPM ×2" and "BPM ½"
 ```
 
+### US11 — Create a playlist
+
+As a DJ I want to start a new set in Flowkey, so I don't have to make the playlist in Spotify first.
+
+```gherkin
+Scenario: Create an empty playlist
+  When I create the playlist "Friday 9.1.2027"
+  Then "Friday 9.1.2027" is an empty playlist in Spotify
+  And it is open as the source playlist
+  And I can pick a first track from my library
+
+Scenario: Pick the first track
+  Given the source playlist is empty
+  When I pick "Track A"
+  Then "Track A" is at position 1 in the Spotify playlist
+  And "Track A" is the selected track
+```
+
+### US12 — Search my library
+
+As a DJ I want to find a track by its title or artist, also when it does not match by key or BPM.
+
+```gherkin
+Scenario: Search ignores key and BPM
+  Given the selected track is 8A at 110 BPM
+  And "Track P" by "Nomad Choir" is in my library, in 3B at 90 BPM
+  When I search my library for "nomad track"
+  Then I see "Track P"
+  And I can make it the candidate
+
+Scenario: A track that is in the source playlist already
+  Given "Track B" is in the source playlist
+  When I search my library for "Track B"
+  Then "Track B" says it is in the source playlist
+```
+
+### US13 — Move a track
+
+As a DJ I want to change the order of my set in Flowkey, with my other transitions intact.
+
+```gherkin
+Scenario: Move a track
+  Given the source playlist holds "Track A", "Track B" and "Track C" in that order
+  When I move "Track C" to position 1
+  Then the Spotify playlist holds "Track C", "Track A" and "Track B" in that order
+  And the selected track is still selected
+
+Scenario: The playlist changed in Spotify meanwhile
+  Given "Track B" was removed in Spotify after I opened the source playlist
+  When I move "Track C" to position 1
+  Then I see that the playlist changed and that I can try again
+  And the source playlist in the app equals the Spotify playlist
+```
+
 ## Matching rules
 
 A track in the pool is a match when it passes every filter below. Labels are shown per match when the track is in one or
@@ -618,7 +674,7 @@ usable in the meantime with the tracks that already have key and BPM, and shows 
 | Spotify development mode | The app is registered with a Premium account; at most 5 test users. |
 | Playback | Remote control through the Web API player endpoints; the sound comes from her Spotify app, on the device she chooses in the bar, at the volume she sets there. Needs Premium and an open Spotify app on one of her devices: when none is active (an app that is open but has played nothing since it started), the app asks Spotify once for her devices and plays on the first that takes commands. A track played from a playlist (the source playlist or an opened one) plays as part of that playlist, so the next track and her transition follow; a suggestion plays on its own. Play after a pause goes on where Spotify paused, in its own context and queue (also an album or a playlist the app does not know). The app reads Spotify's player only at her moments (once when the window gets focus back, once when a track runs out on the bar's clock, at most once more for that end when Spotify is a few seconds behind, and her devices when she opens the device menu), never on a timer. If she pauses Spotify on another device while the app has focus, the player bar is wrong until her next action in the app or the next focus; accepted. |
 | Changes made in Spotify | Spotify has no webhooks; the app compares the playlist's snapshot id, its tracks in order and its other entries (local files, episodes, removed tracks: their positions, kinds and names) when focus returns, on the refresh button, and right before every insert or remove: Spotify caches the snapshot id for up to a minute after a change and ignores it on a write. A playlist changed in Spotify meanwhile is reloaded and the change refused ("try again"). |
-| Insert and remove | Only in playlists she owns or collaborates on; every change goes to Spotify immediately. A playlist that holds a local file, an episode or a track Spotify removed is read and shown, those entries as greyed rows at their positions, but not changed from the app, for now (Chris, 2026-12-16). Targeted changes only (insert one track at a position, remove one track), checked against Spotify's current tracks first; never replace the whole list, so the mix transitions of the other tracks stay. Removing by URI removes every occurrence: a duplicate track needs handling. |
+| Insert, remove and move | Only in playlists she owns or collaborates on; every change goes to Spotify immediately. A playlist that holds a local file, an episode or a track Spotify removed is read and shown, those entries as greyed rows at their positions, but not changed from the app, for now (Chris, 2026-12-16). Targeted changes only (insert one track at a position, remove one track, move one track), checked against Spotify's current tracks first; never replace the whole list, so the mix transitions of the other tracks stay. Removing by URI removes every occurrence: a duplicate track needs handling. |
 | Multiple users | v1 has one user; the data model separates global recording data from user data. |
 | Sources | Import, playback and changes behind one adapter per source, so other sources (streaming services, local files) can follow. |
 | Device | Designed for laptop/desktop. |
@@ -634,7 +690,7 @@ usable in the meantime with the tracks that already have key and BPM, and shows 
 
 ## Later
 
-- Drag and drop: a candidate to any spot in the source playlist, reordering the source playlist, several consecutive
+- Drag and drop: a candidate to any spot in the source playlist, several consecutive
   tracks from an earlier set at once
 - Entering key/BPM by hand for recordings without a match
 - Live assistant: "this plays now, I want to go to label X, BPM up/down"
