@@ -39,3 +39,8 @@ None yet (Gate 4).
   does not hold as written. Open: what the Spotify app shows, and what Chris wants when it cannot be private.
   Chris sees it as public in the app too. The script only had `playlist-modify-private`, where Flowkey also has
   `playlist-modify-public`; a move in "Flowkey spike: mix" failed on that (403, nothing changed). Test both again with both.
+  Again with both scopes: `PUT /playlists/{id}` `{public: false}` answers 200 and the playlist stays public. The
+  playlist of the December spike, made as private with both scopes, is public too. So the API cannot make one private.
+- Spike, 2026-12-30: the reorder call works and keeps every `added_at`. In "Flowkey spike: mix" track 4 went to the front
+  (order 4 1 2 3 5 6). Still to do: Chris looks which transitions are left, then `python3 spike/reorder.py back`, and
+  looks again.
