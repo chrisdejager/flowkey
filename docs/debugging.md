@@ -319,21 +319,19 @@ root-owned files the containers must write.
 
 ### A slice in a git worktree
 
-A slice-builder works in its own git worktree, so its work in progress stays out of the main checkout (the cloud's
-stop hook asks to commit whatever is uncommitted there). One worktree at a time: the e2e preview
-(`compose.deploy.yml`) has a fixed project name, port and image tag, so two `make e2e` runs at once would break each
-other. Compose names the dev stack after the directory, so the worktree gets its own containers and database; only
-the published ports must differ from the main stack's. Tried on 2026-12-15: `make setup` 41 s, PHPUnit and `make e2e`
-green next to the running main stack.
+A slice-builder works in its own git worktree, with its own containers and databases, so several can build side by side
+(on a laptop too). `make worktree` makes one next to the main checkout, ready to use in about a minute:
 
 ```bash
-git worktree add -b slice/<nn>-<name> ../flowkey-slice HEAD
-cp local.mk compose.override.yaml ../flowkey-slice/
-cd ../flowkey-slice && chown -R 1000:1000 api web tools
-FLOWKEY_HTTP_PORT=8081 FLOWKEY_WEB_PORT=4301 make setup
+make worktree BRANCH=phase-3-key-bpm/04-source-waits BASE=phase-3-key-bpm/02-deezer-previews
 ```
 
-Every `make` command there runs with the same two ports (export them in the shell). Infection finds the changed files
-with git on the host, which works in a worktree. When the slice is done, the main checkout fast-forwards its branch to
-the slice branch, then `docker compose -p flowkey-slice down -v`, `git worktree remove ../flowkey-slice` and
-`git branch -d slice/<nn>-<name>`.
+It becomes `../flowkey-phase-3-key-bpm-04-source-waits` (Compose names the stack after that folder), with free ports in
+its `.env`, which plain `docker compose` reads too, and this machine's `local.mk` and `compose.override.yaml`. Infection
+finds the changed files with git on the host, which works in a worktree.
+
+**One `make e2e` at a time**: the e2e preview (`compose.deploy.yml`) has a fixed project name and image tag, so two runs
+would break each other. Three stacks ran side by side in a cloud session (4 cores, 15 GB; 2026-12-29); the full gate
+runs went one after another.
+
+When the branch is done: `docker compose down --volumes` in its folder, then `git worktree remove <folder>` here.

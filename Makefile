@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup up down sh logs psql php-image fixtures test phpunit behat phpstan coverage crap infection infection-all \
+.PHONY: help setup worktree up down sh logs psql php-image fixtures test phpunit behat phpstan coverage crap infection infection-all \
 	quality audit db-migrate db-test-reset docs-check worker-logs fe-sh fe-test fe-build fe-lint fe-mutation fe-mutation-all fe-quality \
 	preview-images preview e2e
 
@@ -38,6 +38,9 @@ setup: php-image ## Fresh clone or after a pull: get the php image, install depe
 	docker compose up -d --wait
 	@$(MAKE) --no-print-directory db-migrate db-test-reset
 	@test -f api/var/fake-source/state.json || $(MAKE) --no-print-directory fixtures
+
+worktree: ## A second working copy with its own docker stack, for two branches at once: make worktree BRANCH=<branch> [BASE=origin/main]
+	@CONTAINER_USER=$(UID):$(GID) tools/worktree.sh "$(BRANCH)" $(BASE)
 
 # --wait: returns once every container runs and db passes its healthcheck, so a command right after up (a migration,
 # a test) does not hit a database that is still starting.
