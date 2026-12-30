@@ -24,6 +24,7 @@ use App\Playback\Domain\TrackReference;
 use App\Playback\Domain\VolumePercent;
 use App\Playback\UI\Http\GetPlayerController;
 use App\Shared\Domain\UserId;
+use App\Shared\UI\InvalidQuery;
 use App\Tests\Support\TestUser;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
@@ -125,6 +126,39 @@ final class GetPlayerControllerTest extends TestCase
     {
         yield 'a track not in her library' => [new PlayingItem(new TrackReference('fake', 'not-hers'), 'Sunday Bells', ['Ama Lindqvist'], 305000)];
         yield 'a local file' => [new PlayingItem(null, 'mix-intro.mp3', [], 60000)];
+    }
+
+    /** @param array<string, mixed> $view */
+    #[Test]
+    #[DataProvider('devices')]
+    public function the_bar_is_told_whether_the_device_takes_a_volume(?VolumePercent $volume, array $view): void
+    {
+        $now = new NowPlaying(new PlayingItem(new TrackReference('fake', 'copper'), '', [], 0), new PositionMs(1), true, null,
+            device: new Device('d-1', 'Her device', DeviceKind::Phone, true, true, $volume));
+        $controller = new GetPlayerController(new GetPlayerHandler(self::playing($now)), self::library(), self::playlists(), self::user(), new Logger('test'));
+
+        $body = json_decode((string) $controller(new Request(['reason' => 'focus']))->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+
+        self::assertIsArray($body);
+        self::assertSame(['id' => 'd-1', 'name' => 'Her device', 'kind' => 'phone'] + $view, $body['device']);
+    }
+
+    /** @return iterable<string, array{VolumePercent|null, array<string, mixed>}> */
+    public static function devices(): iterable
+    {
+        yield 'at a volume' => [new VolumePercent(40), ['takesVolume' => true, 'volumePercent' => 40]];
+        yield 'that sets its own' => [null, ['takesVolume' => false, 'volumePercent' => null]];
+    }
+
+    #[Test]
+    public function any_other_reason_is_refused(): void
+    {
+        $controller = new GetPlayerController(new GetPlayerHandler(self::playing(null)), self::library(), self::playlists(asked: false), self::user(), new Logger('test'));
+
+        $this->expectException(InvalidQuery::class);
+        $this->expectExceptionMessage('reason is focus or track_end.');
+
+        $controller(new Request(['reason' => 'timer']));
     }
 
     /** Nothing plays for the bar (the track is at its end), so it plays from no playlist: Library is not asked. */

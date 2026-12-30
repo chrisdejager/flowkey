@@ -284,9 +284,12 @@ final class PlaylistTest extends TestCase
     #[Test]
     public function remove_refused_when_there_is_no_item_at_the_position(): void
     {
-        $this->expectException(NoItemAtPosition::class);
+        $playlist = self::playlist(1, [self::item(0, 't1')]);
 
-        self::playlist(1, [self::item(0, 't1')])->assertCanRemove(new Position(1), self::track('t1'), new SnapshotId('s1'));
+        $this->expectException(NoItemAtPosition::class);
+        $this->expectExceptionMessage(\sprintf('Playlist %s has no item at position 1.', $playlist->id()->toString()));
+
+        $playlist->assertCanRemove(new Position(1), self::track('t1'), new SnapshotId('s1'));
     }
 
     #[Test]

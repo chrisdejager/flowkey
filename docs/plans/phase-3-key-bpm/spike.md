@@ -1,0 +1,57 @@
+# Spike: key and BPM sources (2026-12-28)
+
+Throwaway code, outside the repo; her tracks stay out of it too (the repository is public), so this page holds numbers
+and conclusions only. Plan: [sources.md](sources.md), *The spike*.
+
+## Sample
+150 of her tracks from `main` (2026-12-28): the 100 she added last, to any playlist or to Liked songs (nearly all on
+25–26 December), and 50 picked at random from the rest (added 2017–2026). Mostly melodic house and techno, plus
+world, ambient and ecstatic-dance tracks among the older ones.
+
+## Results
+
+| Source | Found | Newest 100 | Random 50 | Requests, time | Notes |
+| --- | --- | --- | --- | --- | --- |
+| ReccoBeats (by Spotify id) | 90 (60%) | 57 | 33 | 4 requests of up to 40, about 10 s | always key and BPM together; no limit hit, no rate headers; needs a `User-Agent`, the default one of a script is refused |
+| Deezer (by ISRC) | 148 (99%) | 99 | 49 | 150 requests, no limit hit | BPM only on 8 (5%): useless for BPM; a 30-second preview for nearly all |
+| Own analysis of the Deezer preview (Essentia) | 142 (95%) | — | — | about 1.5 s per track, download included | key and BPM; 8 tracks without a preview or failing |
+| ReccoBeats, then own analysis for the rest | 143 (95%) | | | | own analysis covers 53 of the 60 that ReccoBeats lacks |
+| GetSongBPM (by artist and title) | not tested yet | | | | waits for an API key (needs a backlink page); its API documentation does return a key ("Key of a song", also in Open Key notation) |
+
+**BPM: own analysis against ReccoBeats**, on the 89 tracks both have: 82 within 2 BPM (92%), 2 half or double, 5
+further apart.
+
+**Key: own analysis against ReccoBeats**, on the same 89, in Camelot:
+
+| Relation | Tracks |
+| --- | --- |
+| the same | 35 (39%) |
+| ±1, the same letter (a neighbour, which matching allows) | 20 |
+| the same number, the other letter (relative) | 4 |
+| ±1 and the other letter (diagonal) | 17 |
+| two or more steps apart | 13 (15%) |
+
+So 85% lie within one step of each other, but only 39% agree exactly. The analysis profile hardly matters: six of
+Essentia's key profiles (`edma`, `edmm`, `bgate`, `shaath`, `temperley`, `krumhansl`) give 20–36 exact matches; `edma`
+and `shaath` do best. Where three profiles agree among themselves, the match with ReccoBeats is no better. ReccoBeats is
+not the truth either (it looks like Spotify's old analysis of the whole track): which one is right needs an ear, or a
+third source.
+
+## Check against Spotify
+Chris checks 15 tracks where own analysis and ReccoBeats are neither the same, neighbours nor relative (diagonal or
+further apart) against the key the Spotify app shows, which he trusts. So far (2026-12-28): of the first 3, own analysis matches Spotify on all 3,
+ReccoBeats on none. So ReccoBeats is not Spotify's current analysis.
+
+## What this means
+- **BPM is solved for 95% of the sample**: ReccoBeats where it knows the track, own analysis of the preview for the
+  rest; they agree on 92% of the tracks both know.
+- **Key is the weak spot.** Both give a key for 95%, but they agree exactly on fewer than half. Before choosing, Chris
+  checks about 15 tracks where they disagree (by ear or with a DJ tool he trusts); GetSongBPM is the third opinion once
+  its key is there.
+- **Deezer is a preview source, not a BPM source.**
+
+## Open for Gate 2
+- Own analysis means a new dependency: Essentia (C++ with Python bindings, AGPL-3.0, so compatible with Flowkey's
+  licence) in its own container or the worker, and about 4 hours of CPU for her 10,000 tracks.
+- Deezer's terms for downloading and analysing previews: to check before it is built.
+- ReccoBeats publishes no limits and no terms page was found; a 429 has not been seen.

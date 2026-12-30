@@ -2,8 +2,8 @@
 # pull requests since the repository went public (2026-12-23, O4): its Actions minutes are free; from 2026-12-01 until
 # then the gates ran locally only, as the private repository's free minutes had run out. The gates still run locally
 # before a push (AGENTS.md); this run is the check others see. `make quality` mutates only the files changed since the
-# base below; PHPStan, lint, the strict build, CRAP and the Mermaid check always cover all code. A manual run with
-# full=true mutates everything (make infection-all, make fe-mutation-all), e.g. at the end of a phase, so a test removed
+# base below; PHPStan, lint, the strict build, CRAP, coverage and the Mermaid check always cover all code. A manual run with
+# full=true mutates all unit-tested code (make infection-all, make fe-mutation-all), e.g. at the end of a phase, so a test removed
 # or weakened elsewhere cannot leave untouched code with surviving mutants unnoticed.
 name: quality
 
@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       full:
-        description: Also mutate all code (make infection-all, make fe-mutation-all)
+        description: Also mutate all unit-tested code (make infection-all, make fe-mutation-all)
         type: boolean
         default: false
 

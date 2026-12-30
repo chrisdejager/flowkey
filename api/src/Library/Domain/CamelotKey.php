@@ -13,11 +13,11 @@ final readonly class CamelotKey
 
     public static function fromString(string $code): self
     {
-        if (1 !== preg_match('/^(1[0-2]|[1-9])([AB])$/D', $code, $parts)) {
+        if (1 !== preg_match('/^(?<number>1[0-2]|[1-9])(?<letter>[AB])$/D', $code, $parts)) {
             throw new InvalidValue(\sprintf('A Camelot code is 1 to 12 plus A or B, got "%s".', $code));
         }
 
-        return new self((int) $parts[1], 'A' === $parts[2]);
+        return new self((int) $parts['number'], 'A' === $parts['letter']);
     }
 
     public function number(): int

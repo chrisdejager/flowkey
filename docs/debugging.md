@@ -286,12 +286,33 @@ normal requests and test runs pay nothing.
   Every flow logs in through the login screen first (`web/e2e/login.ts`); the first login waits until the build's
   worker has read the fake library. The build's own logs: `docker compose -p flowkey-prod-local logs php nginx worker`.
 - `make quality` runs every gate, cheapest first, and stops at the first red one: PHPStan (max), CRAP < 10 per
-  method, Infection (every mutant killed in the PHP files changed since `INFECTION_BASE`, by default the uncommitted ones), the frontend gates
-  (`make fe-quality`; Stryker kills every mutant in changed logic files and only reports the changed lines of screen
-  components, reusing earlier results: `STRYKER_ARGS=--force` reruns all) and `make docs-check`. Infection leaves out
-  the made-up library's generator (`api/src/Library/Infrastructure/Fake/Sample`: word lists and random choices, light
-  tests by decision); PHPStan and CRAP do not. Reports:
-  `api/var/coverage/html`, `api/var/infection/`, `web/reports/mutation/` (`screens.html` for the screens).
+  method, every line of `api/src` run by a PHPUnit test (`make coverage-check`), Infection (every mutant killed in the
+  PHP files changed since `INFECTION_BASE`, by default the uncommitted ones), Behat, the frontend gates
+  (`make fe-quality`: strict build, lint, every line of `web/src` run by a Vitest test, and Stryker, which kills every
+  mutant that unit specs reach in changed logic files, reusing earlier results: `STRYKER_ARGS=--force` reruns all) and
+  `make docs-check`. Reports: `api/var/coverage/html`, `api/var/infection/`, `web/coverage/flowkey/`,
+  `web/reports/mutation/`.
+- Mutation testing covers only code that unit tests cover, and runs only unit tests (Chris, 2026-12-30); the coverage
+  gate proves that the rest is tested.
+  - Backend: PHPUnit's suite `unit` (`make coverage-unit`), run with an unreachable database, so a test that needs one
+    goes red there: it belongs in `tests/Integration` or `tests/Api`. Infection leaves out the made-up library's
+    generator (`api/src/Library/Infrastructure/Fake/Sample`: word lists and random choices, light tests by decision);
+    the other gates do not. Code no test has to run is listed in `api/phpunit.dist.xml` (`<source><exclude>`) with its
+    reason, and nowhere else.
+  - Frontend: the logic files (a `.ts` without a template) with the specs that render no component. A spec that does
+    fails there, until `web/tools/stryker/vitest.config.mts` excludes it. A mutant no unit spec reaches is counted in
+    the output but does not fail. One whose run crashed does (`RuntimeError`): add a test that fails on it. So does one
+    that a `// Stryker disable` comment switched off.
+    The lines of `web/src` are proven tested by all Vitest tests together (`make fe-coverage-check`): lines only, inline
+    templates included (a `templateUrl` is refused: the report leaves its lines out), also of a file no spec loads and of
+    code nothing uses. Code no test has to run is listed in `web/tools/coverage-check.mjs` with its reason, and nowhere
+    else: an ignore comment in the code fails.
+  - An equivalent mutant, one no test can tell from the code, is ignored in `api/infection.json5`, per mutator and method,
+    with its reason. First see whether simpler code makes it disappear: the entry hides every such mutant in the method.
+  - A mutant killed for a suspicious reason: `infection --noop` changes nothing, so every mutant must survive. One that
+    is killed has a test that fails under Infection by itself, as a test on `flock` does (Infection's stream wrapper
+    makes every lock a shared one). In the php container, after `make coverage-unit`:
+    `vendor/bin/infection --noop --coverage=var/coverage-unit --skip-initial-tests --filter=<file>`.
 
 ## Claude cloud sessions
 

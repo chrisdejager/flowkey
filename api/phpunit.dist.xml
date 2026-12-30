@@ -38,6 +38,11 @@
         <include>
             <directory>src</directory>
         </include>
+        <!-- The one place for code no test has to run (make coverage-check: every other line of src). -->
+        <exclude>
+            <!-- Symfony's boot code; it runs only when the container is built, so its coverage depends on the cache. -->
+            <file>src/Kernel.php</file>
+        </exclude>
 
         <deprecationTrigger>
             <method>Doctrine\Deprecations\Deprecation::trigger</method>
