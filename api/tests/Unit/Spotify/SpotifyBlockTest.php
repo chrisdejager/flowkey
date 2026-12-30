@@ -123,6 +123,42 @@ final class SpotifyBlockTest extends TestCase
     }
 
     #[Test]
+    public function a_longer_block_replaces_a_shorter_one(): void
+    {
+        $this->block()->answered($this->response(429, '5'));
+        $this->block()->answered($this->response(429, '3600'));
+        $this->clock->sleep(60);
+
+        $this->expectException(SourceBusy::class);
+        $this->expectExceptionMessage('Spotify blocks Flowkey until 2026-12-19T13:14:57+00:00');
+        $this->block()->check('GET /v1/me');
+    }
+
+    #[Test]
+    public function a_block_until_the_same_moment_is_no_news(): void
+    {
+        $this->block()->answered($this->response(429, '60'));
+        $this->block()->answered($this->response(429, '60'));
+
+        self::assertCount(1, $this->log->getRecords());
+    }
+
+    #[Test]
+    public function a_block_the_pool_still_holds_after_its_end_holds_no_call_back(): void
+    {
+        $this->cache = new ArrayAdapter(clock: new MockClock('2026-12-19T12:14:56+00:00')); // its clock stands still
+        $this->block()->answered($this->response(429, '60'));
+
+        $this->clock->modify('2026-12-19T12:15:57+00:00');
+        $this->block()->check('GET /v1/me');
+        $this->clock->sleep(1);
+        $this->block()->check('GET /v1/me');
+
+        self::assertTrue($this->cache->hasItem(SpotifyBlock::KEY));
+        self::assertCount(1, $this->log->getRecords());
+    }
+
+    #[Test]
     public function the_stored_block_leaves_the_pool_when_it_ends(): void
     {
         $this->block()->answered($this->response(429, '60'));

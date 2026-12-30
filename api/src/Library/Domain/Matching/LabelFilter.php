@@ -12,7 +12,7 @@ use App\Library\Domain\LabelId;
  */
 final readonly class LabelFilter
 {
-    /** @param list<string> $ids the chosen label ids */
+    /** @param array<string> $ids the chosen label ids */
     private function __construct(private array $ids)
     {
     }
@@ -24,7 +24,7 @@ final readonly class LabelFilter
 
     public static function of(LabelId ...$labels): self
     {
-        return new self(array_values(array_unique(array_map(static fn (LabelId $label): string => $label->toString(), $labels))));
+        return new self(array_map(static fn (LabelId $label): string => $label->toString(), $labels));
     }
 
     public function keeps(Candidate $candidate): bool

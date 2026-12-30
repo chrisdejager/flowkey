@@ -8,6 +8,7 @@ use App\Library\Infrastructure\Fake\FakeItem;
 use App\Library\Infrastructure\Fake\FakePlaylist;
 use App\Library\Infrastructure\Fake\FakeSourceState;
 use App\Library\Infrastructure\Fake\FakeTrack;
+use App\Tests\Support\FakeSource;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -102,6 +103,22 @@ final class FakeSourceStateTest extends TestCase
         }
         $this->expectExceptionMessage('The fake source has no track "flowing_2025".');
         self::state()->track('flowing_2025');
+    }
+
+    #[Test]
+    public function of_two_tracks_with_one_id_the_first_is_found(): void
+    {
+        $first = FakeSource::track('t1');
+
+        self::assertSame($first, new FakeSourceState([], [$first, FakeSource::track('t1')])->track('t1'));
+    }
+
+    #[Test]
+    public function a_playlist_it_does_not_have_cannot_be_replaced(): void
+    {
+        $this->expectExceptionMessage('The fake source has no playlist "new".');
+
+        self::state()->withPlaylist(new FakePlaylist('new', 'New', true, 's1', []));
     }
 
     /** @return iterable<string, array{mixed, string}> */
