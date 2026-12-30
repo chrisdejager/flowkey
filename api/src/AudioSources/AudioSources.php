@@ -22,14 +22,18 @@ final readonly class AudioSources
 
     public function __construct(string $enabled, private string $musicSource, private ContainerInterface $locator)
     {
-        $names = array_values(array_filter(array_map(trim(...), explode(',', $enabled)), static fn (string $name): bool => '' !== $name));
-        foreach ($names as $n => $name) {
+        $names = [];
+        foreach (array_map(trim(...), explode(',', $enabled)) as $name) {
+            if ('' === $name) {
+                continue;
+            }
             if (!$locator->has($name)) {
                 throw new \InvalidArgumentException(\sprintf('FLOWKEY_AUDIO_SOURCES names "%s", which is no key/BPM source.', $name));
             }
-            if (array_search($name, $names, true) !== $n) {
+            if (\in_array($name, $names, true)) {
                 throw new \InvalidArgumentException(\sprintf('FLOWKEY_AUDIO_SOURCES names "%s" twice.', $name));
             }
+            $names[] = $name;
         }
         $this->names = $names;
     }
