@@ -1,62 +1,40 @@
 #!/usr/bin/env bash
-# Stryker on the frontend in two levels (code-quality), called by make fe-mutation and make fe-mutation-all.
+# Stryker on the frontend's logic, called by make fe-mutation and make fe-mutation-all.
 # Runs on the host: it needs git, which the web container lacks.
 #
 #   tools/fe-mutation.sh changed <base> [stryker args]   files added or modified since the merge base with <base>
-#   tools/fe-mutation.sh all [stryker args]              every file in web/src
+#   tools/fe-mutation.sh all [stryker args]              every logic file in web/src
 #
-# Logic (a .ts without template: / templateUrl:) is mutated whole, every mutant killed (stryker.config.mjs).
-# Screen components are reported only (stryker.screens.config.mjs); with "changed" only their changed lines are
-# mutated (file:start-end ranges from git diff -U0), a new file whole. Why: whole-file runs took most of a gate
-# run's time (slice 14: 751 mutants; Chris, 2026-12-14, after taskmaster). Both configs run incrementally; pass
-# --force to rerun every mutant.
+# Logic is a .ts without template: / templateUrl:, the code unit specs cover. It is mutated whole, with the unit specs
+# only (web/tools/stryker/vitest.config.mts), and every mutant must be killed. Screen components, and the wiring that
+# only the app's own specs run (main.ts, app.config.ts, app.routes.ts), are not mutated (Chris, 2026-12-30). Runs
+# incrementally; pass --force to rerun every mutant.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 mode=${1:?usage: tools/fe-mutation.sh changed <base> | all [stryker args]}; shift
-stryker=(docker compose exec web npx stryker run)
-is_source() { grep '\.ts$' | grep -vE '\.(spec|testing)\.ts$' | grep -vx 'web/src/main\.ts' || true; }
-is_screen() { grep -qE 'template(Url)?:' "$1"; }
-
-# The changed lines of $1 as Stryker ranges, relative to web/: one path:start-end per hunk; a hunk that
-# only deletes lines adds none. A file that is not in $merge_base is new: mutated whole.
-ranges() {
-	local rel=${1#web/}
-	if ! git cat-file -e "$merge_base:$1" 2>/dev/null; then echo "$rel"; return; fi
-	git diff -U0 --no-color --no-ext-diff "$merge_base" -- "$1" \
-		| sed -nE 's/^@@ -[0-9,]+ \+([0-9]+)(,([0-9]+))? @@.*/\1 \3/p' \
-		| while read -r start count; do
-			count=${count:-1}
-			[ "$count" -gt 0 ] && echo "$rel:$start-$((start + count - 1))"
-		done || true
-}
+is_source() { grep '\.ts$' | grep -vE '\.(spec|testing)\.ts$' | grep -vxE 'web/src/(main|app/app\.(config|routes))\.ts' || true; }
 
 case $mode in
 changed)
 	base=${1:?usage: tools/fe-mutation.sh changed <base>}; shift
-	merge_base=$(git merge-base "$base" HEAD)
-	files=$( { git diff --name-only --diff-filter=AM "$merge_base" -- web/src;
-		git ls-files --others --exclude-standard -- web/src; } | is_source | sort -u)
-	if [ -z "$files" ]; then echo "No changed TypeScript files in web/src since $base: nothing to mutate."; exit 0; fi ;;
+	# On its own line, so a base that git does not know stops here instead of reading as "nothing changed".
+	since=$(git merge-base "$base" HEAD) || { echo "INFECTION_BASE '$base' is not a commit git knows here: fetch it, or name another." >&2; exit 2; }
+	# --no-renames: a renamed file counts as added.
+	files=$( { git diff --name-only --no-renames --diff-filter=AM "$since" -- web/src;
+		git ls-files --others --exclude-standard -- web/src; } | is_source | sort -u) ;;
 all)
+	base=
 	files=$(git ls-files -- web/src | is_source) ;;
 *)
 	echo "unknown mode: $mode" >&2; exit 2 ;;
 esac
 
-logic=() screens=()
+logic=()
 for f in $files; do
-	if ! is_screen "$f"; then logic+=("${f#web/}")
-	elif [ "$mode" = all ]; then screens+=("${f#web/}")
-	else mapfile -t -O "${#screens[@]}" screens < <(ranges "$f"); fi
+	grep -qE 'template(Url)?:' "$f" || logic+=("${f#web/}")
 done
+if [ ${#logic[@]} -eq 0 ]; then echo "No changed logic files in web/src since $base: nothing to mutate."; exit 0; fi
 
-run() { # $1 config, $2 heading, rest: the --mutate entries
-	local config=$1 heading=$2; shift 2
-	[ $# -gt 0 ] || return 0
-	echo "$heading"; printf '  %s\n' "$@"
-	"${stryker[@]}" "tools/stryker/$config" --mutate "$(IFS=,; echo "$*")" "${extra[@]}"
-}
-extra=("$@")
-run stryker.config.mjs "Logic, every mutant killed:" "${logic[@]}"
-run stryker.screens.config.mjs "Screen components, reported only:" "${screens[@]}"
+echo "Logic, every mutant killed:"; printf '  %s\n' "${logic[@]}"
+docker compose exec web npx stryker run tools/stryker/stryker.config.mjs --mutate "$(IFS=,; echo "${logic[*]}")" "$@"
