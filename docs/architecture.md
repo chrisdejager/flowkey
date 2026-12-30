@@ -169,8 +169,8 @@ flowchart LR
   fakes `TestDjRead` handles the lookup's steps in the foreground after the read, so the demo opens with key and BPM.
   The real source, `deezer_preview`, takes the recordings with an ISRC or an artist and title, one at a time: Deezer's
   track by ISRC, else (no ISRC, or Deezer does not know it or has no preview for it) the hit of a search on the first
-  artist and the title that has one of the recording's artists (accents and case ignored) and a duration within 3 s, the
-  closest of several (`DeezerPreviewFinder`); a query Deezer rejects has no hits; then its 30-second preview (two calls,
+  artist and the title that has one of the recording's artists and the same title without what a version adds (accents
+  and case ignored) and a duration within 3 s, the closest of several (`DeezerPreviewFinder`); a query Deezer rejects has no hits; then its 30-second preview (two calls,
   or three with a search, 200 ms apart, half of Deezer's limit), whose bytes go straight to the analyser (`POST
   /analyse`) and come back as a key and a BPM; the bytes are dropped at once (door 12). No preview on Deezer, a preview
   Deezer refuses for this track (a 4xx other than 429), one the analyser cannot analyse (422: unreadable, or the
@@ -873,7 +873,7 @@ sequenceDiagram
             loop each recording, one at a time, until Deezer or the analyser is busy or down
                 D->>Z: GET /track/isrc:{isrc}
                 opt no ISRC, or no track with a preview for it
-                    D->>Z: GET /search?q= artist and title (a hit with our artist, within 3 s)
+                    D->>Z: GET /search?q= artist and title (a hit with our artist and title, within 3 s)
                 end
                 D->>Z: GET the preview (calls 200 ms apart)
                 D->>A: POST /analyse (the bytes, in memory)
@@ -1137,9 +1137,10 @@ From `plans/phase-3-key-bpm/02-architecture.md` and `03-program-design.md`; what
 4. **Own analysis of the Deezer preview is the main key/BPM source** (Chris, 2026-12-29, at his own risk: Deezer's terms
    do not clear it, `plans/phase-3-key-bpm/spike.md`); turning it off is one setting (`FLOWKEY_AUDIO_SOURCES`). Deezer
    is asked at half its limit (25 requests per 5 s) and a refusal is logged whole. A track not on Deezer by ISRC is
-   searched for by artist and title, and a hit counts only with one of its artists and a duration within 3 s: the
-   spike's one wrong match, another track by the same artist, is refused so. The title is only what Deezer searches by,
-   not compared, as services write versions differently ("- Extended Mix", "(Extended Mix)").
+   searched for by artist and title, and a hit counts only with one of its artists, a duration within 3 s
+   and the same title: another track by the same artist, as the spike's one wrong match was, is refused so. Titles are
+   compared without what a version or a guest adds (Chris, 2026-12-30), as services write those differently ("- Extended
+   Mix", "(Extended Mix)", "feat. ..."); so another remix as long is still accepted.
 5. **The analysis runs in its own `analyser` container** (Python, Essentia, NumPy, soundfile; a small HTTP server of
    the standard library), not in the PHP image: Essentia has no PHP binding, and Python in the PHP image would grow
    every php and worker container and every preview. On the VPS on `main` only (profile `analysis`); locally and in CI

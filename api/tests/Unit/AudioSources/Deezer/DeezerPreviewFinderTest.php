@@ -63,7 +63,7 @@ final class DeezerPreviewFinderTest extends TestCase
     {
         yield 'nothing' => [[], null];
         yield 'the spike\'s wrong match: another track by the same artist' => [[[1, 'Ilse Dun', 247, 'Morning Tide']], null];
-        yield 'the known consequence of not comparing titles: another track by the same artist, as long' => [[[1, 'Ilse Dun', 202, 'Morning Tide']], 1];
+        yield 'another track by the same artist, as long' => [[[1, 'Ilse Dun', 202, 'Morning Tide']], null];
         yield 'another artist with a track as long' => [[[1, 'Ilse Dunn', 200]], null];
         yield 'an artist whose name holds ours' => [[[1, 'Ilse Dun Tribute', 200]], null];
         yield 'our second artist' => [[[1, 'Kay', 200]], 1];
@@ -79,7 +79,7 @@ final class DeezerPreviewFinderTest extends TestCase
     /** @param list<array{0: int, 1: string, 2: int, 3?: string}> $hits */
     #[Test]
     #[DataProvider('searches')]
-    public function a_hit_counts_only_with_one_of_our_artists_and_a_duration_within_three_seconds(array $hits, ?int $taken): void
+    public function a_hit_counts_only_with_one_of_our_artists_our_title_and_a_duration_within_three_seconds(array $hits, ?int $taken): void
     {
         $log = new TestHandler();
 
@@ -87,6 +87,34 @@ final class DeezerPreviewFinderTest extends TestCase
 
         self::assertSame($taken, $track?->id);
         self::assertSame([\count($hits), $taken], [$log->getRecords()[0]->context['hits'], $log->getRecords()[0]->context['matched']]);
+    }
+
+    /** @return iterable<string, array{string, string, bool}> our title, Deezer's, whether they are the same track's */
+    public static function titles(): iterable
+    {
+        yield 'a version after a dash or in brackets' => ['Copper - Extended Mix', 'Copper (Extended Mix)', true];
+        yield 'a version on one side only' => ['Copper', 'Copper [Live]', true];
+        yield 'a longer dash' => ["Copper \u{2013} Live", 'Copper', true];
+        yield 'a guest on one side only' => ['Copper feat. Kay', 'Copper', true];
+        yield 'a guest, spelled in two ways' => ['Copper ft. Kay', 'Copper featuring Kay (Live)', true];
+        yield 'accents, case and blanks' => ['  ÓLAFUR\'S   Copper', "Olafur\u{2019}s\u{00A0}copper", true];
+        yield 'known limit: another remix' => ['Copper (Kay Remix)', 'Copper (Mira Remix)', true];
+        yield 'only a version, compared whole' => ['(Intro)', '(INTRO)', true];
+        yield 'only a version, and another one' => ['(Intro)', '(Outro)', false];
+        yield 'another title' => ['Copper', 'Silver', false];
+        yield 'a longer title' => ['Copper', 'Copper Sky', false];
+        yield 'a dash inside a word is no version' => ['Copper-Sky', 'Copper', false];
+        yield 'a word that starts as a guest is none' => ['Copper Feather', 'Copper', false];
+        yield 'nothing to compare' => ["\u{301}", "\u{301}", false];
+    }
+
+    #[Test]
+    #[DataProvider('titles')]
+    public function a_hit_counts_only_with_our_title_without_what_a_version_adds(string $ours, string $deezers, bool $same): void
+    {
+        $track = self::finder(self::http([self::hits([1, 'Ilse Dun', 200, $deezers])]))->find(self::recording(null, title: $ours));
+
+        self::assertSame($same ? 1 : null, $track?->id);
     }
 
     #[Test]
@@ -115,9 +143,11 @@ final class DeezerPreviewFinderTest extends TestCase
     }
 
     #[Test]
-    public function a_hit_without_an_artist_or_a_duration_never_matches(): void
+    public function a_hit_without_an_artist_a_duration_or_a_title_never_matches(): void
     {
-        $hits = '{"data": [{"id": 1, "preview": "https://cdn/1.mp3", "duration": 200}, {"id": 2, "preview": "https://cdn/2.mp3", "artist": {"name": "Ilse Dun"}}]}';
+        $hits = '{"data": [{"id": 1, "preview": "https://cdn/1.mp3", "title": "Copper", "duration": 200},
+            {"id": 2, "preview": "https://cdn/2.mp3", "title": "Copper", "artist": {"name": "Ilse Dun"}},
+            {"id": 3, "preview": "https://cdn/3.mp3", "duration": 200, "artist": {"name": "Ilse Dun"}}]}';
 
         self::assertNull(self::finder(self::http([$hits]))->find(self::recording(null)));
         self::assertNull(self::finder(self::http([$hits]))->find(self::recording(null, durationMs: 0)));

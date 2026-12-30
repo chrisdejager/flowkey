@@ -248,8 +248,9 @@ sequenceDiagram
   join the two. An ISRC that is none (12 letters and digits, separators left out) is not asked at Deezer.
 - **The search by artist and title**: a recording without a preview by ISRC logs `deezer_preview.searched` first
   (`recording`, `artist`, `title`, `duration_ms`, `hits`: how many tracks with a preview the search gave, `matched` and
-  `matched_title`: the Deezer track taken, null when no hit had one of its artists and a duration within 3 s). The title
-  is not compared, so a wrong key or BPM may be a wrong match: compare `matched_title` with `title`, or listen at
+  `matched_title`: the Deezer track taken, null when no hit had one of its artists, its title and a duration within 3 s).
+  Titles are compared without what a version or a guest adds (after ` - `, `(`, `[` or `feat.`), so a wrong key or BPM
+  may come from another remix: compare `matched_title` with `title`, or listen at
   `https://www.deezer.com/track/<matched>`.
 - **What Deezer refuses** is logged whole as `deezer.refused` (warning: `url`, `status`, `headers`, `body`, audio left
   out): 429, HTTP 200 with an error object other than "no data", 5xx, any other 4xx, an answer without a track or a list
