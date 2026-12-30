@@ -16,11 +16,11 @@ export default {
   // app's own specs run. *.testing.ts: answers shared by specs, test code like the specs themselves.
   mutate: ['src/**/*.ts', '!src/**/*.spec.ts', '!src/**/*.testing.ts', '!src/main.ts', '!src/app/app.config.ts', '!src/app/app.routes.ts'],
   // A changed logic file can hold no mutants at all (an interface in api/types.ts): Vitest then finds no test related to
-  // it and the dry run runs none. That is not a failure (phase 2 F8): a file with mutants and no tests still fails the
-  // threshold below, as its mutants count as NoCoverage.
+  // it and the dry run runs none. That is not a failure (phase 2 F8). A run with only logic files that no unit spec
+  // imports passes the same way, untested.
   allowEmpty: true,
-  // Every mutant must be killed, covered or not: a NoCoverage mutant counts against the score. The frontend has no
-  // coverage gate, so this is what proves that logic is tested at all.
+  // Every mutant must be killed. Once a spec imports one of the files, a mutant in any of them that no spec
+  // reaches (NoCoverage) counts against the score too.
   thresholds: { high: 100, low: 100, break: 100 },
   reporters: ['clear-text', 'html'],
   clearTextReporter: { reportTests: false }, // the score table and the surviving mutants are enough

@@ -88,6 +88,7 @@ phpstan: ## Static analysis (PHPStan at max level)
 
 # --disable-coverage-ignore: code is left out in api/phpunit.dist.xml only, never by an annotation in the code.
 coverage: ## PHPUnit with coverage: HTML in api/var/coverage/html, plus the reports make crap and make coverage-check read
+	docker compose exec php rm -f var/coverage/crap4j.xml var/coverage/clover.xml # never read an earlier run's
 	docker compose exec -e XDEBUG_MODE=coverage php vendor/bin/phpunit \
 		--coverage-html var/coverage/html --coverage-crap4j var/coverage/crap4j.xml \
 		--coverage-clover var/coverage/clover.xml --disable-coverage-ignore \
@@ -110,6 +111,7 @@ INFECTION_BASE ?= HEAD
 # database of its own that did not exist, and every such error counted as a killed mutant. So the database is
 # unreachable here: a unit test that needs one goes red in this run instead of passing for a kill.
 coverage-unit: ## PHPUnit's unit suite with coverage and without a database: what make infection reads
+	docker compose exec php rm -rf var/coverage-unit # never read an earlier run's
 	docker compose exec -e XDEBUG_MODE=coverage -e DATABASE_URL=postgresql://unit-tests-have-no-database.invalid/none \
 		php vendor/bin/phpunit --testsuite unit --no-progress \
 		--coverage-xml var/coverage-unit/coverage-xml --log-junit var/coverage-unit/junit.xml
@@ -122,10 +124,13 @@ INFECTION := docker compose exec php php -d memory_limit=512M vendor/bin/infecti
 	--coverage=var/coverage-unit --skip-initial-tests --ignore-msi-with-no-mutations
 
 # The changed files are found with git on the host: the php container has no git and only sees api/. Changed = added
-# or modified since the merge base with INFECTION_BASE (committed or not), plus new files git does not track yet.
+# or modified since the merge base with INFECTION_BASE (committed or not), plus new files git does not track yet; a
+# renamed file counts as added. An unknown INFECTION_BASE stops the run: it would read as "nothing changed".
 # Left out as in infection.json5: Kernel.php and the made-up library's generator (Fake/Sample: light tests by decision).
 infection: coverage-unit ## Mutation testing on the PHP files changed since INFECTION_BASE (default: uncommitted): every mutant in unit-tested code must be killed
-	@files=$$( { git diff --name-only --diff-filter=AM $$(git merge-base $(INFECTION_BASE) HEAD) -- api/src; \
+	@since=$$(git merge-base "$(INFECTION_BASE)" HEAD) \
+		|| { echo "INFECTION_BASE '$(INFECTION_BASE)' is not a commit git knows here: fetch it, or name another." >&2; exit 2; }; \
+	files=$$( { git diff --name-only --no-renames --diff-filter=AM "$$since" -- api/src; \
 		git ls-files --others --exclude-standard -- api/src; } | grep '\.php$$' | grep -v -e '^api/src/Kernel\.php$$' -e '^api/src/Library/Infrastructure/Fake/Sample/' \
 		| sed 's|^api/||' | sort -u ); \
 	if [ -z "$$files" ]; then echo "No changed PHP files in api/src since $(INFECTION_BASE): nothing to mutate."; exit 0; fi; \
@@ -185,7 +190,7 @@ STRYKER_ARGS ?=
 # The files as in make infection: added or modified in web/src since the merge base with INFECTION_BASE (committed or
 # not) plus untracked new files. tools/fe-mutation.sh says what is left out.
 fe-mutation: ## Mutation testing (Stryker) on the frontend's logic files changed since INFECTION_BASE: every mutant must be killed
-	@tools/fe-mutation.sh changed $(INFECTION_BASE) $(STRYKER_ARGS)
+	@tools/fe-mutation.sh changed "$(INFECTION_BASE)" $(STRYKER_ARGS)
 
 fe-mutation-all: ## Mutation testing on all logic files of web/src (STRYKER_ARGS=--force: no incremental reuse)
 	@tools/fe-mutation.sh all $(STRYKER_ARGS)

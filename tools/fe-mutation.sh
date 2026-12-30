@@ -18,7 +18,10 @@ is_source() { grep '\.ts$' | grep -vE '\.(spec|testing)\.ts$' | grep -vxE 'web/s
 case $mode in
 changed)
 	base=${1:?usage: tools/fe-mutation.sh changed <base>}; shift
-	files=$( { git diff --name-only --diff-filter=AM "$(git merge-base "$base" HEAD)" -- web/src;
+	# On its own line, so a base that git does not know stops here instead of reading as "nothing changed".
+	since=$(git merge-base "$base" HEAD) || { echo "INFECTION_BASE '$base' is not a commit git knows here: fetch it, or name another." >&2; exit 2; }
+	# --no-renames: a renamed file counts as added.
+	files=$( { git diff --name-only --no-renames --diff-filter=AM "$since" -- web/src;
 		git ls-files --others --exclude-standard -- web/src; } | is_source | sort -u) ;;
 all)
 	base=
