@@ -35,8 +35,8 @@ final readonly class AudioFeatureChain implements AudioFeatureProvider
         $saidNo = [];
         foreach ($this->sources as $source) {
             $settings = $source->settings();
-            $asked = array_values(array_filter($recordings, static fn (RecordingLookup $recording): bool => $settings->takes($recording)
-                && !($found[$recording->recording->toString()] ?? null)?->complete()));
+            $asked = array_filter($recordings, static fn (RecordingLookup $recording): bool => $settings->takes($recording)
+                && !($found[$recording->recording->toString()] ?? null)?->complete());
             /** @var int<1, max> $size checked by SourceSettings */
             $size = $settings->batchSize;
             foreach (array_chunk($asked, $size) as $batch) {

@@ -57,7 +57,11 @@ final class LookUpAudioFeaturesHandlerTest extends TestCase
         $answer = new LookupAnswer([self::ONE => new FoundFeatures(CamelotKey::fromString('8A'), 'fake', new Bpm(112.0), 'fake')], [self::TWO => 'fake']);
         $provider = self::provider($answer);
         $this->clock->modify('+1 minute');
-        $store->onSave = fn (): bool => $this->transaction->runs >= 2 && [] === $this->bus->sent;
+        $store->onSave = function (): bool {
+            $this->clock->sleep(1.234);
+
+            return $this->transaction->runs >= 2 && [] === $this->bus->sent;
+        };
 
         $this->handler($store, $provider, batchSize: 7)(new LookUpAudioFeatures());
 
@@ -71,9 +75,18 @@ final class LookUpAudioFeaturesHandlerTest extends TestCase
         self::assertEquals(new \DateTimeImmutable('2026-12-29T10:01:00+00:00'), $this->lookups->lookup->updatedAt());
         self::assertSame(1, $this->lookups->saves);
         $step = $this->logged('audio_lookup.step');
-        self::assertCount(1, $step);
-        self::assertSame(['batch' => 2, 'found' => 1, 'not_found' => 1], array_diff_key($step[0], ['ms' => 0]));
-        self::assertIsInt($step[0]['ms']);
+        self::assertSame([['batch' => 2, 'found' => 1, 'not_found' => 1, 'ms' => 1234]], $step);
+    }
+
+    #[Test]
+    public function a_step_takes_twenty_recordings_by_default(): void
+    {
+        $store = self::store([]);
+
+        new LookUpAudioFeaturesHandler($this->lookups, $store, self::provider(new LookupAnswer([], [])), $this->bus, $this->transaction, $this->clock,
+            new Logger('worker'))(new LookUpAudioFeatures());
+
+        self::assertSame([20], $store->limits);
     }
 
     #[Test]
