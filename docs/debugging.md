@@ -299,8 +299,9 @@ normal requests and test runs pay nothing.
     the other gates do not. Code no test has to run is listed in `api/phpunit.dist.xml` (`<source><exclude>`) with its
     reason, and nowhere else.
   - Frontend: the logic files (a `.ts` without a template) with the specs that render no component. A spec that does
-    fails there, until `web/tools/stryker/vitest.config.mts` excludes it. There is no coverage gate yet, so a logic file
-    without unit specs fails too.
+    fails there, until `web/tools/stryker/vitest.config.mts` excludes it. When they import at least one of the
+    changed logic files, a mutant they do not reach fails too; when they import none, nothing runs and it passes. There
+    is no coverage gate yet to catch that.
   - A mutant killed for a suspicious reason: `infection --noop` changes nothing, so every mutant must survive. One that
     is killed has a test that fails under Infection by itself, as a test on `flock` does (Infection's stream wrapper
     makes every lock a shared one). In the php container, after `make coverage-unit`:
