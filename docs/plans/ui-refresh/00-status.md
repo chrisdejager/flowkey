@@ -1,17 +1,17 @@
 # Status: UI refresh
 
 - Gate 1 — Product: APPROVED 2026-12-30
-- Gate 2 — Architecture: in progress
-- Gate 3 — Program Design: pending
+- Gate 2 — Architecture: APPROVED 2026-12-30 (with `@angular/cdk`)
+- Gate 3 — Program Design: in progress
 - Gate 4 — Slice plan: pending
 
 Mode: not chosen yet (Gate 4). Runs in parallel with phase 3 (`../phase-3-key-bpm/`).
 
 ## Resume here
-[02-architecture.md](02-architecture.md) waits for Chris: approval of Gate 2, the choice of `@angular/cdk` (decision 3),
-and the move test with his Spotify account (`spike/reorder.py`; remove `spike/` once its result is in the plan). Then
-Gate 3. The Dusk tokens and new components go into `docs/design.md` with the slice that builds them; until then the
-mockup is the reference.
+[03-program-design.md](03-program-design.md) waits for Chris's approval of Gate 3; then Gate 4, the slices. Still open: the
+move test with his Spotify account (`spike/reorder.py`, needs his app's client id); do it before the slice that builds
+moving, and remove `spike/` once the result is in the plan. The Dusk tokens and new components go into `docs/design.md`
+with the slice that builds them; until then the mockup is the reference.
 
 ## Slices
 None yet (Gate 4).
