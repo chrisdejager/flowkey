@@ -33,3 +33,7 @@ None yet (Gate 4).
 - Open, not blocking: which sorts help the DJ? Chris asks her. Until then today's sort menu stays, with newest found as
   the default; removing or adding a sort later is a small change.
 - Spotify's own reorder call was not in the phase 1 spike: `spike/reorder.py` tests it (02-architecture.md, External).
+- Spike, 2026-12-30: a playlist that was just made can be read at once, and the create answer holds its snapshot id. But
+  Spotify ignored `public: false`: the playlist reads back as public, also after changing its details to
+  `public: false` (answered 200, still public 30 s later). So decision 4 of 02-architecture.md (new playlists are private)
+  does not hold as written. Open: what the Spotify app shows, and what Chris wants when it cannot be private.
