@@ -25,12 +25,14 @@ drag a track to its new place; it moves in Spotify too.
   key and BPM, Refresh and Log out. It collapses; on a narrow screen it slides in.
 - Creating a playlist, and picking its first track from her library.
 - Moving a track within the source playlist.
+- Suggestions with one fixed order, newest found first; the choice of sort goes.
 
 **Out (later):**
 - Being independent of Spotify (Chris, 2026-12-30).
 - Starting a playlist from a copy of an earlier set; renaming or deleting a playlist.
 - Dragging a suggestion into the playlist, moving several tracks at once, undo.
 - A light theme.
+- Choosing how far a match may be: the distance in key and the distance in BPM.
 
 ## Behaviour rules
 - A new playlist starts empty, with only a name, and exists in Spotify at once. It opens right away.
@@ -38,13 +40,16 @@ drag a track to its new place; it moves in Spotify too.
   The track she picks becomes the selected track, and its matches show.
 - Key colours follow the Camelot wheel: neighbours have neighbouring colours, A is the deeper and B the lighter shade of
   one colour. The key is always written out too; colour is never the only sign. A track without a key has no colour.
+- Suggestions are filtered hard, then sorted: the same or a neighbouring key (for 8A: 8A, 7A, 9A, 8B), within 10 BPM,
+  and at least one of the chosen labels when she chose any. What is left shows newest found first; how close a match is
+  does not change the order. The distances are fixed, and the screen says what they are.
 - A track moves by dragging its handle, or with the arrow keys on that handle. The selected track stays selected.
 - Moving follows the rules of insert and remove: only in playlists she may change, not in one that holds a local file,
   an episode or a removed track, and only when the playlist is still as she sees it.
 - Custom transitions belong to a pair of tracks: a move breaks those on the track's old and new place, and every other
   one stays. Put back beside its old neighbour, the pair gets its transition back.
 - On a narrow screen she switches between "Playlist" and "Matches".
-- The player bar, labels, BPM corrections, filters and both modes keep working as they do today.
+- The player bar, labels, BPM corrections, the label filter and both modes keep working as they do today.
 
 ## Screens
 - `mockups/app.html` — the whole app, clickable: sidebar, set screen, new playlist, empty playlist, labels in the new
