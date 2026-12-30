@@ -14,7 +14,8 @@ final class JsonFileFakeSourceStore implements FakeSourceStore
 {
     /** The state read last, with the file's modification time and size at that moment: a sync reads it thousands of times. */
     private ?FakeSourceState $cached = null;
-    private ?string $cachedStamp = null;
+    /** @var array{int|false, int|false}|null */
+    private ?array $cachedStamp = null;
 
     public function __construct(private readonly string $path)
     {
@@ -23,7 +24,7 @@ final class JsonFileFakeSourceStore implements FakeSourceStore
     public function load(): FakeSourceState
     {
         clearstatcache(true, $this->path);
-        $stamp = is_file($this->path) ? filemtime($this->path).':'.filesize($this->path) : null;
+        $stamp = is_file($this->path) ? [filemtime($this->path), filesize($this->path)] : null;
         if (null !== $this->cached && $stamp === $this->cachedStamp) {
             return $this->cached;
         }

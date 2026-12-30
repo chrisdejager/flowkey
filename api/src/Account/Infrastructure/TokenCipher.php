@@ -16,7 +16,7 @@ final readonly class TokenCipher
 {
     private const int NONCE_BYTES = SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES;
 
-    /** @var array<string, string> key id → 32 raw bytes */
+    /** @var array<array-key, string> key id → 32 raw bytes; PHP makes a key id of only digits an int */
     private array $keys;
     /** What every value sealed now starts with: the current key id and its length. */
     private string $header;
@@ -26,7 +26,7 @@ final readonly class TokenCipher
     {
         $decoded = [];
         foreach ($keys as $id => $key) {
-            $decoded[(string) $id] = self::decodedKey((string) $id, $key);
+            $decoded[$id] = self::decodedKey((string) $id, $key);
         }
         if (!\array_key_exists($currentKeyId, $decoded)) {
             throw new \InvalidArgumentException(\sprintf('TOKEN_ENCRYPTION_CURRENT_KEY_ID "%s" is not one of TOKEN_ENCRYPTION_KEYS.', $currentKeyId));
@@ -45,7 +45,7 @@ final readonly class TokenCipher
     /** @throws TokenNotDecryptable */
     public function decrypt(string $sealed): string
     {
-        $idLength = '' === $sealed ? 0 : \ord($sealed[0]);
+        $idLength = \ord($sealed[0] ?? "\0");
         $header = substr($sealed, 0, 1 + $idLength);
         $key = $this->keys[substr($header, 1)] ?? throw new TokenNotDecryptable('A stored token was sealed with a key id that is not configured.');
         $nonce = substr($sealed, 1 + $idLength, self::NONCE_BYTES);

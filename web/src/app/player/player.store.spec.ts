@@ -412,6 +412,17 @@ describe('PlayerStore', () => {
       http.verify();
     });
 
+    it('ends the question about an end without a failure when Spotify does not answer', async () => {
+      await playedToItsEnd();
+      const asked = store.sync('track_end');
+
+      endQuestion().flush({ error: 'source_busy' }, { status: 503, statusText: 'Service Unavailable' });
+
+      await expect(asked).resolves.toBeUndefined();
+      expect(store.state()).toBe('ended');
+      expect(store.track()).toEqual(trackE);
+    });
+
     it('forgets the error about the track that ran out when Spotify went on with another', async () => {
       await playing(trackE);
       await refused(store.pause(), '/api/commands/pause', 'no_active_device');

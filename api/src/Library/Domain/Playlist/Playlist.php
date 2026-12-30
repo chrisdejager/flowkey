@@ -129,9 +129,12 @@ final class Playlist
     {
         $removed = $this->itemAt($at);
         foreach ($this->items as $key => $item) {
+            if ($item->position()->value < $at->value) {
+                continue;
+            }
             if ($item === $removed) {
                 unset($this->items[$key]); // orphan removal deletes the row
-            } elseif ($item->position()->value > $at->value) {
+            } else {
                 $item->movedTo(new Position($item->position()->value - 1));
             }
         }
