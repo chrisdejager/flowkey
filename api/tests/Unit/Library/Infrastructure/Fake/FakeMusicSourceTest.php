@@ -103,18 +103,18 @@ final class FakeMusicSourceTest extends TestCase
         self::assertEquals([new \DateTimeImmutable('2026-12-19T09:00:00+00:00'), $this->clock->now()], $calls->calls, 'her own call goes above the ceiling');
     }
 
-    /** @return iterable<string, array{\Closure(FakeMusicSource): mixed}> */
+    /** @return iterable<array{string, \Closure(FakeMusicSource): mixed}> the call as the log names it */
     public static function readCalls(): iterable
     {
-        yield 'playlists' => [static fn (FakeMusicSource $source): mixed => $source->playlistPage(0)];
-        yield 'items' => [static fn (FakeMusicSource $source): mixed => $source->items(self::flowing())];
-        yield 'liked songs' => [static fn (FakeMusicSource $source): mixed => $source->likedSongs()];
+        yield ['playlists', static fn (FakeMusicSource $source): mixed => $source->playlistPage(0)];
+        yield ['items', static fn (FakeMusicSource $source): mixed => $source->items(self::flowing())];
+        yield ['liked songs', static fn (FakeMusicSource $source): mixed => $source->likedSongs()];
     }
 
     /** @param \Closure(FakeMusicSource): mixed $call */
     #[Test]
     #[\PHPUnit\Framework\Attributes\DataProvider('readCalls')]
-    public function a_library_read_s_call_at_the_ceiling_waits_for_room_and_is_not_counted(\Closure $call): void
+    public function a_library_read_s_call_at_the_ceiling_waits_for_room_and_is_not_counted(string $name, \Closure $call): void
     {
         $calls = new InMemorySourceCalls();
         $calls->record(new \DateTimeImmutable('2026-12-19T09:00:00+00:00'), new \DateTimeImmutable('2026-12-18T00:00:00+00:00'));
@@ -126,6 +126,7 @@ final class FakeMusicSourceTest extends TestCase
             self::fail('A read at the ceiling should wait.');
         } catch (ReadBudgetUsed $used) {
             self::assertEquals(new \DateTimeImmutable('2026-12-20T09:00:00+00:00'), $used->retryAt);
+            self::assertStringContainsString(": fake {$name} is not sent until", $used->getMessage());
         }
 
         self::assertCount(1, $calls->calls);
@@ -146,6 +147,9 @@ final class FakeMusicSourceTest extends TestCase
         self::assertSame([[5, 2], [5, 4], [5, null]], array_map(static fn (SourcePlaylistPage $page): array => [$page->total, $page->nextOffset], $pages));
         self::assertEquals(new SourcePlaylistPage([], 5, null), $source->playlistPage(5), 'past the end: an empty last page');
         $this->assertLogged('fake_source.playlists', ['offset' => 2, 'count' => 2, 'total' => 5]);
+
+        $this->store->save(new FakeSourceState(\array_slice($playlists, 0, 4), [], []));
+        self::assertNull($source->playlistPage(2)->nextOffset, 'a full page that ends with her last playlist is the last');
     }
 
     #[Test]
@@ -209,20 +213,34 @@ final class FakeMusicSourceTest extends TestCase
     #[Test]
     public function hands_out_the_liked_songs(): void
     {
-        self::assertEquals(
-            [new SourceTrack(new TrackReference(Source::Fake, 't2'), 't2', ['Ilse Dun'], 200000, null, null, new \DateTimeImmutable('2026-10-01T08:00:00+00:00'))],
-            $this->source->likedSongs(),
-        );
-        $this->assertLogged('fake_source.liked_songs', ['count' => 1]);
+        $state = $this->store->load();
+        $this->store->save(new FakeSourceState($state->playlists, $state->tracks, [...$state->likedSongs, new FakeItem('t1')]));
+
+        self::assertEquals([
+            new SourceTrack(new TrackReference(Source::Fake, 't2'), 't2', ['Ilse Dun'], 200000, null, null, new \DateTimeImmutable('2026-10-01T08:00:00+00:00')),
+            new SourceTrack(new TrackReference(Source::Fake, 't1'), 'Warm Field', ['Ilse Dun'], 301000, 'ZZFK2510002', ReleaseDate::fromSourceString('2025-02'), null),
+        ], $this->source->likedSongs());
+        $this->assertLogged('fake_source.liked_songs', ['count' => 2]);
     }
 
+    /** @return iterable<string, array{\Closure(FakeMusicSource, PlaylistReference): mixed}> */
+    public static function callsOnAPlaylist(): iterable
+    {
+        yield 'items' => [static fn (FakeMusicSource $source, PlaylistReference $playlist): mixed => $source->items($playlist)];
+        yield 'snapshot' => [static fn (FakeMusicSource $source, PlaylistReference $playlist): mixed => $source->snapshotOf($playlist)];
+        yield 'insert' => [static fn (FakeMusicSource $source, PlaylistReference $playlist): mixed => $source->insert($playlist, new Position(0), new TrackReference(Source::Fake, 't1'))];
+        yield 'remove' => [static fn (FakeMusicSource $source, PlaylistReference $playlist): mixed => $source->remove($playlist, new Position(0), new TrackReference(Source::Fake, 't1'), new SnapshotId('s1'))];
+    }
+
+    /** @param \Closure(FakeMusicSource, PlaylistReference): mixed $call */
     #[Test]
-    public function has_no_playlists_of_another_source(): void
+    #[\PHPUnit\Framework\Attributes\DataProvider('callsOnAPlaylist')]
+    public function reads_and_changes_no_playlist_of_another_source(\Closure $call): void
     {
         $this->expectException(\LogicException::class);
         $this->expectExceptionMessage('The fake source has no spotify playlists.');
 
-        $this->source->items(new PlaylistReference(Source::Spotify, 'flowing_2025'));
+        $call($this->source, new PlaylistReference(Source::Spotify, 'flowing_2025'));
     }
 
     #[Test]
@@ -303,15 +321,6 @@ final class FakeMusicSourceTest extends TestCase
         $this->expectExceptionMessage('The fake source has no track "t1".');
 
         $this->source->insert(self::flowing(), new Position(0), new TrackReference(Source::Spotify, 't1'));
-    }
-
-    #[Test]
-    public function changes_only_its_own_source(): void
-    {
-        $this->expectException(\LogicException::class);
-        $this->expectExceptionMessage('The fake source has no spotify playlists.');
-
-        $this->source->insert(new PlaylistReference(Source::Spotify, 'flowing_2025'), new Position(0), new TrackReference(Source::Fake, 't1'));
     }
 
     #[Test]
@@ -397,7 +406,7 @@ final class FakeMusicSourceTest extends TestCase
     #[Test]
     public function is_busy_until_a_moment_when_asked_so(): void
     {
-        $until = new \DateTimeImmutable('2026-12-19T13:00:00+00:00');
+        $until = new \DateTimeImmutable('2026-12-19T12:59:59.200000+00:00');
         $this->source->busyNext($until);
 
         try {
@@ -405,7 +414,7 @@ final class FakeMusicSourceTest extends TestCase
             self::fail('The call should be busy.');
         } catch (SourceBusy $busy) {
             self::assertSame($until, $busy->retryAt);
-            self::assertSame(3600, $busy->retryAfterSeconds);
+            self::assertSame(3600, $busy->retryAfterSeconds, 'rounded up to a whole second');
         }
         $this->source->busyNext(new \DateTimeImmutable('2026-12-19T11:59:00+00:00'));
         try {

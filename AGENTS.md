@@ -23,7 +23,7 @@ harmonic key and BPM, sees which earlier sets a track was in, and inserts tracks
 - **Quality gates run locally and in CI.** Run them locally before a push; `quality.yml` runs every test and gate on
   every pull request (since 2026-12-23: the repository is public, so its Actions minutes are free; from 2026-12-01 the
   gates ran locally only, as the private repository's minutes had run out). By hand (Actions → quality → Run
-  workflow) with `full=true` it mutates all code, e.g. at the end of a phase.
+  workflow) with `full=true` it mutates all unit-tested code, e.g. at the end of a phase.
 - Pull requests: when creating one, start its body with `Preview: https://flowkey--<branch>-preview.chrisdejager.nl`
   (branch lowercased, every run of other characters one `-`: `phase-1-interaction/13-x` →
   `phase-1-interaction-13-x`).
@@ -71,8 +71,12 @@ harmonic key and BPM, sees which earlier sets a track was in, and inserts tracks
   rules; component tests through the DOM with TestBed, the real store and `HttpTestingController`. Client UUIDs,
   optimistic updates and rollback only when the product asks for it.
 - **Quality gates** (`make quality`): PHPStan at max level, PHPUnit coverage with CRAP per method (Xdebug,
-  `XDEBUG_MODE=coverage`), Infection on the changed code, `make fe-quality` (strict `ng build`, `angular-eslint`
-  with typed rules, Stryker on the changed code: logic 100%, changed lines of screen components reported, incremental), `make docs-check`. Stryker cannot go through `ng test`, so it
+  `XDEBUG_MODE=coverage`) and 100% of the lines of `api/src` run by a test (left out only in `api/phpunit.dist.xml`),
+  Infection on the changed code, `make fe-quality` (strict `ng build`, `angular-eslint` with typed rules, 100% of
+  the lines of `web/src` run by a Vitest test (left out only in `web/tools/coverage-check.mjs`), Stryker on the changed
+  logic, incremental), `make docs-check`. Mutation testing covers only code that unit tests cover and runs
+  only unit tests, every such mutant killed; screen components are not mutated (Chris, 2026-12-30;
+  `docs/debugging.md`, *Tests and gates*). Stryker cannot go through `ng test`, so it
   drives plain Vitest with `@analogjs/vite-plugin-angular` (ahead-of-time compile: in JIT `viewChild()`/`input()`
   stay unset) and a setup that mirrors Angular's builder.
 - **Debugging.** Monolog to stderr with the request id on every line; a command-logging middleware (name, payload,

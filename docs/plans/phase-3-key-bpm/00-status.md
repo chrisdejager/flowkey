@@ -37,6 +37,9 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
   only gets tracks with the fields it needs. The spike tests ReccoBeats, GetSongBPM and Deezer; FreqBlog is out, its free
   plan (1,000 tracks a month) is too little (plan in
   [sources.md](sources.md)).
+- 2026-12-30 (Chris, quality gates): every line of `web/src` is run by a Vitest test, a gate in `make fe-quality` like
+  the one on `api/src`; only `web/src/main.ts` is left out. New dev dependency `@vitest/coverage-v8`: the coverage
+  provider of the Vitest we already use, which `ng test --coverage` needs to measure lines at all.
 
 - 2026-12-29 (Chris, after the spike): own analysis of the Deezer preview (Essentia) is the main key/BPM source, at his
   own risk: Deezer's terms do not clear it (non-commercial only, no local copy, no data mining on content); spike.md,
