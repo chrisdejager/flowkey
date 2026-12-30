@@ -8,8 +8,9 @@
 Mode: not chosen yet (Gate 4). Runs in parallel with phase 3 (`../phase-3-key-bpm/`).
 
 ## Resume here
-Chris picks a style from the clickable mockup ([mockups/app.html](mockups/app.html): A Dusk, B Forest, C Stage) and
-answers the open questions below; then write `01-product.md` and ask for Gate 1.
+[01-product.md](01-product.md) and the mockup ([mockups/app.html](mockups/app.html)) wait for Chris's approval of Gate 1.
+Then update `docs/spec.md` (move and create are out of scope there today), the "targeted changes" constraint in
+`AGENTS.md` and `docs/design.md`, and start Gate 2.
 
 ## Slices
 None yet (Gate 4).
@@ -20,10 +21,11 @@ None yet (Gate 4).
 - 2026-12-30 (Chris): every key gets its own colour; a sidebar holds search, recent playlists, "New playlist" and
   Labels; a new playlist starts empty and is created in Spotify; this runs in parallel with phase 3; being independent
   of Spotify comes later.
+- 2026-12-30 (Chris): the Dusk style; an empty playlist lets her search her library for a first track.
+- 2026-12-30: moving a track is in. The phase 1 spike (section 3 of `../phase-1-interaction/spike.md`) showed that
+  inserts and removes keep every transition they do not touch, and that Spotify remembers a transition per pair.
 
 ## Assumptions and open questions
-- Open: which style (A, B or C)?
-- Open: an empty playlist has no selected track, so no suggestions. The mockup lets her search her library for a first
-  track.
-- Open: does moving a track in Spotify keep the mix transitions? To be tested on a test playlist before Gate 2 decides
-  on it. `AGENTS.md` and the spec allow only insert and remove today, so moving changes a domain constraint.
+- Spotify's own reorder call was not in that spike. Check at Gate 2, on a test playlist, that it keeps the other
+  transitions and a track's added date. Moving by remove and insert is the fallback, but would give the track a new
+  added date.

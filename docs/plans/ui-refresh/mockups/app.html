@@ -1,12 +1,10 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Flowkey UI refresh</title>
-<meta name="claude:search" content="Clickable mockup of a DJ set-building app in three dark colour styles. Switch playlists in a sidebar, select a track to see tracks that match by key and tempo, insert and drag tracks, and create a new playlist. Every musical key has its own colour.">
+<meta name="claude:search" content="Clickable mockup of a DJ set-building app in a warm dark plum and coral style. Switch playlists in a sidebar, select a track to see tracks that match by key and tempo, insert and drag tracks, and create a new playlist. Every musical key has its own colour.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap">
 <style>
 :root{color-scheme:dark;--bg:#24131f;--side:#2f1828;--card:#351d2e;--in:#432639;--line:#5a374c;--ink:#fff3ec;--mut:#d3b1bf;--acc:#ff8a65;--on:#2b0f0a;--sel:#5a2c43}
-:root[data-look=forest]{--bg:#0b2523;--side:#0f302d;--card:#133834;--in:#1b4741;--line:#2f625a;--ink:#f3fbf2;--mut:#a9cdc2;--acc:#ffc145;--on:#2a1c00;--sel:#215a51}
-:root[data-look=stage]{--bg:#191614;--side:#221e1b;--card:#26211e;--in:#352e29;--line:#4a4039;--ink:#fff8ef;--mut:#c9bcae;--acc:#ff5d73;--on:#30060d;--sel:#4b3a31}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 Figtree,system-ui,sans-serif;font-variant-numeric:tabular-nums;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
@@ -45,15 +43,12 @@ main{display:grid;grid-template-rows:auto minmax(0,1fr);padding:16px 20px 0;gap:
 .play{border-radius:50%;width:38px;min-height:38px;padding:0;background:var(--in)}.play.go{background:var(--acc);color:var(--on)}
 .name{text-align:left;padding:4px;min-height:44px}.name b,.name i{display:block;font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.name b{font-weight:600}.name i{font-size:13px;color:var(--mut)}
 .key{justify-self:center;min-width:46px;text-align:center;font-weight:800;border-radius:99px;padding:4px 8px;background:var(--k);color:#1a1210;font-size:14px}
-[data-look=forest] .key{background:none;color:var(--ink);display:flex;gap:6px;align-items:center;padding:4px 0}[data-look=forest] .key::before{content:"";width:14px;height:14px;border-radius:50%;background:var(--k)}
-[data-look=forest] .row:not(.on){background:color-mix(in oklab,var(--k) 13%,transparent);margin-bottom:3px}
-[data-look=forest] .row:not(.on):hover{background:color-mix(in oklab,var(--k) 26%,transparent)}
-[data-look=stage] .key{border-radius:6px;align-self:stretch;display:grid;place-items:center;min-width:52px;font-size:16px}
 .bpm{text-align:right}.x{padding:0;color:var(--mut)}.x:hover{color:var(--ink)}
 .chip{font-size:13px;font-weight:600;border-radius:99px;padding:2px 9px;background:color-mix(in oklab,var(--c) 28%,var(--card));color:color-mix(in oklab,var(--c) 45%,#fff)}
 .slot{width:100%;border:2px dashed var(--acc);color:var(--acc);font-weight:600;margin:3px 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 10px}
 .filt{padding:0 12px;border:1px solid var(--line);min-height:36px;border-radius:99px}.filt[aria-pressed=true]{background:var(--acc);color:var(--on);border-color:var(--acc);font-weight:700}
 .tabs{display:flex;gap:4px;flex:1}.tabs button{padding:0 12px;color:var(--mut);font-weight:600}.tabs [aria-pressed=true]{color:var(--ink);background:var(--in)}
+.acc{border-top:1px solid var(--line);padding:10px 10px 0}.acc button{padding:0 14px 0 0;color:var(--ink);font-weight:600}
 .empty{padding:28px 20px;max-width:42ch}.empty h2{margin-bottom:8px}
 footer{background:var(--side);border-top:1px solid var(--line);display:flex;align-items:center;gap:14px;padding:10px 20px}
 footer .play{width:46px;min-height:46px}.bar{flex:1;height:6px;border-radius:6px;background:var(--in)}.bar i{display:block;height:100%;width:34%;border-radius:6px;background:var(--acc)}
@@ -66,20 +61,20 @@ dialog form{display:grid;gap:14px}.acts{display:flex;justify-content:flex-end;ga
 .shut.open aside>*,.shut.open aside>:not(.brand):not(.keep){display:revert}.shut.open .brand,.shut.open .nav{display:flex}
 .menu{display:grid}.switch{display:flex;gap:4px;width:100%;background:var(--side);padding:4px;border-radius:12px}.switch button{flex:1;font-weight:700}.switch [aria-pressed=true]{background:var(--sel)}
 .cols{grid-template-columns:minmax(0,1fr)}.cols[data-view=list] .right,.cols[data-view=match] .left{display:none}main{padding:10px 10px 0;gap:10px}}
-@media(max-width:560px){.chips{display:none}.row{grid-template-columns:24px 38px minmax(0,1fr) 50px 32px 32px;gap:4px}.sug .row{grid-template-columns:38px minmax(0,1fr) 50px 32px 44px}footer{padding:8px 12px}.bar{display:none}footer .now{flex:1}}
+@media(max-width:560px){.chips{display:none}.row{grid-template-columns:24px 38px minmax(0,1fr) 50px 32px 32px;gap:4px}.sug .row{grid-template-columns:38px minmax(0,1fr) 50px 32px 44px}footer{padding:8px 12px}.bar,.skip{display:none}footer .now{flex:1}}
 </style></head><body>
-<div class="mock"><span>Mockup, sample tracks. Style:</span><span id="looks"></span></div>
+<div class="mock"><span>Mockup, sample tracks</span></div>
 <div class="app" id="app">
 <aside aria-label="Playlists"><div class="brand"><button class="ico" data-do="shut" aria-label="Collapse or expand the sidebar">☰</button><span>Flowkey</span></div>
 <button class="new" data-do="new">+ New playlist</button>
 <input id="find" placeholder="Search playlists" aria-label="Search playlists">
 <div class="pls" id="pls"></div>
-<button class="nav keep" data-do="labels" id="labnav" aria-label="Labels"><b aria-hidden="true">◈</b><span>Labels</span></button></aside>
+<button class="nav keep" data-do="labels" id="labnav" aria-label="Labels"><b aria-hidden="true">◈</b><span>Labels</span></button><div class="mut sm acc"><span>1,788 of 1,841 tracks with key and BPM</span><div><button data-do="refresh">Refresh</button><button data-do="out">Log out</button></div></div></aside>
 <main><div class="top"><button class="ico menu" data-do="open" aria-label="Open the sidebar">☰</button><div><h1 id="title"></h1><span class="mut sm" id="count"></span></div>
 <div class="switch" id="switch"></div></div><div class="cols" id="cols" data-view="list"><section class="col left" aria-label="Source playlist"><ul class="list" id="src"></ul></section>
 <section class="col right sug" aria-label="Matches"><div class="hd" id="rh"></div><ul class="list" id="sug"></ul></section></div>
 <section class="col" id="labels" hidden></section></main></div>
-<footer><button class="play go" data-do="toggle" id="pp" aria-label="Play or pause">▶</button><div class="now"><b id="nt"></b><div class="mut sm" id="na"></div></div><div class="bar"><i></i></div></footer>
+<footer><button class="ico skip" data-do="seek" aria-label="Back 10 seconds">−10</button><button class="play go" data-do="toggle" id="pp" aria-label="Play or pause">▶</button><button class="ico skip" data-do="seek" aria-label="Forward 10 seconds">+10</button><div class="now"><b id="nt"></b><div class="mut sm" id="na"></div></div><span class="mut sm skip">1:52</span><div class="bar"><i></i></div><span class="mut sm skip">5:30</span><button class="ico" data-do="dev" aria-label="Play on: computer">▭</button><button class="ico" data-do="dev" aria-label="Volume">◖))</button></footer>
 <div id="say" role="status"></div>
 <dialog id="dlg" aria-labelledby="dh"><form id="form"><h2 id="dh">New playlist</h2><label>Name<input id="nm" required maxlength="100" autocomplete="off"></label><span class="mut sm">Starts empty and is created in your Spotify right away.</span><div class="acts"><button type="button" data-do="cancel">Cancel</button><button class="new">Create</button></div></form></dialog>
 <script>{
@@ -118,7 +113,7 @@ const go=i=>{cur=i;sel=0;cand=null;page='set';tq='';$('app').classList.remove('o
 const act={shut(){const a=$('app');a.classList.contains('open')?a.classList.remove('open'):a.classList.toggle('shut')},open(){$('app').classList.add('open')},new(){$('nm').value='';$('dlg').showModal()},cancel(){$('dlg').close()},
 labels(){page='labels';$('app').classList.remove('open');draw()},go(d){go(+d.i)},pick(d){sel=pls[cur].ids.indexOf(+d.id);cand=null;draw();$('sug').scrollTop=0},cand(d){cand=cand==d.id?null:+d.id;if(cand!=null&&innerWidth<=1000)$('cols').dataset.view='list';draw();if(cand!=null)document.querySelector('.slot')?.scrollIntoView({block:'center'})},
 first(d){pls[cur].ids.push(+d.id);sel=0;draw();say('Added as the first track')},ins(d){const at=sel+ +d.w;pls[cur].ids.splice(at,0,cand);sel=at;say('Inserted '+lib[cand].t);cand=null;draw()},del(d){const i=+d.i,ids=pls[cur].ids;say('Removed '+lib[ids[i]].t);ids.splice(i,1);if(i<sel||sel>=ids.length)sel=Math.max(0,sel-1);draw()},
-play(d){on=!(on&&play==d.id);play=+d.id;draw()},toggle(){on=!on;draw()},tab(d){tab=d.t;draw()},fil(d){const i=+d.i;fil.has(i)?fil.delete(i):fil.add(i);draw()},view(d){$('cols').dataset.view=d.v;draw()},look(d){look(d.l)}};
+play(d){on=!(on&&play==d.id);play=+d.id;draw()},toggle(){on=!on;draw()},refresh(){say('Reading your library again')},out(){say('Not part of this mockup')},seek(){say('Works as it does today')},dev(){say('Works as it does today')},tab(d){tab=d.t;draw()},fil(d){const i=+d.i;fil.has(i)?fil.delete(i):fil.add(i);draw()},view(d){$('cols').dataset.view=d.v;draw()}};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-do]');if(b)act[b.dataset.do](b.dataset);else if($('app').classList.contains('open')&&!e.target.closest('aside'))$('app').classList.remove('open')});
 document.addEventListener('input',e=>{if(e.target.id=='find'){q=e.target.value;side()}if(e.target.id=='tq'){tq=e.target.value;draw();const n=$('tq');n.focus();n.setSelectionRange(tq.length,tq.length)}if(e.target.id=='sort'){sort=e.target.value;draw()}});
 $('form').addEventListener('submit',e=>{e.preventDefault();const n=$('nm').value.trim();if(!n)return;$('dlg').close();pls.unshift({n,ids:[]});go(0);say('Created '+n)});
@@ -128,6 +123,5 @@ $('src').addEventListener('pointerdown',e=>{const g=e.target.closest('.grip');if
 $('src').addEventListener('pointermove',e=>{if(!dr)return;const b=$('src').getBoundingClientRect();if(e.clientY<b.top+50)$('src').scrollTop-=14;if(e.clientY>b.bottom-50)$('src').scrollTop+=14;const r=document.elementFromPoint(b.left+80,e.clientY)?.closest('#src .row');if(!r)return;clear();const q=r.getBoundingClientRect(),low=e.clientY>q.top+q.height/2;r.classList.add(low?'after':'before');dr.at=+r.dataset.i+(low?1:0)});
 const end=ok=>{if(!dr)return;const{f,at}=dr;dr=null;clear();document.querySelector('.drag')?.classList.remove('drag');if(ok&&at!=null)move(f,at>f?at-1:at)};
 $('src').addEventListener('pointerup',()=>end(true));$('src').addEventListener('pointercancel',()=>end(false));
-const L=[['dusk','A Dusk'],['forest','B Forest'],['stage','C Stage']];function look(l){document.documentElement.dataset.look=l;$('looks').innerHTML=L.map(([v,n])=>`<button data-do="look" data-l="${v}" aria-pressed="${v==l}">${n}</button>`).join('')}
-look('dusk');draw();
+draw();
 }</script></body></html>
