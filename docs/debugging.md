@@ -302,6 +302,8 @@ normal requests and test runs pay nothing.
     fails there, until `web/tools/stryker/vitest.config.mts` excludes it. When they import at least one of the
     changed logic files, a mutant they do not reach fails too; when they import none, nothing runs and it passes. There
     is no coverage gate yet to catch that.
+  - An equivalent mutant, one no test can tell from the code, is ignored in `api/infection.json5`, per mutator and method,
+    with its reason. First see whether simpler code makes it disappear: the entry hides every such mutant in the method.
   - A mutant killed for a suspicious reason: `infection --noop` changes nothing, so every mutant must survive. One that
     is killed has a test that fails under Infection by itself, as a test on `flock` does (Infection's stream wrapper
     makes every lock a shared one). In the php container, after `make coverage-unit`:

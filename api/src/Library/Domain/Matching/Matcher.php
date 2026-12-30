@@ -23,7 +23,7 @@ final class Matcher
      */
     public function rank(Bpm $selected, array $candidates, LabelFilter $filter, SuggestionSort $sort): array
     {
-        $kept = array_values(array_filter($candidates, $filter->keeps(...)));
+        $kept = array_filter($candidates, $filter->keeps(...));
         usort($kept, match ($sort) {
             SuggestionSort::NewestFound => static fn (Candidate $a, Candidate $b): int => self::foundOrder($selected, $a, $b),
             SuggestionSort::NewestRelease => static fn (Candidate $a, Candidate $b): int => self::releaseOrder($selected, $a, $b),
@@ -58,23 +58,17 @@ final class Matcher
         return strcasecmp(implode(', ', $a->artists), implode(', ', $b->artists)) ?: strcasecmp($a->title, $b->title);
     }
 
+    /** An unknown moment goes last: null compares as less than any moment. */
     private static function newestFound(Candidate $a, Candidate $b): int
     {
-        return match (true) {
-            null === $a->foundOn && null === $b->foundOn => 0,
-            null === $a->foundOn => 1,
-            null === $b->foundOn => -1,
-            default => $b->foundOn <=> $a->foundOn,
-        };
+        return $b->foundOn <=> $a->foundOn;
     }
 
+    /** An unknown release goes last. */
     private static function newestRelease(Candidate $a, Candidate $b): int
     {
-        return match (true) {
-            null === $a->released && null === $b->released => 0,
-            null === $a->released => 1,
-            null === $b->released => -1,
-            default => $b->released->compareTo($a->released),
-        };
+        return null === $a->released || null === $b->released
+            ? (null === $a->released) <=> (null === $b->released)
+            : $b->released->compareTo($a->released);
     }
 }

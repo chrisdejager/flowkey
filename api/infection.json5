@@ -19,7 +19,35 @@
         "summary": "var/infection/summary.log"
     },
     "mutators": {
-        "@default": true
+        "@default": true,
+        // Equivalent mutants: the code says something on purpose that no test can see. Per mutator and method, each with
+        // its reason; never a whole class.
+
+        // The file closes by itself when the method ends; closing it, and so releasing the lock, is stated anyway.
+        "UnwrapFinally": {
+            "ignore": [
+                "App\\Library\\Infrastructure\\Fake\\ExportifyImporter::rows",
+                "App\\Library\\Infrastructure\\Fake\\JsonFileFakeSourceStore::change"
+            ]
+        },
+        "Finally_": {
+            "ignore": ["App\\Library\\Infrastructure\\Fake\\ExportifyImporter::rows"]
+        },
+        // format('U.u') is a numeric string, so PHP calculates with it the same without the cast.
+        "CastFloat": {
+            "ignore": [
+                "App\\Library\\Infrastructure\\Fake\\FakeMusicSource::secondsUntil",
+                "App\\Shared\\Infrastructure\\CallBudget::check"
+            ]
+        },
+        // The whole seconds go into the string "@<seconds>", which reads the same from a float.
+        "CastInt": {
+            "ignore": ["App\\Shared\\Infrastructure\\CallBudget::check"]
+        },
+        // The position "before the first" is -1; anything lower means the same.
+        "DecrementInteger": {
+            "ignore": ["App\\Library\\Application\\Port\\SourceItems::__construct"]
+        }
     },
     // Every mutant in code the unit tests cover must be killed (make coverage-unit). Code only other tests cover is not
     // mutated; make coverage-check proves it is tested.

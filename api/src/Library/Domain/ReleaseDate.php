@@ -12,9 +12,9 @@ namespace App\Library\Domain;
 final readonly class ReleaseDate
 {
     private const array PATTERNS = [
-        'year' => '/^(\d{4})$/D',
-        'month' => '/^(\d{4})-(\d{2})$/D',
-        'day' => '/^(\d{4})-(\d{2})-(\d{2})$/D',
+        'year' => '/^\d{4}$/D',
+        'month' => '/^\d{4}-\d{2}$/D',
+        'day' => '/^\d{4}-\d{2}-\d{2}$/D',
     ];
 
     private function __construct(private int $year, private int $month, private int $day, public ReleasePrecision $precision)
@@ -24,9 +24,9 @@ final readonly class ReleaseDate
     public static function fromSourceString(string $raw): self
     {
         foreach (self::PATTERNS as $precision => $pattern) {
-            if (1 === preg_match($pattern, $raw, $parts)) {
-                [$year, $month, $day] = [(int) $parts[1], (int) ($parts[2] ?? 1), (int) ($parts[3] ?? 1)];
-                if ($year > 0 && checkdate($month, $day, $year)) {
+            if (1 === preg_match($pattern, $raw)) {
+                [$year, $month, $day] = [...array_map(intval(...), explode('-', $raw)), 1, 1]; // without a month or day: the first
+                if (checkdate($month, $day, $year)) {
                     return new self($year, $month, $day, ReleasePrecision::from($precision));
                 }
             }
@@ -38,7 +38,7 @@ final readonly class ReleaseDate
     /** The inverse of date() and precision, for a date read back from storage. */
     public static function fromStored(string $date, ReleasePrecision $precision): self
     {
-        return self::fromSourceString(substr($date, 0, self::length($precision)));
+        return self::fromSourceString(self::cut($date, $precision));
     }
 
     /** Negative when this one was released earlier, 0 on the same day, positive when later. */
@@ -61,16 +61,16 @@ final readonly class ReleaseDate
     /** As the source gave it. */
     public function toSourceString(): string
     {
-        return substr($this->date(), 0, self::length($this->precision));
+        return self::cut($this->date(), $this->precision);
     }
 
-    /** The length of "YYYY", "YYYY-MM" or "YYYY-MM-DD". */
-    private static function length(ReleasePrecision $precision): int
+    /** A full date, YYYY-MM-DD, cut to "YYYY" or "YYYY-MM" when it is no more precise than that. */
+    private static function cut(string $date, ReleasePrecision $precision): string
     {
         return match ($precision) {
-            ReleasePrecision::Year => 4,
-            ReleasePrecision::Month => 7,
-            ReleasePrecision::Day => 10,
+            ReleasePrecision::Year => substr($date, 0, 4),
+            ReleasePrecision::Month => substr($date, 0, 7),
+            ReleasePrecision::Day => $date,
         };
     }
 }
