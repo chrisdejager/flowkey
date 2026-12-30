@@ -41,7 +41,7 @@ final readonly class LookUpAudioFeaturesHandler
 
     public function __invoke(LookUpAudioFeatures $message): void
     {
-        $started = hrtime(true);
+        $started = $this->milliseconds();
         try {
             $batch = $this->nextBatch();
             if (null === $batch) {
@@ -72,7 +72,7 @@ final readonly class LookUpAudioFeaturesHandler
             'batch' => \count($batch),
             'found' => \count($answer->found),
             'not_found' => \count($answer->notFound),
-            'ms' => (int) ((hrtime(true) - $started) / 1_000_000),
+            'ms' => $this->milliseconds() - $started,
         ]);
     }
 
@@ -99,5 +99,10 @@ final readonly class LookUpAudioFeaturesHandler
 
             return $batch;
         });
+    }
+
+    private function milliseconds(): int
+    {
+        return (int) $this->clock->now()->format('Uv');
     }
 }
