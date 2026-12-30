@@ -30,6 +30,7 @@ final class AudioLookupQueueTest extends TestCase
         $clock->modify('+1 minute');
 
         $queue->queue();
+        self::assertCount(1, $bus->sent);
         $queue->queue();
 
         self::assertSame(LookupState::Queued, $lookups->lookup->state());
