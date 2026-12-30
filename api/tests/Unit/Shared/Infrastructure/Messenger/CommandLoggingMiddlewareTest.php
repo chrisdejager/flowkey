@@ -77,6 +77,18 @@ final class CommandLoggingMiddlewareTest extends TestCase
     }
 
     #[Test]
+    public function the_duration_is_in_tenths_of_a_millisecond(): void
+    {
+        for ($command = 0; $command < 20; ++$command) {
+            $this->middleware->handle(new Envelope(new SampleCommand('p-1', 3)), HandlerStack::running(static fn () => usleep(100 + 70 * $command)));
+        }
+
+        $durations = array_map(static fn ($record): mixed => $record->context['duration_ms'], $this->log->getRecords());
+        self::assertSame($durations, array_map(static fn (mixed $duration): float => \is_float($duration) ? round($duration, 1) : 0.0, $durations), 'no more precise');
+        self::assertNotSame($durations, array_map(static fn (mixed $duration): float => \is_float($duration) ? round($duration) : 0.0, $durations), 'not only whole milliseconds');
+    }
+
+    #[Test]
     public function a_failing_command_is_logged_and_the_exception_rethrown_unchanged(): void
     {
         $failure = new \DomainException('stale snapshot');

@@ -36,8 +36,10 @@ final class LabelTest extends TestCase
     }
 
     #[Test]
-    public function a_place_cannot_be_negative(): void
+    public function the_first_place_is_0_and_a_place_cannot_be_negative(): void
     {
+        self::assertSame(0, Label::create(LabelId::fromString(self::LABEL), UserId::fromString(self::USER), new LabelName('Flowing'), 0)->sortOrder());
+
         $this->expectException(InvalidValue::class);
         $this->expectExceptionMessage('A label has a place of 0 or more, got -1.');
 

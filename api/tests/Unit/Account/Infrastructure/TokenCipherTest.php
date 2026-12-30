@@ -53,6 +53,18 @@ final class TokenCipherTest extends TestCase
         self::assertSame("\x02k2", substr($rotated->encrypt('token'), 0, 3));
     }
 
+    /** PHP turns the array key '1' into the number 1; the key id stays text. */
+    #[Test]
+    public function a_key_id_of_digits_only_seals_and_opens(): void
+    {
+        $cipher = new TokenCipher(['1' => self::OLD_KEY], '1');
+
+        $sealed = $cipher->encrypt('token');
+
+        self::assertSame("\x011", substr($sealed, 0, 2));
+        self::assertSame('token', $cipher->decrypt($sealed));
+    }
+
     /** @return iterable<string, array{\Closure(string): string}> */
     public static function spoiled(): iterable
     {

@@ -47,7 +47,7 @@ final class FakeIdentityProviderTest extends TestCase
     {
         $provider = new FakeIdentityProvider();
 
-        $profile = $provider->profile($provider->exchange('fake:second-dj', 'verifier')->access);
+        $profile = $provider->profile($provider->exchange(FakeIdentityProvider::codeOf('second-dj'), 'verifier')->access);
 
         self::assertSame('second-dj', $profile->externalId);
         self::assertSame('second-dj', $profile->displayName);
