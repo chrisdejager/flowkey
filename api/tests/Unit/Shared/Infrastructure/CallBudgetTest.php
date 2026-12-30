@@ -173,7 +173,16 @@ final class CallBudgetTest extends TestCase
         } catch (ReadBudgetUsed $used) {
             self::assertEquals(new \DateTimeImmutable('2026-12-20T12:02:01+00:00'), $used->retryAt, 'the filled calls leave after 120 seconds, rounded up');
         }
-        self::assertSame(0, $budget->fill(120), 'a full window takes nothing more');
+    }
+
+    #[Test]
+    public function fill_leaves_a_window_at_or_above_the_ceiling_alone(): void
+    {
+        $this->calledAt('2026-12-20T09:00:00+00:00', '2026-12-20T10:00:00+00:00');
+        $this->calls->broken = true; // so a call it would record fails here
+
+        self::assertSame(0, $this->budget(2)->fill(120));
+        self::assertSame(0, $this->budget(1)->fill(120), 'her own calls went past the ceiling');
     }
 
     #[Test]

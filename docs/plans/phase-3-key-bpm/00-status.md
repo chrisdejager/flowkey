@@ -28,6 +28,9 @@ Plan per slice in `04-slices.md` (Gate 4); the log per slice in `slices/`.
   only gets tracks with the fields it needs. The spike tests ReccoBeats, GetSongBPM and Deezer; FreqBlog is out, its free
   plan (1,000 tracks a month) is too little (plan in
   [sources.md](sources.md)).
+- 2026-12-30 (Chris, quality gates): every line of `web/src` is run by a Vitest test, a gate in `make fe-quality` like
+  the one on `api/src`; only `web/src/main.ts` is left out. New dev dependency `@vitest/coverage-v8`: the coverage
+  provider of the Vitest we already use, which `ng test --coverage` needs to measure lines at all.
 
 ## Assumptions and open questions
 - From the spec, to be answered by the spike: may key/BPM from each source be kept for good; the real free limits; how
