@@ -1,10 +1,12 @@
 // @ts-check
 /** Mutation testing of the frontend logic (a .ts without a template), the counterpart of Infection in the backend (make
- * fe-mutation): only the unit specs run (vitest.config.mts), and every mutant is killed. */
+ * fe-mutation): only the unit specs run (vitest.config.mts), and every mutant they reach is killed (check.mjs). */
 /** @type {import('@stryker-mutator/api/core').PartialStrykerOptions} */
 export default {
   testRunner: 'vitest',
-  vitest: { configFile: 'tools/stryker/vitest.config.mts' },
+  // Always every unit spec, not only those that import the mutated files: with none of those Stryker would run no test
+  // and pass, and a wrong pattern for the specs would look the same. Now "no tests" is always a failure.
+  vitest: { configFile: 'tools/stryker/vitest.config.mts', related: false },
   // Per test: Stryker runs only the tests that reach a mutant, not the whole suite.
   coverageAnalysis: 'perTest',
   // Static mutants (code run when a module loads: constant tables) cannot be traced to a test, so Stryker runs the whole
@@ -12,19 +14,14 @@ export default {
   // values, only "every such value is read by a test" is not proven.
   ignoreStatic: true,
   // Overridden by make fe-mutation (tools/fe-mutation.sh), which passes the logic files, whole, with --mutate and leaves
-  // out the screen components. Left out here as there: main.ts, app.config.ts and app.routes.ts, wiring that only the
-  // app's own specs run. *.testing.ts: answers shared by specs, test code like the specs themselves.
-  mutate: ['src/**/*.ts', '!src/**/*.spec.ts', '!src/**/*.testing.ts', '!src/main.ts', '!src/app/app.config.ts', '!src/app/app.routes.ts'],
-  // A changed logic file can hold no mutants at all (an interface in api/types.ts): Vitest then finds no test related to
-  // it and the dry run runs none. That is not a failure (phase 2 F8). A run with only logic files that no unit spec
-  // imports passes the same way, untested.
-  allowEmpty: true,
-  // Every mutant must be killed. Once a spec imports one of the files, a mutant in any of them that no spec
-  // reaches (NoCoverage) counts against the score too.
-  thresholds: { high: 100, low: 100, break: 100 },
-  reporters: ['clear-text', 'html'],
-  clearTextReporter: { reportTests: false }, // the score table and the surviving mutants are enough
+  // out the screen components. *.testing.ts: answers shared by specs, test code like the specs themselves.
+  mutate: ['src/**/*.ts', '!src/**/*.spec.ts', '!src/**/*.testing.ts'],
+  // No break here: Stryker's score also counts the mutants no unit spec reaches. check.mjs fails on a survivor.
+  thresholds: { high: 100, low: 100, break: null },
+  reporters: ['clear-text', 'html', 'json'],
+  clearTextReporter: { reportTests: false, reportMutants: false }, // the score table; check.mjs lists the survivors
   htmlReporter: { fileName: 'reports/mutation/index.html' },
+  jsonReporter: { fileName: 'reports/mutation/mutation.json' },
   tempDirName: '.stryker-tmp',
   // A rerun after review fixes retests only the mutants whose code or covering tests changed. --force reruns everything.
   incremental: true,

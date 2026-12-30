@@ -5,15 +5,14 @@
 #   tools/fe-mutation.sh changed <base> [stryker args]   files added or modified since the merge base with <base>
 #   tools/fe-mutation.sh all [stryker args]              every logic file in web/src
 #
-# Logic is a .ts without template: / templateUrl:, the code unit specs cover. It is mutated whole, with the unit specs
-# only (web/tools/stryker/vitest.config.mts), and every mutant must be killed. Screen components, and the wiring that
-# only the app's own specs run (main.ts, app.config.ts, app.routes.ts), are not mutated (Chris, 2026-12-30). Runs
-# incrementally; pass --force to rerun every mutant.
+# Logic is a .ts without template: / templateUrl:. Only the unit specs run (web/tools/stryker/vitest.config.mts), and
+# every mutant they reach must be killed (web/tools/stryker/check.mjs); a mutant they do not reach is not asked for, nor
+# are screen components mutated (Chris, 2026-12-30). Runs incrementally; pass --force to rerun every mutant.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 mode=${1:?usage: tools/fe-mutation.sh changed <base> | all [stryker args]}; shift
-is_source() { grep '\.ts$' | grep -vE '\.(spec|testing)\.ts$' | grep -vxE 'web/src/(main|app/app\.(config|routes))\.ts' || true; }
+is_source() { grep '\.ts$' | grep -vE '\.(spec|testing)\.ts$' || true; }
 
 case $mode in
 changed)
@@ -36,5 +35,7 @@ for f in $files; do
 done
 if [ ${#logic[@]} -eq 0 ]; then echo "No changed logic files in web/src since $base: nothing to mutate."; exit 0; fi
 
-echo "Logic, every mutant killed:"; printf '  %s\n' "${logic[@]}"
+echo "Logic, every mutant a unit spec reaches killed:"; printf '  %s\n' "${logic[@]}"
+docker compose exec web rm -f reports/mutation/mutation.json # check.mjs must not read an earlier run's
 docker compose exec web npx stryker run tools/stryker/stryker.config.mjs --mutate "$(IFS=,; echo "${logic[*]}")" "$@"
+docker compose exec web node tools/stryker/check.mjs "${logic[@]}"
