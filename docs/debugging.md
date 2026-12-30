@@ -301,9 +301,12 @@ normal requests and test runs pay nothing.
     reason, and nowhere else.
   - Frontend: the logic files (a `.ts` without a template) with the specs that render no component. A spec that does
     fails there, until `web/tools/stryker/vitest.config.mts` excludes it. A mutant no unit spec reaches is counted in
-    the output but does not fail. The lines of `web/src` are proven tested by all Vitest tests together
-    (`make fe-coverage-check`): lines only, templates included, also of a file no spec loads. Code no test has to run is
-    listed in `web/tools/coverage-check.mjs` with its reason, and nowhere else: an ignore comment in the code fails.
+    the output but does not fail. One whose run crashed does (`RuntimeError`): add a test that fails on it. So does one
+    that a `// Stryker disable` comment switched off.
+    The lines of `web/src` are proven tested by all Vitest tests together (`make fe-coverage-check`): lines only, inline
+    templates included (a `templateUrl` is refused: the report leaves its lines out), also of a file no spec loads and of
+    code nothing uses. Code no test has to run is listed in `web/tools/coverage-check.mjs` with its reason, and nowhere
+    else: an ignore comment in the code fails.
   - An equivalent mutant, one no test can tell from the code, is ignored in `api/infection.json5`, per mutator and method,
     with its reason. First see whether simpler code makes it disappear: the entry hides every such mutant in the method.
   - A mutant killed for a suspicious reason: `infection --noop` changes nothing, so every mutant must survive. One that
