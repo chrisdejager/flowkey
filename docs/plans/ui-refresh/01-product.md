@@ -25,13 +25,14 @@ drag a track to its new place; it moves in Spotify too.
   key and BPM, Refresh and Log out. It collapses; on a narrow screen it slides in.
 - Creating a playlist, and picking its first track from her library.
 - Moving a track within the source playlist.
-- Suggestions with one fixed order, newest found first; the choice of sort goes.
+- Searching her whole library by title or artist, also for a playlist that has tracks already.
 
 **Out (later):**
 - Being independent of Spotify (Chris, 2026-12-30).
 - Starting a playlist from a copy of an earlier set; renaming or deleting a playlist.
 - Dragging a suggestion into the playlist, moving several tracks at once, undo.
 - A light theme.
+- Other ways to sort, or fewer: Chris asks the DJ which ones help her.
 - Choosing how far a match may be: the distance in key and the distance in BPM.
 
 ## Behaviour rules
@@ -41,8 +42,12 @@ drag a track to its new place; it moves in Spotify too.
 - Key colours follow the Camelot wheel: neighbours have neighbouring colours, A is the deeper and B the lighter shade of
   one colour. The key is always written out too; colour is never the only sign. A track without a key has no colour.
 - Suggestions are filtered hard, then sorted: the same or a neighbouring key (for 8A: 8A, 7A, 9A, 8B), within 10 BPM,
-  and at least one of the chosen labels when she chose any. What is left shows newest found first; how close a match is
-  does not change the order. The distances are fixed, and the screen says what they are.
+  and at least one of the chosen labels when she chose any. What is left shows newest found first (the first
+  time she added the track anywhere). The distances are fixed, and the screen says what they are. The sort menu stays as
+  it is today.
+- "Search" sits beside "Suggestions" and "Playlists". It searches title and artist in her whole library, whatever the key
+  and BPM, newest found first. A hit becomes the candidate like a suggestion does; one that is already in the playlist
+  says so.
 - A track moves by dragging its handle, or with the arrow keys on that handle. The selected track stays selected.
 - Moving follows the rules of insert and remove: only in playlists she may change, not in one that holds a local file,
   an episode or a removed track, and only when the playlist is still as she sees it.
