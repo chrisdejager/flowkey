@@ -44,11 +44,6 @@
         "CastInt": {
             "ignore": ["App\\Shared\\Infrastructure\\CallBudget::check"]
         },
-        // With too few calls in the window for a moment to wait for, the count below the ceiling returns as well. The
-        // conditions of the method's other returns are still mutated.
-        "ReturnRemoval": {
-            "ignore": ["App\\Shared\\Infrastructure\\CallBudget::check"]
-        },
         // The position "before the first" is -1; anything lower means the same.
         "DecrementInteger": {
             "ignore": ["App\\Library\\Application\\Port\\SourceItems::__construct"]
