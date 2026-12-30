@@ -70,7 +70,7 @@ final readonly class CallBudget
         $this->logger->info('read_budget.full', ['call' => $call, 'calls_in_window' => $inWindow, 'ceiling' => $this->readCeiling, 'room_at' => $roomAt->format(\DATE_ATOM)]);
 
         throw new ReadBudgetUsed(
-            (int) ceil((float) $roomAt->format('U.u') - (float) $now->format('U.u')),
+            $roomAt->getTimestamp() - $now->getTimestamp(), // rounded up: $roomAt is a whole second
             $roomAt,
             \sprintf('The library reads used their %d calls of the last 24 hours: %s is not sent until %s.', $this->readCeiling, $call, $roomAt->format(\DATE_ATOM)),
         );

@@ -74,6 +74,36 @@ final class StoresTest extends TestCase
     }
 
     #[Test]
+    public function the_json_file_store_sees_what_another_process_wrote(): void
+    {
+        $path = $this->directory.'/var/state.json';
+        $store = new JsonFileFakeSourceStore($path);
+        $store->save(self::state());
+        $written = (string) file_get_contents($path);
+        file_put_contents($path.'.later', str_replace('Flowing 2025', 'Flowing 2025 and later', $written));
+        $store->load();
+        $store->load(); // from memory: PHP itself now remembers the file's size too
+
+        // Really another process: a read or write of PHP's own would make it forget the size.
+        $process = proc_open(['cp', $path.'.later', $path], [], $pipes);
+        self::assertIsResource($process);
+        self::assertSame(0, proc_close($process));
+        self::assertSame('Flowing 2025 and later', $store->load()->playlists[0]->name, 'another size');
+
+        file_put_contents($path, str_replace('Flowing 2025', 'Flowing 2026 and later', $written));
+        touch($path, time() + 10);
+        self::assertSame('Flowing 2026 and later', $store->load()->playlists[0]->name, 'as long, but later');
+    }
+
+    #[Test]
+    public function a_change_before_there_is_a_state_says_how_to_make_one(): void
+    {
+        $this->expectExceptionMessage('The fake source has no state at '.$this->directory.'/var/state.json yet: run make fixtures.');
+
+        new JsonFileFakeSourceStore($this->directory.'/var/state.json')->change(static fn (FakeSourceState $state): FakeSourceState => $state);
+    }
+
+    #[Test]
     public function the_json_file_is_readable_for_debugging(): void
     {
         $path = $this->directory.'/var/state.json';

@@ -251,6 +251,15 @@ final class FakePlayerTest extends TestCase
             'positionMs' => 30000, 'atMs' => 1798279200000, 'playing' => true, 'deviceId' => 'fake-laptop', 'volume' => 70], $this->cache->getItem(TestUser::ID)->get());
     }
 
+    #[Test]
+    public function a_device_chosen_before_the_first_play_holds_nothing_standing_still_at_0(): void
+    {
+        $this->player(true)->playOn(FakePlayer::PHONE);
+
+        self::assertSame(['version' => 3, 'track' => null, 'in' => null, 'positionMs' => 0, 'atMs' => 0, 'playing' => false, 'deviceId' => FakePlayer::PHONE, 'volume' => 70],
+            $this->cache->getItem(TestUser::ID)->get());
+    }
+
     /** The fake source names what it plays, as Spotify does, whether or not it is in her library; it may not know it. */
     #[Test]
     public function it_names_what_plays_as_its_source_does(): void
