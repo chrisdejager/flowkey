@@ -219,8 +219,9 @@ sequenceDiagram
   `request_id`: grep for it to join the two.
   A recording without a preview by ISRC logs `deezer_preview.searched` first (`recording`, `artist`, `title`,
   `duration_ms`, `hits`: how many tracks with a preview the search gave, `matched` and `matched_title`: the Deezer
-  track taken, null when no hit had one of its artists and a duration within 3 s). The title is not compared, so a wrong
-  key or BPM may be a wrong match: compare `matched_title` with `title`, or listen at
+  track taken, null when no hit had one of its artists, its title and a duration within 3 s). Titles are compared without
+  what a version or a guest adds (after ` - `, `(`, `[` or `feat.`), so a wrong key or BPM may come from another remix:
+  compare `matched_title` with `title`, or listen at
   `https://www.deezer.com/track/<matched>`.
   A Deezer refusal (429, HTTP 200 with an error object other than "no
   data", 5xx, an answer without a track or a list of hits, and the preview's 4xx above)

@@ -116,7 +116,7 @@ final class DeezerPreviewSourceTest extends TestCase
     #[Test]
     public function a_recording_without_an_isrc_is_found_by_artist_and_title_and_analysed(): void
     {
-        $deezer = [new MockResponse('{"data": [{"id": 21, "preview": "https://cdn/21.mp3", "duration": 200, "artist": {"name": "An artist"}}]}'), new MockResponse('mp3')];
+        $deezer = [new MockResponse('{"data": [{"id": 21, "preview": "https://cdn/21.mp3", "title": "A track", "duration": 200, "artist": {"name": "An artist"}}]}'), new MockResponse('mp3')];
 
         $answer = self::source($deezer, [new MockResponse('{"key": "8A", "bpm": 124.1}')])->lookup([self::recording(self::FIRST, null)]);
 

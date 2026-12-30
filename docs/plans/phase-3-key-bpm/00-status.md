@@ -47,6 +47,9 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
   so the setting per source stays, for another source. Deezer's servers are not hammered: half of their limit (25 requests per 5 s),
   and a refusal is logged whole to see what they send.
 
+- 2026-12-30 (Chris, after slice 5's review): a Deezer search hit must also have the same base title (Gate 2,
+  decision 4 amended).
+
 ## Assumptions and open questions
 - Open for Chris after the slice-1 review (`slices/01-lookup-step.md`, *Review*): a stall rule so a lookup stuck
   queued/running for ~10 minutes counts as idle; checking `FLOWKEY_AUDIO_SOURCES` when the instance starts instead of
