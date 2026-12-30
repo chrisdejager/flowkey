@@ -21,7 +21,9 @@ if (false === $xml) {
 $lines = 0;
 $uncovered = [];
 foreach ($xml->xpath('//file') ?: [] as $file) {
-    foreach ($file->xpath('line[@type="stmt"]') ?: [] as $line) {
+    // Every entry, not only type="stmt": Clover names a method's first line type="method" and leaves its stmt entry out,
+    // so a method written on one line has no other.
+    foreach ($file->xpath('line') ?: [] as $line) {
         ++$lines;
         if (0 === (int) $line['count']) {
             $uncovered[] = sprintf('  %s:%s', $file['name'], $line['num']);
@@ -34,9 +36,9 @@ if (0 === $lines) {
     exit(2);
 }
 if ([] === $uncovered) {
-    printf("Coverage: all %d lines run by a test.\n", $lines);
+    printf("Coverage: every line run by a test (%d entries in the report).\n", $lines);
     exit(0);
 }
 
-fwrite(STDERR, sprintf("Coverage: %d of %d lines run by no test — test them or remove them:\n%s\n", count($uncovered), $lines, implode("\n", $uncovered)));
+fwrite(STDERR, sprintf("Coverage: %d lines run by no test — test them or remove them:\n%s\n", count($uncovered), implode("\n", $uncovered)));
 exit(1);

@@ -59,11 +59,8 @@ final readonly class CallBudget
         // Calls leave the window oldest first; once only the newest $readCeiling - $resumeMargin are left, there is room
         // for the margin. With fewer than that in the window there is room now, else the count tells.
         $lastToLeave = $this->calls->newestSince($this->windowStart($now), $this->readCeiling - $this->resumeMargin + 1);
-        if (null === $lastToLeave) {
-            return;
-        }
         $inWindow = $this->callsInWindow();
-        if ($inWindow < $this->readCeiling) {
+        if (null === $lastToLeave || $inWindow < $this->readCeiling) {
             return;
         }
         $roomAt = new \DateTimeImmutable('@'.(int) ceil((float) $lastToLeave->format('U.u') + self::WINDOW_SECONDS))->setTimezone($now->getTimezone());
