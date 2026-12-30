@@ -22,7 +22,7 @@ final class AudioSourcesTest extends TestCase
     #[Test]
     public function the_chain_asks_the_enabled_sources_in_the_order_of_the_setting(): void
     {
-        $chain = new AudioSources(' second , fake,', 'fake', self::locator())->chain();
+        $chain = new AudioSources(' second ,, fake,', 'fake', self::locator())->chain();
 
         self::assertInstanceOf(AudioFeatureChain::class, $chain);
         self::assertSame([self::id() => 'second,fake'], $chain->lookup([self::recording()])->notFound);
