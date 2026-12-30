@@ -27,6 +27,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 final class AnalyseCommandTest extends TestCase
 {
     private const string ID = '0195f3a0-0000-7000-8000-000000000001';
+    private const string OTHER = '0195f3a0-0000-7000-8000-000000000002';
 
     #[Test]
     public function the_recording_with_the_isrc_goes_through_the_key_bpm_sources_and_its_answer_is_shown_not_stored(): void
@@ -89,6 +90,27 @@ final class AnalyseCommandTest extends TestCase
     }
 
     #[Test]
+    public function a_recording_without_an_isrc_is_named_by_artist_and_title(): void
+    {
+        $provider = new ScriptedAudioFeatureProvider(new LookupAnswer([], [self::OTHER => 'deezer_preview/essentia-1']));
+
+        [$exit, $output] = self::analyse(self::store(), $provider, ' kay  -  copper - live ');
+
+        self::assertSame(Command::SUCCESS, $exit);
+        self::assertSame([[self::OTHER]], $provider->asked, 'the title is all that follows the first dash');
+        self::assertStringContainsString('Copper - Live by Ilse Dun, Kay (no ISRC, recording '.self::OTHER.')', $output);
+    }
+
+    #[Test]
+    public function an_artist_and_title_no_recording_has_is_refused(): void
+    {
+        [$exit, $output] = self::analyse(self::store(), new ScriptedAudioFeatureProvider(new LookupAnswer([], [])), 'Kay - Copper');
+
+        self::assertSame(Command::FAILURE, $exit);
+        self::assertStringContainsString('No recording in the library is "Copper" by Kay.', $output);
+    }
+
+    #[Test]
     public function without_a_key_bpm_source_nothing_is_asked(): void
     {
         [$exit, $output] = self::analyse(self::store(), null, 'GBDUW0000059');
@@ -100,14 +122,15 @@ final class AnalyseCommandTest extends TestCase
     private static function store(): InMemoryAudioFeatureStore
     {
         return new InMemoryAudioFeatureStore([new RecordingLookup(RecordingId::fromString(self::ID), new TrackReference(Source::Spotify, 'track-1'),
-            'GBDUW0000059', 'Harder, Better, Faster, Stronger', ['Daft Punk'])]);
+            'GBDUW0000059', 'Harder, Better, Faster, Stronger', ['Daft Punk'], 224_000),
+            new RecordingLookup(RecordingId::fromString(self::OTHER), new TrackReference(Source::Spotify, 'track-2'), null, 'Copper - Live', ['Ilse Dun', 'Kay'], 200_000)]);
     }
 
     /** @return array{int, string} */
-    private static function analyse(InMemoryAudioFeatureStore $store, ?AudioFeatureProvider $provider, string $isrc): array
+    private static function analyse(InMemoryAudioFeatureStore $store, ?AudioFeatureProvider $provider, string $recording): array
     {
         $output = new BufferedOutput();
-        $exit = new AnalyseCommand($store, $provider)(new SymfonyStyle(new ArrayInput([]), $output), $isrc);
+        $exit = new AnalyseCommand($store, $provider)(new SymfonyStyle(new ArrayInput([]), $output), $recording);
 
         return [$exit, (string) preg_replace('/\s+/', ' ', $output->fetch())];
     }

@@ -1,7 +1,9 @@
 # 4 — A busy or failing source waits
 
 Log of slice 4 of phase 3 (`../04-slices.md`, Gates 1–4 approved), built in autopilot on
-`phase-3-key-bpm/04-source-waits`, from `8879ea1` (`phase-3-key-bpm/02-deezer-previews`), next to slices 3 and 5.
+`phase-3-key-bpm/04-source-waits`, from `8879ea1` (`phase-3-key-bpm/02-deezer-previews`), next to slices 3 and 5. Slice 5
+(`0be0131`, with slice 3 in it) was merged in after the review, so its pull request is stacked on
+`phase-3-key-bpm/05-search` (*Merged with slice 5*).
 
 ## What was built
 
@@ -63,8 +65,8 @@ In reading order: domain, port, sources, application, UI, tests.
 ## Known limits
 
 - **One track that is refused every time holds up the lookup**: a preview that crashes the analyser, or an error object
-  Deezer gives for one ISRC. `deezer_preview.stopped` names it. Slice 5's `search` can meet this sooner: Deezer answers
-  an empty `q` with error code 500 (`ParameterException`), which through `refused()` waits for ever on that track.
+  Deezer gives for one ISRC. `deezer_preview.stopped` names it. A search can no longer cause it by its own query: a query Deezer
+  rejects has no hits (slice 5, *Review* 1).
 - A lookup that waits with its message lost stays waiting, as a queued or running one does (the stall rule is open for
   Chris).
 - **Found, not fixed: the mutation gate counts mutants as killed that no test kills.** Infection runs PHPUnit with
@@ -91,3 +93,21 @@ Left open:
 - **Known gap: a redelivered step can start a second chain of steps.** Harmless: both do the same work and end together.
 - **For slice 6**: `waiting` with a `resumes_at` in the past can last for minutes, while a library read goes first in the
   worker, so the header must not say "goes on at" a moment that has passed.
+
+## Merged with slice 5
+
+What the merge decided, where both slices changed the same code:
+
+- **Every refusal of Deezer carries busy or down and its moment, a search's too** (`DeezerApi::refused()` and `answer()`,
+  which slice 5's `json()` goes through). Only a search's refusal about the query itself (`isAboutTheQuery`) is no hits;
+  it is still logged whole. So a search that gets a 401, 403, 429, 5xx, a quota or an answer without hits, or no answer at
+  all, makes the lookup wait (`DeezerApiTest`), and stops the batch with what was answered kept (`DeezerPreviewSourceTest`,
+  and `WaitingLookupTest` on the real queue: there the search is what Deezer refuses).
+- **A code that is no ISRC goes on to the search**: `byIsrc` answers null for it without asking, which the finder takes as
+  not found by ISRC (`DeezerPreviewFinderTest`).
+- **A recording whose search was refused is asked again from the start**, by its ISRC first: one call more, and nothing
+  to remember between steps.
+- **An answer that stopped before anything was found stores nothing** through the same statement as any other, as slice 5
+  took the early return out of `DbalAudioFeatureStore::save` (`DbalAudioFeatureStoreTest`).
+- `docs/deploy.md` no longer describes turning the source on before slices 4 and 5; how to clear the rows that were
+  marked not found before the search existed stays.

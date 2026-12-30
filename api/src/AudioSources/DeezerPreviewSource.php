@@ -7,6 +7,7 @@ namespace App\AudioSources;
 use App\AudioSources\Analyser\AnalyserClient;
 use App\AudioSources\Analyser\AnalyserDown;
 use App\AudioSources\Deezer\DeezerApi;
+use App\AudioSources\Deezer\DeezerPreviewFinder;
 use App\AudioSources\Deezer\DeezerTrack;
 use App\AudioSources\Deezer\DeezerUnavailable;
 use App\Library\Application\Port\AudioFeatures;
@@ -18,13 +19,15 @@ use Symfony\Component\Uid\Uuid;
 
 /**
  * The main key/BPM source (FLOWKEY_AUDIO_SOURCES=deezer_preview; Chris, 2026-12-29, at his own risk under Deezer's
- * terms): a recording's 30-second preview, found on Deezer by its ISRC, analysed by the analyser container (Essentia).
- * One recording at a time, as Deezer has no batch lookup. The preview's bytes live only inside analysed() and are
- * dropped when it returns: no audio is ever stored (one-way door 12). A recording Deezer has no preview for (or
- * refuses its preview), or whose preview the analyser cannot analyse or finds nothing in, is not found. A Deezer or
- * analyser that is unavailable (DeezerUnavailable, AnalyserDown) stops the batch there: what was answered so far is the
- * answer, the rest is asked again once Deezer's moment has come, or after ANALYSER_WAIT, so nothing is marked not found
- * for it (door 13). One log line per recording, to see why a track has no key and BPM, with the analysis's id that the
+ * terms): a recording's 30-second preview, found on Deezer by its ISRC or else by artist and title (DeezerPreviewFinder),
+ * analysed by the analyser container (Essentia). One recording at a time, as Deezer has no batch lookup. The preview's
+ * bytes live only inside analysed() and are dropped when it returns: no audio is ever stored (one-way door 12). A
+ * recording Deezer has no preview for (or refuses its preview), or whose preview the analyser cannot analyse or finds
+ * nothing in, is not found.
+ *
+ * A Deezer or analyser that is unavailable (DeezerUnavailable, AnalyserDown) stops the batch there: what was answered so
+ * far is the answer, the rest is asked again once Deezer's moment has come, or after ANALYSER_WAIT, so nothing is marked
+ * not found for it (door 13). One log line per recording, to see why a track has no key and BPM, with the analysis's id that the
  * analyser's own line carries; a stop has its own (`deezer_preview.stopped`), with the recording it stopped at and why.
  */
 final readonly class DeezerPreviewSource implements AudioSource
@@ -36,7 +39,8 @@ final readonly class DeezerPreviewSource implements AudioSource
     /** Long enough for its container to be restarted, or for someone to look at it. */
     private const string ANALYSER_WAIT = '+15 minutes';
 
-    public function __construct(private DeezerApi $deezer, private AnalyserClient $analyser, private ClockInterface $clock, private LoggerInterface $logger)
+    public function __construct(private DeezerPreviewFinder $finder, private DeezerApi $deezer, private AnalyserClient $analyser,
+        private ClockInterface $clock, private LoggerInterface $logger)
     {
     }
 
@@ -47,7 +51,7 @@ final readonly class DeezerPreviewSource implements AudioSource
 
     public function settings(): SourceSettings
     {
-        return new SourceSettings([LookupField::isrc()], self::BATCH_SIZE);
+        return new SourceSettings([LookupField::isrc(), LookupField::artistAndTitle()], self::BATCH_SIZE);
     }
 
     public function lookup(array $recordings): SourceAnswer
@@ -86,7 +90,7 @@ final readonly class DeezerPreviewSource implements AudioSource
      */
     private function featuresOf(RecordingLookup $recording): ?AudioFeatures
     {
-        $track = null === $recording->isrc ? null : $this->deezer->byIsrc($recording->isrc);
+        $track = $this->finder->find($recording);
         if (null === $track) {
             return $this->notFound($recording, null, null, 'no preview on Deezer');
         }

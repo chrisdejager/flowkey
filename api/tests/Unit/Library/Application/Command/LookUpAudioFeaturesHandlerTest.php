@@ -284,6 +284,6 @@ final class LookUpAudioFeaturesHandlerTest extends TestCase
 
     private static function lookup(string $id): RecordingLookup
     {
-        return new RecordingLookup(RecordingId::fromString($id), new TrackReference(Source::Fake, 'copper'), null, 'Copper', ['Ilse Dun']);
+        return new RecordingLookup(RecordingId::fromString($id), new TrackReference(Source::Fake, 'copper'), null, 'Copper', ['Ilse Dun'], 200_000);
     }
 }

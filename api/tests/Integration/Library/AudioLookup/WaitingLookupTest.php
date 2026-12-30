@@ -36,6 +36,7 @@ final class WaitingLookupTest extends DatabaseTestCase
     private const string FIRST = '019ab0c0-3333-7000-8000-000000000001';
     private const string SECOND = '019ab0c0-3333-7000-8000-000000000002';
     private const string NO_DATA = '{"error": {"type": "DataException", "message": "no data", "code": 800}}';
+    private const string NO_HITS = '{"data": [], "total": 0}';
 
     /** @var array<string, mixed> the settings of the test environment, back after the test */
     private array $settings = [];
@@ -62,8 +63,10 @@ final class WaitingLookupTest extends DatabaseTestCase
     #[Test]
     public function a_busy_deezer_makes_the_lookup_wait_in_the_queue_and_it_goes_on_by_itself(): void
     {
-        $this->deezerAnswers(new MockResponse(self::NO_DATA), new MockResponse('', ['http_code' => 429, 'response_headers' => ['retry-after' => '3600']]),
-            new MockResponse(self::NO_DATA));
+        // By ISRC, then by artist and title; the second recording's search is refused and later asked again from the start.
+        $this->deezerAnswers(new MockResponse(self::NO_DATA), new MockResponse(self::NO_HITS),
+            new MockResponse(self::NO_DATA), new MockResponse('', ['http_code' => 429, 'response_headers' => ['retry-after' => '3600']]),
+            new MockResponse(self::NO_DATA), new MockResponse(self::NO_HITS));
         $queue = self::getContainer()->get(AudioLookupQueue::class);
         self::assertInstanceOf(AudioLookupQueue::class, $queue);
         $queue->queue();
