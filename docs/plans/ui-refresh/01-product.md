@@ -43,8 +43,8 @@ drag a track to its new place; it moves in Spotify too.
   one colour. The key is always written out too; colour is never the only sign. A track without a key has no colour.
 - Suggestions are filtered hard, then sorted: the same or a neighbouring key (for 8A: 8A, 7A, 9A, 8B), within 10 BPM,
   and at least one of the chosen labels when she chose any. What is left shows newest found first (the first
-  time she added the track anywhere). The distances are fixed, and the screen says what they are. The sort menu stays as
-  it is today.
+  time she added the track anywhere). The distances are fixed, and the screen says what they are. The sort menu keeps
+  its choices and moves to the line with the number of matches, right above the list; the tabs have a line of their own.
 - "Search" sits beside "Suggestions" and "Playlists". It searches title and artist in her whole library, whatever the key
   and BPM, newest found first. A hit becomes the candidate like a suggestion does; one that is already in the playlist
   says so.
