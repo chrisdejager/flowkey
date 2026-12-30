@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 .PHONY: help setup up down sh logs psql php-image fixtures test phpunit behat phpstan coverage coverage-check coverage-unit crap infection infection-all \
-	quality audit db-migrate db-test-reset docs-check worker-logs fe-sh fe-test fe-build fe-lint fe-mutation fe-mutation-all fe-quality \
+	quality audit db-migrate db-test-reset docs-check worker-logs fe-sh fe-test fe-coverage fe-coverage-check fe-build fe-lint fe-mutation fe-mutation-all fe-quality \
 	preview-images preview e2e
 
 # Containers run as the host user, so the files they create are yours.
@@ -165,6 +165,15 @@ fe-sh: ## Shell in the web container
 fe-test: ## Run the frontend unit and component tests (Vitest, once)
 	docker compose exec web npx ng test --watch=false
 
+# Over all of web/src, so a file no spec loads counts too; templates count as well.
+fe-coverage: ## The frontend tests with line coverage: HTML in web/coverage/flowkey, plus the report make fe-coverage-check reads
+	docker compose exec web rm -f coverage/flowkey/lcov.info # never read an earlier run's
+	docker compose exec web npx ng test --watch=false --coverage --coverage-include='src/**/*.ts' \
+		--coverage-reporters=text-summary --coverage-reporters=html --coverage-reporters=lcovonly
+
+fe-coverage-check: fe-coverage ## Fail when any line of web/src is run by no Vitest test (left out: web/tools/coverage-check.mjs)
+	docker compose exec web node tools/coverage-check.mjs coverage/flowkey/lcov.info
+
 # strict and strictTemplates are stated in tsconfig.json, so a changed default cannot switch them off. ng build does
 # not compile the specs, so tsc type-checks those separately.
 fe-build: ## Strict production build of the frontend, plus a type check of the specs and the e2e tests
@@ -176,21 +185,23 @@ fe-lint: ## Lint the frontend (angular-eslint, typed rules: recommendedTypeCheck
 	docker compose exec web npx ng lint
 
 # Same rule as the backend (Chris, 2026-12-30): only code unit specs cover, with only the unit specs. That is the
-# logic, a .ts without a template (the stores, the api client, rules): mutated whole, every mutant killed
-# (web/tools/stryker/). Screen components, tested through the DOM, are not mutated. Incremental
+# logic, a .ts without a template (the stores, the api client, rules): every mutant a unit spec reaches is killed
+# (web/tools/stryker/). Screen components, tested through the DOM, are not mutated; make fe-coverage-check proves that
+# they, and logic no unit spec covers, are tested. Incremental
 # (web/reports/stryker-incremental-logic.json); STRYKER_ARGS=--force reruns every mutant. tools/fe-mutation.sh runs on
 # the host, the web container has no git.
 STRYKER_ARGS ?=
 
 # The files as in make infection: added or modified in web/src since the merge base with INFECTION_BASE (committed or
 # not) plus untracked new files. tools/fe-mutation.sh says what is left out.
-fe-mutation: ## Mutation testing (Stryker) on the frontend's logic files changed since INFECTION_BASE: every mutant must be killed
+fe-mutation: ## Mutation testing (Stryker) on the frontend's logic files changed since INFECTION_BASE: every mutant in unit-tested code must be killed
 	@tools/fe-mutation.sh changed $(INFECTION_BASE) $(STRYKER_ARGS)
 
 fe-mutation-all: ## Mutation testing on all logic files of web/src (STRYKER_ARGS=--force: no incremental reuse)
 	@tools/fe-mutation.sh all $(STRYKER_ARGS)
 
-fe-quality: fe-build fe-lint fe-test fe-mutation ## The frontend gates: strict build, typed lint, tests, mutation testing on the changed code
+# fe-coverage-check runs every Vitest test, so fe-test is not here.
+fe-quality: fe-build fe-lint fe-coverage-check fe-mutation ## The frontend gates: strict build, typed lint, tests with every line run, mutation testing on the changed logic
 
 # The preview build (compose.deploy.yml): the images the server runs, built here with the tag `local` (CI tags them
 # with the commit, .github/workflows/prod-images.yml). It runs as its own compose project next to the dev stack, on

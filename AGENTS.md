@@ -72,8 +72,9 @@ harmonic key and BPM, sees which earlier sets a track was in, and inserts tracks
   optimistic updates and rollback only when the product asks for it.
 - **Quality gates** (`make quality`): PHPStan at max level, PHPUnit coverage with CRAP per method (Xdebug,
   `XDEBUG_MODE=coverage`) and 100% of the lines of `api/src` run by a test (left out only in `api/phpunit.dist.xml`),
-  Infection on the changed code, `make fe-quality` (strict `ng build`, `angular-eslint` with typed rules, Stryker on
-  the changed logic, incremental), `make docs-check`. Mutation testing covers only code that unit tests cover and runs
+  Infection on the changed code, `make fe-quality` (strict `ng build`, `angular-eslint` with typed rules, 100% of
+  the lines of `web/src` run by a Vitest test (left out only in `web/tools/coverage-check.mjs`), Stryker on the changed
+  logic, incremental), `make docs-check`. Mutation testing covers only code that unit tests cover and runs
   only unit tests, every such mutant killed; screen components are not mutated (Chris, 2026-12-30;
   `docs/debugging.md`, *Tests and gates*). Stryker cannot go through `ng test`, so it
   drives plain Vitest with `@analogjs/vite-plugin-angular` (ahead-of-time compile: in JIT `viewChild()`/`input()`
