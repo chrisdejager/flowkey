@@ -11,7 +11,7 @@ import base64, hashlib, json, os, secrets, sys, urllib.error, urllib.parse, urll
 
 STATE = os.path.expanduser('~/.flowkey-spike.json')  # outside the repo: it holds a token
 REDIRECT = 'http://127.0.0.1:8888/callback'
-SCOPES = 'playlist-read-private playlist-modify-private user-library-read'
+SCOPES = 'playlist-read-private playlist-modify-private playlist-modify-public user-library-read'  # both modify scopes, as Flowkey
 
 
 def load():
@@ -61,7 +61,8 @@ def main(command, *arguments):
     if command == 'login-url':
         verifier = secrets.token_urlsafe(64)
         challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b'=').decode()
-        save({'client': arguments[0], 'verifier': verifier})
+        kept = load() if os.path.exists(STATE) else {}  # a new login goes on with the same playlist
+        save({**kept, 'client': arguments[0], 'verifier': verifier})
         print('https://accounts.spotify.com/authorize?' + urllib.parse.urlencode({
             'client_id': arguments[0], 'response_type': 'code', 'redirect_uri': REDIRECT, 'scope': SCOPES,
             'code_challenge_method': 'S256', 'code_challenge': challenge}))
@@ -71,7 +72,7 @@ def main(command, *arguments):
         answer = request('POST', 'https://accounts.spotify.com/api/token', urllib.parse.urlencode({
             'grant_type': 'authorization_code', 'code': code, 'redirect_uri': REDIRECT, 'client_id': state['client'],
             'code_verifier': state['verifier']}).encode(), {'Content-Type': 'application/x-www-form-urlencoded'})
-        save({'token': answer['access_token']})
+        save({**state, 'token': answer['access_token']})
         print('Logged in, for an hour.')
     elif command == 'create':
         if 'playlist' in load():

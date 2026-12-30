@@ -37,3 +37,5 @@ None yet (Gate 4).
   Spotify ignored `public: false`: the playlist reads back as public, also after changing its details to
   `public: false` (answered 200, still public 30 s later). So decision 4 of 02-architecture.md (new playlists are private)
   does not hold as written. Open: what the Spotify app shows, and what Chris wants when it cannot be private.
+  Chris sees it as public in the app too. The script only had `playlist-modify-private`, where Flowkey also has
+  `playlist-modify-public`; a move in "Flowkey spike: mix" failed on that (403, nothing changed). Test both again with both.
