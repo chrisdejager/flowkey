@@ -74,6 +74,36 @@ final class StoresTest extends TestCase
     }
 
     #[Test]
+    public function the_json_file_store_sees_what_another_process_wrote(): void
+    {
+        $path = $this->directory.'/var/state.json';
+        $store = new JsonFileFakeSourceStore($path);
+        $store->save(self::state());
+        $written = (string) file_get_contents($path);
+        file_put_contents($path.'.later', str_replace('Flowing 2025', 'Flowing 2025 and later', $written));
+        $store->load();
+        $store->load(); // from memory: PHP itself now remembers the file's size too
+
+        // Really another process: a read or write of PHP's own would make it forget the size.
+        $process = proc_open(['cp', $path.'.later', $path], [], $pipes);
+        self::assertIsResource($process);
+        self::assertSame(0, proc_close($process));
+        self::assertSame('Flowing 2025 and later', $store->load()->playlists[0]->name, 'another size');
+
+        file_put_contents($path, str_replace('Flowing 2025', 'Flowing 2026 and later', $written));
+        touch($path, time() + 10);
+        self::assertSame('Flowing 2026 and later', $store->load()->playlists[0]->name, 'as long, but later');
+    }
+
+    #[Test]
+    public function a_change_before_there_is_a_state_says_how_to_make_one(): void
+    {
+        $this->expectExceptionMessage('The fake source has no state at '.$this->directory.'/var/state.json yet: run make fixtures.');
+
+        new JsonFileFakeSourceStore($this->directory.'/var/state.json')->change(static fn (FakeSourceState $state): FakeSourceState => $state);
+    }
+
+    #[Test]
     public function the_json_file_is_readable_for_debugging(): void
     {
         $path = $this->directory.'/var/state.json';
@@ -124,28 +154,21 @@ final class StoresTest extends TestCase
     }
 
     #[Test]
-    public function the_json_file_store_changes_the_state_on_disk_under_a_lock(): void
+    public function the_json_file_store_changes_the_state_on_disk(): void
     {
         $path = $this->directory.'/var/state.json';
         new JsonFileFakeSourceStore($path)->save(new FakeSourceState([]));
         $store = new JsonFileFakeSourceStore($path);
         new JsonFileFakeSourceStore($path)->save(self::state()); // another process wrote after this store was made
-        $lockedDuringTheChange = null;
 
-        $changed = $store->change(function (FakeSourceState $state) use ($path, &$lockedDuringTheChange): FakeSourceState {
-            $lockedDuringTheChange = !self::lockable($path.'.lock');
+        $changed = $store->change(static fn (FakeSourceState $state): FakeSourceState => new FakeSourceState([], likedSongs: [new FakeItem(\count($state->playlists).' playlist')]));
 
-            return new FakeSourceState([], likedSongs: [new FakeItem(\count($state->playlists).' playlist')]);
-        });
-
-        self::assertTrue($lockedDuringTheChange, 'a second writer waits');
-        self::assertTrue(self::lockable($path.'.lock'), 'the lock is released afterwards');
         self::assertEquals(new FakeSourceState([], likedSongs: [new FakeItem('1 playlist')]), $changed, 'the change saw the state on disk');
         self::assertEquals($changed, new JsonFileFakeSourceStore($path)->load());
     }
 
     #[Test]
-    public function a_failed_change_writes_nothing_and_releases_the_lock(): void
+    public function a_failed_change_writes_nothing(): void
     {
         $path = $this->directory.'/var/state.json';
         $store = new JsonFileFakeSourceStore($path);
@@ -159,7 +182,6 @@ final class StoresTest extends TestCase
         }
 
         self::assertEquals(self::state(), $store->load());
-        self::assertTrue(self::lockable($path.'.lock'));
     }
 
     #[Test]
@@ -198,18 +220,6 @@ final class StoresTest extends TestCase
         $this->expectExceptionMessage('Cannot write the fake source state to '.$this->directory.'/var/state.json.tmp.');
 
         new JsonFileFakeSourceStore($this->directory.'/var/state.json')->save(self::state());
-    }
-
-    /** Whether another open file could take the lock now (flock locks belong to the open file, also within one process). */
-    private static function lockable(string $path): bool
-    {
-        $handle = fopen($path, 'c');
-        self::assertNotFalse($handle);
-        try {
-            return flock($handle, \LOCK_EX | \LOCK_NB);
-        } finally {
-            fclose($handle);
-        }
     }
 
     private static function state(): FakeSourceState

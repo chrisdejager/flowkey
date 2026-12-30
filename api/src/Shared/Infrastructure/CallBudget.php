@@ -59,18 +59,15 @@ final readonly class CallBudget
         // Calls leave the window oldest first; once only the newest $readCeiling - $resumeMargin are left, there is room
         // for the margin. With fewer than that in the window there is room now, else the count tells.
         $lastToLeave = $this->calls->newestSince($this->windowStart($now), $this->readCeiling - $this->resumeMargin + 1);
-        if (null === $lastToLeave) {
-            return;
-        }
         $inWindow = $this->callsInWindow();
-        if ($inWindow < $this->readCeiling) {
+        if (null === $lastToLeave || $inWindow < $this->readCeiling) {
             return;
         }
         $roomAt = new \DateTimeImmutable('@'.(int) ceil((float) $lastToLeave->format('U.u') + self::WINDOW_SECONDS))->setTimezone($now->getTimezone());
         $this->logger->info('read_budget.full', ['call' => $call, 'calls_in_window' => $inWindow, 'ceiling' => $this->readCeiling, 'room_at' => $roomAt->format(\DATE_ATOM)]);
 
         throw new ReadBudgetUsed(
-            (int) ceil((float) $roomAt->format('U.u') - (float) $now->format('U.u')),
+            $roomAt->getTimestamp() - $now->getTimestamp(), // rounded up: $roomAt is a whole second
             $roomAt,
             \sprintf('The library reads used their %d calls of the last 24 hours: %s is not sent until %s.', $this->readCeiling, $call, $roomAt->format(\DATE_ATOM)),
         );

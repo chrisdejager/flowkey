@@ -44,7 +44,7 @@ final readonly class SpotifyBlock
         $this->logger->info('spotify.call_skipped', ['call' => $call, 'blocked_until' => $until->format(\DATE_ATOM)]);
 
         throw new SourceBusy(
-            (int) ceil((float) $until->format('U.u') - (float) $this->clock->now()->format('U.u')),
+            $until->getTimestamp() - $this->clock->now()->getTimestamp(), // rounded up: $until is a whole second (answered)
             \sprintf('Spotify blocks Flowkey until %s: %s is not sent.', $until->format(\DATE_ATOM), $call),
             retryAt: $until,
         );

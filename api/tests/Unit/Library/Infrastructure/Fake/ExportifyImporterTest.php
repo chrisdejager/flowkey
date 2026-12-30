@@ -105,6 +105,15 @@ final class ExportifyImporterTest extends TestCase
     }
 
     #[Test]
+    public function a_track_in_two_rows_keeps_the_details_of_the_first(): void
+    {
+        file_put_contents($this->directory.'/playlists.csv', "File,Name,Editable\na.csv,A,true\n");
+        file_put_contents($this->directory.'/a.csv', self::csv([self::row(['Track Name' => 'Copper Wire']), self::row(['Track Name' => 'Copper Wire (edit)'])]));
+
+        self::assertSame('Copper Wire', $this->onlyTrack()->title);
+    }
+
+    #[Test]
     public function splits_artists_on_comma_but_not_on_escaped_comma(): void
     {
         $this->givenRow(['Artist Name(s)' => 'Lune, Ola Brisk,Crosby\\, Stills']);
@@ -116,7 +125,7 @@ final class ExportifyImporterTest extends TestCase
     public function maps_spotify_key_and_mode_to_camelot(): void
     {
         $cases = [['2', '0', '7A'], ['9', '0', '8A'], ['0', '0', '5A'], ['11', '0', '10A'], ['0', '1', '8B'], ['11', '1', '1B'],
-            ['8', '1', '4B'], ['4', '1', '12B']];
+            ['8', '1', '4B'], ['4', '1', '12B'], ['4.0', '1', '12B']]; // 4.0: as a spreadsheet may save it
         foreach ($cases as [$key, $mode, $camelot]) {
             $this->givenRow(['Key' => $key, 'Mode' => $mode]);
 
@@ -164,6 +173,7 @@ final class ExportifyImporterTest extends TestCase
     public function a_bad_duration_or_added_at_is_refused(): void
     {
         foreach ([['Track Duration (ms)' => '2:18', '"2:18" is not a duration in ms.'], ['Track Duration (ms)' => '', '"" is not a duration in ms.'],
+            ['Track Duration (ms)' => "301000\n", "\"301000\n\" is not a duration in ms."],
             ['Added At' => '2026-11-20', '"2026-11-20" is not an Added At timestamp.']] as $case) {
             $message = array_pop($case);
             $this->givenRow($case);
@@ -253,6 +263,17 @@ final class ExportifyImporterTest extends TestCase
         $this->givenPlaylist('a.csv', 'A', 'true', ['spotify:track:']);
 
         $this->expectExceptionMessage('"spotify:track:" is not a track URI.');
+
+        new ExportifyImporter()->import($this->directory);
+    }
+
+    #[Test]
+    public function a_blank_line_is_an_empty_field(): void
+    {
+        $this->givenPlaylist('a.csv', 'A', 'true', []);
+        file_put_contents($this->directory.'/a.csv', "Track URI\n\n");
+
+        $this->expectExceptionMessage('"" is not a track URI.');
 
         new ExportifyImporter()->import($this->directory);
     }

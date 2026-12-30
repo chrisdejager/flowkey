@@ -105,18 +105,20 @@ final class TypesTest extends TestCase
     }
 
     #[Test]
-    public function other_values_are_refused_both_ways(): void
+    public function other_values_are_refused_both_ways_and_the_refusal_names_what_is_taken(): void
     {
-        foreach ([new UserIdType(), new PlaylistIdType(), new LabelIdType(), new RecordingIdType(), new SnapshotIdType(), new LibraryReadIdType()] as $type) {
+        $types = [UserId::class => new UserIdType(), PlaylistId::class => new PlaylistIdType(), LabelId::class => new LabelIdType(),
+            RecordingId::class => new RecordingIdType(), SnapshotId::class => new SnapshotIdType(), LibraryReadId::class => new LibraryReadIdType()];
+        foreach ($types as $id => $type) {
             foreach ([
-                fn () => $type->convertToDatabaseValue(42, $this->platform),
-                fn () => $type->convertToPHPValue(42, $this->platform),
-            ] as $convert) {
+                'null, string, '.$id => fn () => $type->convertToDatabaseValue(42, $this->platform),
+                'null, string' => fn () => $type->convertToPHPValue(42, $this->platform),
+            ] as $taken => $convert) {
                 try {
                     $convert();
                     self::fail($type::class.' should refuse 42.');
-                } catch (InvalidType) {
-                    $this->addToAssertionCount(1);
+                } catch (InvalidType $refused) {
+                    self::assertStringEndsWith("Expected one of the following types: {$taken}.", $refused->getMessage());
                 }
             }
         }
