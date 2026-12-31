@@ -1,6 +1,6 @@
 # Playwright (make e2e), added to compose.deploy.yml locally and in CI, never sent to the server. The official image
 # has the browsers and what they need (they do not run on node:24-alpine); its tag is the exact @playwright/test
-# version of web/package.json, passed in by the Makefile. On the preview project's network the app is http://nginx.
+# version of web/package.json, passed in by the Makefile. On that project's network the app is http://nginx.
 services:
   e2e:
     image: mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION:-unknown}-noble

@@ -116,10 +116,10 @@ jobs:
 
   # Inline, like compose-deploy's examples/ci-inline.yml, with the same server variables and key as prod-images.yml.
   # Its reusable workflow cannot be used: it takes the branch from the event, which for a tag is the tag name, so each
-  # release would become a preview of its own. Skipped until PREVIEW_SSH_HOST is set (docs/deploy.md), as there.
+  # release would become a preview of its own. Skipped until DEPLOY_SSH_HOST is set (docs/deploy.md), as there.
   deploy:
     needs: images
-    if: ${{ vars.PREVIEW_SSH_HOST != '' }}
+    if: ${{ vars.DEPLOY_SSH_HOST != '' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -141,8 +141,8 @@ jobs:
 
       - name: Set up SSH
         env:
-          KEY: ${{ secrets.PREVIEW_SSH_KEY }}
-          KNOWN_HOSTS: ${{ vars.PREVIEW_SSH_KNOWN_HOSTS }}
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ vars.DEPLOY_SSH_KNOWN_HOSTS }}
         run: |
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
@@ -151,7 +151,7 @@ jobs:
       # compose-deploy prints the URL on its last line.
       - name: Deploy the demo
         env:
-          HOST: ${{ vars.PREVIEW_SSH_HOST }}
+          HOST: ${{ vars.DEPLOY_SSH_HOST }}
           REPO: ${{ github.event.repository.name }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

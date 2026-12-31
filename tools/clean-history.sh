@@ -77,7 +77,7 @@ Done: the clean history is in $target, with no remote. Nothing was pushed.
 Next, by hand: docs/deploy.md, "A clean history for the public repository", from step 3. In short:
   3. On GitHub, rename chrisdejager/flowkey to flowkey-archive (it stays private, with its pull requests).
   4. Create a new private repository chrisdejager/flowkey, empty (no README, licence or .gitignore).
-  5. Set its variables PREVIEW_SSH_HOST and PREVIEW_SSH_KNOWN_HOSTS and its secret PREVIEW_SSH_KEY again.
+  5. Set its variables DEPLOY_SSH_HOST and DEPLOY_SSH_KNOWN_HOSTS and its secret DEPLOY_SSH_KEY again.
   6. Give it access to the packages flowkey-php, flowkey-prod-php and flowkey-prod-nginx (role Write).
   7. Push main only:
      cd $target && git remote add origin git@github.com:chrisdejager/flowkey.git && git push origin main
