@@ -69,3 +69,21 @@ second look under the lock.
 Looked at in Chromium at 1440x900, 1100x800 and 390x844: the dialog, its error, the empty playlist, a played track, the first track in. Nothing scrolls sideways.
 Double-clicks on a found track 60 to 480 ms apart and Enter held down: one insert, no candidate, no slot, nothing played.
 Double-clicks on "Create" 40 to 480 ms apart: one playlist, nothing picked.
+
+Review: approved with minor findings, all fixed in `c50028f`.
+
+- The texts promised one playlist per id where Spotify's answer gets lost too; corrected, and the dialog warns (decision 10).
+- A pasted tab gave the wrong reason: the web app sends control characters as spaces.
+- "Cancel" cancelled nothing while the playlist was being made: "Close" and a line (decision 4).
+- The log test listened to six loggers: now to every channel. On the fake nothing goes through `http_client`; Symfony
+  logs the method and URL there, and `POST me/playlists` has the name in the body only.
+- An empty string is `invalid_command`; an id of another user is a known gap now.
+- The focus ring on "Cancel" in a screenshot came from the Tab presses of the script that made it. In Chromium the name field has
+  the focus, opened with the mouse and with the keyboard; the e2e spec asserts both.
+- After the first pick the focus goes to the new row (decision 11), in the e2e spec too. Enter held down first broke it.
+
+Full run on `c50028f` against `98cb386`: `make quality` green. PHPStan no errors; 1,297 PHPUnit tests; CRAP below 10 for all
+906 methods; every line run (3,092 of 3,092 in PHP); Infection 448 of 448 killed; Behat 21 scenarios, 96 steps; strict build
+and lint; 739 Vitest tests, every line run; Stryker 681 of 681 killed; 28 diagrams parse. `make e2e`: 6 of 6, all on
+`http://localhost`. Nothing reported without failing. A first `make quality` on this work stopped in the coverage report, out of memory: the new log
+handler recorded every test. It records only where a test asks for it now.
