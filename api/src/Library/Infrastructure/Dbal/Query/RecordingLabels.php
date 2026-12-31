@@ -9,7 +9,8 @@ use App\Library\Domain\LabelId;
 
 /**
  * The labels of a recording, in SQL and back (architecture, Data: query outlines): a recording has a label when it is
- * in one of the label's playlists, under any of its source references. Shared by the playlist and the suggestions.
+ * in one of the label's playlists, under any of its source references. Shared by the playlist, the
+ * suggestions and the search in her library.
  */
 final class RecordingLabels
 {

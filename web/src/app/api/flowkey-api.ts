@@ -5,6 +5,8 @@ import {
   About,
   CorrectBpm,
   CreateLabel,
+  CreatePlaylist,
+  FoundTracks,
   IndexStatus,
   InsertTrack,
   Label,
@@ -12,6 +14,7 @@ import {
   LibraryReadStatus,
   ListedDevice,
   Me,
+  MoveTrack,
   PlayCommand,
   PlayOnCommand,
   PlayerSnapshot,
@@ -28,7 +31,7 @@ import {
   SyncReason,
 } from './types';
 
-/** How many playlists a page of GET /api/playlists holds: the picker's first page, and each "More". */
+/** How many playlists a page of GET /api/playlists holds: the sidebar's first page, and each "More". */
 export const PLAYLIST_PAGE_SIZE = 20;
 
 /** The one place that knows the API's URLs. Every call is a promise: one request, one answer. */
@@ -61,11 +64,21 @@ export class FlowkeyApi {
     );
   }
 
+  /** The tracks of her library whose title and artists hold every word of the query ('' for her newest finds), for this playlist. */
+  libraryTracks(playlistId: string, query: string): Promise<FoundTracks> {
+    return firstValueFrom(this.http.get<FoundTracks>(`/api/playlists/${encodeURIComponent(playlistId)}/library-tracks`, { params: { q: query } }));
+  }
+
   /** The other playlists that hold the track at a position, alphabetically. */
   playlistsOfTrack(playlistId: string, position: number): Promise<readonly PlaylistOfTrack[]> {
     return firstValueFrom(
       this.http.get<readonly PlaylistOfTrack[]>(`/api/playlists/${encodeURIComponent(playlistId)}/items/${position}/playlists`),
     );
+  }
+
+  /** Answers 204 without a body, also for the same id again; a refusal is an HttpErrorResponse with ApiError. */
+  async createPlaylist(command: CreatePlaylist): Promise<void> {
+    await firstValueFrom(this.http.post('/api/commands/create-playlist', command));
   }
 
   /** Answers 204 without a body; a refusal is an HttpErrorResponse with ApiError. */
@@ -76,6 +89,11 @@ export class FlowkeyApi {
   /** Answers 204 without a body; a refusal is an HttpErrorResponse with ApiError. */
   async removeTrack(command: RemoveTrack): Promise<void> {
     await firstValueFrom(this.http.post('/api/commands/remove-track', command));
+  }
+
+  /** Answers 204 without a body; a refusal is an HttpErrorResponse with ApiError. */
+  async moveTrack(command: MoveTrack): Promise<void> {
+    await firstValueFrom(this.http.post('/api/commands/move-track', command));
   }
 
   /** Answers 204 without a body, also for the same factor again; the caller reads the lists again after. */

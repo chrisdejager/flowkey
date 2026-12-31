@@ -57,8 +57,8 @@ import { PlayerStore } from './player.store';
     :host { position: relative; display: inline-flex; }
     .btn:disabled { opacity: 0.5; cursor: default; }
     .menu {
-      position: absolute; right: 0; bottom: calc(100% + var(--space-2)); z-index: 20; width: 280px; display: flex; flex-direction: column; padding: var(--space-1);
-      background: var(--surface-raised); border: 1px solid var(--border-control); border-radius: var(--radius-card); box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
+      position: absolute; right: 0; bottom: calc(100% + var(--space-2)); z-index: 20; width: 280px; max-height: calc(100dvh - 88px); overflow-y: auto; display: flex; flex-direction: column; padding: var(--space-1);
+      background: var(--surface-raised); border: 1px solid var(--border-control); border-radius: var(--radius-card); box-shadow: var(--shadow);
     }
     .list { display: flex; flex-direction: column; }
     .head { padding: var(--space-2) var(--space-3) var(--space-1); }
@@ -67,7 +67,7 @@ import { PlayerStore } from './player.store';
       display: flex; align-items: center; gap: var(--space-3); min-height: var(--touch-large); padding: 0 var(--space-3); font: inherit; font-size: var(--text-md);
       text-align: left; color: var(--text); background: none; border: 0; border-radius: var(--radius-control); cursor: pointer;
     }
-    [role='menuitemradio']:hover:not([aria-disabled='true']), [role='menuitemradio']:focus-visible { background: var(--surface-hover); outline: none; }
+    [role='menuitemradio']:hover:not([aria-disabled='true']), [role='menuitemradio']:focus-visible { background: var(--accent-bg); outline-offset: -2px; }
     [role='menuitemradio'].on { color: var(--accent); }
     [role='menuitemradio'][aria-disabled='true'] { color: var(--text-muted); cursor: default; }
     .check, small { margin-left: auto; }

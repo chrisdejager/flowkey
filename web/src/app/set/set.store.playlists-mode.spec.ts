@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { PlaylistDetail, PlaylistOfTrack } from '../api/types';
 import { SetStore } from './set.store';
-import { item, playlist, suggestions } from './set.testing';
+import { NO_RECENT, item, playlist, suggestion, suggestions } from './set.testing';
 
 /** Mode Playlists in the store: the list of a track, the opened playlist, and taking over a sequence. */
 describe('SetStore, mode Playlists', () => {
@@ -14,7 +14,7 @@ describe('SetStore, mode Playlists', () => {
   const earlier: PlaylistOfTrack = { id: 'p-3', name: 'Perjantaitanssit 12.9.2025', position: 8, sourcePosition: 8, trackCount: 22 };
 
   beforeEach(async () => {
-    TestBed.configureTestingModule({ providers: [SetStore, provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [SetStore, provideHttpClient(), provideHttpClientTesting(), NO_RECENT] });
     store = TestBed.inject(SetStore);
     http = TestBed.inject(HttpTestingController);
     const opening = store.open('p-1');
@@ -54,7 +54,7 @@ describe('SetStore, mode Playlists', () => {
     name: 'Perjantaitanssit 12.9.2025',
     snapshotId: 'e1',
     editable: true,
-    holdsOtherEntries: false,
+    holdsOtherEntries: false, itemsKnown: true,
     otherEntries: [],
     items: [item(7, 'Ember Path'), item(8, 'Copper Wire'), item(9, 'Basalt Choir'), item(10, 'Iron Lattice')],
   });
@@ -64,6 +64,24 @@ describe('SetStore, mode Playlists', () => {
     http.expectOne({ method: 'GET', url: '/api/playlists/p-3' }).flush(earlierSet());
     await opening;
   }
+
+  it('counts the matches of the active mode, once they are there; Search has none', async () => {
+    expect(store.matchCount()).toBeNull();
+    const selecting = store.select(1);
+    expect(store.matchCount()).toBeNull();
+    http.expectOne('/api/playlists/p-1/items/1/suggestions').flush(suggestions([suggestion('Track P', '8A', 110, 2026)]));
+    await selecting;
+    expect(store.matchCount()).toBe(1);
+
+    const switching = store.setMode('playlists');
+    expect(store.matchCount()).toBeNull();
+    http.expectOne('/api/playlists/p-1/items/1/playlists').flush([afterglow, earlier]);
+    await switching;
+    expect(store.matchCount()).toBe(2);
+
+    await store.setMode('search');
+    expect(store.matchCount()).toBeNull();
+  });
 
   it('starts in mode Suggestions', () => {
     expect(store.mode()).toBe('suggestions');

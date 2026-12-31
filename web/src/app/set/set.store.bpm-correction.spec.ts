@@ -3,17 +3,16 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { PlayerStore } from '../player/player.store';
 import { SetStore } from './set.store';
-import { item, playlist, suggestion, suggestions } from './set.testing';
+import { NO_RECENT, item, playlist, suggestion, suggestions } from './set.testing';
 
 describe('SetStore, BPM correction', () => {
   let store: SetStore;
   let http: HttpTestingController;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [SetStore, provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [SetStore, provideHttpClient(), provideHttpClientTesting(), NO_RECENT] });
     store = TestBed.inject(SetStore);
     http = TestBed.inject(HttpTestingController);
-    localStorage.clear();
   });
 
   afterEach(() => {

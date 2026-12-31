@@ -9,7 +9,7 @@ use App\Library\Domain\TrackReference;
 
 /**
  * One entry of a playlist: a track at a position. An entity with its own id, because a playlist can hold the same
- * track twice and the position shifts on insert and remove (architecture, one-way door 6).
+ * track twice and the position shifts with every change (architecture, one-way door 6).
  */
 final class PlaylistItem
 {

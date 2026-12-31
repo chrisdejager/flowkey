@@ -1,5 +1,5 @@
 import { OtherEntry } from '../api/types';
-import { otherEntryText, playlistRows } from './playlist-rows';
+import { otherEntryText, playlistRows, rowKeys } from './playlist-rows';
 import { item } from './set.testing';
 
 describe('playlistRows', () => {
@@ -72,5 +72,34 @@ describe('otherEntryText', () => {
       detail: '',
       reason: 'Spotify no longer has this track: Flowkey cannot play or change it.',
     });
+  });
+});
+
+describe('rowKeys', () => {
+  const [a, b, c] = [item(0, 'A'), item(1, 'B'), item(2, 'C')];
+  const [first, second, third] = [{}, {}, {}];
+
+  it('gives every row of a new list a key of its own, a track that is in there twice too', () => {
+    expect(new Set(rowKeys([a, b, a], undefined, [])).size).toBe(3);
+  });
+
+  it('a track keeps its key wherever it is now; a new one gets a new key', () => {
+    const [atC, atA, atB] = rowKeys([c, a, b], [a, b], [first, second]);
+
+    expect(atA).toBe(first);
+    expect(atB).toBe(second);
+    expect([first, second]).not.toContain(atC);
+  });
+
+  it('of a track that is in there twice, the first keeps the first key and the second the second', () => {
+    const keys = rowKeys([b, a, a], [a, b, a], [first, second, third]);
+
+    expect(keys[0]).toBe(second);
+    expect(keys[1]).toBe(first);
+    expect(keys[2]).toBe(third);
+  });
+
+  it('does not take the same reference in another source for the same track', () => {
+    expect(rowKeys([{ ...a, source: 'spotify' }], [a], [first])[0]).not.toBe(first);
   });
 });

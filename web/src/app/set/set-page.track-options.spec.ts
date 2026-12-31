@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { SetPageComponent } from './set-page.component';
-import { item, playlist, suggestion, suggestions } from './set.testing';
+import { NO_RECENT, item, playlist, suggestion, suggestions } from './set.testing';
 
 /**
  * The more-options menu (⋯) of a track row on the set page, with the BPM correction in it, and the marker of a
@@ -19,7 +19,7 @@ describe('SetPageComponent, track options', () => {
   const doubledCopper = item(5, 'Copper Wire', '8A', 112.12, [], 2);
 
   beforeEach(async () => {
-    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), NO_RECENT] });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(SetPageComponent);
     fixture.componentRef.setInput('playlistId', 'p-1');
@@ -33,7 +33,7 @@ describe('SetPageComponent, track options', () => {
 
   const root = (): HTMLElement => fixture.nativeElement as HTMLElement;
   const words = (element: Element | null | undefined): string => (element?.textContent ?? '').replace(/\s+/g, ' ').trim();
-  const sourceRows = (): HTMLLIElement[] => Array.from(root().querySelectorAll<HTMLLIElement>('app-source-playlist li.item'));
+  const sourceRows = (): HTMLElement[] => Array.from(root().querySelectorAll<HTMLElement>('app-source-playlist .item'));
   const more = (row: Element | undefined): HTMLButtonElement | null => row?.querySelector<HTMLButtonElement>('app-track-options button[aria-haspopup=menu]') ?? null;
   const menu = (): HTMLElement | null => root().querySelector<HTMLElement>('[role=menu]');
   const items = (): HTMLButtonElement[] => Array.from(root().querySelectorAll<HTMLButtonElement>('[role=menu] [role=menuitem]'));
@@ -97,12 +97,13 @@ describe('SetPageComponent, track options', () => {
     expect(menu()).toBeNull();
   });
 
-  it('keeps ⋯ out of sight until the row is hovered, so the list stays clean', async () => {
+  it('keeps ⋯ out of sight until the row is hovered, so the list stays clean, but in reach of the Tab key', async () => {
     await open();
 
     const hosts = Array.from(root().querySelectorAll('app-track-options'));
     expect(hosts.length).toBeGreaterThan(0);
-    expect(hosts.map((host) => getComputedStyle(host).visibility)).toEqual(hosts.map(() => 'hidden'));
+    expect(hosts.map((host) => getComputedStyle(host).opacity)).toEqual(hosts.map(() => '0'));
+    expect(hosts.map((host) => getComputedStyle(host).visibility)).toEqual(hosts.map(() => 'visible'));
   });
 
   it('opens a menu with the BPM items, the first one focused, and keeps ⋯ in sight while it is open', async () => {
@@ -114,7 +115,7 @@ describe('SetPageComponent, track options', () => {
     expect(items().map(words)).toEqual(['BPM ×2', 'BPM ½']);
     expect(document.activeElement).toBe(items()[0]);
     expect(more(sourceRows()[2])?.getAttribute('aria-expanded')).toBe('true');
-    expect(getComputedStyle(menu()!.closest('app-track-options')!).visibility).toBe('visible');
+    expect(getComputedStyle(menu()!.closest('app-track-options')!).opacity).toBe('1');
   });
 
   it('closes on a second click on ⋯, the focus on ⋯', async () => {
@@ -310,10 +311,9 @@ describe('SetPageComponent, track options', () => {
   it('marks a corrected BPM among the suggestions and offers the menu there, and the matches follow a correction', async () => {
     await open();
     await selectCopper();
-    const matches = (): HTMLTableRowElement[] => Array.from(root().querySelectorAll<HTMLTableRowElement>('app-suggestions tbody tr'));
+    const matches = (): HTMLLIElement[] => Array.from(root().querySelectorAll<HTMLLIElement>('app-suggestions li'));
 
     expect(matches().map(marker)).toEqual([null, 'corrected ½ from 224']);
-    expect(Array.from(root().querySelectorAll('app-suggestions th'), words)).toEqual(['Play', 'Track', 'Key', 'BPM', 'Found', 'Released', 'More options']);
     await openMenu(matches()[1]);
     expect(items().map(words)).toEqual(['Reset BPM (224)']);
     await openMenu(matches()[1]);
@@ -352,7 +352,7 @@ describe('SetPageComponent, track options', () => {
     const rows = (): HTMLTableRowElement[] => Array.from(root().querySelectorAll<HTMLTableRowElement>('app-playlists-mode tbody tr'));
 
     expect(rows().map((row) => more(row) !== null)).toEqual([true, true]);
-    expect(Array.from(root().querySelectorAll('app-playlists-mode th'), words)).toEqual(['Play', '#', 'Track', 'Key', 'BPM', 'Found', 'Labels', 'More options']);
+    expect(Array.from(root().querySelectorAll('app-playlists-mode th'), words)).toEqual(['Play', '#', 'Track', 'Key', 'BPM', 'Found', 'More options']);
 
     await choose(rows()[1], 'BPM ×2');
     await corrected('rec-Tide Pool', 2);

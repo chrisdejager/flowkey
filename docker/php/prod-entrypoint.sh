@@ -1,6 +1,6 @@
 #!/bin/sh
 # Start of the prod image (compose.deploy.yml): migrate the database and, on the fake source (FLOWKEY_SOURCE=fake,
-# previews and the local preview), seed it with the made-up library the first time and read that for Test DJ, so the
+# previews and the local prod build), seed it with the made-up library the first time and read that for Test DJ, so the
 # demo login lands in a library that is ready (its state lives in a volume, so her inserts and removes survive a
 # redeploy), on any other source purge the fake data, then run the command. Every later read of her library is the
 # worker's. Idempotent: a redeploy runs only new migrations.

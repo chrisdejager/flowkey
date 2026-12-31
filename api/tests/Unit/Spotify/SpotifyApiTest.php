@@ -613,6 +613,40 @@ final class SpotifyApiTest extends TestCase
         self::assertSame('UNKNOWN', $log->getRecords()[0]->context['reason'] ?? null);
     }
 
+    /** @return iterable<string, array{\Closure(SpotifyApi): mixed}> */
+    public static function putsThatCouldReplaceAPlaylist(): iterable
+    {
+        $move = ['range_start' => 0, 'insert_before' => 2, 'range_length' => 1];
+        yield 'uris' => [static fn (SpotifyApi $api): mixed => $api->send('PUT', 'playlists/p1/items', ['uris' => ['spotify:track:t1']])];
+        yield 'no uris at all' => [static fn (SpotifyApi $api): mixed => $api->send('PUT', 'playlists/p1/items', [])];
+        yield 'a move with uris' => [static fn (SpotifyApi $api): mixed => $api->send('PUT', 'playlists/p1/items', $move + ['uris' => []])];
+        yield 'over the whole url' => [static fn (SpotifyApi $api): mixed => $api->send('PUT', SpotifyApi::BASE.'playlists/p1/items', ['uris' => []])];
+        yield 'with the path of the player in it' => [static fn (SpotifyApi $api): mixed => $api->send('PUT', 'playlists/me/player/items', ['uris' => []])];
+        yield 'as a player command' => [static function (SpotifyApi $api): void { $api->put('playlists/p1/items', [], ['uris' => []]); }];
+        yield 'uris in the query' => [static function (SpotifyApi $api) use ($move): void { $api->put('playlists/p1/items', ['uris' => 'spotify:track:t1'], $move); }];
+    }
+
+    /** @param \Closure(SpotifyApi): mixed $call */
+    #[Test]
+    #[DataProvider('putsThatCouldReplaceAPlaylist')]
+    public function never_sends_a_put_that_could_replace_a_whole_playlist(\Closure $call): void
+    {
+        $calls = 0;
+        $api = SpotifyTesting::api(static function () use (&$calls): MockResponse {
+            ++$calls;
+
+            return SpotifyTesting::json(['snapshot_id' => 's2']);
+        });
+
+        try {
+            $call($api);
+            self::fail('sent');
+        } catch (\LogicException $bug) {
+            self::assertSame('A PUT to a playlist only moves one entry: anything else could replace every track in it.', $bug->getMessage());
+        }
+        self::assertSame(0, $calls);
+    }
+
     #[Test]
     public function a_success_just_below_the_refusals_is_read(): void
     {

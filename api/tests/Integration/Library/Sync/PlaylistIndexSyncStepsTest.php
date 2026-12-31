@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Library\Sync;
 
+use App\Library\Application\Port\CreatedPlaylist;
 use App\Library\Application\Port\MusicSource;
 use App\Library\Application\Port\SourceItems;
 use App\Library\Application\Port\SourcePlaylistPage;
 use App\Library\Application\Sync\AudioFeatureFill;
 use App\Library\Application\Sync\PlaylistIndexSync;
 use App\Library\Application\Sync\RecordingResolver;
+use App\Library\Domain\Playlist\PlaylistName;
 use App\Library\Domain\PlaylistReference as Reference;
 use App\Library\Domain\Position;
 use App\Library\Domain\SnapshotId;
@@ -18,6 +20,7 @@ use App\Library\Domain\TrackReference;
 use App\Library\Infrastructure\Dbal\DbalAudioFeatureStore;
 use App\Library\Infrastructure\Dbal\DbalFoundOnStore;
 use App\Library\Infrastructure\Dbal\DbalOtherEntryStore;
+use App\Library\Infrastructure\Dbal\DbalPlaylistLock;
 use App\Library\Infrastructure\Dbal\DbalLibraryOrderStore;
 use App\Library\Infrastructure\Dbal\DbalLikedSongStore;
 use App\Library\Infrastructure\Dbal\DbalRecordingStore;
@@ -313,12 +316,22 @@ final class PlaylistIndexSyncStepsTest extends DatabaseTestCase
                 return $this->inner->snapshotOf($playlist);
             }
 
+            public function create(PlaylistName $name): CreatedPlaylist
+            {
+                throw new \LogicException('Not in this test.');
+            }
+
             public function insert(Reference $playlist, Position $at, TrackReference $track): SnapshotId
             {
                 throw new \LogicException('Not in this test.');
             }
 
             public function remove(Reference $playlist, Position $at, TrackReference $track, SnapshotId $expected): SnapshotId
+            {
+                throw new \LogicException('Not in this test.');
+            }
+
+            public function move(Reference $playlist, Position $from, Position $to): SnapshotId
             {
                 throw new \LogicException('Not in this test.');
             }
@@ -352,6 +365,7 @@ final class PlaylistIndexSyncStepsTest extends DatabaseTestCase
             new Logger('sync', [$this->syncLog]),
             $this->clock,
             $this->sleeper,
+            new DbalPlaylistLock($connection),
         );
     }
 
