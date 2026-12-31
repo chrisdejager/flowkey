@@ -9,8 +9,8 @@ Mode: autopilot since 2026-12-31, all six slices, one after another on one branc
 (Chris). Runs in parallel with phase 3 (`../phase-3-key-bpm/`).
 
 ## Resume here
-Slices 1 to 5 are done; next: slice 6, then the wrap-up and the pull request. Per slice: build, commit, independent review, fixes, one full run of `make quality INFECTION_BASE=<the commit
-before the slice>` and `make e2e`, then check it off here with its log in `slices/`.
+All six slices are done. What is left is for Chris: the checks after the deploy and the questions for the DJ, both below.
+Known gaps are in the slice logs.
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
@@ -20,7 +20,7 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - [x] 3. Search her library — [log](slices/03-search.md)
 - [x] 4. Create a playlist — [log](slices/04-create-playlist.md)
 - [x] 5. Move a track — [log](slices/05-move.md)
-- [ ] 6. Narrow screens and collapsing
+- [x] 6. Narrow screens and collapsing — [log](slices/06-narrow-screens.md)
 
 ## Decisions
 - 2026-12-30 (Chris): in scope are a more colourful look, columns that scroll on their own (a long playlist never pushes
@@ -49,3 +49,5 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
   playlist's name. It was so before; since slice 3 the same holds for what she types in the library search.
 - After the deploy: Chris moves two tracks quickly one after the other in a test playlist on their own account and looks
   whether Spotify and Flowkey show the same order.
+- After the deploy: Chris tries it on a real phone and tablet (Safari's bars, the keyboard over a search field, dragging).
+- Open, not blocking: the first bundle is 507 kB, just over the 500 kB warning (the limit that fails is 1 MB).
