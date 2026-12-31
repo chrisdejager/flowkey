@@ -5,7 +5,7 @@ export interface PlaylistSummary {
   readonly id: string;
   readonly name: string;
   readonly trackCount: number;
-  /** She owns it or collaborates on it and it holds only tracks, so Flowkey may insert and remove. */
+  /** She owns it or collaborates on it and it holds only tracks, so Flowkey may change it. */
   readonly editable: boolean;
 }
 
@@ -20,13 +20,15 @@ export interface PlaylistDetail {
   readonly id: string;
   readonly name: string;
   readonly snapshotId: string;
-  /** Flowkey may insert and remove (as in PlaylistSummary). */
+  /** Flowkey may insert, remove and move its tracks (as in PlaylistSummary). */
   readonly editable: boolean;
   /**
    * She could change it, but it holds a local file, an episode or a track Spotify removed, so Flowkey does not: the
    * reason it is not editable. False for a followed playlist, which is read-only anyway.
    */
   readonly holdsOtherEntries: boolean;
+  /** False when Spotify keeps the tracks of a playlist she follows closed: then there are no items, but it need not be empty. */
+  readonly itemsKnown: boolean;
   readonly items: readonly PlaylistItem[];
   /** Its entries that are no track (a local file, an episode, a track Spotify removed), shown greyed between the items. */
   readonly otherEntries: readonly OtherEntry[];
@@ -34,7 +36,7 @@ export interface PlaylistDetail {
 
 /**
  * An entry of a playlist that is no track: a local file, an episode, or a track Spotify removed (unavailable). Flowkey
- * cannot play, insert, remove or label it, so it shows as a greyed, inert row at its own position.
+ * cannot play, insert, remove, move or label it, so it shows as a greyed, inert row at its own position.
  */
 export interface OtherEntry {
   /** Where it is in Spotify, 0-based (the row number she sees there, minus one). */
@@ -112,6 +114,20 @@ export interface Suggestion {
   readonly labels: readonly string[];
 }
 
+/** A track that a search in her library found: as a suggestion, but its key and BPM can be unknown. */
+export interface FoundTrack extends Omit<Suggestion, 'key' | 'bpm'> {
+  readonly key: string | null;
+  readonly bpm: number | null;
+  /** The source playlist holds this recording already, under any of its references. */
+  readonly inPlaylist: boolean;
+}
+
+/** GET /api/playlists/{id}/library-tracks: the first 50 tracks of her library that `q` finds, newest found first, and how many it finds in all. */
+export interface FoundTracks {
+  readonly tracks: readonly FoundTrack[];
+  readonly total: number;
+}
+
 /** One line of GET /api/playlists/{id}/items/{position}/playlists: another playlist that holds the selected track. */
 export interface PlaylistOfTrack {
   readonly id: string;
@@ -123,7 +139,7 @@ export interface PlaylistOfTrack {
   readonly trackCount: number;
 }
 
-/** What is needed to insert a track and to show the insert slots: a suggestion or an item of an opened playlist. */
+/** What is needed to insert a track and to show the insert slots: a suggestion, an item of an opened playlist or a found track. */
 export type Candidate = Pick<Suggestion, 'title' | 'source' | 'reference'>;
 
 /** A track of her library as a list shows it (an item of a playlist or a suggestion): what a row's play button plays. */
@@ -258,6 +274,12 @@ export interface InsertTrack {
 /** POST /api/commands/remove-track: remove the one item at a position; the track must be the one the page shows there. */
 export type RemoveTrack = InsertTrack;
 
+/** POST /api/commands/move-track: the one item at `from` goes so that it ends at `to`; the track must be the one the page shows at `from`. */
+export interface MoveTrack extends Omit<InsertTrack, 'position'> {
+  readonly from: number;
+  readonly to: number;
+}
+
 /** One label of GET /api/labels, in the order she made them, with the playlists that feed it (by name). */
 export interface Label {
   readonly id: string;
@@ -267,6 +289,12 @@ export interface Label {
 
 export interface LabelPlaylist {
   readonly id: string;
+  readonly name: string;
+}
+
+/** POST /api/commands/create-playlist: an empty playlist in the source. The client makes the id, so a retry is a no-op. */
+export interface CreatePlaylist {
+  readonly playlistId: string;
   readonly name: string;
 }
 
@@ -295,7 +323,7 @@ export interface RefreshSourcePlaylist {
   readonly playlistId: string;
 }
 
-/** GET /api/index: the header's index status. */
+/** GET /api/index: the sidebar's index status. */
 export interface IndexStatus {
   readonly tracks: number;
   readonly withKeyAndBpm: number;

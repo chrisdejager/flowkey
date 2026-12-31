@@ -62,8 +62,8 @@ flowchart LR
   use it, and php's `flowkey:library:read`; set it in the shared `.env`, so both get the same value (previews too: on
   fakes it only matters with `flowkey:read-budget:fill`). How to read the real quota from the log:
   `docs/debugging.md`, *The daily budget*.
-- **The source link** (AGPL-3.0, section 13: whoever uses Flowkey over the network is offered its source): the footer
-  of every screen links "Source code" to `<FLOWKEY_SOURCE_URL>/tree/<FLOWKEY_COMMIT>` (`GET /api/about`, no login).
+- **The source link** (AGPL-3.0, section 13: whoever uses Flowkey over the network is offered its source): every
+  screen links "Source code" (in the sidebar, and under the login screen) to `<FLOWKEY_SOURCE_URL>/tree/<FLOWKEY_COMMIT>` (`GET /api/about`, no login).
   `compose.deploy.yml` gives php and the worker `FLOWKEY_COMMIT: ${DEPLOY_SHA:-local}`, so every deploy links exactly
   the commit it runs (a release tag works the same); `local` (the local prod build, the dev stack) links the repository
   itself. `FLOWKEY_SOURCE_URL` defaults to `https://github.com/chrisdejager/flowkey`; a fork that runs its own changes
@@ -95,7 +95,7 @@ flowchart LR
   lands in a library that is ready (a failed read logs one line and php starts anyway: the demo login then reads it); on any other source `flowkey:fake-data:purge`, every start: it removes whatever
   the fake source left (users who only logged in on fakes with all their rows, the fake references, recordings no
   source knows any more), so the fixtures never mix with her library; a no-op once it is gone. Every later read is
-  the worker's ("Refresh"). So her inserts and removes survive a redeploy; removing the preview resets them.
+  the worker's ("Refresh"). So her inserts, removes and moves survive a redeploy; removing the preview resets them.
 - **Before a deploy of `main`**, compose-deploy dumps the database with the `dump` service in `compose.deploy.yml`
   (`pg_dump -Fc`) to
   `/var/apps/deploy-backups/flowkey--main/`; a failed dump stops the deploy. Her labels are real work, so this is the
@@ -197,7 +197,7 @@ EOF
 chmod 600 /var/apps/deploy-config/flowkey/flowkey--demo.env
 ```
 
-`FLOWKEY_DEMO=true` does two things. The banner above the header says "**Demo** — a made-up library. Everything you
+`FLOWKEY_DEMO=true` does two things. The banner at the top says "**Demo** — a made-up library. Everything you
 change goes back every night." (`GET /api/me` answers `demo: true`; the previews keep their test-data banner). And the
 schedule `demo` in the worker sends `ResetDemo` every night at 04:00 Finnish time (Europe/Helsinki, through summer
 time), which runs the **reset** (`flowkey:demo:reset`, also by hand: `docs/debugging.md`, *The demo's reset*): every
@@ -245,7 +245,7 @@ off, as `environment:` overrides `env_file`. At 1000 ms the read of about 165 ca
 4. **Deploy `main`.** The first start purges the fake test data (above); the login leads to Spotify, and his first
    login queues the read of his library for the worker (`compose-deploy logs flowkey main | grep library_read`).
 
-   Since slices 4 and 5 of phase 2, insert and remove change her Spotify playlists and the player bar controls her
+   Insert, remove and move change her Spotify playlists, and the player bar controls her
    Spotify app (Spotify's player commands need Premium).
 
 **Rotating the token key** (it leaked, or once a year): add a new id with a new key to `TOKEN_ENCRYPTION_KEYS`, keep the
@@ -291,7 +291,7 @@ has passed):
 
 The tag must be on a commit that has `release.yml` (GitHub runs the tagged commit's workflows), so on a commit after
 plan F8–F9. A tag on a pull request's head commit works too, if its images exist (the label `preview`), but
-a release is meant to come from `main`. The app shows no version of its own: the footer's "Source code" links the commit
+a release is meant to come from `main`. The app shows no version of its own: "Source code" links the commit
 it runs (or the release tag, when `DEPLOY_SHA` is one).
 
 ## A clean history for the public repository
@@ -410,7 +410,7 @@ Docker (Compose v2), a hostname for it and a reverse proxy that does HTTPS.
    chmod 600 .env
    ```
 
-   `DEPLOY_SHA` picks the images and is the commit the footer's "Source code" links (`FLOWKEY_COMMIT`); `DEPLOY_CONFIG`
+   `DEPLOY_SHA` picks the images and is the commit "Source code" links (`FLOWKEY_COMMIT`); `DEPLOY_CONFIG`
    and `DEPLOY_NAME` point the instance file below at `./flowkey.env`; nginx listens on `127.0.0.1:8090`
    (`FLOWKEY_PROD_PORT`), on the server only. **`compose.override.yml`**: in `compose.deploy.yml` only the worker
    has a restart policy; with this, nginx, php and the database come back after a reboot or a crash too:
@@ -458,5 +458,4 @@ Docker (Compose v2), a hostname for it and a reverse proxy that does HTTPS.
 
 **Changes of your own** (AGPL-3.0, section 13): whoever uses your Flowkey over the network must be offered the source
 of what runs. Push your changes to a repository of yours, build the images from it (step 1, with a tag or commit of
-yours as `DEPLOY_SHA`), and add `FLOWKEY_SOURCE_URL=https://github.com/<you>/<your fork>` to `.env`: the footer's
-"Source code" then opens `<your repository>/tree/<DEPLOY_SHA>`.
+yours as `DEPLOY_SHA`), and add `FLOWKEY_SOURCE_URL=https://github.com/<you>/<your fork>` to `.env`: "Source code" then opens `<your repository>/tree/<DEPLOY_SHA>`.

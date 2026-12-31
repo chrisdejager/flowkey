@@ -1,111 +1,128 @@
-import { DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, untracked, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRouteSnapshot, NavigationEnd, Router, RouterLink, RouterOutlet } from '@angular/router';
+import { ActivatedRouteSnapshot, NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { SourceFooterComponent } from './about/source-footer.component';
-import { waitingText } from './api/source-busy';
 import { IndexStore } from './index/index.store';
 import { PlayerBarComponent } from './player/player-bar.component';
+import { IgnoreHeldEnterDirective } from './ignore-held-enter.directive';
+import { Screen } from './screen';
 import { SessionStore } from './session/session.store';
+import { MissedPlaylist, MissedPlaylistComponent } from './sidebar/missed-playlist.component';
+import { SidebarState } from './sidebar/sidebar-state';
+import { SidebarComponent } from './sidebar/sidebar.component';
 
+/** How long after it opened a click beside the sidebar is no wish to close it. */
+const SETTLE_MS = 350;
+
+/**
+ * The shell of every screen: the test-data banner, the sidebar beside the screen, the player bar. It is as high as the
+ * window and never scrolls itself: a screen scrolls in `main`, the set screen in its own two columns. On a narrow screen
+ * the sidebar is closed; the menu button on top of every screen opens it over the page, which is inert behind it. The
+ * focus goes into the sidebar and back to that button; Escape and a click beside it close it too. A bare screen (login: app.routes.ts) has only itself and the footer.
+ */
 @Component({
-  imports: [DecimalPipe, RouterLink, RouterOutlet, PlayerBarComponent, SourceFooterComponent],
+  imports: [IgnoreHeldEnterDirective, RouterOutlet, MissedPlaylistComponent, PlayerBarComponent, SidebarComponent, SourceFooterComponent],
   selector: 'app-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '(click)': 'beside($event)', '(document:keydown.escape)': 'escape($event)' },
   template: `
-    @if (!screen().bare) {
+    @let at = screen();
+    @let behind = covered() ? '' : null;
+    @if (at && !at.bare) {
       @if (session.me()?.demo) {
-        <p class="test-data" role="note"><strong>Demo</strong> — a made-up library. Everything you change goes back every night.</p>
+        <p class="test-data" role="note" [attr.inert]="behind"><strong>Demo</strong> — a made-up library. Everything you change goes back every night.</p>
       } @else if (session.me()?.testData) {
-        <p class="test-data" role="note"><strong>Test data</strong> — this is a sample library. flowkey.chrisdejager.nl runs on your Spotify.</p>
+        <p class="test-data" role="note" [attr.inert]="behind"><strong>Test data</strong> — this is a sample library. flowkey.chrisdejager.nl runs on your Spotify.</p>
       }
-      <header>
-        <a class="brand" routerLink="/">Flowkey</a>
-        <div class="actions">
-          @if (index.error(); as failure) {
-            @if (failure.kind === 'read') {
-              <span class="alert" role="alert">Reading your library did not work.</span>
-            } @else {
-              <span class="alert" role="alert">
-                Could not refresh the index.
-                @if (failure.requestId; as requestId) {
-                  Request id: {{ requestId }}
-                }
-              </span>
-            }
-          }
-          @if (index.status(); as status) {
-            <span class="muted mono sub index">Index: {{ status.withKeyAndBpm | number }} of {{ status.tracks | number }} tracks with key/BPM</span>
-          }
-          <a class="btn" routerLink="/labels" [queryParams]="labelsFrom() === null ? null : { from: labelsFrom() }">Labels</a>
-          @if (index.refreshing()) {
-            @let total = index.read()?.playlistsTotal ?? null;
-            @if (waiting(); as waiting) {
-              <span class="muted sub reading" aria-live="polite">{{ waiting }}</span>
-              @if (total !== null) {
-                <progress [max]="total || 1" [value]="total === 0 ? 1 : index.read()?.playlistsDone" aria-label="Playlists read"></progress>
-              }
-            } @else if (total !== null) {
-              <span class="muted sub reading" aria-live="polite">Reading {{ index.read()?.playlistsDone | number }} of {{ total | number }} playlists</span>
-              <progress [max]="total || 1" [value]="total === 0 ? 1 : index.read()?.playlistsDone" aria-label="Playlists read"></progress>
-            } @else if (listing(); as read) {
-              <span class="muted sub reading" aria-live="polite">Listing your playlists: {{ read.playlistsListed | number }}</span>
-            } @else {
-              <span class="muted sub reading" aria-live="polite">Reading your library…</span>
-            }
-          }
-          <button type="button" class="btn" [disabled]="index.refreshing()" (click)="index.refresh()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg> {{ index.error()?.kind === 'read' ? 'Try again' : 'Refresh' }}</button>
-          @if (session.me(); as me) {
-            <span class="muted sub account">Signed in as {{ me.name }}</span>
-            <button type="button" class="btn ghost" (click)="logOut()">Log out</button>
-          }
-        </div>
-      </header>
     }
-    <main><router-outlet /></main>
-    @if (!screen().bare) {
-      <app-player-bar [pinned]="openSet() !== null" />
+    <div class="body">
+      @if (at && !at.bare) {
+        <a class="skip btn" href="#content" [attr.inert]="behind" (click)="skip($event, content)">Skip to content</a>
+      }
+      @if (at && !at.bare) {
+        <app-sidebar [labelsFrom]="labelsFrom()" />
+      }
+      <main #content id="content" tabindex="-1" [attr.inert]="behind">
+        @if (at && !at.bare && window.narrow()) {
+          <button #menu type="button" class="menu btn ghost icon" appIgnoreHeldEnter [attr.aria-label]="menuLabel()" [title]="menuLabel()" (click)="sidebar.open()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>@if (index.error()) {<span class="mark"></span>}</button>
+        }
+        <router-outlet />
+      </main>
+      @if (at && !at.bare && window.narrow()) {
+        <div class="beside" [class.on]="covered()" (mousedown)="$event.preventDefault()"></div>
+      }
+    </div>
+    @if (at && !at.bare) {
+      @if (missed.failure() && !sidebar.whole()) {
+        <app-missed-playlist [attr.inert]="behind" (dismissed)="content.focus()" />
+      }
+      <app-player-bar [attr.inert]="behind" [pinned]="at.playlistId !== null" />
+    } @else if (at) {
+      <app-source-footer />
     }
-    <app-source-footer />
   `,
   styles: `
-    :host { display: flex; flex-direction: column; min-height: 100vh; }
+    :host { display: flex; flex-direction: column; height: 100dvh; padding-top: var(--safe-top); }
     .test-data { padding: var(--space-2) var(--gutter); background: var(--surface-raised); border-bottom: 1px solid var(--border); color: var(--text-muted); font-size: var(--text-md); text-align: center; }
     .test-data strong { color: var(--text); font-weight: 600; }
-    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-4); padding: var(--space-4) var(--gutter); border-bottom: 1px solid var(--border); }
-    .actions { display: flex; align-items: center; gap: var(--space-4); flex-wrap: wrap; }
-    progress { width: 96px; height: 6px; accent-color: var(--accent); }
-    .brand { font-size: var(--text-lg); font-weight: 600; color: var(--text); text-decoration: none; }
-    main { flex: 1; padding: var(--space-5) var(--gutter); }
+    .body { position: relative; flex: 1; min-height: 0; display: flex; }
+    .skip { position: absolute; top: var(--space-2); left: var(--space-3); z-index: 3; }
+    .skip:not(:focus) { clip-path: inset(50%); pointer-events: none; }
+    main:focus-visible { outline-offset: -2px; }
+    /* No space below: a list runs on to the player bar. */
+    main { position: relative; flex: 1; min-width: 0; padding: var(--space-4) var(--gutter) 0; overflow-y: auto; }
+    app-source-footer { align-self: center; padding: var(--space-3) var(--gutter); }
+    app-missed-playlist { padding: var(--space-1) max(var(--gutter), var(--safe-right)) var(--space-1) max(var(--gutter), var(--safe-left)); background: var(--surface-raised); border-top: 1px solid var(--border); }
+    @media (max-width: 999.98px) { main { padding: var(--space-2) max(var(--gutter), var(--safe-right)) 0 max(var(--gutter), var(--safe-left)); } }
+    /* In the corner of the screen it is on, which keeps --menu-room free there. */
+    .menu { position: absolute; top: var(--space-2); left: max(var(--gutter), var(--safe-left)); z-index: 1; }
+    .mark { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: var(--radius-pill); background: var(--danger); }
+    /* It stays a moment after it closed, out of sight: the second tap of a double-tap ends on it, not on the page. */
+    .beside { position: fixed; inset: 0; z-index: 4; background: var(--dim); opacity: 0; visibility: hidden; transition: opacity 0.2s, visibility 0s 0.5s; }
+    .beside.on { opacity: 1; visibility: visible; transition-delay: 0s; }
+    @media (max-width: 559.98px) { .test-data { padding-block: var(--space-1); font-size: var(--text-sm); } }
   `,
 })
 export class App {
   protected readonly index = inject(IndexStore);
+  protected readonly sidebar = inject(SidebarState);
+  protected readonly missed = inject(MissedPlaylist);
+  protected readonly window = inject(Screen);
+  private readonly injector = inject(Injector);
+  private readonly aside = viewChild(SidebarComponent);
+  private readonly menu = viewChild<ElementRef<HTMLButtonElement>>('menu');
   protected readonly session = inject(SessionStore);
   private readonly router = inject(Router);
-  /** What the active route says about the screen, after every navigation; bare until the first (the guard may still ask who she is). */
+  /** What the active route says about the screen, after every navigation; null until the first (the guard may still ask who she is). */
   protected readonly screen = toSignal(
     this.router.events.pipe(
       filter((event) => event instanceof NavigationEnd),
       map(() => screenOf(this.router.routerState.snapshot.root)),
     ),
-    { initialValue: { playlistId: null, from: null, bare: true } },
+    { initialValue: null },
   );
-  /** The read she follows while it runs (it lists her playlists until its total is known); null while queued. */
-  protected readonly listing = computed(() => {
-    const read = this.index.read();
-    return read?.state === 'running' ? read : null;
-  });
-  /** While Spotify asks the read she follows to wait: until when, in place of how far it is. */
-  protected readonly waiting = computed(() => waitingText(this.index.read()));
-  /** The playlist whose set screen is open, null on any other screen: pins the player bar. */
-  protected readonly openSet = computed(() => this.screen().playlistId);
   /** The playlist Labels leads back to: the open set screen, or the one the labels screen was opened from (?from=). */
-  protected readonly labelsFrom = computed(() => this.screen().playlistId ?? this.screen().from);
+  protected readonly labelsFrom = computed(() => this.screen()?.playlistId ?? this.screen()?.from ?? null);
+
+  /** When it opened over the page, or closed. */
+  private changedAt = 0;
+  /** The sidebar is open over the page. */
+  protected readonly covered = computed(() => this.sidebar.over() && this.screen()?.bare === false);
+  protected readonly menuLabel = computed(() => `Open the sidebar${this.index.error() === null ? '' : ': there is a message about your library'}`);
 
   constructor() {
-    // The header's index status and her latest read once she is known: before that every API call but /api/me and
+    // The focus goes in and comes back; not when the sidebar is beside the page again, on a screen that got wide.
+    let covered = false;
+    effect(() => {
+      const now = this.covered();
+      if (now !== covered && untracked(this.window.narrow)) {
+        afterNextRender(() => (now ? this.aside() : this.menu()?.nativeElement)?.focus(), { injector: this.injector });
+      }
+      covered = now;
+      this.changedAt = performance.now();
+    });
+    // The sidebar's index status and her latest read once she is known: before that every API call but /api/me and
     // /api/about answers 401. Her first read after her first login is followed from here, while she works.
     effect(() => {
       if (this.session.me() !== null) {
@@ -114,14 +131,29 @@ export class App {
     });
   }
 
-  protected async logOut(): Promise<void> {
-    await this.session.logout();
-    await this.router.navigateByUrl('/login');
+  /** A click beside the sidebar over the page closes it. Not the second tap of a double-tap on the button that opened it, while it slides in. */
+  protected beside(event: Event): void {
+    if ((event.target as Element).classList.contains('beside') && performance.now() - this.changedAt > SETTLE_MS) {
+      this.sidebar.close();
+    }
+  }
+
+  /** Escape closes the sidebar over the page, unless it was for something in it: its dialog, or a search it cleared. */
+  protected escape(event: Event): void {
+    if (this.covered() && !event.defaultPrevented && (event.target as Element).closest('dialog') === null) {
+      this.sidebar.close();
+    }
+  }
+
+  /** Past the sidebar's links with the keyboard. Not by the address: with <base href="/">, #content is another page. */
+  protected skip(event: Event, content: HTMLElement): void {
+    event.preventDefault();
+    content.focus();
   }
 }
 
 /**
- * The :playlistId of the deepest active route (only the set screen has one), its ?from= (only the labels screen reads
+ * The :playlistId of the deepest active route (only the set screen has one, and there the player bar is always shown), its ?from= (only the labels screen reads
  * it), and whether it is a bare screen (login: app.routes.ts).
  */
 function screenOf(root: ActivatedRouteSnapshot): { readonly playlistId: string | null; readonly from: string | null; readonly bare: boolean } {

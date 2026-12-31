@@ -40,3 +40,23 @@ export function otherEntryText(entry: OtherEntry): OtherEntryText {
     reason: kind.reason,
   };
 }
+
+/** What a row is, whatever its position and whatever is known about its track: a list that changes moves the row and does not fill another one. */
+export type RowKey = object;
+
+/**
+ * The keys of the rows for these items: a track keeps the key it had in the list before, if there was one. Of a track that is in there
+ * twice, the first one keeps the first one's key, and so on. Pure.
+ */
+export function rowKeys(items: readonly Track[], before: readonly Track[] | undefined, keys: readonly RowKey[]): readonly RowKey[] {
+  const left = new Map<string, RowKey[]>();
+  before?.forEach((item, position) => left.set(trackOf(item), [...(left.get(trackOf(item)) ?? []), keys[position]]));
+  return items.map((item) => left.get(trackOf(item))?.shift() ?? {});
+}
+
+type Track = Pick<PlaylistItem, 'source' | 'reference'>;
+
+/** What says which track it is, in one string. */
+export function trackOf(track: Track): string {
+  return `${track.source}\n${track.reference}`;
+}

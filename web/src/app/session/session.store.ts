@@ -3,7 +3,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { FlowkeyApi } from '../api/flowkey-api';
 import { Me } from '../api/types';
 
-/** Who is logged in (GET /api/me), for the guard, the header and the banner. */
+/** Who is logged in (GET /api/me), for the guard, the sidebar and the banner. */
 @Injectable({ providedIn: 'root' })
 export class SessionStore {
   private readonly api = inject(FlowkeyApi);

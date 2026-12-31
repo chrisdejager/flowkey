@@ -4,7 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { PlaylistDetail, PlaylistOfTrack } from '../api/types';
 import { SetPageComponent } from './set-page.component';
-import { item, playlist, suggestions } from './set.testing';
+import { NO_RECENT, item, playlist, slotsReady, suggestions, words } from './set.testing';
 
 /** The set page in mode Playlists: the list of a track, a playlist opened around it, and taking over a sequence. */
 describe('SetPageComponent, mode Playlists', () => {
@@ -15,7 +15,7 @@ describe('SetPageComponent, mode Playlists', () => {
   const earlier: PlaylistOfTrack = { id: 'p-3', name: 'Perjantaitanssit 12.9.2025', position: 8, sourcePosition: 8, trackCount: 12 };
 
   beforeEach(async () => {
-    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), NO_RECENT] });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(SetPageComponent);
     fixture.componentRef.setInput('playlistId', 'p-1');
@@ -32,20 +32,6 @@ describe('SetPageComponent, mode Playlists', () => {
   });
 
   const root = (): HTMLElement => fixture.nativeElement as HTMLElement;
-  const words = (element: Element | null): string => {
-    if (element === null) {
-      return '';
-    }
-    // The more-options menu (⋯) is out of sight until a row is hovered (set-page.track-options.spec.ts), so it is not read here.
-    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, (node) =>
-      node.parentElement?.closest('app-track-options') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
-    );
-    const parts: string[] = [];
-    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-      parts.push(node.textContent ?? '');
-    }
-    return parts.join(' ').replace(/\s+/g, ' ').trim();
-  };
   const text = (selector: string): string => words(root().querySelector(selector));
   const all = (selector: string): string[] => Array.from(root().querySelectorAll(selector), words);
   const click = async (element: Element | null | undefined): Promise<void> => {
@@ -79,7 +65,7 @@ describe('SetPageComponent, mode Playlists', () => {
     name: 'Perjantaitanssit 12.9.2025',
     snapshotId: 'e1',
     editable: true,
-    holdsOtherEntries: false,
+    holdsOtherEntries: false, itemsKnown: true,
     otherEntries: [],
     items: [
       ...Array.from({ length: 7 }, (_, at) => item(at, `Opener ${at}`)),
@@ -98,7 +84,7 @@ describe('SetPageComponent, mode Playlists', () => {
   }
 
   it('has a tab for each mode, Suggestions current at first', () => {
-    expect(all('nav.modes button')).toEqual(['Suggestions', 'Playlists']);
+    expect(all('nav.modes button')).toEqual(['Suggestions', 'Playlists', 'Search']);
     expect(tab('Suggestions')?.getAttribute('aria-current')).toBe('page');
     expect(tab('Playlists')?.getAttribute('aria-current')).toBeNull();
   });
@@ -169,12 +155,12 @@ describe('SetPageComponent, mode Playlists', () => {
 
     expect(playlistRows()[1]?.getAttribute('aria-expanded')).toBe('true');
     expect(text('app-playlists-mode .plrow[aria-expanded=true]')).toBe('▾ Perjantaitanssit 12.9.2025 #9 of 12');
-    expect(all('app-playlists-mode thead th')).toEqual(['Play', '#', 'Track', 'Key', 'BPM', 'Found', 'Labels', 'More options']);
+    expect(all('app-playlists-mode thead th')).toEqual(['Play', '#', 'Track', 'Key', 'BPM', 'Found', 'More options']);
     expect(all('app-playlists-mode tbody tr')).toEqual([
       '7 Opener 6 Nordvik Collective 8A 112 2023',
       '8 Ochre Morning Nordvik Collective · already in source playlist 4A 92 –',
       '9 Copper Wire Nordvik Collective · selected 8A 112 2023',
-      '10 Basalt Choir Nordvik Collective 8A 111 2023 Flowing',
+      '10 Basalt Choir Nordvik Collective Flowing 8A 111 2023',
       '11 Iron Lattice Nordvik Collective 9A 117 2023',
     ]);
     expect(Array.from(root().querySelectorAll('app-playlists-mode tbody tr'), (tr) => tr.classList.contains('selected'))).toEqual([false, false, true, false, false]);
@@ -218,7 +204,7 @@ describe('SetPageComponent, mode Playlists', () => {
       '9 Ochre Morning Nordvik Collective · already in source playlist 4A 92 –',
       '10 Copper Wire Nordvik Collective · selected 8A 112 2023',
       '11 Unavailable track Spotify no longer has this track: Flowkey cannot play or change it.',
-      '12 Basalt Choir Nordvik Collective 8A 111 2023 Flowing',
+      '12 Basalt Choir Nordvik Collective Flowing 8A 111 2023',
       '13 Iron Lattice Nordvik Collective 9A 117 2023',
     ]);
     const greyed = root().querySelector('app-playlists-mode tr.other');
@@ -321,6 +307,7 @@ describe('SetPageComponent, mode Playlists', () => {
     await opened();
     await click(trackButtons()[2]); // Basalt Choir
 
+    await slotsReady(root());
     await click(slots()[1]); // below Copper Wire
     const post = http.expectOne({ method: 'POST', url: '/api/commands/insert-track' });
     expect(post.request.body).toEqual({ playlistId: 'p-1', snapshotId: 's1', position: 6, source: 'fake', reference: 'ref-Basalt Choir' });
@@ -334,13 +321,13 @@ describe('SetPageComponent, mode Playlists', () => {
     http.expectOne('/api/playlists/p-1/items/6/playlists').flush([afterglow, { ...earlier, position: 9 }]);
     await settle();
 
-    expect(text('app-selected-track')).toBe('Selected · #7 Basalt Choir Nordvik Collective Key 8A BPM 111');
+    expect(text('app-selected-track')).toBe('Basalt Choir #7 · Nordvik Collective Key 8A BPM 111');
     expect(slots()).toEqual([]);
     expect(playlistRows().map((row) => row.getAttribute('aria-expanded'))).toEqual(['false', 'true']);
     expect(all('app-playlists-mode tbody tr')).toEqual([
       '8 Ochre Morning Nordvik Collective · already in source playlist 4A 92 –',
       '9 Copper Wire Nordvik Collective · already in source playlist 8A 112 2023',
-      '10 Basalt Choir Nordvik Collective · selected 8A 111 2023 Flowing',
+      '10 Basalt Choir Nordvik Collective · selected Flowing 8A 111 2023',
       '11 Iron Lattice Nordvik Collective 9A 117 2023',
       '12 Closer Nordvik Collective 8A 112 2023',
     ]);

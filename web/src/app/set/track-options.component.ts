@@ -17,8 +17,8 @@ interface MenuPlace {
 /**
  * The more-options menu at the end of a track row (Chris, 2026-12-10: the BPM correction among the extra options). A ⋯
  * button opens a small menu: "BPM ×2" and "BPM ½", or "Reset BPM (56)" once she corrected it. A track without a BPM has
- * no items, so no ⋯ at all. Out of sight (keeping its place) until the row is hovered or has keyboard focus, and while
- * the menu is open; the row's component reveals it. The menu is fixed to the viewport, so no scrolling card clips it.
+ * no items, so no ⋯ at all. Out of sight (keeping its place, and its turn for the Tab key) until the row is hovered or has keyboard focus, and while
+ * the menu is open; always in sight on a touch screen; the row's component reveals it. The menu is fixed to the viewport, so no scrolling card clips it.
  * Escape, a click outside, Tab, scrolling or resizing closes it; Escape, a choice and ⋯ again give the focus back to ⋯.
  */
 @Component({
@@ -44,18 +44,20 @@ interface MenuPlace {
     }
   `,
   styles: `
-    :host { display: inline-flex; visibility: hidden; }
-    :host(.open) { visibility: visible; }
+    /* Out of sight, not out of reach: Tab still comes here, and the row shows it then. Without a mouse it always shows. */
+    :host { display: inline-flex; opacity: 0; }
+    :host(.open) { opacity: 1; }
+    @media (hover: none) { :host { opacity: 1; } }
     .btn.icon { font-size: 18px; line-height: 1; }
     .menu {
       position: fixed; z-index: 20; display: flex; flex-direction: column; min-width: 168px; padding: var(--space-1);
-      background: var(--surface-raised); border: 1px solid var(--border-control); border-radius: var(--radius-control); box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
+      background: var(--surface-raised); border: 1px solid var(--border-control); border-radius: var(--radius-control); box-shadow: var(--shadow);
     }
     [role='menuitem'] {
       min-height: var(--touch); padding: 0 var(--space-3); font: inherit; font-size: var(--text-md); text-align: left; color: var(--text);
       background: none; border: 0; border-radius: var(--radius-control); cursor: pointer;
     }
-    [role='menuitem']:hover:not(:disabled), [role='menuitem']:focus-visible { background: var(--surface-hover); outline: none; }
+    [role='menuitem']:hover:not(:disabled), [role='menuitem']:focus-visible { background: var(--accent-bg); outline-offset: -2px; }
     [role='menuitem']:disabled { opacity: 0.6; cursor: wait; }
   `,
 })

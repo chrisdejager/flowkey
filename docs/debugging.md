@@ -37,9 +37,10 @@ sequenceDiagram
   access line with `request_id=`.
 - Every command through the `CommandBus` logs one line, `command handled` or `command failed`, with `command`,
   `payload`, `outcome`, `duration_ms` (and `exception` when it failed) — `CommandLoggingMiddleware`. With the payload
-  a command can be replayed.
+  a command can be replayed. A property marked `#[NotLogged]` shows as `(not logged)`: the name of a playlist she makes
+  (`CreatePlaylist`), as names of her playlists stay out of the logs; make one up to replay it.
 - The fake adapters log every call at info (`fake_source.playlists` per page with `offset`, `count` and `total`, `fake_source.items`, `fake_source.liked_songs`,
-  `fake_source.insert` and `fake_source.remove` with position, track and new snapshot, `fake_source.refused` with the reason,
+  `fake_source.create` with the new playlist's id and snapshot, never its name, `fake_source.insert` and `fake_source.remove` with position, track and new snapshot, `fake_source.refused` with the reason,
   `fake_source.busy` when a test made it answer as a rate-limited Spotify;
   `fake_player.play` with source, reference, position and the playlist it plays in (`null` on its own), `fake_player.pause`, `fake_player.seek`, `fake_player.resume`, `fake_player.play_on` with the device,
   `fake_player.volume` with the percent, `fake_player.refused` with the command when there is no active device, with
@@ -81,7 +82,7 @@ sequenceDiagram
   `offset`, `count`, `total` as Spotify says it, `ms`), and keeps the listing in `sync_run_playlist` until it ends:
   `select count(*), max(n) from sync_run_playlist where sync_run_id = '<read>'` shows how far the listing got, and
   `listing_offset` where the next page starts (also after a wait: the listing goes on there). While it lists,
-  `playlists_total` is null and the header says "Listing your playlists: N" (`playlists_listed`); once the last page
+  `playlists_total` is null and the sidebar says "Listing your playlists: N" (`playlists_listed`); once the last page
   is in, `playlists_total` is that count and the steps read the kept listing from `playlists_done` on. A finished read
   (done, failed, taken over) has no rows there any more. A playlist she adds or deletes in Spotify while the listing is
   under way shifts Spotify's offsets, so that read may list one playlist twice or miss one; the next read sees it. A failed one says `source_busy` (Spotify
@@ -112,7 +113,7 @@ sequenceDiagram
   (`select state, resumes_at, wait_reason, updated_at from sync_run order by queued_at desc limit 1`), and its next step waits in
   `messenger_messages` until then (`select queue_name, available_at, delivered_at from messenger_messages`: one row,
   `available_at` = `resumes_at`, not delivered). `GET /api/sync` gives `state: waiting`, `resumesAt` and `waitReason`, and the
-  header says "Spotify asks Flowkey to wait; reading goes on at HH:MM." (`budget`: see *The daily budget*, below) At `available_at` the worker takes the step, the run
+  sidebar says "Spotify asks Flowkey to wait; reading goes on at HH:MM." (`budget`: see *The daily budget*, below) At `available_at` the worker takes the step, the run
   goes back to `running` and reads on where it stopped. A step handed out again before that moment (its worker died
   after the pause, before the step was acknowledged) logs `library_read.early_step` (info, `resumes_at`) and does
   nothing: the delayed step is on its way. "Refresh" or a login meanwhile queue nothing new. A waiting read
@@ -123,7 +124,7 @@ sequenceDiagram
   `docker compose exec php bin/console flowkey:fake-source:busy 120` (the local prod build:
   `docker compose -p flowkey-prod-local exec php …`; on the server, a preview instance through compose-deploy) makes the
   fake source answer every call as busy for two minutes, in php and the worker alike (`fake_source.busy` with `until`;
-  her insert, remove, play and a playlist's refresh then show "Spotify is limiting Flowkey right now; try again after
+  her insert, remove, move, play and a playlist's refresh then show "Spotify is limiting Flowkey right now; try again after
   HH:MM."). Then "Refresh": the read's first call meets it and the read waits until then; `… busy 0` ends the busy mode
   early (the waiting read still goes on at its moment), and `make fixtures` resets it too. Up to 60 s a read waits
   inside the step instead, as above.
@@ -144,7 +145,7 @@ sequenceDiagram
   leaves it: with yesterday's read at a call a second, room would come back a call a second, and the read would wake
   for each. A read waits for its budget in the queue, never inside the step. A list it started (a playlist's items,
   Liked songs) finishes past the ceiling: only its first page is checked. The run is `waiting` with
-  `wait_reason = 'budget'`, `GET /api/sync` gives `waitReason: budget` and the header says "Daily Spotify budget used;
+  `wait_reason = 'budget'`, `GET /api/sync` gives `waitReason: budget` and the sidebar says "Daily Spotify budget used;
   reading goes on at HH:MM." (the date too when not today). The window in the database (`make psql`, or on the server
   through the instance's db container): `select count(*), min(called_at), max(called_at) from source_call where
   called_at > now() - interval '24 hours'`; the calls per hour: `select date_trunc('hour', called_at), count(*) from
@@ -168,7 +169,7 @@ sequenceDiagram
   waits for nothing. The value is the worker's environment (`compose.yaml`, `compose.deploy.yml`):
   `docker compose exec worker printenv SPOTIFY_CALL_INTERVAL_MS`. The fake source paces a read's calls the same way
   with `FAKE_SOURCE_CALL_INTERVAL_MS` on the worker (0; `make e2e` starts its prod build with 1000, so the first login
-  watches the picker fill while the read runs; to try it on the local prod build:
+  watches the sidebar fill while the read runs; to try it on the local prod build:
   `FAKE_SOURCE_CALL_INTERVAL_MS=1000 docker compose -f compose.deploy.yml up -d worker`).
 - **Spotify blocks Flowkey.** Spotify's rate limit is per app, not per user: a `429` blocks every user, and the worker
   and php alike, until the moment its `Retry-After` names, rounded up to a whole second (a `429` that names no wait, or
@@ -207,7 +208,8 @@ sequenceDiagram
   `request refused`, with the error code and exception class.
 - Dev logs at `info` and leaves out the noisy channels `event`, `doctrine`, `messenger` and `deprecation`
   (`api/config/packages/monolog.yaml`). To see every SQL query, set `level: debug` and remove `"!doctrine"` there.
-- Tests log warnings and up to `api/var/log/test.log` only, so the test output stays clean.
+- Tests log warnings and up to `api/var/log/test.log` only, so the test output stays clean. For a test about the log itself,
+  the handler `recorded` (`monolog.handler.recorded`, a `TestHandler`) has the lines of every channel, from the level the test sets on it.
 
 ## Step through the code: Xdebug
 
@@ -237,21 +239,23 @@ normal requests and test runs pay nothing.
 - The fake source's whole state is `api/var/fake-source/state.json`, readable JSON: look at it, or edit it and run
   `docker compose exec php bin/console flowkey:library:read <user id>` to see what the sync does with a change in the
   source.
-  An insert or remove changes it under an exclusive `flock` on `state.json.lock` next to it.
+  An insert, remove or move changes it under an exclusive `flock` on `state.json.lock` next to it.
 - Play the DJ who changes a playlist in Spotify: `docker compose exec php bin/console flowkey:fake-source:remove-item
   <playlist id in the fake source> <position from 1>` removes one item and tells the app nothing; return to the browser
   tab (or click the list's Refresh) and the playlist follows. `docker compose logs php | grep -E
   "refresh-source|RefreshSourcePlaylist|fake_source|playlist_reloaded"`: every refresh logs `fake_source.items` (the
   items are compared too, as Spotify's snapshot id can be a minute old); one that reloads logs
-  `index.playlist_reloaded` with `snapshot_changed` and `items_changed`. An insert or remove into a playlist changed
-  meanwhile logs the same reload and `command failed` with `PlaylistChanged`. An other entry in the fake source is an
+  `index.playlist_reloaded` with `snapshot_changed` and `items_changed`. An insert, remove or move in a playlist changed
+  meanwhile logs the same reload and `command failed` with `PlaylistChanged`, a second after the first look; when the second look is fine
+  (Spotify was late with her last change) it logs `index.source_was_late` and goes on. An other entry in the fake source is an
   item with `"other": "local_file"`, `"episode"` or `"unavailable"` in `state.json` (`track` holds its name, `by` its
   artists or show): the playlist is then read-only in the app.
 - The index is plain PostgreSQL: `make psql` (dev database `flowkey`; the tests use `flowkey_test`, rebuilt by
   `make db-test-reset`).
   Why a track gets no suggestions: its key/BPM status is in `audio_features` (`not_found`, or a null `bpm`), found on in
   `found_on`, the recording behind a Spotify id in `source_reference`. A suggestion's SQL pre-filter is
-  `DbalSuggestionCandidates`; the keys and BPM window it gets are in the response (`keys`, `bpm`).
+  `DbalSuggestionCandidates`; the keys and BPM window it gets are in the response (`keys`, `bpm`). Mode Search finds it
+  whatever its key and BPM (`DbalLibrarySearchQuery`), when it is in her Liked songs or a playlist of hers at all.
 - Against real Spotify locally (a problem seen on `main` is reproduced on fakes first): register
   `http://127.0.0.1:4300/api/auth/callback` in the Spotify app's dashboard (`docs/deploy.md`, *Spotify*), then put
   `FLOWKEY_SOURCE=spotify`, `SPOTIFY_CLIENT_ID=<the Client ID>` and
