@@ -12,7 +12,7 @@ import { TrackOptionsComponent } from './track-options.component';
  * and the playlist's length. A click opens one around the track: 2 tracks before and after, or all with "Show all".
  * A click on a track of an opened playlist makes it the candidate; its play button plays it, as part of that playlist,
  * and makes it the candidate too. Rows are numbered as in Spotify; other entries show between the tracks as greyed rows
- * without buttons.
+ * without buttons. The playlists scroll under the line that says how many there are.
  */
 @Component({
   selector: 'app-playlists-mode',
@@ -121,6 +121,8 @@ import { TrackOptionsComponent } from './track-options.component';
   `,
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--space-3); }
+    :host > * { flex: none; }
+    section.card { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
     .note { font-size: var(--text-md); margin: 0; }
     .pad { padding: var(--space-4) 18px; margin: 0; }
     .plrow { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; width: 100%; min-height: 48px; padding: 14px 18px; border: 0; border-bottom: 1px solid var(--border-row); background: none; color: inherit; font: inherit; font-size: var(--text-base); text-align: left; cursor: pointer; }

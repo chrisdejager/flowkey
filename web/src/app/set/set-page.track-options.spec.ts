@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { SetPageComponent } from './set-page.component';
-import { item, playlist, suggestion, suggestions } from './set.testing';
+import { NO_RECENT, item, playlist, suggestion, suggestions } from './set.testing';
 
 /**
  * The more-options menu (⋯) of a track row on the set page, with the BPM correction in it, and the marker of a
@@ -19,7 +19,7 @@ describe('SetPageComponent, track options', () => {
   const doubledCopper = item(5, 'Copper Wire', '8A', 112.12, [], 2);
 
   beforeEach(async () => {
-    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), NO_RECENT] });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(SetPageComponent);
     fixture.componentRef.setInput('playlistId', 'p-1');

@@ -18,7 +18,7 @@ use Symfony\Component\Routing\Attribute\Route;
  * Her playlists to open as source playlist or to link to a label (name, track count, editable), a page at a time:
  * `{ items, total }`, in her library's order. `q` searches the name (case-insensitive), `offset` (default 0) and `limit`
  * (1–100, default 20) choose the page. `ids` (a comma-separated list of at most 20 playlist ids) asks for those instead,
- * in that order: the picker's recently opened ones. Anything else answers 400 invalid_query.
+ * in that order: the recently opened ones in the sidebar. Anything else answers 400 invalid_query.
  */
 #[Route('/api/playlists', name: 'list_playlists', methods: ['GET'])]
 final readonly class ListPlaylistsController

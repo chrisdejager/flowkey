@@ -4,7 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { PlaylistDetail, PlaylistOfTrack } from '../api/types';
 import { SetPageComponent } from './set-page.component';
-import { item, playlist, suggestions } from './set.testing';
+import { NO_RECENT, item, playlist, suggestions } from './set.testing';
 
 /** The set page in mode Playlists: the list of a track, a playlist opened around it, and taking over a sequence. */
 describe('SetPageComponent, mode Playlists', () => {
@@ -15,7 +15,7 @@ describe('SetPageComponent, mode Playlists', () => {
   const earlier: PlaylistOfTrack = { id: 'p-3', name: 'Perjantaitanssit 12.9.2025', position: 8, sourcePosition: 8, trackCount: 12 };
 
   beforeEach(async () => {
-    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), NO_RECENT] });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(SetPageComponent);
     fixture.componentRef.setInput('playlistId', 'p-1');

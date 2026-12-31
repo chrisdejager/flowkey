@@ -295,7 +295,7 @@ export interface RefreshSourcePlaylist {
   readonly playlistId: string;
 }
 
-/** GET /api/index: the header's index status. */
+/** GET /api/index: the sidebar's index status. */
 export interface IndexStatus {
   readonly tracks: number;
   readonly withKeyAndBpm: number;

@@ -4,7 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { PlayerStore } from '../player/player.store';
 import { SetPageComponent } from './set-page.component';
-import { item, playlist, suggestion, suggestions } from './set.testing';
+import { NO_RECENT, item, playlist, suggestion, suggestions } from './set.testing';
 
 /**
  * The play buttons of the three lists: each plays its own track from 0:00, a track of the source or an opened playlist
@@ -16,7 +16,7 @@ describe('SetPageComponent, play buttons', () => {
   let http: HttpTestingController;
 
   beforeEach(async () => {
-    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), NO_RECENT] });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(SetPageComponent);
     fixture.componentRef.setInput('playlistId', 'p-1');

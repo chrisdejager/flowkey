@@ -2,23 +2,23 @@ import { type Page, expect, test } from '@playwright/test';
 import { libraryRead, logIn } from './login';
 
 /*
- * Two critical flows of phase 1 in a real browser (03-program-design, test plan), and choosing the device of the
- * player sync follow-up, on the preview build with the fixture sample, each after logging in through the login screen
+ * Two critical flows of phase 1 in a real browser (03-program-design, test plan), choosing the device of the player sync
+ * follow-up, and opening another playlist from far down a long one (the UI refresh's success metric), on the preview build with the fixture sample, each after logging in through the login screen
  * (login.ts). Elements are found by role and accessible name only. The insert changes the fake source; make e2e resets
  * it to the fixtures before every run, and the play flows do not depend on the insert.
  */
 
 const SET = 'Perjantaitanssit 21.11.2026';
+/** 64 tracks (fixtures/exportify-sample/extra-playlists.json). */
+const LONG = 'All night 2026';
 
 async function openSet(page: Page): Promise<void> {
   test.setTimeout(90_000); // run on its own (--grep), the flow sees the first login and waits for its paced read
   await logIn(page);
   await libraryRead(page);
   await page.goto('/');
-  const search = page.getByRole('searchbox', { name: 'Search playlists' });
-  await expect(search).toBeFocused();
-  await search.fill('tanssit 21.11');
-  await page.getByRole('link', { name: SET }).click();
+  await page.getByRole('searchbox', { name: 'Search playlists' }).fill('tanssit 21.11');
+  await page.getByRole('list', { name: 'Playlists' }).getByRole('link', { name: SET }).click();
   await expect(page.getByRole('heading', { name: SET })).toBeVisible();
 }
 
@@ -106,3 +106,54 @@ test('play, then choose another device: the bar plays on there, without a volume
   await expect(bar.getByRole('button', { name: 'Pause' })).toBeEnabled();
   await expect(bar.getByRole('button', { name: 'Play on: Fake phone' })).toBeEnabled();
 });
+
+test('from track 40 of a long playlist one click opens a recent playlist, and the page has not scrolled', async ({ page }) => {
+  await openSet(page);
+  const search = page.getByRole('searchbox', { name: 'Search playlists' });
+  await search.fill('all night');
+  await page.getByRole('list', { name: 'Playlists' }).getByRole('link', { name: LONG }).click();
+  await expect(page.getByRole('heading', { name: LONG })).toBeVisible();
+  await search.press('Escape');
+  const source = page.getByRole('region', { name: 'Source playlist' });
+  const matches = page.getByRole('region', { name: 'Matches' });
+  const recent = page.getByRole('list', { name: 'Recent' });
+
+  // Far down: with the wheel over the playlist, as she does; a click would let Playwright scroll anything into view.
+  const track40 = source.getByRole('button', { name: /^40 / });
+  await expect(track40).not.toBeInViewport();
+  await source.hover();
+  await expect(async () => {
+    await page.mouse.wheel(0, 400);
+    await expect(track40).toBeInViewport({ ratio: 1, timeout: 250 });
+  }).toPass();
+  await track40.click();
+  const summary = matches.getByText(/\d+ matches/);
+  await expect(matches.getByRole('region', { name: 'Selected track' })).toContainText('#40');
+  await expect(summary).toBeInViewport();
+  await expect(matches.getByRole('button', { name: /^Play / }).first()).toBeInViewport();
+  expect(await scrolled(page)).toEqual([]);
+
+  // To the end of the playlist: the matches are still there.
+  await source.hover();
+  await page.mouse.wheel(0, 10_000);
+  await expect(source.getByRole('button', { name: /^64 / })).toBeInViewport();
+  await expect(summary).toBeInViewport();
+  expect(await scrolled(page)).toEqual([]);
+
+  // The other playlist is in view under Recent, the open one marked: one click.
+  const other = recent.getByRole('link', { name: SET });
+  await expect(recent.getByRole('link', { name: LONG })).toHaveAttribute('aria-current', 'page');
+  await expect(other).toBeInViewport({ ratio: 1 });
+  await other.click();
+  await expect(page.getByRole('heading', { name: SET })).toBeVisible();
+  expect(await scrolled(page)).toEqual([]);
+});
+
+/** The parts of the page around the columns that scrolled or could scroll: none, on the set screen. */
+function scrolled(page: Page): Promise<string[]> {
+  return page.evaluate(() =>
+    [document.documentElement, document.body, ...document.querySelectorAll('main')]
+      .filter((element) => element.scrollTop !== 0 || element.scrollHeight > element.clientHeight)
+      .map((element) => element.tagName),
+  );
+}

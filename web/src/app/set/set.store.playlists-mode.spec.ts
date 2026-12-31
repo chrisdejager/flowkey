@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { PlaylistDetail, PlaylistOfTrack } from '../api/types';
 import { SetStore } from './set.store';
-import { item, playlist, suggestions } from './set.testing';
+import { NO_RECENT, item, playlist, suggestions } from './set.testing';
 
 /** Mode Playlists in the store: the list of a track, the opened playlist, and taking over a sequence. */
 describe('SetStore, mode Playlists', () => {
@@ -14,7 +14,7 @@ describe('SetStore, mode Playlists', () => {
   const earlier: PlaylistOfTrack = { id: 'p-3', name: 'Perjantaitanssit 12.9.2025', position: 8, sourcePosition: 8, trackCount: 22 };
 
   beforeEach(async () => {
-    TestBed.configureTestingModule({ providers: [SetStore, provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [SetStore, provideHttpClient(), provideHttpClientTesting(), NO_RECENT] });
     store = TestBed.inject(SetStore);
     http = TestBed.inject(HttpTestingController);
     const opening = store.open('p-1');

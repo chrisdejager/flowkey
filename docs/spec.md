@@ -490,7 +490,7 @@ Scenario: Refresh button on the source playlist
 
 Scenario: Manual index refresh
   Given I added a track to "Flowing 2026" in Spotify, a label playlist of "Flowing"
-  When I click "Refresh" in the header
+  When I click "Refresh" in the sidebar
   Then the app shows the label "Flowing" for that track
 
 Scenario: Nightly sync
@@ -623,7 +623,7 @@ are fetched once per recording and stored permanently.
 
 | Sync | What | When | Direction |
 | --- | --- | --- | --- |
-| 1. Playlist index | All playlists, their tracks, key/BPM for new recordings | Nightly in the background, and via "Refresh" in the header | Spotify → app |
+| 1. Playlist index | All playlists, their tracks, key/BPM for new recordings | Nightly in the background, and via "Refresh" in the sidebar | Spotify → app |
 | 2. Source playlist | The open source playlist, when its snapshot id or its tracks in order changed | When focus returns, and via the refresh button on the list | Spotify → app |
 | 3. Playback | Play, pause, resume, seek | Only on an action in the app | App → Spotify |
 

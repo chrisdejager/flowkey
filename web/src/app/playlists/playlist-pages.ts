@@ -1,19 +1,27 @@
 import { Injectable, OnDestroy, computed, inject, signal } from '@angular/core';
-import { FlowkeyApi } from '../api/flowkey-api';
+import { FlowkeyApi, PLAYLIST_PAGE_SIZE } from '../api/flowkey-api';
 import { requestIdOf } from '../api/request-id';
-import { PlaylistPage, PlaylistSummary } from '../api/types';
+import { PlaylistSummary } from '../api/types';
 
 /** The least time between two loads of the first page while her library is read: the list must not jump under her. */
 export const REFILL_MS = 10_000;
 
+/** How far the reads of her library are that the sidebar follows: how many have ended, and the playlists the one on its way has read. */
+export interface ReadMark {
+  readonly ended: number;
+  readonly done: number;
+}
+const NO_READ: ReadMark = { ended: 0, done: 0 };
+
 /**
  * Her playlists a page at a time, as the server pages and searches them (GET /api/playlists): the first page for a
  * query, and "More" for the next. Only the answer to the latest request counts, so a slow answer to an older query
- * never replaces a newer one. Provided per screen (the picker, each label's link choice).
+ * never replaces a newer one. Provided per list (the sidebar's, each label's link choice).
  *
- * While her library is read, the picker hands a mark of how far the read is with the query (`show`): when it moved,
+ * While her library is read, the sidebar hands a mark of how far the read is with the query (`show`): when it moved,
  * the first page loads again, at most every REFILL_MS, but only while she does not search and has not loaded more
- * than the first page.
+ * than the first page. Once a read has ended every page she has loaded comes again: the sidebar never closes, so a
+ * playlist the read found would not show there otherwise.
  */
 @Injectable()
 export class PlaylistPages implements OnDestroy {
@@ -29,8 +37,8 @@ export class PlaylistPages implements OnDestroy {
   private pages = 0;
   /** The latest request while it is on its way: only its answer counts, and More waits for it. */
   private latest: object | null = null;
-  private mark: string | undefined;
-  private markAtLoad: string | undefined;
+  private mark = NO_READ;
+  private markAtLoad = NO_READ;
   private loadedAt = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private gone = false;
@@ -47,12 +55,12 @@ export class PlaylistPages implements OnDestroy {
   readonly failure = this.failureState.asReadonly();
 
   /** Shows the first page for the query (trimmed); for the same query again only the read's `mark` counts. */
-  show(query: string, mark?: string): void {
+  show(query: string, mark = NO_READ): void {
     this.mark = mark;
     const trimmed = query.trim();
     if (trimmed !== this.wanted) {
       this.wanted = trimmed;
-      void this.first(trimmed);
+      void this.first(trimmed, 1);
       return;
     }
     this.scheduleRefill();
@@ -66,10 +74,8 @@ export class PlaylistPages implements OnDestroy {
     clearTimeout(this.timer);
     this.loadingMoreState.set(true);
     // More shows only with a first page in, so the query is known.
-    await this.load(this.queryState()!, this.itemsState().length, (page) => {
-      // A playlist read meanwhile moves the others one place on: the next page can start with one shown already.
-      const shown = new Set(this.itemsState().map((playlist) => playlist.id));
-      this.itemsState.update((items) => [...items, ...page.items.filter((playlist) => !shown.has(playlist.id))]);
+    await this.load(this.queryState()!, [this.itemsState().length], (playlists) => {
+      this.itemsState.update((items) => distinct([...items, ...playlists]));
       this.pages++;
     });
   }
@@ -79,28 +85,30 @@ export class PlaylistPages implements OnDestroy {
     clearTimeout(this.timer);
   }
 
-  private async first(query: string): Promise<void> {
+  /** The query from its start: one page, or as many as she had loaded. */
+  private async first(query: string, pages: number): Promise<void> {
     clearTimeout(this.timer);
     this.markAtLoad = this.mark;
     this.loadedAt = Date.now();
     this.loadingMoreState.set(false);
-    await this.load(query, 0, (page) => {
-      this.itemsState.set(page.items);
+    const offsets = Array.from({ length: pages }, (_, page) => page * PLAYLIST_PAGE_SIZE);
+    await this.load(query, offsets, (playlists) => {
+      this.itemsState.set(distinct(playlists));
       this.queryState.set(query);
-      this.pages = 1;
+      this.pages = pages;
     });
   }
 
-  private async load(query: string, offset: number, apply: (page: PlaylistPage) => void): Promise<void> {
+  private async load(query: string, offsets: readonly number[], apply: (playlists: readonly PlaylistSummary[]) => void): Promise<void> {
     const request = {};
     this.latest = request;
     try {
-      const page = await this.api.playlists(query, offset);
+      const pages = await Promise.all(offsets.map((offset) => this.api.playlists(query, offset)));
       if (request !== this.latest) {
         return;
       }
-      apply(page);
-      this.totalState.set(page.total);
+      apply(pages.flatMap((page) => page.items));
+      this.totalState.set(pages[0].total);
       this.failureState.set(null);
     } catch (failure: unknown) {
       if (request !== this.latest) {
@@ -113,12 +121,21 @@ export class PlaylistPages implements OnDestroy {
     this.scheduleRefill();
   }
 
-  /** The first page again when the read moved since it loaded: no sooner than REFILL_MS after that load. */
+  /** The list again when a read moved or ended since it loaded: no sooner than REFILL_MS after that load. */
   private scheduleRefill(): void {
     clearTimeout(this.timer);
-    if (this.gone || this.mark === this.markAtLoad || this.wanted !== '' || this.pages > 1 || this.latest !== null) {
+    if (this.gone || this.wanted !== '' || this.latest !== null) {
       return;
     }
-    this.timer = setTimeout(() => void this.first(''), this.loadedAt + REFILL_MS - Date.now());
+    const ended = this.mark.ended !== this.markAtLoad.ended;
+    const moved = this.mark.done !== this.markAtLoad.done && this.pages <= 1;
+    if (ended || moved) {
+      this.timer = setTimeout(() => void this.first('', Math.max(this.pages, 1)), this.loadedAt + REFILL_MS - Date.now());
+    }
   }
+}
+
+/** A playlist read meanwhile moves the others one place on: a page can start with one the page before it ended with. */
+function distinct(playlists: readonly PlaylistSummary[]): readonly PlaylistSummary[] {
+  return [...new Map(playlists.map((playlist) => [playlist.id, playlist])).values()];
 }

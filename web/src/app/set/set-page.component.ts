@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, effect, inject, input, untracked } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { LabelPalette } from '../labels/label-palette';
 import { SelectedTrackComponent } from './selected-track.component';
 import { SetStore } from './set.store';
@@ -9,17 +9,17 @@ import { SuggestionsComponent } from './suggestions.component';
 
 /**
  * Route /set/:playlistId: the source playlist on the left, the selected track and the mode (Suggestions or Playlists) on
- * the right. `?select=<source>:<reference>` (the player bar's "from <playlist>") selects that track once the playlist is
+ * the right. The two columns scroll on their own, so the matches of a track far down a long playlist stay in view; on a
+ * narrow screen they stack and the page scrolls. `?select=<source>:<reference>` (the player bar's "from <playlist>") selects that track once the playlist is
  * there; it goes from the URL at once. On the playlist already open the page stays and only selects it.
  */
 @Component({
   selector: 'app-set-page',
-  imports: [RouterLink, SourcePlaylistComponent, SelectedTrackComponent, SuggestionsComponent, PlaylistsModeComponent],
+  imports: [SourcePlaylistComponent, SelectedTrackComponent, SuggestionsComponent, PlaylistsModeComponent],
   providers: [SetStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <nav class="back"><a class="btn ghost" routerLink="/">All playlists</a></nav>
-        @if (store.failure(); as failure) {
+    @if (store.failure(); as failure) {
       <p class="alert" role="alert">
         Could not open this playlist.
         @if (failure.requestId; as requestId) {
@@ -44,8 +44,8 @@ import { SuggestionsComponent } from './suggestions.component';
         </p>
       }
       <div class="columns">
-        <app-source-playlist class="left" />
-        <div class="right">
+        <section class="left" aria-label="Source playlist"><app-source-playlist /></section>
+        <section class="right" aria-label="Matches">
           <app-selected-track />
           <nav class="modes" aria-label="Mode">
             <button type="button" [class.on]="store.mode() === 'suggestions'" [attr.aria-current]="store.mode() === 'suggestions' ? 'page' : null"
@@ -58,24 +58,35 @@ import { SuggestionsComponent } from './suggestions.component';
           } @else {
             <app-playlists-mode />
           }
-        </div>
+        </section>
       </div>
     } @else {
       <p class="muted">Opening the playlist…</p>
     }
   `,
   styles: `
-    :host { display: block; }
-    .back { margin-bottom: var(--space-3); }
+    :host { display: flex; flex-direction: column; height: 100%; }
     h1 { font-size: 18px; font-weight: 600; margin: 0 0 var(--space-4); }
     .read-only { font-size: var(--text-md); font-weight: normal; }
     .correction { margin: 0 0 var(--space-4); }
-    .columns { display: flex; flex-wrap: wrap; gap: var(--space-5); align-items: flex-start; }
-    .left { flex: 1 1 420px; min-width: 0; }
-    .right { flex: 1.5 1 560px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-4); }
+    /* On a very low window the columns keep a height to work in, and scroll out of view in main. */
+    .columns { flex: 1; min-height: 320px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: var(--space-5); }
+    .left, .right { min-height: 0; display: flex; flex-direction: column; }
+    /* What is above the list of matches stays; on a low window the column scrolls, so the list keeps a height of its own. */
+    .right { position: relative; gap: var(--space-4); overflow-y: auto; }
+    .right > * { flex: none; }
+    app-source-playlist { flex: 0 1 auto; min-height: 0; }
+    .right > app-suggestions, .right > app-playlists-mode { flex: 1 0 0; min-height: 220px; }
     .modes { display: flex; gap: var(--space-1); border-bottom: 1px solid var(--border); }
     .modes button { padding: 10px var(--space-4); font: inherit; font-size: var(--text-base); color: var(--text-muted); background: none; border: 0; border-bottom: 2px solid transparent; cursor: pointer; }
     .modes .on { font-weight: 600; border-bottom: 2px solid var(--accent); }
+    @media (max-width: 1200px) { .columns { gap: var(--space-4); } }
+    @media (max-width: 999.98px) {
+      :host { height: auto; }
+      .columns { min-height: 0; grid-template-columns: minmax(0, 1fr); }
+      .right { overflow-y: visible; }
+      .right > app-suggestions, .right > app-playlists-mode { flex: none; min-height: 0; }
+    }
   `,
 })
 export class SetPageComponent implements OnInit {

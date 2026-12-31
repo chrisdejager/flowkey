@@ -1,6 +1,6 @@
-import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, input, model, output, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input, model, output } from '@angular/core';
 
-/** The search field of "Open a playlist" and of linking playlists to a label: Enter reports, Escape clears. */
+/** The search field of the sidebar and of linking playlists to a label: Enter reports, Escape clears. */
 @Component({
   selector: 'app-playlist-search',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -13,17 +13,9 @@ import { AfterViewInit, ChangeDetectionStrategy, Component, ElementRef, input, m
     input { width: 100%; box-sizing: border-box; min-height: var(--touch-large); }
   `,
 })
-export class PlaylistSearchComponent implements AfterViewInit {
+export class PlaylistSearchComponent {
   readonly query = model.required<string>();
   readonly label = input('Search playlists');
-  readonly autofocus = input(false);
   /** Enter was pressed. */
   readonly submitted = output();
-  private readonly field = viewChild.required<ElementRef<HTMLInputElement>>('field');
-
-  ngAfterViewInit(): void {
-    if (this.autofocus()) {
-      this.field().nativeElement.focus();
-    }
-  }
 }

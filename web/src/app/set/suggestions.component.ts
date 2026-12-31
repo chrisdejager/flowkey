@@ -13,7 +13,8 @@ import { TrackOptionsComponent } from './track-options.component';
  * Mode Suggestions: the matches of the selected track, with the multi-select label filter and the sort choice on top.
  * A click on a match makes it the candidate without playing it; its play button plays it and makes it the candidate too.
  * While none of her tracks has a key and BPM (`IndexStore.noKeyOrBpm`) nothing can match: for a selected track a notice
- * says so instead, and `SetStore` asks for no suggestions. Before a selection the column stays empty, as always.
+ * says so instead, and `SetStore` asks for no suggestions. Before a selection the column stays empty, as always. The
+ * matches scroll under the filters and the column headers.
  */
 @Component({
   selector: 'app-suggestions',
@@ -94,6 +95,11 @@ import { TrackOptionsComponent } from './track-options.component';
   `,
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--space-3); }
+    :host > * { flex: none; }
+    section.card { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
+    section.card > .pad { flex: none; }
+    .scroll { min-height: 0; overflow-y: auto; }
+    thead { position: sticky; top: 0; z-index: 1; background: var(--surface); }
     .controls { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); }
     .filters { display: flex; flex-wrap: wrap; gap: var(--space-2); }
     .filter { font: inherit; font-size: var(--text-md); min-height: 36px; padding: 0 14px; border-radius: var(--radius-pill); border: 1px solid var(--border-control); background: transparent; color: var(--text-muted); cursor: pointer; }

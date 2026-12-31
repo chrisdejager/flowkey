@@ -4,7 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { PlayerStore } from '../player/player.store';
 import { SetPageComponent } from './set-page.component';
-import { NOTHING_PLAYS, item, playlist } from './set.testing';
+import { NO_RECENT, NOTHING_PLAYS, item, playlist } from './set.testing';
 
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
 
@@ -14,7 +14,7 @@ describe('SetPageComponent, refresh', () => {
   let http: HttpTestingController;
 
   beforeEach(async () => {
-    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), NO_RECENT] });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(SetPageComponent);
     fixture.componentRef.setInput('playlistId', 'p-1');

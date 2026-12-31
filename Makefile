@@ -66,7 +66,7 @@ psql: ## psql on the dev database
 
 # Starts the fake source over (var/fake-source/state.json, and every user, index and read of the fake source) with the
 # made-up library (App\Library\Infrastructure\Fake\Sample), then reads it for Test DJ right away, in the foreground, so
-# "Log in" on the login screen lands in a library that is ready. "Refresh" in the header reads it again.
+# "Log in" on the login screen lands in a library that is ready. "Refresh" in the sidebar reads it again.
 fixtures: ## Start the fake source over: the made-up library, already read for Test DJ (her changes, labels and reads go)
 	docker compose exec php bin/console flowkey:fake-source:seed
 	docker compose exec php bin/console flowkey:fake-source:read-for-test-dj
@@ -229,7 +229,7 @@ preview: preview-images ## Build and start the preview build locally (keeps its 
 	@echo "Flowkey preview: http://localhost:$${FLOWKEY_PREVIEW_PORT:-8090}"
 
 # Every run starts from an empty preview (its volumes removed: no user, no index) and the fake source reset to the
-# fixtures, so the first flow logs in for the first time and watches the picker fill while the worker reads (paced
+# fixtures, so the first flow logs in for the first time and watches the sidebar fill while the worker reads (paced
 # at a call a second, FAKE_SOURCE_CALL_INTERVAL_MS), and the insert flow finds the fixture state. E2E_ARGS goes to
 # Playwright, e.g. make e2e E2E_ARGS='--grep insert'.
 e2e: preview-images ## End-to-end tests (Playwright, Chromium) against the local preview build, from an empty preview and the fixture state

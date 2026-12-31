@@ -81,7 +81,7 @@ sequenceDiagram
   `offset`, `count`, `total` as Spotify says it, `ms`), and keeps the listing in `sync_run_playlist` until it ends:
   `select count(*), max(n) from sync_run_playlist where sync_run_id = '<read>'` shows how far the listing got, and
   `listing_offset` where the next page starts (also after a wait: the listing goes on there). While it lists,
-  `playlists_total` is null and the header says "Listing your playlists: N" (`playlists_listed`); once the last page
+  `playlists_total` is null and the sidebar says "Listing your playlists: N" (`playlists_listed`); once the last page
   is in, `playlists_total` is that count and the steps read the kept listing from `playlists_done` on. A finished read
   (done, failed, taken over) has no rows there any more. A playlist she adds or deletes in Spotify while the listing is
   under way shifts Spotify's offsets, so that read may list one playlist twice or miss one; the next read sees it. A failed one says `source_busy` (Spotify
@@ -112,7 +112,7 @@ sequenceDiagram
   (`select state, resumes_at, wait_reason, updated_at from sync_run order by queued_at desc limit 1`), and its next step waits in
   `messenger_messages` until then (`select queue_name, available_at, delivered_at from messenger_messages`: one row,
   `available_at` = `resumes_at`, not delivered). `GET /api/sync` gives `state: waiting`, `resumesAt` and `waitReason`, and the
-  header says "Spotify asks Flowkey to wait; reading goes on at HH:MM." (`budget`: see *The daily budget*, below) At `available_at` the worker takes the step, the run
+  sidebar says "Spotify asks Flowkey to wait; reading goes on at HH:MM." (`budget`: see *The daily budget*, below) At `available_at` the worker takes the step, the run
   goes back to `running` and reads on where it stopped. A step handed out again before that moment (its worker died
   after the pause, before the step was acknowledged) logs `library_read.early_step` (info, `resumes_at`) and does
   nothing: the delayed step is on its way. "Refresh" or a login meanwhile queue nothing new. A waiting read
@@ -144,7 +144,7 @@ sequenceDiagram
   leaves it: with yesterday's read at a call a second, room would come back a call a second, and the read would wake
   for each. A read waits for its budget in the queue, never inside the step. A list it started (a playlist's items,
   Liked songs) finishes past the ceiling: only its first page is checked. The run is `waiting` with
-  `wait_reason = 'budget'`, `GET /api/sync` gives `waitReason: budget` and the header says "Daily Spotify budget used;
+  `wait_reason = 'budget'`, `GET /api/sync` gives `waitReason: budget` and the sidebar says "Daily Spotify budget used;
   reading goes on at HH:MM." (the date too when not today). The window in the database (`make psql`, or on the server
   through the instance's db container): `select count(*), min(called_at), max(called_at) from source_call where
   called_at > now() - interval '24 hours'`; the calls per hour: `select date_trunc('hour', called_at), count(*) from
@@ -168,7 +168,7 @@ sequenceDiagram
   waits for nothing. The value is the worker's environment (`compose.yaml`, `compose.deploy.yml`):
   `docker compose exec worker printenv SPOTIFY_CALL_INTERVAL_MS`. The fake source paces a read's calls the same way
   with `FAKE_SOURCE_CALL_INTERVAL_MS` on the worker (0; `make e2e` starts its preview with 1000, so the first login
-  watches the picker fill while the read runs; to try it on the local preview:
+  watches the sidebar fill while the read runs; to try it on the local preview:
   `FAKE_SOURCE_CALL_INTERVAL_MS=1000 docker compose -f compose.deploy.yml up -d worker`).
 - **Spotify blocks Flowkey.** Spotify's rate limit is per app, not per user: a `429` blocks every user, and the worker
   and php alike, until the moment its `Retry-After` names, rounded up to a whole second (a `429` that names no wait, or

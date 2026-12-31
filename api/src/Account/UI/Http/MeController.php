@@ -12,7 +12,7 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
 /**
  * What the web asks first: who is logged in (else 401 not_logged_in, JsonEntryPoint), whether this environment runs
- * on test data and whether it is the public demo (FLOWKEY_DEMO): which banner shows. Her first library read runs while she works: the header follows it (GET /api/sync).
+ * on test data and whether it is the public demo (FLOWKEY_DEMO): which banner shows. Her first library read runs while she works: the sidebar follows it (GET /api/sync).
  */
 #[Route('/api/me', name: 'me', methods: ['GET'])]
 final readonly class MeController

@@ -1,19 +1,22 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { EnvironmentInjector, createEnvironmentInjector } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { IndexStore } from '../index/index.store';
+import { RecentPlaylists } from '../playlists/recent-playlists';
 import { SetStore } from './set.store';
-import { item, playlist, suggestion, suggestions } from './set.testing';
+import { NO_RECENT, item, playlist, suggestion, suggestions } from './set.testing';
 
 describe('SetStore', () => {
   let store: SetStore;
   let http: HttpTestingController;
+  let remembered: import('vitest').MockInstance<RecentPlaylists['remember']>;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [SetStore, provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [SetStore, provideHttpClient(), provideHttpClientTesting(), NO_RECENT] });
     store = TestBed.inject(SetStore);
     http = TestBed.inject(HttpTestingController);
-    localStorage.clear();
+    remembered = vi.spyOn(TestBed.inject(RecentPlaylists), 'remember');
   });
 
   afterEach(() => {
@@ -50,13 +53,25 @@ describe('SetStore', () => {
 
     expect(store.failure()).toEqual({ requestId: 'r-1' });
     expect(store.playlist()).toBeNull();
-    expect(localStorage.getItem('flowkey.recent-playlists')).toBeNull();
+    expect(remembered).not.toHaveBeenCalled();
   });
 
-  it('remembers a playlist it opened, for "Recently opened" in the picker', async () => {
+  it('remembers a playlist it opened, for "Recent" in the sidebar', async () => {
     await opened();
 
-    expect(JSON.parse(localStorage.getItem('flowkey.recent-playlists') ?? '[]')).toEqual(['p-1']);
+    expect(remembered).toHaveBeenCalledExactlyOnceWith('p-1');
+  });
+
+  it('does not put a playlist first again that arrives after she went on to another one, but its track count is read', async () => {
+    const readAgain = vi.spyOn(TestBed.inject(RecentPlaylists), 'load');
+    const screen = createEnvironmentInjector([SetStore], TestBed.inject(EnvironmentInjector));
+    const opening = screen.get(SetStore).open('p-1');
+    screen.destroy();
+    http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Warm Field')]));
+    await opening;
+
+    expect(remembered).not.toHaveBeenCalled();
+    expect(readAgain).toHaveBeenCalledOnce();
   });
 
   it('opened with a track to select (the player bar\'s "from <playlist>"), it selects its first position once the playlist is there', async () => {

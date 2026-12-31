@@ -1,4 +1,9 @@
+import { Provider } from '@angular/core';
 import { BpmFactor, OtherEntry, PlayerSnapshot, PlaylistDetail, PlaylistItem, Suggestion, Suggestions } from '../api/types';
+import { RecentPlaylists } from '../playlists/recent-playlists';
+
+/** For the set screen's specs: the recent playlists (`RecentPlaylists`, with a spec of its own) ask the API nothing here. */
+export const NO_RECENT: Provider = { provide: RecentPlaylists, useValue: { remember: () => undefined, load: () => Promise.resolve() } };
 
 /** GET /api/player when Spotify plays nothing: the player bar's question when focus comes back. */
 export const NOTHING_PLAYS: PlayerSnapshot = { state: 'nothing', positionMs: 0, track: null, playlist: null, device: null };

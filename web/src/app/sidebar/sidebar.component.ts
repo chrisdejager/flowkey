@@ -1,0 +1,65 @@
+import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
+import { Router, RouterLink, RouterLinkActive } from '@angular/router';
+import { SourceFooterComponent } from '../about/source-footer.component';
+import { SessionStore } from '../session/session.store';
+import { LibraryStatusComponent } from './library-status.component';
+import { PlaylistNavComponent } from './playlist-nav.component';
+
+/**
+ * The sidebar, on every screen after login (App): her playlists, Labels, her library, who is signed in, and the links
+ * the licence and the key and BPM source ask for. Only the list of playlists scrolls, so the rest stays in reach.
+ */
+@Component({
+  selector: 'app-sidebar',
+  imports: [RouterLink, RouterLinkActive, LibraryStatusComponent, PlaylistNavComponent, SourceFooterComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <aside aria-label="Sidebar">
+      <p class="brand">Flowkey</p>
+      <app-playlist-nav />
+      <nav aria-label="Flowkey">
+        <a class="labels" routerLink="/labels" [queryParams]="labelsFrom() === null ? null : { from: labelsFrom() }"
+          routerLinkActive="on" ariaCurrentWhenActive="page">Labels</a>
+      </nav>
+      <div class="library">
+        <app-library-status />
+        @if (session.me(); as me) {
+          <div class="session">
+            <span class="account muted sub">Signed in as {{ me.name }}</span>
+            <button type="button" class="btn ghost" (click)="logOut()">Log out</button>
+          </div>
+        }
+        <app-source-footer />
+      </div>
+    </aside>
+  `,
+  styles: `
+    :host { display: block; min-height: 0; }
+    aside { height: 100%; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4) var(--space-3) var(--space-3); background: var(--surface); border-right: 1px solid var(--border); }
+    .brand { padding: 0 10px; font-size: var(--text-lg); font-weight: 600; }
+    app-playlist-nav { flex: 1 1 0; min-height: 0; }
+    .labels { display: flex; align-items: center; min-height: var(--touch); padding: 0 10px; border-radius: var(--radius-control); color: var(--text); text-decoration: none; font-weight: 500; }
+    .labels:hover { background: var(--surface-hover); }
+    .labels.on { background: var(--accent-bg); }
+    .library { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) 10px 0; border-top: 1px solid var(--border); }
+    .session { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+    .account { min-width: 0; overflow-wrap: anywhere; }
+    .session .btn { flex: none; margin-right: calc(-1 * var(--space-3)); }
+    /* A narrow screen stacks: the sidebar on top with a short list, and the page scrolls. */
+    @media (max-width: 999.98px) {
+      aside { height: auto; border-right: 0; border-bottom: 1px solid var(--border); }
+      app-playlist-nav { flex: none; }
+    }
+  `,
+})
+export class SidebarComponent {
+  protected readonly session = inject(SessionStore);
+  private readonly router = inject(Router);
+  /** The playlist the labels screen leads back to (App). */
+  readonly labelsFrom = input.required<string | null>();
+
+  protected async logOut(): Promise<void> {
+    await this.session.logout();
+    await this.router.navigateByUrl('/login');
+  }
+}

@@ -8,7 +8,7 @@ import { CommandFailure, LabelsStore } from './labels.store';
 /**
  * Route /labels: her labels with the playlists that feed them. A track has a label when it is in one of its
  * playlists, so a rhythm kept in one playlist per year is one label with several playlists (US2). Opened from a set
- * screen (?from=<playlistId>) it offers Back to that playlist instead of All playlists.
+ * screen (?from=<playlistId>) it offers Back to that playlist.
  */
 @Component({
   selector: 'app-labels-page',
@@ -16,13 +16,9 @@ import { CommandFailure, LabelsStore } from './labels.store';
   providers: [LabelsStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <nav class="back">
-      @if (from(); as playlistId) {
-        <a class="btn ghost" [routerLink]="['/set', playlistId]">Back</a>
-      } @else {
-        <a class="btn ghost" routerLink="/">All playlists</a>
-      }
-    </nav>
+    @if (from(); as playlistId) {
+      <nav class="back" aria-label="Back"><a class="btn ghost" [routerLink]="['/set', playlistId]">Back</a></nav>
+    }
     <h1 class="visually-hidden">Labels</h1>
     @if (store.failure(); as failure) {
       <p class="alert" role="alert">

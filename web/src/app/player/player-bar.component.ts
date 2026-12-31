@@ -104,7 +104,8 @@ const SKIP_MS = 10_000;
     }
   `,
   styles: `
-    :host { display: block; position: sticky; bottom: 0; }
+    /* Above what a screen keeps in place while it scrolls (z-index 1), so the bar's menus are too. Sticky for a narrow screen, where the page scrolls. */
+    :host { display: block; position: sticky; bottom: 0; z-index: 2; }
     footer { background: var(--surface); border-top: 1px solid var(--border); padding: var(--space-3) var(--gutter); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-5); }
     footer.frozen, footer.idle > :not(.alert, .tools), footer.ended > .now, footer.ended > .prog, footer.ended > .state { filter: grayscale(1); opacity: 0.55; }
     .alert { flex: 1 0 100%; margin: 0; }

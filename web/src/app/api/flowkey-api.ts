@@ -28,7 +28,7 @@ import {
   SyncReason,
 } from './types';
 
-/** How many playlists a page of GET /api/playlists holds: the picker's first page, and each "More". */
+/** How many playlists a page of GET /api/playlists holds: the sidebar's first page, and each "More". */
 export const PLAYLIST_PAGE_SIZE = 20;
 
 /** The one place that knows the API's URLs. Every call is a promise: one request, one answer. */

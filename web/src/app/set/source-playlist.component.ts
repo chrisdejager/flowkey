@@ -10,7 +10,7 @@ import { TrackOptionsComponent } from './track-options.component';
 /**
  * The left column: the source playlist under column headers (#, Track, Key, BPM), one row per item, numbered as in Spotify; a click selects the track, and an editable playlist has a remove
  * button per row. Its other entries (a local file, an episode, a track Spotify removed) sit between them at their own positions as greyed rows without buttons. At the end of a row its more-options menu (⋯), shown while the row is hovered. Hovering a row highlights all of it, play and remove buttons included. While there is a candidate and the playlist is editable, two dashed insert
- * slots sit directly above and below the selected track.
+ * slots sit directly above and below the selected track. The rows scroll under the card's head and the column headers.
  */
 @Component({
   selector: 'app-source-playlist',
@@ -101,10 +101,13 @@ import { TrackOptionsComponent } from './track-options.component';
     }
   `,
   styles: `
-    :host { display: block; }
+    :host { display: flex; flex-direction: column; container-type: inline-size; }
+    .card { min-height: 0; display: flex; flex-direction: column; }
+    .card > * { flex: none; }
+    .card > .scroll { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
     .alert { padding: var(--space-3) 18px; border-bottom: 1px solid var(--border-row); }
-    ol { list-style: none; margin: 0; padding: 0; min-width: 480px; }
-    .head { display: flex; min-width: 480px; padding: 0 6px 0 10px; border-bottom: 1px solid var(--border); color: var(--text-muted); font-weight: 500; font-size: var(--text-sm); }
+    ol { list-style: none; margin: 0; padding: 0; min-width: 340px; }
+    .head { position: sticky; top: 0; z-index: 1; background: var(--surface); display: flex; min-width: 340px; padding: 0 6px 0 10px; border-bottom: 1px solid var(--border); color: var(--text-muted); font-weight: 500; font-size: var(--text-sm); }
     .lead, .tail { flex: none; width: var(--touch); }
     .item:hover app-track-options, .item:has(:focus-visible) app-track-options { visibility: visible; }
     .cols { flex: 1; min-width: 0; padding: 8px 8px 8px 10px; }
@@ -133,6 +136,11 @@ import { TrackOptionsComponent } from './track-options.component';
     .title { font-size: var(--text-base); font-weight: 500; display: block; }
     .artists { font-size: var(--text-sm); display: block; }
     .key, .bpm { text-align: right; }
+    /* A narrow column keeps its width for the title: the labels go under it, the numbers closer together. */
+    @container (max-width: 480px) {
+      .cols, .row { grid-template-columns: 28px minmax(0, 1fr) 30px 32px; gap: 6px; padding-left: 6px; padding-right: 4px; }
+      .track { flex-direction: column; align-items: flex-start; gap: 2px; }
+    }
   `,
 })
 export class SourcePlaylistComponent {

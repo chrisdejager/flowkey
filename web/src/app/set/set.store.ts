@@ -1,5 +1,5 @@
-import { rememberPlaylist } from '../playlists/playlist-search';
-import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
+import { RecentPlaylists } from '../playlists/recent-playlists';
+import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FlowkeyApi } from '../api/flowkey-api';
 import { errorCodeOf, requestIdOf } from '../api/request-id';
 import { retryAtOf } from '../api/source-busy';
@@ -30,7 +30,7 @@ export type Mode = 'suggestions' | 'playlists';
  * The state of the set page (program design, least confident decision 8): the source playlist, the selected
  * position, the candidate and the active mode's results: the suggestions, or the playlists of the track with the one
  * she opened. It keeps the source playlist as Spotify has it: on the way back to the app, on the list's refresh button and
- * after the header's index refresh (US9).
+ * after the sidebar's index refresh (US9).
  */
 @Injectable()
 export class SetStore {
@@ -38,6 +38,8 @@ export class SetStore {
   private readonly focus = inject(FocusService);
   private readonly index = inject(IndexStore);
   private readonly player = inject(PlayerStore);
+  private readonly recent = inject(RecentPlaylists);
+  private readonly destroyRef = inject(DestroyRef);
 
   private readonly playlistState = signal<PlaylistDetail | null>(null);
   private readonly selectedState = signal<number | null>(null);
@@ -82,7 +84,7 @@ export class SetStore {
   /** True while an insert or remove is on its way: the slots and remove buttons wait, so a second click changes nothing. */
   readonly changing = this.changingState.asReadonly();
   readonly changeError = this.changeFailure.asReadonly();
-  /** True while the source playlist is being refreshed (focus, the list's button or the header's refresh). */
+  /** True while the source playlist is being refreshed (focus, the list's button or the sidebar's refresh). */
   readonly refreshing = this.refreshingState.asReadonly();
   readonly refreshError = this.refreshFailure.asReadonly();
   /** True while a BPM correction is on its way. */
@@ -373,6 +375,7 @@ export class SetStore {
     }
     const was = before.items.find((item) => item.position === this.selectedState());
     this.playlistState.set(fresh);
+    void this.recent.load(); // its track count under "Recent" is another one now
     if (was !== undefined) {
       const now = fresh.items
         .filter((item) => item.source === was.source && item.reference === was.reference)
@@ -432,11 +435,20 @@ export class SetStore {
   async open(playlistId: string, select?: string): Promise<void> {
     try {
       this.playlistState.set(await this.api.playlist(playlistId));
-      rememberPlaylist(playlistId); // for "Recently opened" in the picker
+      this.remember(playlistId);
     } catch (failure: unknown) {
       this.playlistFailure.set({ requestId: requestIdOf(failure) });
     }
     await this.selectReference(select);
+  }
+
+  /** For "Recent" in the sidebar. An answer that comes after she went on to another playlist does not put this one first again. */
+  private remember(playlistId: string): void {
+    if (this.destroyRef.destroyed) {
+      void this.recent.load();
+    } else {
+      this.recent.remember(playlistId);
+    }
   }
 
   /**

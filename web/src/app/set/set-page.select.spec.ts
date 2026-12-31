@@ -7,7 +7,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { SetPageComponent } from './set-page.component';
-import { item, playlist, suggestions } from './set.testing';
+import { NO_RECENT, item, playlist, suggestions } from './set.testing';
 
 /**
  * `?select=<source>:<reference>` (the player bar's "from <playlist>" link): the set page selects the first position of
@@ -28,6 +28,7 @@ describe('SetPageComponent, ?select=', () => {
         provideLocationMocks(),
         provideHttpClient(),
         provideHttpClientTesting(),
+        NO_RECENT,
       ],
     });
     http = TestBed.inject(HttpTestingController);

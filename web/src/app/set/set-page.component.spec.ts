@@ -5,14 +5,14 @@ import { provideRouter } from '@angular/router';
 import { Suggestions } from '../api/types';
 import { IndexStore } from '../index/index.store';
 import { SetPageComponent } from './set-page.component';
-import { item, playlist, suggestion, suggestions } from './set.testing';
+import { NO_RECENT, item, playlist, suggestion, suggestions } from './set.testing';
 
 describe('SetPageComponent', () => {
   let fixture: ComponentFixture<SetPageComponent>;
   let http: HttpTestingController;
 
   beforeEach(async () => {
-    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), NO_RECENT] });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(SetPageComponent);
     fixture.componentRef.setInput('playlistId', 'p-1');
@@ -87,7 +87,7 @@ describe('SetPageComponent', () => {
     ]);
     expect(text('app-selected-track')).toBe('Select a track in the source playlist to see its matches.');
     expect(text('app-suggestions')).toBe('');
-    expect(text('nav a')).toBe('All playlists');
+    expect(Array.from(root().querySelectorAll('.columns > section'), (column) => column.getAttribute('aria-label'))).toEqual(['Source playlist', 'Matches']);
   });
 
   it('marks a read-only playlist', async () => {

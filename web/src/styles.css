@@ -55,9 +55,10 @@ code { background: var(--surface-raised); padding: 1px 6px; border-radius: 4px; 
 .alert { color: var(--danger); font-size: var(--text-md); }
 
 /* Card: every block of content on the page. */
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; position: relative; }
 .card-head { padding: var(--space-4) 18px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); }
-.scroll { overflow-x: auto; }
+/* Positioned, as .card is, so a .visually-hidden text in a list scrolls and clips with it instead of making the page longer. */
+.scroll { overflow-x: auto; position: relative; }
 
 /* Button: .btn is a text button, add .icon for a round icon-only one, .ghost for a quiet one. Also on <a>. */
 .btn {
@@ -83,7 +84,5 @@ input[type='text'], select {
 .chip-2 { background: #43191c; color: #f5a3a8; }
 .chip-3 { background: #2e2147; color: #cfb6fa; }
 .chip-4, .chip-none { background: #2a2e34; color: #c3cbd4; }
-
-.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
