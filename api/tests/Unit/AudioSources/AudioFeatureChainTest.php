@@ -10,6 +10,7 @@ use App\AudioSources\LookupField;
 use App\AudioSources\SourceAnswer;
 use App\AudioSources\SourceSettings;
 use App\Library\Application\Port\AudioFeatures;
+use App\Library\Application\Port\AudioSourceUnavailable;
 use App\Library\Application\Port\FoundFeatures;
 use App\Library\Application\Port\RecordingLookup;
 use App\Library\Domain\Bpm;
@@ -95,11 +96,75 @@ final class AudioFeatureChainTest extends TestCase
     #[Test]
     public function each_source_is_asked_in_its_own_batches(): void
     {
-        $source = self::source('fake', [], batchSize: 2);
+        $source = self::source('fake', ['t1' => self::features('8A', 112.0), 't3' => self::features('9A', 113.0)], batchSize: 2);
 
-        new AudioFeatureChain([$source])->lookup([self::recording('1'), self::recording('2'), self::recording('3')]);
+        $answer = new AudioFeatureChain([$source])->lookup([self::recording('1'), self::recording('2'), self::recording('3'), self::recording('4')]);
 
-        self::assertSame([['t1', 't2'], ['t3']], $source->asked);
+        self::assertSame([['t1', 't2'], ['t3', 't4']], $source->asked);
+        self::assertSame([self::id('1'), self::id('3')], array_keys($answer->found), 'of every batch');
+        self::assertSame([self::id('2') => 'fake', self::id('4') => 'fake'], $answer->notFound);
+        self::assertNull($answer->stopped);
+    }
+
+    #[Test]
+    public function a_source_that_stops_keeps_what_it_answered_and_leaves_the_rest_unasked(): void
+    {
+        $stopped = self::unavailable('fake');
+        $source = new ScriptedAudioSource('fake', ['t1' => self::features('8A', 112.0), 't4' => self::features('9A', 113.0)], batchSize: 3, stopsAt: 't3', stopped: $stopped);
+
+        $answer = new AudioFeatureChain([$source])->lookup([self::recording('1'), self::recording('2'), self::recording('3'), self::recording('4')]);
+
+        self::assertSame([['t1', 't2', 't3']], $source->asked, 'its next batch is not asked');
+        self::assertSame([self::id('1')], array_keys($answer->found));
+        self::assertSame([self::id('2') => 'fake'], $answer->notFound, 'neither 3 nor 4 is marked not found');
+        self::assertSame($stopped, $answer->stopped);
+    }
+
+    #[Test]
+    public function when_a_source_stops_a_later_one_still_completes_what_it_answered_and_is_not_asked_for_the_rest(): void
+    {
+        $stopped = self::unavailable('first');
+        $first = new ScriptedAudioSource('first', ['t1' => self::features('8A', null)], stopsAt: 't3', stopped: $stopped);
+        $second = self::source('second', ['t1' => self::features(null, 120.0), 't2' => self::features('9B', 99.0), 't3' => self::features('1A', 90.0)]);
+
+        $answer = new AudioFeatureChain([$first, $second])->lookup([self::recording('1'), self::recording('2'), self::recording('3')]);
+
+        self::assertSame([['t1', 't2']], $second->asked);
+        self::assertEquals([
+            self::id('1') => new FoundFeatures(CamelotKey::fromString('8A'), 'first', new Bpm(120.0), 'second'),
+            self::id('2') => new FoundFeatures(CamelotKey::fromString('9B'), 'second', new Bpm(99.0), 'second'),
+        ], $answer->found);
+        self::assertSame([], $answer->notFound);
+        self::assertSame($stopped, $answer->stopped);
+    }
+
+    #[Test]
+    public function a_value_found_before_a_later_source_stops_is_looked_up_again_so_the_other_is_not_lost(): void
+    {
+        $stopped = self::unavailable('second');
+        $first = self::source('first', ['t1' => self::features('8A', null), 't3' => self::features('8A', 112.0)]);
+        $second = new ScriptedAudioSource('second', stopsAt: 't1', stopped: $stopped);
+
+        $answer = new AudioFeatureChain([$first, $second])->lookup([self::recording('1'), self::recording('2'), self::recording('3')]);
+
+        self::assertSame([['t1', 't2']], $second->asked);
+        self::assertSame([self::id('3')], array_keys($answer->found), 'stored without its BPM, 1 would never be asked again');
+        self::assertSame([], $answer->notFound, 'the second never said no to 2');
+        self::assertSame($stopped, $answer->stopped);
+    }
+
+    #[Test]
+    public function of_two_sources_that_stop_the_first_says_until_when(): void
+    {
+        $stopped = self::unavailable('first');
+        $first = new ScriptedAudioSource('first', stopsAt: 't2', stopped: $stopped);
+        $second = new ScriptedAudioSource('second', stopsAt: 't1', stopped: self::unavailable('second'));
+
+        $answer = new AudioFeatureChain([$first, $second])->lookup([self::recording('1'), self::recording('2')]);
+
+        self::assertSame([['t1']], $second->asked);
+        self::assertSame([[], []], [$answer->found, $answer->notFound]);
+        self::assertSame($stopped, $answer->stopped);
     }
 
     #[Test]
@@ -136,6 +201,11 @@ final class AudioFeatureChainTest extends TestCase
         return new ScriptedAudioSource($name, $found, $needs, $batchSize);
     }
 
+    private static function unavailable(string $source): AudioSourceUnavailable
+    {
+        return new AudioSourceUnavailable($source, true, new \DateTimeImmutable('2026-12-29T10:01:00+00:00'));
+    }
+
     private static function features(?string $key, ?float $bpm): AudioFeatures
     {
         return new AudioFeatures(null === $key ? null : CamelotKey::fromString($key), null === $bpm ? null : new Bpm($bpm));
@@ -144,7 +214,7 @@ final class AudioFeatureChainTest extends TestCase
     /** Recording number $n, titled t$n. */
     private static function recording(string $n, ?string $isrc = null, Source $source = Source::Fake): RecordingLookup
     {
-        return new RecordingLookup(RecordingId::fromString(self::id($n)), new TrackReference($source, 't'.$n), $isrc, 't'.$n, ['Ilse Dun']);
+        return new RecordingLookup(RecordingId::fromString(self::id($n)), new TrackReference($source, 't'.$n), $isrc, 't'.$n, ['Ilse Dun'], 200_000);
     }
 
     private static function id(string $n): string

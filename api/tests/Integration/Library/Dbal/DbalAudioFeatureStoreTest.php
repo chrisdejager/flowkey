@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Library\Dbal;
 
+use App\Library\Application\Port\AudioSourceUnavailable;
 use App\Library\Application\Port\FoundFeatures;
 use App\Library\Application\Port\LookupAnswer;
 use App\Library\Application\Port\RecordingLookup;
@@ -50,7 +51,7 @@ final class DbalAudioFeatureStoreTest extends DatabaseTestCase
         $missing = $store->missing(20);
 
         self::assertSame(['liked-long-ago', 'liked-lately', 'their-liked', 'listed-twice', 'same-moment', 'theirs', 'undated', 'undated-liked'], self::references($missing));
-        self::assertSame([self::id(3), 'ISRC3', 'Title 3', ['Ilse Dun', 'Kay']], [$missing[0]->recording->toString(), $missing[0]->isrc, $missing[0]->title, $missing[0]->artists]);
+        self::assertSame([self::id(3), 'ISRC3', 'Title 3', ['Ilse Dun', 'Kay'], 200_003], [$missing[0]->recording->toString(), $missing[0]->isrc, $missing[0]->title, $missing[0]->artists, $missing[0]->durationMs]);
         self::assertSame(['liked-long-ago', 'liked-lately'], self::references($store->missing(2)));
     }
 
@@ -85,6 +86,7 @@ final class DbalAudioFeatureStoreTest extends DatabaseTestCase
         $store->save($answer, new \DateTimeImmutable('2026-12-29T10:00:00+00:00'));
         $store->save(new LookupAnswer([self::id(1) => new FoundFeatures(CamelotKey::fromString('1A'), 'later', null, null)], []), new \DateTimeImmutable());
         $store->save(new LookupAnswer([], []), new \DateTimeImmutable());
+        $store->save(new LookupAnswer([], [], new AudioSourceUnavailable('first', true, new \DateTimeImmutable('+1 minute'))), new \DateTimeImmutable());
 
         self::assertSame([
             [self::id(1), 'found', '8A', 'first', '112.110', 'second', '2026-12-29 10:00:00+00'],
@@ -105,9 +107,27 @@ final class DbalAudioFeatureStoreTest extends DatabaseTestCase
         $recording = $store->recordingWithIsrc('gbduw0000059');
 
         self::assertNotNull($recording);
-        self::assertSame([self::id(2), 'fake', 'aa-first', 'GBDUW0000059', 'Title 2', ['Ilse Dun', 'Kay']],
-            [$recording->recording->toString(), $recording->reference->source->value, $recording->reference->externalId, $recording->isrc, $recording->title, $recording->artists]);
+        self::assertSame([self::id(2), 'fake', 'aa-first', 'GBDUW0000059', 'Title 2', ['Ilse Dun', 'Kay'], 200_002],
+            [$recording->recording->toString(), $recording->reference->source->value, $recording->reference->externalId, $recording->isrc, $recording->title, $recording->artists, $recording->durationMs]);
         self::assertNull($store->recordingWithIsrc('NLA000000009'));
+    }
+
+    #[Test]
+    public function a_recording_is_found_by_one_of_its_artists_and_its_title_whatever_its_status(): void
+    {
+        $this->recording(3, 'later', title: 'Ólafur\'s Copper');
+        $this->recording(2, 'zz-second', ['aa-first'], title: 'ÓLAFUR\'S copper');
+        $this->recording(1, 'other');
+        $this->connection()->insert('audio_features', ['recording_id' => self::id(2), 'status' => 'not_found', 'key_origin' => 'fake', 'bpm_origin' => 'fake', 'fetched_at' => '2026-01-01T00:00:00+00:00']);
+        $store = new DbalAudioFeatureStore($this->connection());
+
+        $recording = $store->recordingByArtistAndTitle('KAY', 'ólafur\'s COPPER');
+
+        self::assertNotNull($recording);
+        self::assertSame([self::id(2), 'aa-first', null, 200_002], [$recording->recording->toString(), $recording->reference->externalId, $recording->isrc, $recording->durationMs],
+            'of two recordings called so always the first by id');
+        self::assertNull($store->recordingByArtistAndTitle('Kay', 'Copper'), 'the whole title');
+        self::assertNull($store->recordingByArtistAndTitle('Ilse', 'Title 1'), 'a whole artist');
     }
 
     private function givenTwoDjsWithAPlaylistEach(): void
@@ -124,9 +144,9 @@ final class DbalAudioFeatureStoreTest extends DatabaseTestCase
     }
 
     /** @param list<string> $moreReferences other references of the same recording */
-    private function recording(int $n, string $externalId, array $moreReferences = [], ?string $isrc = null): void
+    private function recording(int $n, string $externalId, array $moreReferences = [], ?string $isrc = null, ?string $title = null): void
     {
-        $this->connection()->insert('recording', ['id' => self::id($n), 'title' => 'Title '.$n, 'artists' => '{"Ilse Dun",Kay}', 'duration_ms' => 1, 'isrc' => $isrc]);
+        $this->connection()->insert('recording', ['id' => self::id($n), 'title' => $title ?? 'Title '.$n, 'artists' => '{"Ilse Dun",Kay}', 'duration_ms' => 200_000 + $n, 'isrc' => $isrc]);
         foreach ([$externalId, ...$moreReferences] as $reference) {
             $this->connection()->insert('source_reference', ['source' => 'fake', 'external_id' => $reference, 'recording_id' => self::id($n)]);
         }

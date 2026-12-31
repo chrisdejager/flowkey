@@ -15,7 +15,8 @@ interface AudioSource
     public function settings(): SourceSettings;
 
     /**
-     * Answers every recording it is handed: found or not found.
+     * Answers every recording it is handed, found or not found, unless it becomes unavailable part-way: then what it
+     * answered so far, and why it stopped (SourceAnswer::$stopped).
      *
      * @param list<RecordingLookup> $recordings only those it can take, at most its batch size
      */

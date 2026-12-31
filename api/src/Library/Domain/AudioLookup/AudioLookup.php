@@ -8,7 +8,8 @@ namespace App\Library\Domain\AudioLookup;
  * The key/BPM lookup of this instance (the one row of audio_lookup): key and BPM belong to the recording, not to a
  * user, so there is one lookup for every user's pool. A read queues it when it is idle; the worker then looks up one
  * batch per step (LookUpAudioFeaturesHandler), each step queueing the next, until no recording is missing one, and it
- * is idle again. While it is queued or running, exactly one step is on its way, so a second read queues nothing.
+ * is idle again. When a key/BPM source is busy or down the lookup waits until a moment, with its next step sent for
+ * then. While it is queued, running or waiting, exactly one step is on its way, so a second read queues nothing.
  */
 final class AudioLookup
 {
@@ -16,6 +17,10 @@ final class AudioLookup
     public const int ID = 1;
 
     private int $id = self::ID;
+    /** Set exactly while it waits, in whole seconds, as the database keeps it. */
+    private ?\DateTimeImmutable $resumesAt = null;
+    /** Set exactly while it waits, as resumesAt. */
+    private ?LookupWaitReason $waitReason = null;
 
     private function __construct(private LookupState $state, private \DateTimeImmutable $updatedAt)
     {
@@ -38,13 +43,44 @@ final class AudioLookup
         return true;
     }
 
-    /** A step begins: the first after queue(), or the next one. */
+    /** A step begins: the first after queue(), the next one, or after a wait the one sent for its end (waitsStill()). */
     public function started(\DateTimeImmutable $now): void
     {
         if (LookupState::Idle === $this->state) {
             throw new \LogicException('An idle key/BPM lookup has no step to start.');
         }
+        if ($this->waitsStill($now)) {
+            throw new \LogicException(\sprintf('The key/BPM lookup waits until %s.', $this->resumesAt->format(\DATE_ATOM)));
+        }
         $this->moveTo(LookupState::Running, $now);
+    }
+
+    /**
+     * A key/BPM source is busy or down: the lookup goes on at $resumesAt (rounded up to a whole second, so never before
+     * the moment the source named), and its next step is sent for then. A lookup that waits already can be made to wait
+     * again: a second chain of steps (a redelivery) met the same source.
+     *
+     * @phpstan-assert !null $this->resumesAt()
+     */
+    public function waitUntil(\DateTimeImmutable $resumesAt, LookupWaitReason $reason, \DateTimeImmutable $now): void
+    {
+        if (LookupState::Idle === $this->state) {
+            throw new \LogicException('An idle key/BPM lookup has nothing to wait for.');
+        }
+        $this->moveTo(LookupState::Waiting, $now);
+        $this->resumesAt = self::wholeSecond($resumesAt);
+        $this->waitReason = $reason;
+    }
+
+    /**
+     * Waiting, and the moment it goes on has not come yet: a step now is early, the one sent for then is on its way.
+     *
+     * @phpstan-assert-if-true !null $this->resumesAt
+     * @phpstan-assert-if-true !null $this->resumesAt()
+     */
+    public function waitsStill(\DateTimeImmutable $now): bool
+    {
+        return null !== $this->resumesAt && $now < $this->resumesAt;
     }
 
     /** Nothing is missing any more, or the lookup stopped: the next read queues it again. */
@@ -68,9 +104,28 @@ final class AudioLookup
         return $this->updatedAt;
     }
 
+    public function resumesAt(): ?\DateTimeImmutable
+    {
+        return $this->resumesAt;
+    }
+
+    public function waitReason(): ?LookupWaitReason
+    {
+        return $this->waitReason;
+    }
+
     private function moveTo(LookupState $state, \DateTimeImmutable $now): void
     {
         $this->state = $state;
+        $this->resumesAt = null;
+        $this->waitReason = null;
         $this->updatedAt = $now;
+    }
+
+    private static function wholeSecond(\DateTimeImmutable $moment): \DateTimeImmutable
+    {
+        $seconds = $moment->getTimestamp() + ('000000' === $moment->format('u') ? 0 : 1);
+
+        return new \DateTimeImmutable('@'.$seconds)->setTimezone($moment->getTimezone());
     }
 }
