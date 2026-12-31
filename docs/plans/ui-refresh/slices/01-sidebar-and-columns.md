@@ -60,4 +60,12 @@ playlist"), though she has opened playlists before.
 
 Proof while building: 635 Vitest tests, lint, strict build, every mutant that unit specs reach killed in the changed
 logic (848 of 848), `FixtureCommandsTest`, `make docs-check`, the new end-to-end test; looked at in Chromium at 1440x900,
-1100x800, 390x844 and 1280x600. The full run follows after the review.
+1100x800, 390x844 and 1280x600.
+
+The one full run, on `5f693c4` (after the review's fixes), against `1de9221`:
+
+- `make quality`: green. PHPStan no errors; PHPUnit 1,215 tests; CRAP all 880 methods below 10; every line of `api/src`
+  run by a test; Infection made no mutants (the PHP changes are comments); Behat 17 scenarios, 80 steps; strict build and
+  lint; Vitest 647 tests, every line of `web/src` run by one; Stryker 857 of 857 mutants killed; 27 Mermaid diagrams parse.
+  Reported without failing: 18 mutants in `app.routes.ts`, which no unit spec covers.
+- `make e2e`: 5 of 5 passed.
