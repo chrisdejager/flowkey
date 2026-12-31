@@ -60,10 +60,14 @@ Known gaps:
   visibly changed by then.
 - On 360x640 with an error in the bar and one above the playlist some 160px is left for the list.
 
-Proof, on the code of this commit (the full run comes after the review):
+Proof, the one full run after the review, for the whole branch (against `origin/main`, `ec80644`, which had nothing new):
 
-- `ng test`: 887 passed (58 files); every line of `web/src` is run by a test. `make fe-build` and `make fe-lint` pass.
-- Mutation testing on the changed logic: 847 of 847 killed. Two in `needsPlace` survived first: the spec for a playlist she may not change still had a track selected.
-- `make e2e E2E_ARGS='phone'`: 1 passed. `make docs-check`: 28 diagrams parse.
-- By script in Chromium, with touch: at seven sizes nothing scrolls sideways or is off the screen, and every target is at least 40px; the
-  double taps of decision 2; drags in five sizes, to both edges and cancelled, with the same order from the API. The taps and sizes in WebKit too, not the drags.
+- `make quality INFECTION_BASE=origin/main` on `944598d`: passes. PHPStan no errors; PHPUnit 1364 tests, every line of `api/src` run, all 920 methods below CRAP 10; Infection 629 mutants,
+  628 killed and 1 timed out, none escaped; Behat 23 scenarios; Vitest 897 tests in 59 files, every line of `web/src` run; Stryker 1402 of 1402 killed; build, lint and 28 diagrams pass.
+- `make e2e`: failed once on `944598d`, in `phone.spec.ts`: it tapped beside the sidebar within the 350 ms that take no tap. The spec waits now, as she does; no code of the app changed after
+  the full run. Then 7 of 7 passed, twice; build and lint again pass.
+- Reported without failing: the first bundle is 507 kB, over the 500 kB that warns (487 kB before this slice, 379 kB on `main`; the limit that fails is 1 MB). 27 mutants in code only component specs cover
+  (`app.routes.ts` and `ignore-held-enter.directive.ts`) are not run.
+- By script in Chromium, with touch: at seven sizes nothing scrolls sideways or is off the screen, and every target is at least 40px; drags in five sizes, to both edges and cancelled, with the same order
+  from the API; the double taps of decision 2. After the review: a turn in the middle of a drag, three ways; two taps on "×" and on a slot, 0 to 800 ms apart, with an answer at once and after half a second, at four
+  sizes: one change each up to 700 ms. The sizes and the taps on a match in WebKit too, before the review; not the drags.
