@@ -6,7 +6,8 @@ namespace App\Library\Infrastructure\Dbal\Query;
 
 /**
  * The pool of references she has, in SQL (spec, Matching rules): her Liked songs plus the items of all her playlists
- * (followed and read-only too). Shared by the suggestions and by the key/BPM lookup queue, so both mean the same pool.
+ * (followed and read-only too). Shared by the suggestions, the search in her library and the
+ * key/BPM lookup queue, so all mean the same pool.
  */
 final class PoolReferences
 {

@@ -4,18 +4,19 @@ import { LabelPalette } from '../labels/label-palette';
 import { SelectedTrackComponent } from './selected-track.component';
 import { SetStore } from './set.store';
 import { SourcePlaylistComponent } from './source-playlist.component';
+import { LibrarySearchComponent } from './library-search.component';
 import { PlaylistsModeComponent } from './playlists-mode.component';
 import { SuggestionsComponent } from './suggestions.component';
 
 /**
- * Route /set/:playlistId: the source playlist on the left, the selected track and the mode (Suggestions or Playlists) on
+ * Route /set/:playlistId: the source playlist on the left, the selected track and the mode (Suggestions, Playlists or Search) on
  * the right. The two columns scroll on their own, so the matches of a track far down a long playlist stay in view; on a
  * narrow screen they stack and the page scrolls. `?select=<source>:<reference>` (the player bar's "from <playlist>") selects that track once the playlist is
  * there; it goes from the URL at once. On the playlist already open the page stays and only selects it.
  */
 @Component({
   selector: 'app-set-page',
-  imports: [SourcePlaylistComponent, SelectedTrackComponent, SuggestionsComponent, PlaylistsModeComponent],
+  imports: [SourcePlaylistComponent, SelectedTrackComponent, SuggestionsComponent, PlaylistsModeComponent, LibrarySearchComponent],
   providers: [SetStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -60,11 +61,15 @@ import { SuggestionsComponent } from './suggestions.component';
               (click)="store.setMode('suggestions')">Suggestions</button>
             <button type="button" [class.on]="store.mode() === 'playlists'" [attr.aria-current]="store.mode() === 'playlists' ? 'page' : null"
               (click)="store.setMode('playlists')">Playlists</button>
+            <button type="button" [class.on]="store.mode() === 'search'" [attr.aria-current]="store.mode() === 'search' ? 'page' : null"
+              (click)="store.setMode('search')">Search</button>
           </nav>
           @if (store.mode() === 'suggestions') {
             <app-suggestions />
-          } @else {
+          } @else if (store.mode() === 'playlists') {
             <app-playlists-mode />
+          } @else {
+            <app-library-search (picked)="store.setCandidate($event)" (played)="store.setCandidate($event)" />
           }
         </section>
       </div>
@@ -86,7 +91,7 @@ import { SuggestionsComponent } from './suggestions.component';
     /* What is above the list of matches stays. The list has a height it keeps (in the mode's component); when that does not fit, the column scrolls. */
     .right { position: relative; overflow-y: auto; background: var(--surface); border-radius: var(--radius-card) var(--radius-card) 0 0; }
     .right > * { flex: none; }
-    .right > app-suggestions, .right > app-playlists-mode { flex: 1 0 auto; }
+    .right > app-suggestions, .right > app-playlists-mode, .right > app-library-search { flex: 1 0 auto; }
     .modes { display: flex; gap: var(--space-1); padding: var(--space-2) var(--space-3) 0; }
     .modes button { min-height: var(--touch); padding: 0 var(--space-3); font: inherit; font-weight: 600; color: var(--text-muted); background: none; border: 0; border-radius: var(--radius-control); cursor: pointer; }
     .modes button:hover { color: var(--text); }
@@ -95,7 +100,7 @@ import { SuggestionsComponent } from './suggestions.component';
       :host { height: auto; }
       .columns { min-height: 0; grid-template-columns: minmax(0, 1fr); }
       .right { overflow-y: visible; }
-      .right > app-suggestions, .right > app-playlists-mode { flex: none; }
+      .right > app-suggestions, .right > app-playlists-mode, .right > app-library-search { flex: none; }
     }
   `,
 })

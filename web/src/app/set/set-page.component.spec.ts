@@ -5,7 +5,7 @@ import { provideRouter } from '@angular/router';
 import { Suggestions } from '../api/types';
 import { IndexStore } from '../index/index.store';
 import { SetPageComponent } from './set-page.component';
-import { NO_RECENT, item, playlist, suggestion, suggestions } from './set.testing';
+import { NO_RECENT, item, playlist, suggestion, suggestions, words } from './set.testing';
 
 describe('SetPageComponent', () => {
   let fixture: ComponentFixture<SetPageComponent>;
@@ -28,21 +28,6 @@ describe('SetPageComponent', () => {
   });
 
   const root = (): HTMLElement => fixture.nativeElement as HTMLElement;
-  /** The words she reads in an element, one space between the texts of its parts. */
-  const words = (element: Element | null): string => {
-    if (element === null) {
-      return '';
-    }
-    // The more-options menu (⋯) is out of sight until a row is hovered (set-page.track-options.spec.ts), so it is not read here.
-    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, (node) =>
-      node.parentElement?.closest('app-track-options') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
-    );
-    const parts: string[] = [];
-    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-      parts.push(node.textContent ?? '');
-    }
-    return parts.join(' ').replace(/\s+/g, ' ').trim();
-  };
   const text = (selector: string): string => words(root().querySelector(selector));
   const all = (selector: string): string[] => Array.from(root().querySelectorAll(selector), words);
   const rows = (): HTMLButtonElement[] => Array.from(root().querySelectorAll<HTMLButtonElement>('app-source-playlist button.row'));

@@ -1,11 +1,11 @@
 import { ChangeDetectionStrategy, Component, input, model, output } from '@angular/core';
 
-/** The search field of the sidebar and of linking playlists to a label: Enter reports, Escape and the button in it clear. */
+/** The search field of every search (the sidebar, linking playlists to a label, her library): Enter reports, Escape and the button in it clear. */
 @Component({
-  selector: 'app-playlist-search',
+  selector: 'app-search-field',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <input #field type="text" role="searchbox" autocomplete="off" placeholder="Search playlists" [attr.aria-label]="label()"
+    <input #field type="text" role="searchbox" autocomplete="off" [placeholder]="placeholder()" [attr.aria-label]="label() ?? placeholder()"
       [value]="query()" (input)="query.set(field.value)" (keydown.enter)="submitted.emit()" (keydown.escape)="query.set('')" />
     @if (query() !== '') {
       <button type="button" aria-label="Clear search" (click)="query.set(''); field.focus()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
@@ -18,9 +18,11 @@ import { ChangeDetectionStrategy, Component, input, model, output } from '@angul
     button:hover { color: var(--text); }
   `,
 })
-export class PlaylistSearchComponent {
+export class SearchFieldComponent {
   readonly query = model.required<string>();
-  readonly label = input('Search playlists');
+  /** What it searches, as the hint in the field and, unless `label` says more, as its name. */
+  readonly placeholder = input.required<string>();
+  readonly label = input<string>();
   /** Enter was pressed. */
   readonly submitted = output();
 }

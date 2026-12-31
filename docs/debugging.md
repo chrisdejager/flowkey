@@ -251,7 +251,8 @@ normal requests and test runs pay nothing.
   `make db-test-reset`).
   Why a track gets no suggestions: its key/BPM status is in `audio_features` (`not_found`, or a null `bpm`), found on in
   `found_on`, the recording behind a Spotify id in `source_reference`. A suggestion's SQL pre-filter is
-  `DbalSuggestionCandidates`; the keys and BPM window it gets are in the response (`keys`, `bpm`).
+  `DbalSuggestionCandidates`; the keys and BPM window it gets are in the response (`keys`, `bpm`). Mode Search finds it
+  whatever its key and BPM (`DbalLibrarySearchQuery`), when it is in her Liked songs or a playlist of hers at all.
 - Against real Spotify locally (a problem seen on `main` is reproduced on fakes first): register
   `http://127.0.0.1:4300/api/auth/callback` in the Spotify app's dashboard (`docs/deploy.md`, *Spotify*), then put
   `FLOWKEY_SOURCE=spotify`, `SPOTIFY_CLIENT_ID=<the Client ID>` and

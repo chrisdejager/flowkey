@@ -24,6 +24,18 @@ describe('FlowkeyApi', () => {
     expect((await asked).map((playlist) => playlist.id)).toEqual(['p-1', 'p-2']);
   });
 
+  it('searches her library for a playlist, the query as she typed it', async () => {
+    const found = { tracks: [], total: 0 };
+    const asked = api.libraryTracks('p 1', '100% nomad');
+
+    const request = http.expectOne((candidate) => candidate.url === '/api/playlists/p%201/library-tracks');
+    expect(request.request.method).toBe('GET');
+    expect(request.request.params.get('q')).toBe('100% nomad');
+    request.flush(found);
+
+    expect(await asked).toEqual(found);
+  });
+
   it('asks where the source of the running version is', async () => {
     const about = { sourceUrl: 'https://example.org/flowkey', commit: 'local' };
     const asked = api.about();

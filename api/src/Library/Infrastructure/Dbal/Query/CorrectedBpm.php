@@ -6,7 +6,7 @@ namespace App\Library\Infrastructure\Dbal\Query;
 
 /**
  * The BPM she sees and matching uses, in SQL (spec, US10): the provider's BPM times her correction (BpmFactor), 1 when
- * she made none. Shared by the playlist and the suggestions, so every list and the matching mean the same BPM.
+ * she made none. Shared by the playlist, the suggestions and the search in her library, so every list and the matching mean the same BPM.
  */
 final class CorrectedBpm
 {

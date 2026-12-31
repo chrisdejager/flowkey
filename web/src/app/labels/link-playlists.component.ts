@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { PlaylistSummary } from '../api/types';
 import { PlaylistPages } from '../playlists/playlist-pages';
-import { PlaylistSearchComponent } from '../playlists/playlist-search.component';
+import { SearchFieldComponent } from '../search/search-field.component';
 
 /**
  * Links playlists to one label: a search field (searched on the server, the first 20 hits and "More"), a checkbox per
@@ -10,7 +10,7 @@ import { PlaylistSearchComponent } from '../playlists/playlist-search.component'
  */
 @Component({
   selector: 'app-link-playlists',
-  imports: [PlaylistSearchComponent],
+  imports: [SearchFieldComponent],
   providers: [PlaylistPages],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -27,7 +27,7 @@ import { PlaylistSearchComponent } from '../playlists/playlist-search.component'
         </ul>
       </div>
     }
-    <app-playlist-search [(query)]="query" [label]="'Search playlists to link to ' + labelName()" />
+    <app-search-field [(query)]="query" placeholder="Search playlists" [label]="'Search playlists to link to ' + labelName()" />
     @if (pages.failure(); as failure) {
       <p class="alert" role="alert">
         Could not search your playlists.

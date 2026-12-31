@@ -1,13 +1,14 @@
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { PlaylistSearchComponent } from './playlist-search.component';
+import { SearchFieldComponent } from './search-field.component';
 
-@Component({ imports: [PlaylistSearchComponent], template: '<app-playlist-search [(query)]="query" />' })
+@Component({ imports: [SearchFieldComponent], template: '<app-search-field [(query)]="query" placeholder="Search playlists" [label]="label()" />' })
 class HostComponent {
   readonly query = signal('');
+  readonly label = signal<string | undefined>(undefined);
 }
 
-describe('PlaylistSearchComponent', () => {
+describe('SearchFieldComponent', () => {
   let fixture: ComponentFixture<HostComponent>;
 
   beforeEach(async () => {
@@ -17,6 +18,17 @@ describe('PlaylistSearchComponent', () => {
 
   const field = (): HTMLInputElement => (fixture.nativeElement as HTMLElement).querySelector('input')!;
   const clear = (): HTMLButtonElement | null => (fixture.nativeElement as HTMLElement).querySelector('button');
+
+  it('is named by what it searches, unless it is told more', async () => {
+    expect(field().placeholder).toBe('Search playlists');
+    expect(field().getAttribute('aria-label')).toBe('Search playlists');
+
+    fixture.componentInstance.label.set('Search playlists to link to Flowing');
+    await fixture.whenStable();
+
+    expect(field().placeholder).toBe('Search playlists');
+    expect(field().getAttribute('aria-label')).toBe('Search playlists to link to Flowing');
+  });
 
   it('offers to clear only when it holds text; that keeps the focus in the field', async () => {
     expect(clear()).toBeNull();

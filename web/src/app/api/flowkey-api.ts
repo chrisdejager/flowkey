@@ -5,6 +5,7 @@ import {
   About,
   CorrectBpm,
   CreateLabel,
+  FoundTracks,
   IndexStatus,
   InsertTrack,
   Label,
@@ -59,6 +60,11 @@ export class FlowkeyApi {
     return firstValueFrom(
       this.http.get<Suggestions>(`/api/playlists/${encodeURIComponent(playlistId)}/items/${position}/suggestions`, { params }),
     );
+  }
+
+  /** The tracks of her library whose title and artists hold every word of the query ('' for her newest finds), for this playlist. */
+  libraryTracks(playlistId: string, query: string): Promise<FoundTracks> {
+    return firstValueFrom(this.http.get<FoundTracks>(`/api/playlists/${encodeURIComponent(playlistId)}/library-tracks`, { params: { q: query } }));
   }
 
   /** The other playlists that hold the track at a position, alphabetically. */

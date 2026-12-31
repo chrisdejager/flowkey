@@ -112,6 +112,20 @@ export interface Suggestion {
   readonly labels: readonly string[];
 }
 
+/** A track that a search in her library found: as a suggestion, but its key and BPM can be unknown. */
+export interface FoundTrack extends Omit<Suggestion, 'key' | 'bpm'> {
+  readonly key: string | null;
+  readonly bpm: number | null;
+  /** The source playlist holds this recording already, under any of its references. */
+  readonly inPlaylist: boolean;
+}
+
+/** GET /api/playlists/{id}/library-tracks: the first 50 tracks of her library that `q` finds, newest found first, and how many it finds in all. */
+export interface FoundTracks {
+  readonly tracks: readonly FoundTrack[];
+  readonly total: number;
+}
+
 /** One line of GET /api/playlists/{id}/items/{position}/playlists: another playlist that holds the selected track. */
 export interface PlaylistOfTrack {
   readonly id: string;
@@ -123,7 +137,7 @@ export interface PlaylistOfTrack {
   readonly trackCount: number;
 }
 
-/** What is needed to insert a track and to show the insert slots: a suggestion or an item of an opened playlist. */
+/** What is needed to insert a track and to show the insert slots: a suggestion, an item of an opened playlist or a found track. */
 export type Candidate = Pick<Suggestion, 'title' | 'source' | 'reference'>;
 
 /** A track of her library as a list shows it (an item of a playlist or a suggestion): what a row's play button plays. */

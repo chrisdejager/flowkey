@@ -12,10 +12,10 @@ Domain terms as used in code and conversation. Keep in sync with the code.
 | Sidebar | Beside every screen after login: her playlists that are read (the index holds a playlist only once it is read with its items), in her library's order (as Spotify lists them, from the latest read), the first 20 and "More" for the next, searched on the name by the server; Labels; her library (how many tracks have a key and BPM, Refresh); Log out. While a library read runs its list fills as the read goes on. |
 | Recent | The playlists she opened last in this browser (`RecentPlaylists` remembers ten), the last four on top in the *sidebar*; `/` goes on to the first. |
 | Selected track | The track in the source playlist the active mode is about. |
-| Candidate | The one track in Suggestions or an opened playlist the DJ is considering. |
+| Candidate | The one track in Suggestions, an opened playlist or Search the DJ is considering. |
 | Insert slot | A dashed row above or below the selected track that inserts the candidate there. |
 | Liked songs | The DJ's standard Spotify Liked list; part of the pool. |
-| Pool | Where suggestions come from: Liked songs plus every track in any of her playlists (her own and followed, editable or not), each recording once. |
+| Pool | Her library: where suggestions come from and what Search looks through: Liked songs plus every track in any of her playlists (her own and followed, editable or not), each recording once. |
 | Label | A name the DJ defines to classify tracks, e.g. a rhythm (Flowing, Staccato, Chaos, Lyrisch, Stilte). A recording can have several. |
 | Label playlist | A playlist the DJ links to a label; its tracks have that label. A label can have several (e.g. one per year). |
 | Found on | The earliest date the DJ added a recording to any of her playlists or Liked songs (Spotify's `added_at`). |
@@ -26,7 +26,8 @@ Domain terms as used in code and conversation. Keep in sync with the code.
 | Camelot neighbours | Same code, ±1 number, or the same number with the other letter. |
 | Match | A track of the pool within the key and BPM limits of the selected track. |
 | BPM correction | The DJ's ×2 or ½ on a recording whose provider BPM is half or double the real one (`BpmCorrection`, a `BpmFactor`; `correct-bpm` with factor 1 takes it away). Per user, a factor rather than a BPM, so it holds when the provider's BPM is fetched again. The corrected BPM (provider's × factor) is what every list shows, with a marker, and what matching uses. Not entering a BPM by hand. |
-| Mode | Suggestions or Playlists: the two views next to the source playlist. |
+| Mode | Suggestions, Playlists or Search: the views next to the source playlist. |
+| Found track | A track of the *pool* that Search found by its title or artists, whatever its key and BPM; both can be unknown (`FoundTrackView`). Not to be confused with *Found on*. |
 | Snapshot id | Spotify's version stamp of a playlist; changes whenever the playlist changes. Spotify hands out a cached one for up to a minute after a change and ignores it on a write, so Flowkey compares a playlist's items too. |
 | Mix transition | A transition the DJ set between two adjacent tracks in Spotify's Mix feature. |
 | Index | The local copy of playlists, their items, and key/BPM per recording. |

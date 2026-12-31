@@ -4,7 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { PlaylistDetail, PlaylistOfTrack } from '../api/types';
 import { SetPageComponent } from './set-page.component';
-import { NO_RECENT, item, playlist, suggestions } from './set.testing';
+import { NO_RECENT, item, playlist, suggestions, words } from './set.testing';
 
 /** The set page in mode Playlists: the list of a track, a playlist opened around it, and taking over a sequence. */
 describe('SetPageComponent, mode Playlists', () => {
@@ -32,20 +32,6 @@ describe('SetPageComponent, mode Playlists', () => {
   });
 
   const root = (): HTMLElement => fixture.nativeElement as HTMLElement;
-  const words = (element: Element | null): string => {
-    if (element === null) {
-      return '';
-    }
-    // The more-options menu (⋯) is out of sight until a row is hovered (set-page.track-options.spec.ts), so it is not read here.
-    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, (node) =>
-      node.parentElement?.closest('app-track-options') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
-    );
-    const parts: string[] = [];
-    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-      parts.push(node.textContent ?? '');
-    }
-    return parts.join(' ').replace(/\s+/g, ' ').trim();
-  };
   const text = (selector: string): string => words(root().querySelector(selector));
   const all = (selector: string): string[] => Array.from(root().querySelectorAll(selector), words);
   const click = async (element: Element | null | undefined): Promise<void> => {
@@ -98,7 +84,7 @@ describe('SetPageComponent, mode Playlists', () => {
   }
 
   it('has a tab for each mode, Suggestions current at first', () => {
-    expect(all('nav.modes button')).toEqual(['Suggestions', 'Playlists']);
+    expect(all('nav.modes button')).toEqual(['Suggestions', 'Playlists', 'Search']);
     expect(tab('Suggestions')?.getAttribute('aria-current')).toBe('page');
     expect(tab('Playlists')?.getAttribute('aria-current')).toBeNull();
   });

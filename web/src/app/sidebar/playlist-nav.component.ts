@@ -3,7 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, u
 import { Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { IndexStore } from '../index/index.store';
 import { PlaylistPages, ReadMark } from '../playlists/playlist-pages';
-import { PlaylistSearchComponent } from '../playlists/playlist-search.component';
+import { SearchFieldComponent } from '../search/search-field.component';
 import { RecentPlaylists } from '../playlists/recent-playlists';
 import { SessionStore } from '../session/session.store';
 
@@ -19,7 +19,7 @@ const RECENT_SHOWN = 4;
  */
 @Component({
   selector: 'app-playlist-nav',
-  imports: [DecimalPipe, NgTemplateOutlet, RouterLink, RouterLinkActive, PlaylistSearchComponent],
+  imports: [DecimalPipe, NgTemplateOutlet, RouterLink, RouterLinkActive, SearchFieldComponent],
   providers: [PlaylistPages],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -44,7 +44,7 @@ const RECENT_SHOWN = 4;
           <p class="pad muted">Your playlists show here once your library is read.</p>
         }
       } @else {
-        <app-playlist-search [(query)]="query" (submitted)="openFirst()" />
+        <app-search-field [(query)]="query" placeholder="Search playlists" (submitted)="openFirst()" />
         <div class="lists">
           @let loading = pages.query() === null && pages.failure() === null;
           @if (trimmed() === '') {

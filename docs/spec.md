@@ -46,13 +46,13 @@ The phasing of this scope is in [`roadmap.md`](roadmap.md). Terms are defined in
 | --- | --- |
 | Source playlist | The playlist she opens and builds in. Tracks are inserted here. |
 | Selected track | The track in the source playlist the active mode is about. |
-| Candidate | The one track in the Suggestions list or an opened playlist she is considering. |
+| Candidate | The one track in the Suggestions list, an opened playlist or Search she is considering. |
 | Liked songs | Her standard Liked list; part of the pool. |
 | Pool | Where suggestions come from: Liked songs plus every track in any of her playlists, her own and the ones she follows, editable or not. Each recording once. |
 | Label | A name she defines, e.g. her rhythms Flowing, Staccato, Chaos, Lyrisch and Stilte. A track can have several. |
 | Label playlist | A playlist linked to a label; its tracks have that label. A label can have several, e.g. "Flowing 2025" and "Flowing 2026". |
 | Found on | The date she first added a recording to any of her playlists or Liked songs. |
-| Mode | Suggestions or Playlists: the two views next to the source playlist. |
+| Mode | Suggestions, Playlists or Search: the views next to the source playlist. |
 | Camelot code | Notation for key: 1–12 plus A (minor) or B (major), e.g. 8A. |
 | Match | A track in the pool within the key and BPM limits of the selected track. |
 | BPM correction | Her ×2 or ½ on a recording whose provider BPM is half or double the real one; per user. Every list and the matching use the corrected BPM. |

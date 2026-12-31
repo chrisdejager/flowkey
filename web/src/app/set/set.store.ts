@@ -23,13 +23,13 @@ export interface ChangeFailure extends SourceFailure {
   readonly code: string | null;
 }
 
-/** The two modes of the right column. */
-export type Mode = 'suggestions' | 'playlists';
+/** The modes of the right column. */
+export type Mode = 'suggestions' | 'playlists' | 'search';
 
 /**
  * The state of the set page (program design, least confident decision 8): the source playlist, the selected
  * position, the candidate and the active mode's results: the suggestions, or the playlists of the track with the one
- * she opened. It keeps the source playlist as Spotify has it: on the way back to the app, on the list's refresh button and
+ * she opened. What mode Search finds is LibrarySearchStore's. It keeps the source playlist as Spotify has it: on the way back to the app, on the list's refresh button and
  * after the sidebar's index refresh (US9).
  */
 @Injectable()
@@ -79,7 +79,7 @@ export class SetStore {
   readonly suggestions = this.suggestionsState.asReadonly();
   readonly failure = this.playlistFailure.asReadonly();
   readonly suggestionsError = this.suggestionsFailure.asReadonly();
-  /** The track she would insert: at most one, made by a click in the suggestions; the insert slots show only with one. */
+  /** The track she would insert: at most one, made by a click in the list of the active mode; the insert slots show only with one. */
   readonly candidate = this.candidateState.asReadonly();
   /** True while an insert or remove is on its way: the slots and remove buttons wait, so a second click changes nothing. */
   readonly changing = this.changingState.asReadonly();
@@ -148,9 +148,9 @@ export class SetStore {
     if (current === null) {
       return;
     }
-    const missing = mode === 'suggestions' ? this.target === null : this.playlistsTarget === null;
-    if (missing) {
-      await (mode === 'suggestions' ? this.loadSuggestions(current.playlistId, current.position) : this.loadPlaylistsOfTrack(current.playlistId, current.position));
+    const loaded = { suggestions: this.target, playlists: this.playlistsTarget, search: null }[mode];
+    if (loaded === null) {
+      await this.loadMode(current.playlistId, current.position);
     }
   }
 
@@ -222,7 +222,10 @@ export class SetStore {
           source: candidate.source,
           reference: candidate.reference,
         }),
-      () => this.select(position, true), // also drops the candidate; an opened playlist stays open
+      () => {
+        this.candidateState.set(null);
+        return this.select(position, true); // an opened playlist stays open
+      },
     );
   }
 
@@ -467,7 +470,9 @@ export class SetStore {
   }
 
   /**
-   * Selects the track at a position and loads the active mode's results; an answer for an earlier load is dropped. An
+   * Selects the track at a position and loads the active mode's results; an answer for an earlier load is dropped. The
+   * candidate came from the results for the earlier track, so it goes; not in mode Search, whose results do not depend on
+   * the selected track: there she can find a track first and then select the one it goes next to. An
    * opened playlist closes, unless `keepOpened` (after an insert) and it holds the track too.
    */
   async select(position: number, keepOpened = false): Promise<void> {
@@ -476,7 +481,9 @@ export class SetStore {
       return;
     }
     this.selectedState.set(position);
-    this.candidateState.set(null);
+    if (this.modeState() !== 'search') {
+      this.candidateState.set(null);
+    }
     this.changeFailure.set(null);
     this.suggestionsState.set(null);
     this.playlistsState.set(null);
@@ -485,7 +492,17 @@ export class SetStore {
     if (!keepOpened) {
       this.closeOpened();
     }
-    await (this.modeState() === 'suggestions' ? this.loadSuggestions(playlist.id, position) : this.loadPlaylistsOfTrack(playlist.id, position));
+    await this.loadMode(playlist.id, position);
+  }
+
+  /** The active mode's results for the track at a position. Mode Search has none: it is about her whole library. */
+  private async loadMode(playlistId: string, position: number): Promise<void> {
+    const mode = this.modeState();
+    if (mode === 'suggestions') {
+      await this.loadSuggestions(playlistId, position);
+    } else if (mode === 'playlists') {
+      await this.loadPlaylistsOfTrack(playlistId, position);
+    }
   }
 
   private closeOpened(): void {

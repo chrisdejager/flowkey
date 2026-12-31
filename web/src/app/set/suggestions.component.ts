@@ -2,13 +2,9 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { LabelPalette } from '../labels/label-palette';
 import { SuggestionSort } from '../api/types';
 import { IndexStore } from '../index/index.store';
-import { KeyComponent } from '../key/key.component';
+import { MatchRowComponent } from './match-row.component';
 import { bpmDifference, keyRelation, matchSummary } from './matching';
-import { PlayButtonComponent } from '../player/play-button.component';
-import { BpmComponent } from '../bpm/bpm.component';
-import { LabelChipsComponent } from './label-chips.component';
 import { SetStore } from './set.store';
-import { TrackOptionsComponent } from './track-options.component';
 
 /**
  * Mode Suggestions: the matches of the selected track, one row each, newest found first. On top the multi-select label filter,
@@ -20,7 +16,7 @@ import { TrackOptionsComponent } from './track-options.component';
  */
 @Component({
   selector: 'app-suggestions',
-  imports: [BpmComponent, KeyComponent, LabelChipsComponent, PlayButtonComponent, TrackOptionsComponent],
+  imports: [MatchRowComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (index.noKeyOrBpm() && store.selectedItem() !== null) {
@@ -71,20 +67,8 @@ import { TrackOptionsComponent } from './track-options.component';
           @for (suggestion of answer.suggestions; track suggestion.reference) {
             @let isCandidate = suggestion.reference === store.candidate()?.reference;
             <li class="track-row" [class.candidate]="isCandidate">
-              <app-play-button [track]="suggestion" (played)="store.setCandidate(suggestion)" />
-              <button type="button" class="choose" [attr.aria-pressed]="isCandidate" (click)="store.setCandidate(suggestion)">
-                <span class="name"><span class="title" [title]="suggestion.title">{{ suggestion.title }}</span> <span class="artists muted" [title]="suggestion.artists.join(', ')">{{ suggestion.artists.join(', ') }}</span></span>
-                <app-label-chips [labels]="suggestion.labels" />
-              </button>
-              <span class="value key"><span class="visually-hidden">Key</span> <app-key [code]="suggestion.key" /> <small>{{ relation(selected.key, suggestion.key) }}</small></span>
-              <span class="value bpm"><span class="visually-hidden">BPM</span> <app-bpm [bpm]="suggestion.bpm" [factor]="suggestion.bpmFactor" /> <small>{{ difference(selected.bpm, suggestion.bpm) }}</small></span>
-              <span class="value found">
-                <span class="visually-hidden">Found</span> <span>{{ suggestion.foundYear ?? '–' }}</span>
-                @if (suggestion.releaseYear !== null) {
-                  <small><span class="visually-hidden">Released</span><span aria-hidden="true">rel.</span> {{ suggestion.releaseYear }}</small>
-                }
-              </span>
-              <app-track-options [track]="suggestion" />
+              <app-match-row [track]="suggestion" [candidate]="isCandidate" [keyNote]="relation(selected.key, suggestion.key)" [bpmNote]="difference(selected.bpm, suggestion.bpm)"
+                (picked)="store.setCandidate(suggestion)" (played)="store.setCandidate(suggestion)" />
             </li>
           }
         </ul>
@@ -105,21 +89,6 @@ import { TrackOptionsComponent } from './track-options.component';
     .meta select { flex: none; min-height: var(--touch); padding: 0 var(--space-1); font-size: var(--text-md); font-weight: 600; background: var(--surface); border-color: transparent; }
     /* Takes the height that is left; when that is less than some three rows, the column scrolls (SetPageComponent). */
     .track-list { flex: 1 1 0; min-height: 180px; overflow-y: auto; }
-    .track-row { display: grid; grid-template-columns: auto minmax(0, 1fr) 50px 36px 58px auto; gap: 6px; align-items: center; }
-    .choose { display: flex; align-items: center; gap: var(--space-2); --chips-width: 45%; min-width: 0; min-height: var(--touch-large); padding: var(--space-1); border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-    .name { flex: 1; min-width: 0; }
-    .value { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; line-height: 1.3; }
-    .key { align-items: center; font-size: var(--text-md); }
-    small { font-size: var(--text-sm); color: var(--text-muted); }
-    .track-row app-key { line-height: 1; }
-    .track-row:hover app-track-options, .track-row:has(:focus-visible) app-track-options { opacity: 1; }
-    /* A narrow column keeps its width for the title: the labels go under it. */
-    @container (max-width: 480px) {
-      .track-row { grid-template-columns: auto minmax(0, 1fr) 46px 36px 56px auto; }
-      app-track-options { --icon-width: 28px; }
-      .choose { --chips-width: 100%; flex-direction: column; align-items: stretch; justify-content: center; gap: 3px; }
-      .name { flex: none; }
-    }
     /* Stacked, the page scrolls, not the list. */
     @media (max-width: 999.98px) { .track-list { flex: none; min-height: 0; } }
   `,

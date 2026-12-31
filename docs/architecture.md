@@ -298,6 +298,7 @@ form cannot send JSON.
 | `GET /api/playlists?q=&offset=&limit=` | `{items, total}`: a page of her playlists (name, track count, editable), in her library's order (`source_position`, her place in the latest read's listing; playlists no read placed yet last, by name ignoring case, then name and id), those whose name holds `q` (case-insensitive, taken literally; none for all), from `offset` (default 0), `limit` 1–100 (default 20); `total` counts all that match. A `q` that is no UTF-8 or holds a NUL byte answers `400 invalid_query`. `?ids=a,b` (at most 20) gives those instead, in that order, leaving out what is not hers ("Recent" in the sidebar). A bad value answers `400 invalid_query`. Plain SQL (`DbalPlaylistsQuery`); the index holds a playlist only once it is read with its items. Serves the sidebar and a label's link choice |
 | `GET /api/playlists/{id}` | One playlist with its snapshot id, `editable` (Flowkey may insert and remove) and `holdsOtherEntries` (hers, but read-only for a local file, an episode or a track Spotify removed), every item (position, its `sourcePosition` in Spotify, title, artists, key, BPM, duration, labels, found year, source reference) and its `otherEntries` (`sourcePosition`, `kind` `local_file`/`episode`/`unavailable`, `name`, `by`), shown as greyed rows between the items. Serves the source playlist and an opened playlist in mode Playlists |
 | `GET /api/playlists/{id}/items/{position}/suggestions?labels=…&sort=found\|release\|bpm` | Matches for the track at that position (Matching rules), each with its duration; a bad `labels` or `sort` answers `400 invalid_query` |
+| `GET /api/playlists/{id}/library-tracks?q=` | `{tracks, total}`: searching her whole library (the *Pool*) for a track to put in this playlist, whatever the key and BPM. The first 50 tracks whose title and artists hold every word of `q` (ignoring case, each word taken literally, in any order), newest found first, and how many there are in all; without `q` her newest finds. Each as a suggestion, but with a `key` and `bpm` that can be null, plus `inPlaylist`: this playlist holds the recording already, under any of its references. It hangs under a playlist because a playlist only holds tracks with a reference in its own source. A `q` that is no UTF-8 or holds a NUL byte answers `400 invalid_query` (`SearchText`, shared with `GET /api/playlists`). Plain SQL (`DbalLibrarySearchQuery`) |
 | `GET /api/playlists/{id}/items/{position}/playlists` | The other playlists containing that track: name, first position (and its `sourcePosition`), track count, alphabetical |
 | `GET /api/labels` | Labels with their linked playlists |
 | `GET /api/index` | Index status for the sidebar: tracks with key/BPM of all tracks |
@@ -505,12 +506,18 @@ Query outlines:
   (`Library\Domain`), on the candidates of one request (measured on the full library, 14.9k recordings: 750 for four keys and a 13 BPM window; the
   query takes 26 ms, it starts from `audio_features_key_bpm` and reaches the pool through the recording's references), so
   the matching rules are unit-tested.
+- **Search in her library**: the whole pool (`PoolReferences::SUBQUERY`) in the source playlist's source →
+  `source_reference` → the `recording`s whose `lower(title + artists)` holds every word (`position()`, so `%` and `_` are
+  text), once per recording with the same reference rule → sorted by found on, title, id, the first 50, with the count of
+  all. Only those 50 are joined to key/BPM, her correction, the labels and the playlist, so a word that nearly every track
+  holds costs little more than a rare one. No search index: on a made-up library of 10,083 recordings and 19,500
+  places it took 52 ms without a query, 66 ms for "e" (10,027 hits) and 39 ms for two words, 120 ms at most (2026-12-31).
 - **Playlists of a track**: `playlist_item` → `source_reference` with the selected recording, grouped per playlist
   (`min(position)`, with the positions of its other entries for the source position), excluding the source playlist,
   ordered by name.
 - **Playlist with items**: `playlist_item` ordered by position, joined to recording, key/BPM, found year and labels;
   its `playlist_other_entry` rows by position, which also give each item its source position.
-- **Corrected BPM** (slice 14): the suggestions and the playlist with items left join her `bpm_correction` and use `af.bpm * coalesce(factor, 1)`
+- **Corrected BPM** (slice 14): the suggestions, the search and the playlist with items left join her `bpm_correction` and use `af.bpm * coalesce(factor, 1)`
   (`CorrectedBpm`) for what they hand out and, in the suggestions, for the BPM window; the window is then a filter
   after the `camelot_key` part of `audio_features_key_bpm`, not part of the index range (a few thousand rows at most).
 - **Index status**: count of recordings in her playlists and Liked songs, and of those with `status = found`.
@@ -613,6 +620,9 @@ flowchart TB
     Home --> Recent
     App --> SetPage[SetPageComponent, /set/:playlistId]
     SetPage --> Store[SetStore]
+    SetPage --> Search[LibrarySearchComponent<br/>mode Search]
+    Search --> SearchStore[LibrarySearchStore]
+    Search --> Store
     Store --> Recent
     App --> Labels[LabelsPageComponent, /labels]
     App --> Bar[PlayerBarComponent]
@@ -622,6 +632,14 @@ flowchart TB
 counts read from the API (`?ids=`) whenever one is opened or changes, and when a library read ends. The sidebar shows the first four. `/` goes on to the first of them that is still hers;
 without one it says to pick a playlist. The track counts under "All playlists" can lag until that list loads again; the
 open playlist is under "Recent" too, where they are right.
+
+**The modes of the set screen** (`SetStore.mode`). Suggestions and Playlists are about the selected track, so selecting
+another one loads them again and drops the candidate. Search (`LibrarySearchComponent`) is about her whole library: it works
+before she selects a track too, and there the candidate stays when she selects one, so she can find a track first and then
+the place for it. What it finds is `LibrarySearchStore`'s, one per search: it waits 200 ms after her last key, and only
+the answer to the latest search counts. It searches again whenever the source playlist on screen is another
+version (`SetStore.playlist`: an insert, a removal, a refresh, a corrected BPM), so "in set" stays right. The component only reports what she picks; `SetPageComponent` makes it the
+candidate, and the insert is the one of the other modes. Leaving the mode forgets the query.
 
 **The look** (`docs/design.md`): tokens in `web/src/styles.css`; a key shows through `KeyComponent` everywhere, on the colour
 `keyColour` computes from its Camelot code (`web/src/app/key/`), nothing comes from the server for it. The font is a file of
