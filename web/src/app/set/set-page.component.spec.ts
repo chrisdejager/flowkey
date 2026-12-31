@@ -62,7 +62,7 @@ describe('SetPageComponent', () => {
     await open();
 
     expect(text('h1')).toBe('Perjantaitanssit 21.11.2026');
-    expect(text('.count')).toBe('3 tracks');
+    expect(text('.count')).toBe('3 tracks · 10 min');
     expect(text('app-source-playlist h2')).toBe('Source playlist');
     expect(rows().map(words)).toEqual([
       '1 Ochre Morning Nordvik Collective 4A 92',
@@ -78,13 +78,13 @@ describe('SetPageComponent', () => {
     await open(false);
 
     expect(text('h1')).toBe('Perjantaitanssit 21.11.2026');
-    expect(text('.count')).toBe('3 tracks · read-only');
+    expect(text('.count')).toBe('3 tracks · 10 min · read-only');
   });
 
   it('says why a playlist with a local file, an episode or a track Spotify removed is read-only', async () => {
     await open(false, true);
 
-    expect(text('.count')).toBe('3 tracks · read-only: it holds a local file, an episode or a track Spotify removed');
+    expect(text('.count')).toBe('3 tracks · 10 min · read-only: it holds a local file, an episode or a track Spotify removed');
   });
 
   it('shows a local file, an episode and a removed track as greyed rows at their own places, numbered as in Spotify, without buttons', async () => {
@@ -97,7 +97,7 @@ describe('SetPageComponent', () => {
     );
     await settle();
 
-    expect(text('.count')).toBe('5 tracks · read-only: it holds a local file, an episode or a track Spotify removed');
+    expect(text('.count')).toBe('5 tracks · 7 min · read-only: it holds a local file, an episode or a track Spotify removed');
     expect(all('app-source-playlist ol > li')).toEqual([
       '1 Drum Circle Someone · Local file A local file: Flowkey cannot play or change it.',
       '2 Ochre Morning Nordvik Collective 4A 92',
@@ -140,9 +140,9 @@ describe('SetPageComponent', () => {
     // A list with every value named, for who cannot see its place in the row; the release year only when it is known.
     expect(root().querySelector('app-suggestions ul')?.getAttribute('aria-label')).toBe('Suggestions');
     expect(all('app-suggestions li')).toEqual([
-      'Iron Lattice Mika Holm, Lune Key 9A +1 BPM 117 +5 Found 2025 Released rel. 2026',
-      'Tremor Garden Mika Holm, Lune Key 8B A↔B BPM 106 −6 Found 2025',
-      'Moss & Ember Mika Holm, Lune Key 8A = BPM 112 ±0 Found – Released rel. 2017',
+      'Iron Lattice Mika Holm, Lune Key 9A BPM 117 Found 2025 Released rel. 2026',
+      'Tremor Garden Mika Holm, Lune Key 8B BPM 106 Found 2025',
+      'Moss & Ember Mika Holm, Lune Key 8A BPM 112 Found – Released rel. 2017',
     ]);
   });
 
@@ -297,7 +297,7 @@ describe('SetPageComponent', () => {
     expect(rows().map((r) => r.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
     expect(text('app-selected-track')).toBe('Basalt Choir #7 · Nordvik Collective Key 8A BPM 111');
     expect(slots()).toEqual([]);
-    expect(all('app-suggestions li')).toEqual(['Iron Lattice Mika Holm, Lune Key 9A +1 BPM 117 +6 Found 2025 Released rel. 2024']);
+    expect(all('app-suggestions li')).toEqual(['Iron Lattice Mika Holm, Lune Key 9A BPM 117 Found 2025 Released rel. 2024']);
     expect(suggestionButtons()[0]?.getAttribute('aria-pressed')).toBe('false');
   });
 
@@ -456,8 +456,8 @@ describe('SetPageComponent', () => {
 
     expect(text('app-selected-track')).toBe('Warm Field #2 · Nordvik Collective Flowing Lyrisch Key 8A BPM 111');
     expect(all('app-suggestions li')).toEqual([
-      'Red Clay Dance Mika Holm, Lune Flowing Key 9A +1 BPM 117 +6 Found 2023 Released rel. 2024',
-      'Iron Lattice Mika Holm, Lune Key 9A +1 BPM 117 +6 Found 2025 Released rel. 2024',
+      'Red Clay Dance Mika Holm, Lune Flowing Key 9A BPM 117 Found 2023 Released rel. 2024',
+      'Iron Lattice Mika Holm, Lune Key 9A BPM 117 Found 2025 Released rel. 2024',
     ]);
     expect(all('app-suggestions .chip')).toEqual(['Flowing']);
     // the DJ's second label takes the second colour; Lyrisch, their first, the first
@@ -514,7 +514,7 @@ describe('SetPageComponent', () => {
     expect(all('app-suggestions li')).toHaveLength(2); // the list stays until the new one is there
     http.expectOne('/api/playlists/p-1/items/5/suggestions?labels=l-2').flush(suggestions([suggestion('Red Clay Dance', '8A', 112, 2023, 2008, ['Flowing'])]));
     await settle();
-    expect(all('app-suggestions li')).toEqual(['Red Clay Dance Mika Holm, Lune Flowing Key 8A = BPM 112 ±0 Found 2023 Released rel. 2008']);
+    expect(all('app-suggestions li')).toEqual(['Red Clay Dance Mika Holm, Lune Flowing Key 8A BPM 112 Found 2023 Released rel. 2008']);
 
     pills()[0]?.click();
     await fixture.whenStable();
@@ -538,7 +538,7 @@ describe('SetPageComponent', () => {
     await fixture.whenStable();
     http.expectOne('/api/playlists/p-1/items/5/suggestions?sort=release').flush(suggestions([suggestion('Basalt Choir', '8A', 112, 2024, 2025)]));
     await settle();
-    expect(all('app-suggestions li')).toEqual(['Basalt Choir Mika Holm, Lune Key 8A = BPM 112 ±0 Found 2024 Released rel. 2025']);
+    expect(all('app-suggestions li')).toEqual(['Basalt Choir Mika Holm, Lune Key 8A BPM 112 Found 2024 Released rel. 2025']);
     expect(sortSelect().value).toBe('release');
 
     sortSelect().value = 'bpm';

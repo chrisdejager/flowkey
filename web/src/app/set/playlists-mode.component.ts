@@ -99,9 +99,9 @@ import { TrackOptionsComponent } from './track-options.component';
                                 </button>
                               }
                             </td>
-                            <td><app-key [code]="item.key" /></td>
-                            <td><app-bpm [bpm]="item.bpm" [factor]="item.bpmFactor" /></td>
-                            <td>{{ item.foundYear ?? '–' }}</td>
+                            <td class="key"><app-key [code]="item.key" /></td>
+                            <td class="bpm"><app-bpm [bpm]="item.bpm" [factor]="item.bpmFactor" /></td>
+                            <td class="found">{{ item.foundYear ?? '–' }}</td>
                             <td class="more"><app-track-options [track]="item" /></td>
                           </tr>
                           }
@@ -163,16 +163,19 @@ import { TrackOptionsComponent } from './track-options.component';
       .choose { --chips-width: 100%; flex-direction: column; align-items: stretch; justify-content: center; gap: 3px; }
       .name { flex: none; }
       .more { --icon-width: 28px; }
-      /* For a finger ⋯ is as wide as it is high; number, key, BPM and year go under the title for that, as in the source playlist. */
+      /* For a finger ⋯ is as wide as it is high; the key and BPM go on the right, one under the other, for that, ⋯ shows on the candidate only, and the year is left out, as in the other lists. */
       @media (pointer: coarse) {
         thead { position: absolute; clip-path: inset(50%); }
-        tr { display: grid; grid-template-columns: 48px auto auto auto minmax(0, 1fr) auto; column-gap: 6px; align-items: center; padding: 3px 0; border-radius: var(--radius-row); }
+        tr { display: grid; grid-template-columns: 48px 2.4ch minmax(0, 1fr) auto auto; column-gap: 6px; align-items: center; padding: 3px 0; border-radius: var(--radius-row); }
         td { height: auto; padding: 0; }
         td.play { grid-area: 1 / 1 / 3; }
-        td.track { grid-area: 1 / 2 / auto / 6; }
-        td.more { --icon-width: var(--touch); grid-area: 1 / 6 / 3; }
+        td.track { grid-area: 1 / 3 / 3; }
+        td.number { grid-area: 1 / 2; align-self: start; padding-top: 4px; }
+        td.key { grid-area: 1 / 4; align-self: end; padding-right: var(--space-2); text-align: right; }
+        td.bpm { grid-area: 2 / 4; align-self: start; padding-right: var(--space-2); text-align: right; }
+        td.found, tr:not(.candidate) td.more { display: none; }
+        td.more { --icon-width: var(--touch); grid-area: 1 / 5 / 3; }
         .choose { min-height: 0; padding: 3px 0; }
-        tr.other .number { grid-column: 2; }
         td[colspan] { display: none; }
       }
     }

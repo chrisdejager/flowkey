@@ -3,7 +3,7 @@ import { LabelPalette } from '../labels/label-palette';
 import { SuggestionSort } from '../api/types';
 import { IndexStore } from '../index/index.store';
 import { MatchRowComponent } from './match-row.component';
-import { bpmDifference, keyRelation, matchSummary } from './matching';
+import { matchSummary } from './matching';
 import { SetStore } from './set.store';
 
 /**
@@ -67,7 +67,7 @@ import { SetStore } from './set.store';
           @for (suggestion of answer.suggestions; track suggestion.reference) {
             @let isCandidate = suggestion.reference === store.candidate()?.reference;
             <li class="track-row" [class.candidate]="isCandidate">
-              <app-match-row [track]="suggestion" [candidate]="isCandidate" [keyNote]="relation(selected.key, suggestion.key)" [bpmNote]="difference(selected.bpm, suggestion.bpm)"
+              <app-match-row [track]="suggestion" [candidate]="isCandidate"
                 (picked)="store.setCandidate(suggestion); picked.emit()" (played)="store.setCandidate(suggestion)" />
             </li>
           }
@@ -106,8 +106,6 @@ export class SuggestionsComponent {
   /** The DJ clicked a match, which is the candidate now. */
   readonly picked = output();
   protected readonly summary = matchSummary;
-  protected readonly relation = keyRelation;
-  protected readonly difference = bpmDifference;
 
   protected chooseSort(event: Event): void {
     const chosen = this.sorts.find((sort) => sort.value === (event.target as HTMLSelectElement).value);

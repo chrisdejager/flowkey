@@ -92,7 +92,8 @@ harmonic key and BPM, sees which earlier sets a track was in, and inserts tracks
   (2026-12-30), with the snapshot id. Never replace a whole playlist — it would wipe the DJ's mix transitions in Spotify.
 - **Playback is a remote control of the DJ's Spotify app that reads Spotify's player only at their moments**: once when
   the window gets focus back, once when a track runs out on the bar's clock (plus at most one follow-up a few seconds
-  later when Spotify still names that track near its end), and their devices when the DJ opens the device menu. Never on
+  later when Spotify did not name
+  another track yet), and their devices when the DJ opens the device menu. Never on
   a repeating timer, never in the background.
 - **Tests never call Spotify or a key/BPM provider.** They use fakes behind the same interfaces. Phase 1 runs fully
   offline on fakes and fixtures.

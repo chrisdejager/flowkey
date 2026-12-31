@@ -63,13 +63,14 @@ The phasing of this scope is in [`roadmap.md`](roadmap.md). Terms are defined in
 ## Screen and modes
 
 A sidebar stands beside every screen after login: a new playlist, the DJ's playlists with a search (the ones the DJ opened last on
-top), Labels, how many tracks have a key and BPM, Refresh and Log out. One click opens another playlist. It collapses to its
+top), Labels, how many tracks have a key and BPM and Refresh; Log out and the source links are at the end of the list. One click opens another playlist. It collapses to its
 icons (open it again, a new playlist, Labels), and this browser remembers that.
 
 Two columns: the source playlist on the left, the active mode on the right. Each scrolls on its own, so the matches of a
 track far down a long playlist stay in view. Clicking a track on the left makes it the
 selected track; the right column follows that selection. Every track in the source playlist has a play button and, when the DJ may
-change the playlist, a handle to move it and a remove button; the playlist has its own refresh button.
+change the playlist, a handle to move it and a remove button; the playlist shows its number of tracks and total length,
+and has its own refresh button.
 
 **On a narrow screen** (under 1000px: a phone, a tablet upright) the sidebar is closed; a menu button on top of every screen
 opens it over the page, and it closes again when the DJ opens a playlist or Labels, with Escape or a tap beside it. The
@@ -96,8 +97,8 @@ the track, and its play button plays it again from the start (2026-12-16); it as
 that look meanwhile. When Spotify went on with another track (the next one of the playlist, also one not in the DJ's
 library), the bar shows that track playing or paused at Spotify's position; when it stopped or does not answer, the bar
 stays as it is, and asks no more until their next focus. Spotify may still be a few seconds behind the bar: when it
-still plays the track that ran out with at most 5 seconds left, the bar asks once more just after that track's end in
-Spotify, and never more than that once per end; with more left (the DJ plays it on repeat) the bar plays it on.
+names nothing, or the track that ran out (paused, or with at most 5 seconds left), the bar asks once more 3 seconds after
+that track's end in Spotify, and never more than that once per end; with more left (the DJ plays it on repeat) the bar plays it on.
 
 On the right of the bar a device button shows the kind of device Spotify plays on (computer, phone, speaker, TV),
 named in its label "Play on: <name>", as Spotify said with its last answer. Clicking it asks Spotify once for the DJ's
@@ -122,8 +123,8 @@ They have no play, insert or remove button, no handle and no labels. Every row n
 entries counted (2026-12-16).
 
 **Mode Suggestions** shows matches from the pool (see Matching rules). On top: a multi-select label filter and the
-sort order: newest found (default), newest release or closest BPM. Each match shows title, artist, key, BPM, labels,
-the year it was found and the release year. While none of the tracks in the DJ's library has a key and BPM (their real
+sort order: newest found (default), newest release or closest BPM. Each match shows title, artist, key, BPM and labels,
+and where there is room (not on a phone) the year it was found and the release year. While none of the tracks in the DJ's library has a key and BPM (their real
 library until key and BPM arrive in phase 3), nothing can match: for the selected track mode Suggestions shows "Suggestions by key and
 BPM are coming" instead, and key and BPM show "–" everywhere, the player bar included.
 
@@ -148,8 +149,8 @@ first track": the track the DJ clicks is inserted at once (US11).
 new order shows at once and goes to Spotify (US13).
 
 **BPM correction.** Hovering a track row (source playlist, suggestions, an opened playlist) shows a more-options
-button (⋯) at the end of the row. Its menu holds "BPM ×2" and "BPM ½", or "Reset BPM (56)" (the provider's BPM) once
-corrected; a track without a BPM has no ⋯. On a touch screen ⋯ always shows. A corrected BPM carries a small marker wherever it shows (US10).
+button (⋯) at the end of the row (in the source playlist before ×). Its menu holds "BPM ×2" and "BPM ½", or "Reset BPM (56)" (the provider's BPM) once
+corrected; a track without a BPM has no ⋯. On a touch screen ⋯ always shows, on a phone on the selected track and the candidate only. A corrected BPM carries a small marker wherever it shows (US10).
 
 **Candidate and insert slots.** In the suggestions, an opened playlist and Search there is always at most one candidate.
 The DJ makes a track the candidate by clicking it or playing it. While there is a candidate, the source playlist shows

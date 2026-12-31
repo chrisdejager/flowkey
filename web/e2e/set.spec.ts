@@ -33,7 +33,7 @@ test('select, choose a candidate, insert it below: the inserted track is selecte
   await page.mouse.move(0, 0);
   await expect.poll(() => opacity(more)).toBe(0);
   await page.getByRole('button', { name: 'Remove Copper Wire' }).focus();
-  await page.keyboard.press('Tab');
+  await page.keyboard.press('Shift+Tab');
   await expect(more).toBeFocused();
   await expect.poll(() => opacity(more)).toBe(1);
   await page.getByRole('searchbox', { name: 'Search playlists' }).focus();

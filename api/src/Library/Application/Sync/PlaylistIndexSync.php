@@ -193,7 +193,8 @@ final readonly class PlaylistIndexSync
      * refresh button, after a refused change): reloads it when the source's snapshot or its items differ from the
      * index. The items count too: Spotify hands out a cached snapshot for up to a minute after a change (spike 2), so a
      * change the DJ just made in Spotify can come with the old snapshot. Name and editable flag stay as indexed: the
-     * next library read takes them over, as a reload of one playlist does not list the DJ's playlists.
+     * next library read takes them over, as a reload of one playlist does not list the DJ's playlists. It queues the
+     * key/BPM lookup also when nothing changed: tracks can still wait for one, as after a key/BPM source is turned on.
      */
     public function syncOne(Playlist $playlist): void
     {
@@ -204,6 +205,8 @@ final readonly class PlaylistIndexSync
         $snapshotChanged = !$playlist->snapshot()->equals($snapshot);
         $itemsChanged = !$this->matches($playlist, $items);
         if (!$snapshotChanged && !$itemsChanged) {
+            $this->audioLookup->queue();
+
             return;
         }
 
