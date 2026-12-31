@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
 import { limitedText } from '../api/source-busy';
 import { PlayButtonComponent } from '../player/play-button.component';
 import { BpmComponent } from '../bpm/bpm.component';
@@ -8,10 +8,13 @@ import { otherEntryText, playlistRows } from './playlist-rows';
 import { ChangeFailure, SetStore } from './set.store';
 import { TrackOptionsComponent } from './track-options.component';
 
+/** How long insert slots that just came or moved take no click: a second click of the gesture that brought them would insert. */
+const SLOT_PAUSE_MS = 400;
+
 /**
  * The left column: the source playlist, one row per item (its name, length and Refresh are above the columns: the page), numbered as in Spotify; a click selects the track, and an editable playlist has a remove
  * button per row. Its other entries (a local file, an episode, a track Spotify removed) sit between them at their own positions as greyed rows without buttons. At the end of a row its more-options menu (⋯), shown while the row is hovered. Hovering a row highlights all of it, play and remove buttons included. While there is a candidate and the playlist is editable, two dashed insert
- * slots sit directly above and below the selected track. The rows scroll by themselves.
+ * slots sit directly above and below the selected track; new ones take no click for a moment (`slotsReady`). The rows scroll by themselves.
  */
 @Component({
   selector: 'app-source-playlist',
@@ -59,8 +62,8 @@ import { TrackOptionsComponent } from './track-options.component';
           @let slots = playlist.editable && item.position === store.selected() ? store.candidate() : null;
           @if (slots) {
             <li class="slot-row">
-              <button type="button" class="slot" [disabled]="store.changing()" [title]="slots.title" [attr.aria-label]="'Insert ' + slots.title + ' above ' + item.title"
-                (click)="store.insert('above')">+ Insert here: <strong>{{ slots.title }}</strong></button>
+              <button type="button" class="slot" [disabled]="store.changing()" [attr.aria-disabled]="slotsReady() ? null : true" [title]="slots.title" [attr.aria-label]="'Insert ' + slots.title + ' above ' + item.title"
+                (click)="insert('above', $event)">+ Insert here: <strong>{{ slots.title }}</strong></button>
             </li>
           }
           <li class="item track-row" [class.selected]="item.position === store.selected()">
@@ -80,8 +83,8 @@ import { TrackOptionsComponent } from './track-options.component';
           </li>
           @if (slots) {
             <li class="slot-row">
-              <button type="button" class="slot" [disabled]="store.changing()" [title]="slots.title" [attr.aria-label]="'Insert ' + slots.title + ' below ' + item.title"
-                (click)="store.insert('below')">+ Insert here: <strong>{{ slots.title }}</strong></button>
+              <button type="button" class="slot" [disabled]="store.changing()" [attr.aria-disabled]="slotsReady() ? null : true" [title]="slots.title" [attr.aria-label]="'Insert ' + slots.title + ' below ' + item.title"
+                (click)="insert('below', $event)">+ Insert here: <strong>{{ slots.title }}</strong></button>
             </li>
           }
           }
@@ -137,6 +140,30 @@ export class SourcePlaylistComponent {
   protected readonly rowsOf = playlistRows;
   protected readonly text = otherEntryText;
   protected readonly limited = limitedText;
+
+  /**
+   * Selecting a track or picking a candidate puts slots between the rows, right under the pointer: the second click of a
+   * double-click lands on one. So new and moved slots wait SLOT_PAUSE_MS, without looking different.
+   */
+  protected readonly slotsReady = signal(false);
+
+  constructor() {
+    effect((onCleanup) => {
+      this.store.playlist();
+      this.store.selected();
+      this.store.candidate();
+      this.slotsReady.set(false);
+      const timer = setTimeout(() => this.slotsReady.set(true), SLOT_PAUSE_MS);
+      onCleanup(() => clearTimeout(timer));
+    });
+  }
+
+  /** `detail` counts the clicks of one gesture (0 from the keyboard): it still tells a double-click slower than the pause. */
+  protected insert(where: 'above' | 'below', click: MouseEvent): void {
+    if (this.slotsReady() && click.detail <= 1) {
+      void this.store.insert(where);
+    }
+  }
 
   /** Spotify limiting Flowkey until a named moment says so; otherwise the text of the code. */
   protected message(failure: ChangeFailure): string {

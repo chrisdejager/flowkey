@@ -87,3 +87,10 @@ export function words(element: Element | null): string {
   }
   return parts.join(' ').replace(/\s+/g, ' ').trim();
 }
+
+/** The insert slots take a click only some time after they appeared (SLOT_PAUSE_MS): waits as she does who means it. */
+export async function slotsReady(root: HTMLElement): Promise<void> {
+  while (root.querySelector('.slot[aria-disabled]') !== null) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}

@@ -39,9 +39,8 @@ import { SetStore } from './set.store';
           }
         </p>
       }
-      @if (needsPlace()) {
-        <p class="place sub">Select the track in the source playlist that it goes next to.</p>
-      }
+      <!-- Always there: a screen reader reads out what comes into a status, not a status that comes. -->
+      <p class="place sub" role="status">@if (needsPlace()) {Select the track in the source playlist that it goes next to.}</p>
     </div>
     @if (search.found(); as found) {
       @if (found.tracks.length > 0) {
@@ -60,6 +59,7 @@ import { SetStore } from './set.store';
     :host { display: flex; flex-direction: column; container-type: inline-size; }
     :host > * { flex: none; }
     .controls { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4) var(--space-2); border-bottom: 1px solid var(--border); }
+    .place:empty { margin-top: calc(-1 * var(--space-2)); }
     .failed { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
     .again { flex: none; }
     /* As the list of suggestions: the height that is left, and at least some three rows. */

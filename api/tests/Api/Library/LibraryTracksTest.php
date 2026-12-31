@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Api\Library;
 
+use App\Library\Application\Sync\PlaylistIndexSync;
 use App\Library\Infrastructure\Fake\FakeItem;
 use App\Library\Infrastructure\Fake\FakePlaylist;
 use App\Library\Infrastructure\Fake\FakeSourceState;
 use App\Library\Infrastructure\Fake\FakeSourceStore;
 use App\Library\Infrastructure\Fake\FakeTrack;
+use App\Shared\Domain\UserId;
 use App\Tests\Api\ApiTestCase;
 use App\Tests\Support\FakeSource;
 use App\Tests\Support\TestUser;
@@ -66,6 +68,13 @@ final class LibraryTracksTest extends ApiTestCase
         yield 'an underscore is text' => ['a_b', ['a_b']];
         yield 'a percent sign alone' => ['%', ['100% Pure']];
         yield 'a backslash is text' => ['\\', []];
+        yield 'an accent she leaves out' => ['ambar', ['Ámbar', 'Ambar Moon']];
+        yield 'an accent the title leaves out' => ['Ámbar', ['Ámbar', 'Ambar Moon']];
+        yield 'an accent as a character of its own' => ["A\u{0301}MBAR", ['Ámbar', 'Ambar Moon']];
+        yield 'a straight apostrophe for a curly one' => ["don't", ['Don’t Stop', "Don't Go"]];
+        yield 'a curly apostrophe for a straight one' => ['don’t', ['Don’t Stop', "Don't Go"]];
+        yield 'the artists as the app shows them' => ['Mebel Nelo, The Barefoot Pines', ['Unfold Towards The Jade']];
+        yield 'artist and title with a dash' => ['Mebel Nelo - Unfold Towards The Jade', ['Unfold Towards The Jade']];
     }
 
     /** @param list<string> $titles */
@@ -80,12 +89,17 @@ final class LibraryTracksTest extends ApiTestCase
             FakeSource::track('100', title: '100% Pure', artist: 'Kaski'),
             FakeSource::track('a_b', artist: 'Kaski'),
             FakeSource::track('axb', artist: 'Kaski'),
+            FakeSource::track('u', title: 'Ámbar', artist: 'Kaski'),
+            FakeSource::track('v', title: 'Ambar Moon', artist: 'Kaski'),
+            FakeSource::track('w', title: 'Don’t Stop', artist: 'Kaski'),
+            FakeSource::track('x', title: "Don't Go", artist: 'Kaski'),
+            new FakeTrack('m', 'Unfold Towards The Jade', ['Mebel Nelo', 'The Barefoot Pines'], 200000, null, '2024', '8A', 110.0),
         ]);
 
         $this->search($query);
 
         self::assertResponseIsSuccessful();
-        self::assertSame($titles, $this->titles());
+        self::assertEqualsCanonicalizing($titles, $this->titles());
         self::assertSame(\count($titles), $this->json()['total']);
     }
 
@@ -154,24 +168,55 @@ final class LibraryTracksTest extends ApiTestCase
     }
 
     #[Test]
-    public function only_what_is_in_her_own_library(): void
+    public function a_track_she_took_out_of_her_library_is_found_no_longer(): void
     {
-        $this->givenLiked([FakeSource::track('mine')], [FakeSource::track('in no list of hers')]);
-        $connection = $this->service(Connection::class);
-        TestUser::insert($connection, self::OTHER_USER, 'Someone else');
-        $connection->executeStatement('UPDATE liked_song SET user_id = :other', ['other' => self::OTHER_USER]);
-        $connection->executeStatement('UPDATE found_on SET user_id = :other', ['other' => self::OTHER_USER]);
+        $this->givenLiked([FakeSource::track('kept'), FakeSource::track('dropped')]);
+        $this->search('dropped');
+        self::assertSame(['dropped'], $this->titles());
 
-        $this->search('mine');
+        $this->givenLiked([FakeSource::track('kept')], [FakeSource::track('dropped')]);
 
-        self::assertResponseIsSuccessful();
+        $this->search('dropped');
         self::assertSame(['tracks' => [], 'total' => 0], $this->json());
+        self::assertNotSame('', $this->recordingId('dropped'), 'the recording itself is still known');
+        $this->search('');
+        self::assertSame(['kept'], $this->titles());
+    }
 
-        // And her playlist is no way in for the other user.
+    #[Test]
+    public function another_user_with_the_same_track_sees_her_own_values_and_no_one_else_s(): void
+    {
+        $this->client->disableReboot();
+        $set = new FakePlaylist('set', 'Set', true, 's1', []);
+        $this->given([$set], [FakeSource::track('shared', '8A', 110.0), FakeSource::track('mine')],
+            [new FakeItem('shared', '2019-05-01T00:00:00+00:00'), new FakeItem('mine', '2019-05-01T00:00:00+00:00')]);
         $url = $this->url();
+        $this->command('correct-bpm', ['recordingId' => $this->recordingId('shared'), 'factor' => 0.5]);
+        $this->command('create-label', ['labelId' => '019ab0c0-2222-7000-8000-000000000001', 'name' => 'Flowing']);
+
+        TestUser::insert($this->service(Connection::class), self::OTHER_USER, 'Someone else');
+        $this->service(FakeSourceStore::class)->save(new FakeSourceState(
+            [new FakePlaylist('theirs', 'Theirs', true, 's2', FakeSource::items([['shared', '2024-05-01T00:00:00+00:00']]))],
+            [FakeSource::track('shared', '8A', 110.0), FakeSource::track('mine')], [new FakeItem('shared', '2025-05-01T00:00:00+00:00')],
+        ));
+        $this->service(PlaylistIndexSync::class)->syncAll(UserId::fromString(self::OTHER_USER));
+        $theirs = $this->url('Theirs');
+        $theirPlaylist = $this->playlistId('Theirs');
         $this->logIn(self::OTHER_USER, 'Someone else');
+        $this->command('correct-bpm', ['recordingId' => $this->recordingId('shared'), 'factor' => 2]);
+        $this->command('create-label', ['labelId' => '019ab0c0-2222-7000-8000-000000000002', 'name' => 'Chaos']);
+        $this->command('link-label-playlist', ['labelId' => '019ab0c0-2222-7000-8000-000000000002', 'playlistId' => $theirPlaylist]);
+
+        $this->client->request('GET', $theirs);
+        self::assertSame([['shared', 220, 2024, ['Chaos'], true]], $this->values());
+        self::assertSame(1, $this->json()['total']);
         $this->client->request('GET', $url);
         self::assertResponseStatusCodeSame(404);
+
+        $this->logIn();
+        $this->client->request('GET', $url);
+        self::assertSame([['mine', 110, 2019, [], false], ['shared', 55, 2019, [], false]], $this->values());
+        self::assertSame(2, $this->json()['total']);
     }
 
     #[Test]
@@ -248,6 +293,16 @@ final class LibraryTracksTest extends ApiTestCase
         self::assertIsArray($tracks);
 
         return $tracks;
+    }
+
+    /** @return list<array{mixed, mixed, mixed, mixed, mixed}> title, BPM, found year, labels and in the playlist */
+    private function values(): array
+    {
+        return array_values(array_map(static function (mixed $track): array {
+            self::assertIsArray($track);
+
+            return [$track['title'], $track['bpm'], $track['foundYear'], $track['labels'], $track['inPlaylist']];
+        }, $this->tracks()));
     }
 
     /** @return list<mixed> */

@@ -5,7 +5,7 @@ import { provideRouter } from '@angular/router';
 import { Suggestions } from '../api/types';
 import { IndexStore } from '../index/index.store';
 import { SetPageComponent } from './set-page.component';
-import { NO_RECENT, item, playlist, suggestion, suggestions, words } from './set.testing';
+import { NO_RECENT, item, playlist, slotsReady, suggestion, suggestions, words } from './set.testing';
 
 describe('SetPageComponent', () => {
   let fixture: ComponentFixture<SetPageComponent>;
@@ -278,6 +278,7 @@ describe('SetPageComponent', () => {
   it('the slot below inserts there; the inserted track is selected, without candidate and slots, with its suggestions', async () => {
     await candidate();
 
+    await slotsReady(root());
     slots()[1]?.click();
     await fixture.whenStable();
     const post = http.expectOne({ method: 'POST', url: '/api/commands/insert-track' });
@@ -303,6 +304,7 @@ describe('SetPageComponent', () => {
   it('the slot above inserts at the selected position', async () => {
     await candidate();
 
+    await slotsReady(root());
     slots()[0]?.click();
     await fixture.whenStable();
 
@@ -312,6 +314,7 @@ describe('SetPageComponent', () => {
   it('a refused change shows the message and the playlist as the source has it', async () => {
     await candidate();
 
+    await slotsReady(root());
     slots()[1]?.click();
     await fixture.whenStable();
     http.expectOne('/api/commands/insert-track').flush({ error: 'change_refused', requestId: 'r-7' }, { status: 409, statusText: 'Conflict' });
@@ -325,6 +328,7 @@ describe('SetPageComponent', () => {
 
   it('a changed playlist says so; another failure says it could not insert', async () => {
     await candidate();
+    await slotsReady(root());
     slots()[1]?.click();
     await fixture.whenStable();
     http.expectOne('/api/commands/insert-track').flush({ error: 'playlist_changed', requestId: 'r-8' }, { status: 409, statusText: 'Conflict' });
@@ -333,6 +337,7 @@ describe('SetPageComponent', () => {
     await settle();
     expect(text('app-source-playlist [role=alert]')).toBe('The playlist changed in Spotify. It now shows what Spotify has; try again. Request id: r-8');
 
+    await slotsReady(root());
     slots()[1]?.click();
     await fixture.whenStable();
     http.expectOne('/api/commands/insert-track').flush(null, { status: 502, statusText: 'Bad Gateway' });
@@ -344,6 +349,7 @@ describe('SetPageComponent', () => {
 
   it('a busy Spotify, Spotify limiting Flowkey and a playlist with a local file each say so', async () => {
     await candidate();
+    await slotsReady(root());
     slots()[1]?.click();
     await fixture.whenStable();
     http.expectOne('/api/commands/insert-track').flush({ error: 'source_unavailable', requestId: 'r-11' }, { status: 503, statusText: 'Service Unavailable' });
@@ -354,6 +360,7 @@ describe('SetPageComponent', () => {
 
     const retryAt = new Date();
     retryAt.setHours(23, 59, 0, 0);
+    await slotsReady(root());
     slots()[1]?.click();
     await fixture.whenStable();
     http.expectOne('/api/commands/insert-track').flush({ error: 'source_unavailable', requestId: 'r-13', retryAt: retryAt.toISOString() }, { status: 503, statusText: 'Service Unavailable' });
@@ -362,6 +369,7 @@ describe('SetPageComponent', () => {
     await settle();
     expect(text('app-source-playlist [role=alert]')).toBe('Spotify is limiting Flowkey right now; try again after 23:59. Request id: r-13');
 
+    await slotsReady(root());
     slots()[1]?.click();
     await fixture.whenStable();
     http.expectOne('/api/commands/insert-track').flush({ error: 'playlist_holds_other_entries', requestId: 'r-12' }, { status: 409, statusText: 'Conflict' });

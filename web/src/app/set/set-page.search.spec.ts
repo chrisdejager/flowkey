@@ -6,7 +6,7 @@ import { FoundTrack, FoundTracks } from '../api/types';
 import { PlayerStore } from '../player/player.store';
 import { SEARCH_PAUSE_MS } from './library-search.store';
 import { SetPageComponent } from './set-page.component';
-import { NO_RECENT, found, item, playlist, words } from './set.testing';
+import { NO_RECENT, found, item, playlist, slotsReady, words } from './set.testing';
 
 /** The set page in mode Search: her whole library by title or artist, and a found track as the candidate (US12). */
 describe('SetPageComponent, mode Search', () => {
@@ -132,7 +132,7 @@ describe('SetPageComponent, mode Search', () => {
     expect(Array.from(root().querySelectorAll('app-library-search li'), (row) => row.classList.contains('candidate'))).toEqual([true, false]);
     expect(pick(0).getAttribute('aria-pressed')).toBe('true');
     expect(slots()).toEqual(['+ Insert here: Track P', '+ Insert here: Track P']);
-    expect(root().querySelector('app-library-search .place')).toBeNull();
+    expect(text('app-library-search .place')).toBe('');
   });
 
   it('its play button plays a found track and makes it the candidate too', async () => {
@@ -145,23 +145,56 @@ describe('SetPageComponent, mode Search', () => {
     expect(root().querySelector('app-library-search li.candidate')).not.toBeNull();
   });
 
-  it('before a selection a found track waits for the track it goes next to', async () => {
+  it('before a selection a found track waits for the track it goes next to, which a screen reader hears', async () => {
     await searching(answer(trackP));
+    const place = root().querySelector('app-library-search .place');
+    expect(place?.getAttribute('role')).toBe('status'); // there before its text, or it is not read out
+    expect(words(place)).toBe('');
     await click(pick(0));
     expect(slots()).toEqual([]);
+    expect(root().querySelector('app-library-search .place')).toBe(place);
     expect(text('app-library-search .place')).toBe('Select the track in the source playlist that it goes next to.');
 
     await select(0);
 
     expect(slots()).toEqual(['+ Insert here: Track P', '+ Insert here: Track P']);
-    expect(root().querySelector('app-library-search .place')).toBeNull();
+    expect(text('app-library-search .place')).toBe('');
+  });
+
+  it('the second click of a double-click never inserts: the slots are out of action while they are new, unseen', async () => {
+    await searching(answer(trackP));
+    await click(pick(0));
+    await select(1);
+    const slot = (): HTMLButtonElement => root().querySelector<HTMLButtonElement>('.slot')!;
+    expect(slot().getAttribute('aria-disabled')).toBe('true');
+    expect(slot().disabled).toBe(false);
+
+    await click(slot());
+    await settle(200);
+    await click(slot());
+    http.expectNone('/api/commands/insert-track');
+    await slotsReady(root());
+
+    await select(0); // they move, so it starts again
+    await click(slot());
+    http.expectNone('/api/commands/insert-track');
+    await slotsReady(root());
+
+    // A slow double-click is one for the browser still, after the pause.
+    slot().dispatchEvent(new MouseEvent('click', { detail: 2 }));
+    await settle();
+    http.expectNone('/api/commands/insert-track');
+
+    slot().dispatchEvent(new MouseEvent('click', { detail: 1 }));
+    await settle();
+    expect(http.expectOne('/api/commands/insert-track').request.body).toMatchObject({ position: 0, reference: 'ref-Track P' });
   });
 
   it('asks for no place in a playlist she may not change', async () => {
     await searching(answer(trackP), false);
     await click(pick(0));
 
-    expect(root().querySelector('app-library-search .place')).toBeNull();
+    expect(text('app-library-search .place')).toBe('');
   });
 
   it('after an insert her search stays, the track says "in set" and it is the selected one', async () => {
@@ -172,6 +205,7 @@ describe('SetPageComponent, mode Search', () => {
     await select(1);
     await click(pick(0));
 
+    await slotsReady(root());
     await click(root().querySelectorAll('.slot')[1]);
     http.expectOne('/api/commands/insert-track').flush(null);
     await settle();

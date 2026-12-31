@@ -4,7 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { PlaylistDetail, PlaylistOfTrack } from '../api/types';
 import { SetPageComponent } from './set-page.component';
-import { NO_RECENT, item, playlist, suggestions, words } from './set.testing';
+import { NO_RECENT, item, playlist, slotsReady, suggestions, words } from './set.testing';
 
 /** The set page in mode Playlists: the list of a track, a playlist opened around it, and taking over a sequence. */
 describe('SetPageComponent, mode Playlists', () => {
@@ -307,6 +307,7 @@ describe('SetPageComponent, mode Playlists', () => {
     await opened();
     await click(trackButtons()[2]); // Basalt Choir
 
+    await slotsReady(root());
     await click(slots()[1]); // below Copper Wire
     const post = http.expectOne({ method: 'POST', url: '/api/commands/insert-track' });
     expect(post.request.body).toEqual({ playlistId: 'p-1', snapshotId: 's1', position: 6, source: 'fake', reference: 'ref-Basalt Choir' });

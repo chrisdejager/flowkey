@@ -19,7 +19,9 @@ Decisions for slice 3:
    once she picks a track a line says to select the one it goes next to.
 2. **In mode Search the candidate stays when she selects another track.** The other modes drop it, as their lists change
    with the selected track; in the mockup it goes in Search too. But then decision 1 would be a dead end, and trying another
-   place would mean picking the track again. It goes after an insert and when she leaves the mode, as everywhere.
+   place would mean picking the track again. It goes after an insert (unless she picked another one meanwhile) and when she
+   leaves the mode, as everywhere. The price: a click on a row now puts slots under the pointer, so new and moved slots take
+   no click for 400 ms (review, 1).
 3. **A track in the source playlist stays insertable**, as in mode Playlists (a playlist can hold a track twice); it says "in
    set" in place of the years, as in the mockup. The mockup leaves the selected track itself out; here it shows, "in set",
    so the count is right and she is not left wondering why a track is not found.
@@ -33,11 +35,13 @@ Decisions for slice 3:
 7. **"Try again" after a failed search**: without it she would have to change what she typed.
 8. **`LibrarySearchComponent` reports `picked` and `played`** and does not make the candidate itself, so slice 4 can let a
    pick insert the first track.
-9. **Accents count**: "beyonce" does not find "Beyoncé". The plan says literal; PostgreSQL's `unaccent` needs a migration.
+9. **Accents, the kind of apostrophe and the punctuation around a word do not count**, and at most 20 different words do
+   (after the review; the plan says "literally"). In plain SQL: no extension, no migration. A letter that is no letter with
+   an accent, such as ø or ß, is still another letter than o or s.
 
 Deviations from Gate 3:
 
-- New files it does not name: `SearchText` (API) and `set/match-row.component.ts` (the row, taken out of
+- New files it does not name: `SearchText`, `SearchWords` and `FoldedText` (API) and `set/match-row.component.ts` (the row, taken out of
   `SuggestionsComponent` instead of copied).
 - `PlaylistSearchComponent` is `SearchFieldComponent` in `search/` now, as it no longer searches only playlists.
 - `Candidate` needed no change: it only holds the title and the reference.
@@ -51,14 +55,38 @@ dev container; the whole call of `DbalLibrarySearchQuery` from PHP, six times ea
 
 | Query | Hits | Median | Slowest | `EXPLAIN ANALYZE` |
 | --- | --- | --- | --- | --- |
-| none | 10,083 | 52 ms | 69 ms | 77 ms |
-| `e` | 10,027 | 66 ms | 92 ms | 110 ms |
-| `ember night` | 83 | 39 ms | 44 ms | 56 ms |
-| `e a r i` | 8,823 | 82 ms | 102 ms | 90 ms |
+| none | 10,083 | 93 ms | 103 ms | 108 ms |
+| `e` | 10,027 | 94 ms | 98 ms | 109 ms |
+| `ember night` | 83 | 82 ms | 83 ms | 99 ms |
+| `e a r i` | 8,823 | 92 ms | 95 ms | 111 ms |
+| 500 pasted words, no hit | 0 | 77 ms | 78 ms | 89 ms |
+| 720 pasted letters, 12 different | 5,884 | 98 ms | 99 ms | 113 ms |
 
-A second fill gave the same (26 to 78 ms, 120 ms at most). All under 0.5 s, so no index. Only on tables PostgreSQL has
-no statistics of at all it is slower, 0.45 to 1.3 s: autovacuum was switched off for that run; by itself it gathers them
-within about a minute after a first library read.
+All under 0.5 s, so no index. Before the review's changes the first four took 39 to 82 ms: folding the text of every track
+costs some 40 ms. Without any statistics on the tables (autovacuum switched off for that run) it takes 0.33 to 0.63 s.
+
+## Review
+
+One major finding and four smaller ones, fixed test first in the commit after the slice's:
+
+1. **A double-click on a row inserted the candidate into Spotify**: the first click made the slots appear, the second landed on
+   one. New and moved slots now take no click for 400 ms, nor the second click of a slower double-click. In Chromium at
+   1440x900 and 390x844, with `insert-track` intercepted: 36 double-clicks (50, 150 and 300 ms apart; on a row above, below
+   and without a selection; with the browser's click count and as two single clicks) and Enter twice and held: none
+   inserted. A click on the slot after that did, each time, as did Enter on it. Picking a candidate with a double-click
+   inserted nothing either.
+2. The tests of whose library it is: a track she took out is found no longer, and two users with the same recording each
+   see one row with their own year, BPM and labels.
+3. The text of a search: decision 9.
+4. A track picked while an insert was on its way was dropped with the inserted one.
+5. "Select the track … it goes next to." is a status that is always there, so a screen reader hears it.
+
+Known gaps:
+
+- When another search finds as many tracks as the one before, a screen reader hears nothing: the line does not change.
+- When the playlist cannot be read again after a BPM correction in Search, the found tracks show the old BPM until the next
+  search.
+- In the first minute or so after a first library read, until PostgreSQL has gathered statistics, a search can be slower.
 
 ## Proof
 

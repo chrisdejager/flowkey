@@ -80,6 +80,22 @@ describe('SetStore, mode Search', () => {
     expect(store.mode()).toBe('search');
   });
 
+  it('a track she picks while an insert is on its way stays the candidate for the next one', async () => {
+    await store.select(1);
+    store.setCandidate(hit);
+    const next = found('Track Q');
+
+    const inserting = store.insert('below');
+    http.expectOne('/api/commands/insert-track').flush(null);
+    store.setCandidate(next);
+    await settled();
+    http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Warm Field'), item(1, 'Copper Wire'), item(2, 'Track P')]));
+    await inserting;
+
+    expect(store.selected()).toBe(2);
+    expect(store.candidate()).toEqual(next);
+  });
+
   it('after a refused insert the candidate stays, to try again', async () => {
     await store.select(1);
     store.setCandidate(hit);

@@ -223,7 +223,10 @@ export class SetStore {
           reference: candidate.reference,
         }),
       () => {
-        this.candidateState.set(null);
+        // One she picked meanwhile is for the next insert.
+        if (this.candidateState() === candidate) {
+          this.candidateState.set(null);
+        }
         return this.select(position, true); // an opened playlist stays open
       },
     );
