@@ -220,6 +220,30 @@ final class SpotifyMusicSourceTest extends TestCase
         self::assertSame(['{"positions":[2]}'], $this->bodies, 'never by uri: that removes every copy');
     }
 
+    /** @return iterable<string, array{int, int, string}> */
+    public static function moves(): iterable
+    {
+        yield 'up: before the entry that is there now' => [3, 0, '{"range_start":3,"insert_before":0,"range_length":1}'];
+        yield 'down: Spotify counts before the track is taken out' => [0, 3, '{"range_start":0,"insert_before":4,"range_length":1}'];
+        yield 'one up' => [2, 1, '{"range_start":2,"insert_before":1,"range_length":1}'];
+        yield 'one down' => [1, 2, '{"range_start":1,"insert_before":3,"range_length":1}'];
+        yield 'where it is: before itself' => [2, 2, '{"range_start":2,"insert_before":2,"range_length":1}'];
+    }
+
+    /** The same call with `uris` replaces the whole playlist, so the body is pinned to the letter. */
+    #[Test]
+    #[DataProvider('moves')]
+    public function move_puts_two_positions_and_nothing_else_and_returns_the_new_snapshot(int $from, int $to, string $body): void
+    {
+        $source = $this->source([SpotifyTesting::json(['snapshot_id' => 'AAAAG3mov'])]);
+
+        $snapshot = $source->move(new PlaylistReference(Source::Spotify, self::PLAYLIST), new Position($from), new Position($to));
+
+        self::assertSame('AAAAG3mov', $snapshot->value);
+        self::assertSame(['PUT https://api.spotify.com/v1/playlists/3cEYpjA9oz9GiPac4AsH4n/items'], $this->calls);
+        self::assertSame([$body], $this->bodies);
+    }
+
     /** @return iterable<string, array{int}> */
     public static function refusedChanges(): iterable
     {
@@ -232,13 +256,14 @@ final class SpotifyMusicSourceTest extends TestCase
     #[DataProvider('refusedChanges')]
     public function a_change_spotify_refuses_as_wrong_or_not_allowed_is_change_refused(int $status): void
     {
-        $source = $this->source([SpotifyTesting::json(['error' => ['status' => $status]], $status), SpotifyTesting::json(['error' => ['status' => $status]], $status)]);
+        $source = $this->source(array_fill(0, 3, SpotifyTesting::json(['error' => ['status' => $status]], $status)));
         $playlist = new PlaylistReference(Source::Spotify, self::PLAYLIST);
         $track = new TrackReference(Source::Spotify, '4uLU6hMCjMI75M1A2tKUQC');
 
         foreach ([
             'POST' => static fn () => $source->insert($playlist, new Position(99), $track),
             'DELETE' => static fn () => $source->remove($playlist, new Position(99), $track, new SnapshotId('s')),
+            'PUT' => static fn () => $source->move($playlist, new Position(99), new Position(0)),
         ] as $method => $change) {
             try {
                 $change();

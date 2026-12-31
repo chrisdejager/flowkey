@@ -31,7 +31,8 @@ describe('NewPlaylistComponent', () => {
   const dialog = (): HTMLDialogElement => root().querySelector('dialog')!;
   const field = (): HTMLInputElement => root().querySelector('input')!;
   const making = (): string => words(root().querySelector('[role=status]'));
-  const alert = (): string => words(root().querySelector('[role=alert]'));
+  const alert = (): string => words(root().querySelector('dialog [role=alert]'));
+  const missed = (): string => words(root().querySelector(':scope > [role=alert] p'));
 
   async function settle(ms = 0): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, ms));
@@ -268,6 +269,7 @@ describe('NewPlaylistComponent', () => {
 
     await refuse(failing, 409, 'change_refused');
     expect(alert()).toBe('');
+    expect(missed()).toBe('Spotify refused to create the playlist. Request id: r-1'); // beside it, for when she is done here
     expect(words(root().querySelector('button[type=submit]'))).toBe('Creating…');
 
     await click('Close');
@@ -277,5 +279,41 @@ describe('NewPlaylistComponent', () => {
     expect(dialog().open).toBe(true);
     expect(field().value).toBe('Sunday');
     expect(TestBed.inject(Router).url).toBe('/');
+  });
+
+  it('closed before it fails: the sidebar says so with the text of the dialog, until she dismisses it', async () => {
+    await click('New playlist');
+    await type('Friday');
+    await submit();
+    await click('Close');
+    expect(missed()).toBe('');
+
+    await refuse(sent(), 503, 'source_unavailable');
+    expect(missed()).toBe('Spotify is busy. The playlist may already be there: look in Spotify before you try again. Request id: r-1');
+    expect(created).toBe(0);
+
+    root().querySelector<HTMLButtonElement>('button[aria-label="Dismiss"]')!.click();
+    await settle();
+    expect(missed()).toBe('');
+    expect(document.activeElement).toBe(button('New playlist'));
+  });
+
+  it('a failure she saw in the dialog is not told again; opening the dialog takes a missed one away', async () => {
+    await click('New playlist');
+    await type('Friday');
+    await submit();
+    await refuse(sent(), 409, 'change_refused');
+    await click('Cancel');
+    expect(missed()).toBe('');
+
+    await click('New playlist');
+    await type('Friday');
+    await submit();
+    await click('Close');
+    await refuse(sent(), 409, 'change_refused');
+    expect(missed()).not.toBe('');
+    await click('New playlist');
+    expect(missed()).toBe('');
+    expect(alert()).toBe('');
   });
 });

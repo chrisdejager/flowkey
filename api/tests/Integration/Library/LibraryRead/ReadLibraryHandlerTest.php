@@ -507,6 +507,11 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
             {
                 throw new \LogicException('Not in this test.');
             }
+
+            public function move(PlaylistReference $playlist, Position $from, Position $to): SnapshotId
+            {
+                throw new \LogicException('Not in this test.');
+            }
         };
     }
 

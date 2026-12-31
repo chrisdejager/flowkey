@@ -2,15 +2,15 @@ import { expect, test } from '@playwright/test';
 import { libraryRead, logIn } from './login';
 
 /*
- * Starting a set in Flowkey (UI refresh, US11 and US12) in a real browser: make a playlist, find its first track in her
- * library, insert a match below it. What jsdom cannot show either: where the focus goes with the dialog, and that the
- * second click of a double-click inserts or picks nothing. It adds a playlist to the fake source; the other files do not
+ * Starting a set in Flowkey (UI refresh, US11 to US13) in a real browser: make a playlist, find its first track in her
+ * library, insert a match below it, drag that one to the top. What jsdom cannot show either: where the focus goes with the dialog, and that the
+ * second click of a double-click inserts or picks nothing, and a real drag (jsdom has no layout). It adds a playlist to the fake source; the other files do not
  * count on how many there are.
  */
 
 const NEW = 'Friday 9.1.2027';
 
-test('create a playlist, pick a first track with the search, insert a match below it', async ({ page }) => {
+test('create a playlist, pick a first track with the search, insert a match below it, drag it to the top', async ({ page }) => {
   test.setTimeout(90_000); // run on its own (--grep), the flow sees the first login and waits for its paced read
   await logIn(page);
   await libraryRead(page);
@@ -69,4 +69,27 @@ test('create a playlist, pick a first track with the search, insert a match belo
   await expect(source.getByRole('button', { name: /^1 Copper Wire / })).toBeVisible();
   await expect(source.getByRole('button', { name: /^2 Basalt Choir / })).toBeVisible();
   await expect(page.getByRole('main').getByText('2 tracks', { exact: true })).toBeVisible();
+
+  // Dragging its handle moves it, and is no click: the same track stays selected, and nothing is inserted or played.
+  const handle = source.getByRole('button', { name: 'Move Basalt Choir', exact: true });
+  await expect(handle).toBeEnabled();
+  const from = (await handle.boundingBox())!;
+  const to = (await source.getByRole('button', { name: 'Move Copper Wire', exact: true }).boundingBox())!;
+  commands.length = 0;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2, from.y, { steps: 4 });
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 4, { steps: 10 });
+  await page.mouse.up();
+  await expect(source.getByRole('button', { name: /^1 Basalt Choir / })).toBeVisible();
+  await expect(source.getByRole('button', { name: /^2 Copper Wire / })).toBeVisible();
+  await expect(source.getByRole('status')).toHaveText('Basalt Choir moved to place 1.');
+  await expect(handle).toBeFocused();
+  await expect(selected).toContainText('Basalt Choir');
+  expect(commands).toEqual(['move-track']);
+
+  // It is in the playlist, not only on screen.
+  await page.reload();
+  await expect(source.getByRole('button', { name: /^1 Basalt Choir / })).toBeVisible();
+  await expect(source.getByRole('button', { name: /^2 Copper Wire / })).toBeVisible();
 });

@@ -110,7 +110,7 @@ describe('SetPageComponent', () => {
     // One accessible text, the visually hidden sentence: no title saying it again.
     expect(greyed.map((row) => row.hasAttribute('title'))).toEqual([false, false, false]);
     expect(greyed[2]?.querySelector('.visually-hidden')?.textContent).toBe('Spotify no longer has this track: Flowkey cannot play or change it.');
-    expect(root().querySelectorAll('app-source-playlist li.item:not(.other) app-play-button')).toHaveLength(2);
+    expect(root().querySelectorAll('app-source-playlist .item:not(.other) app-play-button')).toHaveLength(2);
 
     rows()[1]?.click();
     await fixture.whenStable();
@@ -225,7 +225,7 @@ describe('SetPageComponent', () => {
   });
 
   /** The source playlist as she reads it: rows and insert slots in order. */
-  const left = (): string[] => all('app-source-playlist li');
+  const left = (): string[] => all('app-source-playlist :is(.item, .slot-row)');
   const slots = (): HTMLButtonElement[] => Array.from(root().querySelectorAll<HTMLButtonElement>('app-source-playlist button.slot'));
   const suggestionButtons = (): HTMLButtonElement[] => Array.from(root().querySelectorAll<HTMLButtonElement>('app-suggestions button.choose'));
 
@@ -321,6 +321,8 @@ describe('SetPageComponent', () => {
     await settle();
     http.expectOne('/api/playlists/p-1').flush({ ...playlist([item(0, 'Lantern Steps', null, null), item(1, 'Copper Wire')]), snapshotId: 's3' });
     await settle();
+    http.expectOne('/api/playlists/p-1/items/1/suggestions').flush(suggestions([]));
+    await settle();
 
     expect(text('app-source-playlist [role=alert]')).toBe('Spotify refused the change. The playlist now shows what Spotify has. Request id: r-7');
     expect(rows().map(words)).toEqual(['1 Lantern Steps Nordvik Collective – –', '2 Copper Wire Nordvik Collective 8A 112']);
@@ -334,6 +336,8 @@ describe('SetPageComponent', () => {
     http.expectOne('/api/commands/insert-track').flush({ error: 'playlist_changed', requestId: 'r-8' }, { status: 409, statusText: 'Conflict' });
     await settle();
     http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Ochre Morning', '4A', 91.88), item(5, 'Copper Wire', '8A', 112.11)]));
+    await settle();
+    http.expectOne('/api/playlists/p-1/items/5/suggestions').flush(suggestions([]));
     await settle();
     expect(text('app-source-playlist [role=alert]')).toBe('The playlist changed in Spotify. It now shows what Spotify has; try again. Request id: r-8');
 
@@ -355,6 +359,8 @@ describe('SetPageComponent', () => {
     http.expectOne('/api/commands/insert-track').flush({ error: 'source_unavailable', requestId: 'r-11' }, { status: 503, statusText: 'Service Unavailable' });
     await settle();
     http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Ochre Morning', '4A', 91.88), item(5, 'Copper Wire', '8A', 112.11)]));
+    await settle();
+    http.expectOne('/api/playlists/p-1/items/5/suggestions').flush(suggestions([]));
     await settle();
     expect(text('app-source-playlist [role=alert]')).toBe('Spotify is busy. Try again in a moment. Request id: r-11');
 

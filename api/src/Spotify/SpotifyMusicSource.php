@@ -21,7 +21,7 @@ use App\Library\Domain\TrackReference;
 
 /**
  * Her Spotify library as a MusicSource. Items are read from /playlists/{id}/items only: the old /tracks is closed
- * (spike 1). She can make a playlist and change her own and the collaborative ones, one track at a position (insert, remove);
+ * (spike 1). She can make a playlist and change her own and the collaborative ones, one track at a time (insert, remove, move);
  * a followed playlist is read only, and Spotify may keep its items closed (403): ItemsNotReadable.
  */
 final readonly class SpotifyMusicSource implements MusicSource
@@ -103,8 +103,22 @@ final readonly class SpotifyMusicSource implements MusicSource
     }
 
     /**
-     * @param 'POST'|'DELETE'      $method
-     * @param array<string, mixed> $body
+     * Only two positions: the same call with `uris` replaces the whole playlist (SpotifyApi refuses to send that).
+     * `insert_before` counts before the track is taken out, so on the way down it is one more than where the track ends
+     * (docs/plans/ui-refresh/spike.md).
+     */
+    public function move(PlaylistReference $playlist, Position $from, Position $to): SnapshotId
+    {
+        return $this->changeItems('PUT', $playlist, [
+            'range_start' => $from->value,
+            'insert_before' => $to->value > $from->value ? $to->value + 1 : $to->value,
+            'range_length' => 1,
+        ]);
+    }
+
+    /**
+     * @param 'POST'|'PUT'|'DELETE' $method
+     * @param array<string, mixed>  $body
      *
      * @throws ChangeRefused
      */
@@ -114,8 +128,8 @@ final readonly class SpotifyMusicSource implements MusicSource
     }
 
     /**
-     * @param 'POST'|'DELETE'      $method
-     * @param array<string, mixed> $body
+     * @param 'POST'|'PUT'|'DELETE' $method
+     * @param array<string, mixed>  $body
      *
      * @return array<string, mixed>
      *

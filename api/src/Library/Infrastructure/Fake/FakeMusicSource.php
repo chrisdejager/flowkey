@@ -61,7 +61,7 @@ final class FakeMusicSource implements MusicSource
     ) {
     }
 
-    /** Tests and the "Spotify refuses a change" scenario: the next change (create, insert or remove) throws ChangeRefused. */
+    /** Tests and the "Spotify refuses a change" scenario: the next change (create, insert, remove or move) throws ChangeRefused. */
     public function refuseNextChange(): void
     {
         $this->refuseNext = true;
@@ -207,6 +207,33 @@ final class FakeMusicSource implements MusicSource
 
         $this->logger->info('fake_source.remove', ['playlist' => $playlist->externalId, 'position' => $at->value, 'track' => $track->externalId,
             'snapshot' => $snapshot]);
+
+        return new SnapshotId($snapshot);
+    }
+
+    public function move(PlaylistReference $playlist, Position $from, Position $to): SnapshotId
+    {
+        $this->call('move');
+        self::assertOwn($playlist);
+        try {
+            $state = $this->store->change(function (FakeSourceState $state) use ($playlist, $from, $to): FakeSourceState {
+                $current = $state->playlist($playlist->externalId);
+                $this->assertMayChange($current);
+                $count = \count($current->items);
+                if (max($from->value, $to->value) >= $count) {
+                    throw new ChangeRefused(\sprintf('Playlist %s has %d items, no move from %d to %d.', $current->id, $count, $from->value, $to->value));
+                }
+
+                return $state->withPlaylist($current->withMoved($from->value, $to->value));
+            });
+        } catch (ChangeRefused $refused) {
+            $this->logger->info('fake_source.refused', ['playlist' => $playlist->externalId, 'reason' => $refused->getMessage()]);
+
+            throw $refused;
+        }
+        $snapshot = $state->playlist($playlist->externalId)->snapshot;
+
+        $this->logger->info('fake_source.move', ['playlist' => $playlist->externalId, 'from' => $from->value, 'to' => $to->value, 'snapshot' => $snapshot]);
 
         return new SnapshotId($snapshot);
     }

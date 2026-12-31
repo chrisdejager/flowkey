@@ -367,6 +367,108 @@ final class PlaylistTest extends TestCase
         self::assertSame(1, $playlist->trackCount());
     }
 
+    #[Test]
+    public function move_allowed_for_the_track_at_the_position_to_any_place_in_the_playlist(): void
+    {
+        $playlist = self::playlist(3, [self::item(0, 't0'), self::item(1, 't1'), self::item(2, 't2')]);
+
+        foreach ([0, 1, 2] as $to) {
+            $playlist->assertCanMove(new Position(1), new Position($to), self::track('t1'), new SnapshotId('s1'));
+        }
+
+        $this->expectException(PositionOutOfRange::class);
+        $this->expectExceptionMessage('Playlist 019ab0c0-1111-7000-8000-000000000001 has 3 items: a track goes at position 0 to 2, not 3.');
+        $playlist->assertCanMove(new Position(1), new Position(3), self::track('t1'), new SnapshotId('s1'));
+    }
+
+    /** @return iterable<string, array{Playlist, int, string, string, class-string<\Throwable>}> */
+    public static function refusedMoves(): iterable
+    {
+        $items = static fn (): array => [self::item(0, 't0'), self::item(1, 't1')];
+        yield 'read-only' => [self::playlist(2, $items(), editable: false), 0, 't0', 's1', PlaylistNotEditable::class];
+        yield 'items not known' => [self::playlist(2, itemsKnown: false), 0, 't0', 's1', PlaylistNotEditable::class];
+        yield 'other entries' => [self::playlist(3, $items(), holdsOtherEntries: true), 0, 't0', 's1', PlaylistHoldsOtherEntries::class];
+        yield 'another snapshot' => [self::playlist(2, $items()), 0, 't0', 's0', PlaylistChanged::class];
+        yield 'no item there' => [self::playlist(2, $items()), 2, 't0', 's1', NoItemAtPosition::class];
+        yield 'another track there' => [self::playlist(2, $items()), 0, 't1', 's1', ItemMismatch::class];
+    }
+
+    /** @param class-string<\Throwable> $refusal */
+    #[Test]
+    #[DataProvider('refusedMoves')]
+    public function move_refused(Playlist $playlist, int $from, string $track, string $snapshot, string $refusal): void
+    {
+        $this->expectException($refusal);
+
+        $playlist->assertCanMove(new Position($from), new Position(1), self::track($track), new SnapshotId($snapshot));
+    }
+
+    /**
+     * The same cases as web/src/app/set/moving.spec.ts.
+     *
+     * @return iterable<string, array{int, int, list<string>}>
+     */
+    public static function moves(): iterable
+    {
+        yield 'up' => [3, 1, ['a', 'd', 'b', 'c', 'e']];
+        yield 'down' => [1, 3, ['a', 'c', 'd', 'b', 'e']];
+        yield 'to the first place' => [4, 0, ['e', 'a', 'b', 'c', 'd']];
+        yield 'to the last place' => [0, 4, ['b', 'c', 'd', 'e', 'a']];
+        yield 'one up' => [2, 1, ['a', 'c', 'b', 'd', 'e']];
+        yield 'one down' => [2, 3, ['a', 'b', 'd', 'c', 'e']];
+        yield 'to its own place' => [2, 2, ['a', 'b', 'c', 'd', 'e']];
+    }
+
+    /** @param list<string> $order */
+    #[Test]
+    #[DataProvider('moves')]
+    public function moved_puts_the_item_at_its_new_place_and_the_ones_in_between_move_one(int $from, int $to, array $order): void
+    {
+        $items = array_map(static fn (int $n, string $track): PlaylistItem => new PlaylistItem(new Position($n), self::track($track),
+            new \DateTimeImmutable('2026-11-20T20:00:0'.$n.'+00:00')), range(0, 4), ['a', 'b', 'c', 'd', 'e']);
+        $playlist = self::playlist(5, $items);
+        $addedAt = $items[$from]->addedAt();
+
+        $playlist->moved(new Position($from), new Position($to), new SnapshotId('s2'));
+
+        self::assertSame(array_map(null, range(0, 4), $order), self::positions($playlist));
+        self::assertSame($items[$from], $playlist->items()[$to], 'the same item, so it keeps its row');
+        self::assertSame($addedAt, $playlist->items()[$to]->addedAt());
+        self::assertSame('s2', $playlist->snapshot()->value);
+        self::assertSame(5, $playlist->trackCount());
+    }
+
+    #[Test]
+    public function moved_takes_the_one_of_two_equal_tracks_at_the_position(): void
+    {
+        $items = [self::item(0, 't1'), self::item(1, 't2'), self::item(2, 't1')];
+        $playlist = self::playlist(3, $items);
+
+        $playlist->moved(new Position(2), new Position(0), new SnapshotId('s2'));
+
+        self::assertSame([$items[2], $items[0], $items[1]], $playlist->items());
+    }
+
+    #[Test]
+    public function moved_refuses_a_place_that_does_not_exist_and_changes_nothing(): void
+    {
+        $playlist = self::playlist(2, [self::item(0, 't0'), self::item(1, 't1')]);
+
+        try {
+            $playlist->moved(new Position(2), new Position(0), new SnapshotId('s2'));
+            self::fail('accepted');
+        } catch (NoItemAtPosition) {
+        }
+        try {
+            $playlist->moved(new Position(0), new Position(2), new SnapshotId('s2'));
+            self::fail('accepted');
+        } catch (PositionOutOfRange) {
+        }
+
+        self::assertSame([[0, 't0'], [1, 't1']], self::positions($playlist));
+        self::assertSame('s1', $playlist->snapshot()->value);
+    }
+
     /** @return list<array{int, string}> */
     private static function positions(Playlist $playlist): array
     {

@@ -22,13 +22,25 @@ const NO_NAME = 'A playlist name has 1 to 100 characters.';
  * is in Flowkey's index, also when its answer never came here. When Spotify's answer never came to Flowkey the index does not have it, and
  * a second try can make a second one: then the dialog says to look in Spotify first. The browser's own dialog keeps the focus
  * inside, closes on Escape and gives the focus back. She can close it while the playlist is being made: that cannot be
- * stopped, so it comes in her list, but does not open.
+ * stopped, so it comes in her list, but does not open. When it then fails, the sidebar says so under the button, until she
+ * dismisses it or opens the dialog again.
  */
 @Component({
   selector: 'app-new-playlist',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <button type="button" class="btn primary new" aria-haspopup="dialog" (click)="show()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>New playlist</button>
+    <button #opener type="button" class="btn primary new" aria-haspopup="dialog" (click)="show()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>New playlist</button>
+    @if (missed(); as failure) {
+      <div class="alert missed" role="alert">
+        <p>
+          {{ failure.message }}
+          @if (failure.requestId; as requestId) {
+            Request id: {{ requestId }}
+          }
+        </p>
+        <button type="button" class="btn ghost icon" aria-label="Dismiss" (click)="missed.set(null); opener.focus()">×</button>
+      </div>
+    }
     <dialog #dialog aria-labelledby="new-playlist-title" aria-describedby="new-playlist-note">
       <form novalidate (submit)="create($event)">
         <h2 id="new-playlist-title">New playlist</h2>
@@ -63,6 +75,9 @@ const NO_NAME = 'A playlist name has 1 to 100 characters.';
     label { display: grid; gap: var(--space-1); font-weight: 600; }
     input { width: 100%; font-weight: 400; }
     .alert { overflow-wrap: anywhere; }
+    .missed { display: flex; align-items: flex-start; gap: var(--space-1); padding: var(--space-2) 0 0 10px; }
+    .missed p { flex: 1; min-width: 0; padding-top: var(--space-2); }
+    .missed .btn { flex: none; font-size: 18px; }
     .making:empty { display: none; }
     .actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
     [aria-disabled] { opacity: 0.6; cursor: wait; }
@@ -80,6 +95,8 @@ export class NewPlaylistComponent {
   protected readonly name = signal('');
   protected readonly busy = signal(false);
   protected readonly failure = signal<CreateFailure | null>(null);
+  /** Came after she closed its dialog. */
+  protected readonly missed = signal<CreateFailure | null>(null);
   /** Of the playlist this dialog makes: another one each time it opens. */
   private id = '';
 
@@ -88,6 +105,7 @@ export class NewPlaylistComponent {
     this.name.set('');
     this.busy.set(false);
     this.failure.set(null);
+    this.missed.set(null);
     this.dialog().nativeElement.showModal();
   }
 
@@ -107,10 +125,13 @@ export class NewPlaylistComponent {
     this.failure.set(null);
     try {
       await this.api.createPlaylist({ playlistId: id, name });
-    } catch (failure: unknown) {
-      if (this.id === id) {
-        this.failure.set({ message: message(failure), requestId: requestIdOf(failure) });
+    } catch (error: unknown) {
+      const failure = { message: message(error), requestId: requestIdOf(error) };
+      if (this.id === id && this.dialog().nativeElement.open) {
+        this.failure.set(failure);
         this.busy.set(false);
+      } else {
+        this.missed.set(failure);
       }
       return;
     }

@@ -2,7 +2,7 @@
 
 The current state of Flowkey: phase 1 (interaction, offline) and phase 2 (Spotify) as built. Phase 2's slices 1–8 and
 the pcntl follow-up added the login with Spotify and the `Account` context, her library read in steps by a worker with
-progress, insert and remove in her Spotify playlists, playing in her Spotify app, the suggestions notice while nothing
+progress, insert, remove and move in her Spotify playlists, playing in her Spotify app, the suggestions notice while nothing
 has key/BPM, expired and revoked access, and other entries as greyed rows. `main` runs on Spotify once its settings
 file is on the server (`docs/deploy.md`); everything else runs on fakes. Brought over from
 `plans/phase-1-interaction/02-architecture.md` at the start of phase 2; that plan file is frozen and this page is
@@ -33,7 +33,7 @@ flowchart LR
         idp[FakeIdentityProvider<br/>logs in Test DJ]
     end
     subgraph spotifyAdapters[Spotify adapters, FLOWKEY_SOURCE=spotify on main]
-        spotifySource[SpotifyMusicSource<br/>reads her library, creates,<br/>inserts and removes]
+        spotifySource[SpotifyMusicSource<br/>reads her library, creates,<br/>inserts, removes and moves]
         spotifyPlayer[SpotifyPlayer<br/>remote control of her app]
         spotifyIdp[SpotifyIdentityProvider<br/>PKCE login, token refresh]
     end
@@ -211,11 +211,15 @@ flowchart LR
   access in her account.
   Any other refusal is `SpotifyRefused` with its status and reason (`SpotifyJson::errorReason`, also in the call log). No call ever asks what plays. `main` has no key/BPM provider, so the fill step is skipped (door 10).
 - Changes are checked against the source first: Spotify ignores the snapshot id on a write (spike 2), so right before
-  an insert or remove `PlaylistIndexSync::ensureCurrent` reads the playlist's items and compares them, in order, with
+  an insert, a remove or a move `PlaylistIndexSync::ensureCurrent` reads the playlist's items and compares them, in order, with
   the index; when they differ it reloads the playlist and answers `409 playlist_changed`. The check and the write
   hold the playlist's lock (`PlaylistLock::holding`), so two changes to one playlist never pass the check together. Refresh on return
   (`syncOne`) compares the items too, not only the snapshot id, which Spotify caches for up to a minute after a change.
   The items are the tracks in order and the other entries with their positions, kinds and names.
+  A move is Spotify's reorder call, `PUT /playlists/{id}/items`, and **the same call with `uris` replaces the whole playlist**.
+  Its body (`range_start`, `insert_before`, `range_length: 1`) is built in one place from two positions
+  (`SpotifyMusicSource::move`; `insert_before` counts from before the move, so going down it is one more than the new
+  position), and `SpotifyApi` throws a `LogicException` before it sends any other `PUT` than such a body or a player command.
   A playlist that holds other entries (`playlist.holds_other_entries`) is not changed from Flowkey: the index leaves
   them out, so its positions behind the first one are lower than Spotify's (`409 playlist_holds_other_entries`; the
   API shows it as not editable, the page says why).
@@ -296,7 +300,7 @@ form cannot send JSON.
 | `GET /api/about` | `{sourceUrl, commit}`, without a login: the repository (`FLOWKEY_SOURCE_URL`) and the commit that runs (`FLOWKEY_COMMIT`, a deploy's `DEPLOY_SHA`, else `local`), for "Source code" on every screen (in the sidebar, and under the login screen): `<sourceUrl>/tree/<commit>`, the repository itself for `local`. The AGPL's offer of the source to everyone who uses it over a network (`Shared\UI\Http\AboutController`: a fact about the running build, no context's model, so no domain) |
 | `GET /api/sync` | Her latest library read `{state: queued\|running\|waiting\|done\|failed, playlistsDone, playlistsTotal, playlistsListed, likedSongs, finishedAt, error, resumesAt, waitReason}` (`playlistsTotal` null until the listing of her playlists is whole, `playlistsListed` how many it holds so far; `error` `source_error`, `source_busy`, `stalled` or `login_required`; `resumesAt`, ISO 8601 in UTC, when a `waiting` read goes on, and `waitReason`, why: `source_busy` or `budget`); a read that has stalled shows as `failed` / `stalled`, so the sidebar offers "Try again". `404` before the first. The sidebar asks every 2 s while one is queued or running, and while it waits once a minute or at `resumesAt` when that is sooner (`readPollMs`); it says "Listing your playlists: N" while it lists, "Reading N of M playlists" after, and "Spotify asks Flowkey to wait; reading goes on at HH:MM." while it waits for Spotify, "Daily Spotify budget used; reading goes on at HH:MM." while it waits for its budget (the date too when not today) |
 | `GET /api/playlists?q=&offset=&limit=` | `{items, total}`: a page of her playlists (name, track count, editable), in her library's order (`source_position`, her place in the latest read's listing; playlists no read placed yet last, by name ignoring case, then name and id), those whose name holds `q` (case-insensitive, taken literally; none for all), from `offset` (default 0), `limit` 1–100 (default 20); `total` counts all that match. A `q` that is no UTF-8 or holds a NUL byte answers `400 invalid_query`. `?ids=a,b` (at most 20) gives those instead, in that order, leaving out what is not hers ("Recent" in the sidebar). A bad value answers `400 invalid_query`. Plain SQL (`DbalPlaylistsQuery`); the index holds a playlist only once it is read with its items. Serves the sidebar and a label's link choice |
-| `GET /api/playlists/{id}` | One playlist with its snapshot id, `editable` (Flowkey may insert and remove) and `holdsOtherEntries` (hers, but read-only for a local file, an episode or a track Spotify removed), `itemsKnown` (false for a followed playlist whose tracks Spotify keeps closed: no items, which does not mean that it is empty), every item (position, its `sourcePosition` in Spotify, title, artists, key, BPM, duration, labels, found year, source reference) and its `otherEntries` (`sourcePosition`, `kind` `local_file`/`episode`/`unavailable`, `name`, `by`), shown as greyed rows between the items. Serves the source playlist and an opened playlist in mode Playlists |
+| `GET /api/playlists/{id}` | One playlist with its snapshot id, `editable` (Flowkey may insert, remove and move) and `holdsOtherEntries` (hers, but read-only for a local file, an episode or a track Spotify removed), `itemsKnown` (false for a followed playlist whose tracks Spotify keeps closed: no items, which does not mean that it is empty), every item (position, its `sourcePosition` in Spotify, title, artists, key, BPM, duration, labels, found year, source reference) and its `otherEntries` (`sourcePosition`, `kind` `local_file`/`episode`/`unavailable`, `name`, `by`), shown as greyed rows between the items. Serves the source playlist and an opened playlist in mode Playlists |
 | `GET /api/playlists/{id}/items/{position}/suggestions?labels=…&sort=found\|release\|bpm` | Matches for the track at that position (Matching rules), each with its duration; a bad `labels` or `sort` answers `400 invalid_query` |
 | `GET /api/playlists/{id}/library-tracks?q=` | `{tracks, total}`: searching her whole library (the *Pool*) for a track to put in this playlist, whatever the key and BPM. The first 50 tracks whose title and artists hold every word of `q` (in any order, whatever the case and accents, ’ as '; punctuation around a word does not count, so "Artist - Title" and "Artist, Artist" as the app shows them find the track; for the rest literal, and at most 20 different words), newest found first, and how many there are in all; without `q` her newest finds. Each as a suggestion, but with a `key` and `bpm` that can be null, plus `inPlaylist`: this playlist holds the recording already, under any of its references. It hangs under a playlist because a playlist only holds tracks with a reference in its own source. A `q` that is no UTF-8 or holds a NUL byte answers `400 invalid_query` (`SearchText`, shared with `GET /api/playlists`). Plain SQL (`DbalLibrarySearchQuery`) |
 | `GET /api/playlists/{id}/items/{position}/playlists` | The other playlists containing that track: name, first position (and its `sourcePosition`), track count, alphabetical |
@@ -305,6 +309,7 @@ form cannot send JSON.
 | `POST /api/commands/create-playlist` | `{playlistId, name}`: makes an empty playlist in the source and indexes it. The client makes the id, so a retry of a playlist that is indexed is a no-op, also with another name (not when the source's answer got lost: *Creating a playlist*); two playlists may have the same name. `400 invalid_command` for an empty string or a malformed body, `400 invalid_playlist_name` (1 to 100 characters once trimmed, no control characters), `409 change_refused`, `503 source_unavailable`; nothing is indexed then |
 | `POST /api/commands/insert-track` | `{playlistId, snapshotId, position, source, reference}`: insert one track at a position, after checking the playlist in the source; `409 playlist_changed` (also when the source's items differ: the playlist is reloaded) / `playlist_not_editable` / `playlist_holds_other_entries` / `change_refused`, `503 source_unavailable`, `400 invalid_command` for a malformed body |
 | `POST /api/commands/remove-track` | `{playlistId, snapshotId, position, source, reference}`: remove the one item at that position (the track must be the one there), checked as for insert; `409 playlist_changed` / `playlist_not_editable` / `playlist_holds_other_entries` / `change_refused`, `503 source_unavailable`, `404 no_item_at_position` |
+| `POST /api/commands/move-track` | `{playlistId, snapshotId, from, to, source, reference}`: move the one item at `from` (the track must be the one there) so that it is at `to`, both 0-based positions of tracks, `to` counted after the move; checked as for insert. `from` equal to `to` is `204` without asking the source. `409 playlist_changed` / `playlist_not_editable` / `playlist_holds_other_entries` / `change_refused`, `503 source_unavailable`, `404 no_item_at_position`, `400 invalid_command` for a place outside the playlist |
 | `POST /api/commands/refresh-source-playlist` | `{playlistId}`: sync 2, reload when the snapshot id or the items differ from the index |
 | `POST /api/commands/refresh-index` | Queues a library read (sync 1 for all her playlists and Liked songs, by the worker) and answers `204` at once; none while one is queued, running or waiting |
 | `POST /api/commands/create-label` | `{labelId, name}`, the id made by the client so a retry is a no-op |
@@ -548,7 +553,7 @@ of `CallBudget`, shared by `php` and `worker`; each call deletes what left the w
 
 ## Flow
 
-The main path: insert the candidate below the selected track. Remove and refresh follow the same shape.
+The main path: insert the candidate below the selected track. Remove, move and refresh follow the same shape.
 
 ```mermaid
 sequenceDiagram
@@ -676,7 +681,7 @@ open playlist is under "Recent" too, where they are right.
 
 `NewPlaylistComponent` makes the id once each time its dialog opens. Its dialog is the browser's own (`<dialog>`,
 `showModal`): that keeps the focus inside, closes on Escape and gives the focus back. She can close it while the playlist is
-being made; then the playlist comes in her lists but does not open. The page behind it takes no click until at least 600 ms after "Create", so a double-click
+being made; then the playlist comes in her lists but does not open, and when it fails the sidebar says so under the button. The page behind it takes no click until at least 600 ms after "Create", so a double-click
 ends on the dialog. After a create the sidebar reads its list again (`PlaylistNavComponent.playlistCreated`).
 
 **An empty playlist** (`SetStore.empty`: no items and no other entries, and its items are known). One she may change shows
@@ -694,8 +699,25 @@ mode; the second click of a double-click must not insert. `SourcePlaylistCompone
 moved take no click for 400 ms (`aria-disabled`, no other look), nor the second click of a slower double-click. After an insert
 the candidate goes, unless she picked another one meanwhile. What it finds is `LibrarySearchStore`'s, one per search: it waits 200 ms after her last key, and only
 the answer to the latest search counts. It searches again whenever the source playlist on screen is another
-version (`SetStore.playlist`: an insert, a removal, a refresh, a corrected BPM), so "in set" stays right. The component only reports what she picks; `SetPageComponent` makes it the
+version (`SetStore.version`: an insert, a removal, a refresh, a corrected BPM; not a move, which changes nothing about what is in it), so "in set" stays right. The component only reports what she picks; `SetPageComponent` makes it the
 candidate, and the insert is the one of the other modes. Leaving the mode forgets the query.
+
+**Moving a track** (US13). She drags a row by its handle (Angular CDK, `@angular/cdk/drag-drop`) or shows the track at
+another place with the arrow keys on the handle and moves it with Enter. `SetStore` keeps two lists apart: the playlist as
+the API gave it, and what the page shows (`playlist`, `selected`: computed from it and the move, `withMove` in `moving.ts`). Positions
+the page hands to the store are the shown ones; the store turns them into the API's.
+
+- *Preview* (`previewMove`): on screen only. `cancelMove` (Escape, leaving the handle) puts the track back.
+- *Move* (`move`): the new order shows at once and every change waits (`changing`) for the answer; then the playlist is read
+  again. The selected track, the candidate and the list on the right stay, and no matches load: it is the same track at
+  another place. A refusal shows the source's order again with its message. A move to its own place sends nothing.
+- *A refresh or library read that ends meanwhile* is held until the drag, preview or move is over (`held`), so the list never
+  changes under her finger. A move waits for a refresh that is already on its way and sends the snapshot id that one brings.
+- *After a refused change* the selected track is looked up in the new list (`follow`), nearest to where it was, and its matches load again; when it is gone,
+  nothing is selected.
+- *Rows* are tracked by a key that goes along with the item (`rowKeys` in `playlist-rows.ts`), not by position or reference (a track can be in the playlist
+  twice): the moved row keeps its element, and its handle the focus.
+- *The insert slots* are inside the row of the selected track, so they go along with it and a drop position counts tracks only.
 
 **The look** (`docs/design.md`): tokens in `web/src/styles.css`; a key shows through `KeyComponent` everywhere, on the colour
 `keyColour` computes from its Camelot code (`web/src/app/key/`), nothing comes from the server for it. The font is a file of
@@ -952,8 +974,8 @@ The Spotify adapter for `Playback` (phase 2) maps Spotify's `404 NO_ACTIVE_DEVIC
    recovered once a date is stored as a full date. Protects: sort by newest release.
 6. **Items addressed by position, not by recording.** A playlist can hold a track twice, and Spotify's targeted
    changes work on positions. An item row has its own id and a position that is unique per playlist (a deferred
-   constraint, so an insert can shift the positions after it in one transaction). Protects: remove one occurrence;
-   insert relative to the selected item.
+   constraint, so an insert or a move can shift the positions between in one transaction). Protects: remove or move one
+   occurrence; insert relative to the selected item.
 
 Phase 2's (Gate 2):
 
@@ -1051,9 +1073,9 @@ From `plans/phase-2-spotify/02-architecture.md`, `03-program-design.md` and its 
    every other command stays synchronous, as she checks the result in Spotify right away. Reads start within seconds
    of her asking, and `messenger:consume` brings the loop, signals and restarts. No Messenger retries: a failed run
    is marked, and "Refresh" goes on from the index. Alternatives: an own worker, cron, a process started from PHP-FPM.
-5. **The check before every change**: right before an insert or remove the playlist's items are read and compared
+5. **The check before every change**: right before an insert, a remove or a move the playlist's items are read and compared
    with the index, as Spotify ignores the snapshot id (spike 2). One read (0.2–0.4 s) per change; trusting the index
-   could remove the wrong track after a change she made in Spotify.
+   could remove or move the wrong track after a change she made in Spotify.
 6. **Play in the playlist's context** (`context_uri` + `offset.uri`) for a track played from a playlist, so her
    transitions play and the playlist goes on (spike 4); a suggestion plays as a bare track.
 7. **The device retry**: on `404 NO_ACTIVE_DEVICE` play asks for her devices once and retries on the first one that

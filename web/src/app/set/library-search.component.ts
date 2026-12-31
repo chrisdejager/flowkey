@@ -9,7 +9,7 @@ import { SetStore } from './set.store';
 /**
  * Her whole library, searched by title and artist for the source playlist: her newest finds first, also before she types.
  * What a click on a track and its play button mean is for the page to say (`picked`, `played`). It searches again when the
- * source playlist is another version (an insert, a removal, a refresh, a corrected BPM), so what a track says about it
+ * source playlist is another version (an insert, a removal, a refresh, a corrected BPM; not a move), so what a track says about it
  * stays right. The tracks scroll under the field and the line that says how many there are.
  */
 @Component({
@@ -86,7 +86,7 @@ export class LibrarySearchComponent {
 
   constructor() {
     effect(() => {
-      this.store.playlist();
+      this.store.version();
       this.trimmed();
       untracked(() => this.ask());
     });

@@ -104,7 +104,7 @@ with the rest of the bar.
 A playlist can hold entries that are no Spotify track: a local file, an episode, or a track Spotify removed. Such a
 playlist is read-only in the app (she can copy it in Spotify to work on it), and every list of it shows those entries
 at their own positions as greyed rows: a local file or an episode with its name, an empty entry as "Unavailable track".
-They have no play, insert or remove button and no labels. Every row number and position she sees is Spotify's, these
+They have no play, insert or remove button, no handle and no labels. Every row number and position she sees is Spotify's, these
 entries counted (Chris, 2026-12-16).
 
 **Mode Suggestions** shows matches from the pool (see Matching rules). On top: a multi-select label filter and the

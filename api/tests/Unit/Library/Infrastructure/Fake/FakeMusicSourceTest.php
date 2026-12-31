@@ -231,6 +231,7 @@ final class FakeMusicSourceTest extends TestCase
         yield 'snapshot' => [static fn (FakeMusicSource $source, PlaylistReference $playlist): mixed => $source->snapshotOf($playlist)];
         yield 'insert' => [static fn (FakeMusicSource $source, PlaylistReference $playlist): mixed => $source->insert($playlist, new Position(0), new TrackReference(Source::Fake, 't1'))];
         yield 'remove' => [static fn (FakeMusicSource $source, PlaylistReference $playlist): mixed => $source->remove($playlist, new Position(0), new TrackReference(Source::Fake, 't1'), new SnapshotId('s1'))];
+        yield 'move' => [static fn (FakeMusicSource $source, PlaylistReference $playlist): mixed => $source->move($playlist, new Position(0), new Position(1))];
     }
 
     /** @param \Closure(FakeMusicSource, PlaylistReference): mixed $call */
@@ -423,6 +424,58 @@ final class FakeMusicSourceTest extends TestCase
         $this->source->remove(self::flowing(), new Position(0), new TrackReference(Source::Fake, 't1'), new SnapshotId('s1'));
     }
 
+    /** @return iterable<string, array{int, int, list<string>}> */
+    public static function moves(): iterable
+    {
+        yield 'up' => [2, 1, ['t1', 't3', 't2', 't4']];
+        yield 'down' => [0, 2, ['t2', 't3', 't1', 't4']];
+        yield 'to the first place' => [3, 0, ['t4', 't1', 't2', 't3']];
+        yield 'to the last place' => [0, 3, ['t2', 't3', 't4', 't1']];
+    }
+
+    /** @param list<string> $order */
+    #[Test]
+    #[\PHPUnit\Framework\Attributes\DataProvider('moves')]
+    public function move_puts_the_one_entry_at_its_new_place(int $from, int $to, array $order): void
+    {
+        $items = array_map(static fn (int $n): FakeItem => new FakeItem('t'.$n, '2025-03-21T20:25:0'.$n.'+00:00'), [1, 2, 3, 4]);
+        $this->store->change(static fn (FakeSourceState $state): FakeSourceState => $state->withPlaylist(new FakePlaylist('flowing_2025', 'Flowing 2025', true, 's1', $items)));
+
+        $snapshot = $this->source->move(self::flowing(), new Position($from), new Position($to));
+
+        $playlist = $this->store->load()->playlist('flowing_2025');
+        self::assertSame($order, array_map(static fn (FakeItem $item): string => $item->track, $playlist->items));
+        self::assertSame($items[$from]->addedAt, $playlist->items[$to]->addedAt, 'it keeps its added at, as on Spotify (spike)');
+        self::assertSame([FakePlaylist::snapshotOf($playlist->items), $snapshot->value], [$snapshot->value, $playlist->snapshot]);
+        self::assertSame(['Flowing 2025', true], [$playlist->name, $playlist->editable]);
+        self::assertSame('afterglow', $this->store->load()->playlists[1]->id, 'the other playlists stay where they are');
+        $this->assertLogged('fake_source.move', ['playlist' => 'flowing_2025', 'from' => $from, 'to' => $to, 'snapshot' => $snapshot->value]);
+    }
+
+    /** @return iterable<string, array{string, int, int, string}> */
+    public static function movesSpotifyRefuses(): iterable
+    {
+        yield 'a playlist she cannot edit' => ['afterglow', 0, 0, 'Playlist afterglow is not hers to change.'];
+        yield 'from past the end' => ['flowing_2025', 3, 0, 'Playlist flowing_2025 has 3 items, no move from 3 to 0.'];
+        yield 'to past the end' => ['flowing_2025', 0, 3, 'Playlist flowing_2025 has 3 items, no move from 0 to 3.'];
+    }
+
+    #[Test]
+    #[\PHPUnit\Framework\Attributes\DataProvider('movesSpotifyRefuses')]
+    public function refuses_a_move_spotify_would_refuse(string $playlist, int $from, int $to, string $reason): void
+    {
+        $state = $this->store->load();
+
+        try {
+            $this->source->move(new PlaylistReference(Source::Fake, $playlist), new Position($from), new Position($to));
+            self::fail('accepted');
+        } catch (ChangeRefused $refused) {
+            self::assertSame($reason, $refused->getMessage());
+        }
+        self::assertSame($state, $this->store->load());
+        $this->assertLogged('fake_source.refused', ['playlist' => $playlist, 'reason' => $reason]);
+    }
+
     /** @return iterable<string, array{\Closure(FakeMusicSource): mixed}> */
     public static function calls(): iterable
     {
@@ -433,6 +486,7 @@ final class FakeMusicSourceTest extends TestCase
         yield 'create' => [static fn (FakeMusicSource $source): mixed => $source->create(new PlaylistName('Friday'))];
         yield 'insert' => [static fn (FakeMusicSource $source): mixed => $source->insert(self::flowing(), new Position(0), new TrackReference(Source::Fake, 't2'))];
         yield 'remove' => [static fn (FakeMusicSource $source): mixed => $source->remove(self::flowing(), new Position(1), new TrackReference(Source::Fake, 't2'), new SnapshotId('s1'))];
+        yield 'move' => [static fn (FakeMusicSource $source): mixed => $source->move(self::flowing(), new Position(1), new Position(0))];
     }
 
     /** @param \Closure(FakeMusicSource): mixed $call */

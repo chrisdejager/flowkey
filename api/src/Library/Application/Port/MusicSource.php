@@ -12,7 +12,7 @@ use App\Library\Domain\TrackReference;
 
 /**
  * A source of the DJ's playlists, one adapter per source (phase 1: FakeMusicSource; phase 2: Spotify). Changes are
- * targeted: one track at a position, never a whole playlist (AGENTS.md, Domain constraints).
+ * targeted: one track inserted, removed or moved, never a whole playlist (AGENTS.md, Domain constraints).
  */
 interface MusicSource
 {
@@ -64,4 +64,15 @@ interface MusicSource
      * @throws ChangeRefused when the source refuses; nothing changed then
      */
     public function remove(PlaylistReference $playlist, Position $at, TrackReference $track, SnapshotId $expected): SnapshotId;
+
+    /**
+     * Moves the one entry at $from so that it ends at $to; the entries in between move one place, and it keeps its added
+     * at. Positions count every entry, as for insert. The source checks nothing but the positions, so the caller checks
+     * the playlist right before (PlaylistIndexSync::ensureCurrent).
+     *
+     * @return SnapshotId the playlist's new version
+     *
+     * @throws ChangeRefused when the source refuses; nothing changed then
+     */
+    public function move(PlaylistReference $playlist, Position $from, Position $to): SnapshotId;
 }

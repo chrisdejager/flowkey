@@ -5,7 +5,7 @@ export interface PlaylistSummary {
   readonly id: string;
   readonly name: string;
   readonly trackCount: number;
-  /** She owns it or collaborates on it and it holds only tracks, so Flowkey may insert and remove. */
+  /** She owns it or collaborates on it and it holds only tracks, so Flowkey may change it. */
   readonly editable: boolean;
 }
 
@@ -20,7 +20,7 @@ export interface PlaylistDetail {
   readonly id: string;
   readonly name: string;
   readonly snapshotId: string;
-  /** Flowkey may insert and remove (as in PlaylistSummary). */
+  /** Flowkey may insert, remove and move its tracks (as in PlaylistSummary). */
   readonly editable: boolean;
   /**
    * She could change it, but it holds a local file, an episode or a track Spotify removed, so Flowkey does not: the
@@ -36,7 +36,7 @@ export interface PlaylistDetail {
 
 /**
  * An entry of a playlist that is no track: a local file, an episode, or a track Spotify removed (unavailable). Flowkey
- * cannot play, insert, remove or label it, so it shows as a greyed, inert row at its own position.
+ * cannot play, insert, remove, move or label it, so it shows as a greyed, inert row at its own position.
  */
 export interface OtherEntry {
   /** Where it is in Spotify, 0-based (the row number she sees there, minus one). */
@@ -273,6 +273,12 @@ export interface InsertTrack {
 
 /** POST /api/commands/remove-track: remove the one item at a position; the track must be the one the page shows there. */
 export type RemoveTrack = InsertTrack;
+
+/** POST /api/commands/move-track: the one item at `from` goes so that it ends at `to`; the track must be the one the page shows at `from`. */
+export interface MoveTrack extends Omit<InsertTrack, 'position'> {
+  readonly from: number;
+  readonly to: number;
+}
 
 /** One label of GET /api/labels, in the order she made them, with the playlists that feed it (by name). */
 export interface Label {

@@ -124,7 +124,7 @@ sequenceDiagram
   `docker compose exec php bin/console flowkey:fake-source:busy 120` (the local preview:
   `docker compose -p flowkey-preview exec php …`; on the server, a preview instance through compose-deploy) makes the fake source
   answer every call as busy for two minutes, in php and the worker alike (`fake_source.busy` with `until`; her
-  insert, remove, play and a playlist's refresh then show "Spotify is limiting Flowkey right now; try again after
+  insert, remove, move, play and a playlist's refresh then show "Spotify is limiting Flowkey right now; try again after
   HH:MM."). Then "Refresh": the read's first call meets it and the read waits until then; `… busy 0` ends the busy mode
   early (the waiting read still goes on at its moment), and `make fixtures` resets it too. Up to 60 s a read waits
   inside the step instead, as above.
@@ -239,13 +239,13 @@ normal requests and test runs pay nothing.
 - The fake source's whole state is `api/var/fake-source/state.json`, readable JSON: look at it, or edit it and run
   `docker compose exec php bin/console flowkey:library:read <user id>` to see what the sync does with a change in the
   source.
-  An insert or remove changes it under an exclusive `flock` on `state.json.lock` next to it.
+  An insert, remove or move changes it under an exclusive `flock` on `state.json.lock` next to it.
 - Play the DJ who changes a playlist in Spotify: `docker compose exec php bin/console flowkey:fake-source:remove-item
   <playlist id in the fake source> <position from 1>` removes one item and tells the app nothing; return to the browser
   tab (or click the list's Refresh) and the playlist follows. `docker compose logs php | grep -E
   "refresh-source|RefreshSourcePlaylist|fake_source|playlist_reloaded"`: every refresh logs `fake_source.items` (the
   items are compared too, as Spotify's snapshot id can be a minute old); one that reloads logs
-  `index.playlist_reloaded` with `snapshot_changed` and `items_changed`. An insert or remove into a playlist changed
+  `index.playlist_reloaded` with `snapshot_changed` and `items_changed`. An insert, remove or move in a playlist changed
   meanwhile logs the same reload and `command failed` with `PlaylistChanged`. An other entry in the fake source is an
   item with `"other": "local_file"`, `"episode"` or `"unavailable"` in `state.json` (`track` holds its name, `by` its
   artists or show): the playlist is then read-only in the app.

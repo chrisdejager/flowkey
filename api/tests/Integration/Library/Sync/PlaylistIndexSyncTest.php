@@ -767,6 +767,11 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
             {
                 throw new \LogicException('Not in this test.');
             }
+
+            public function move(Reference $playlist, Position $from, Position $to): SnapshotId
+            {
+                throw new \LogicException('Not in this test.');
+            }
         };
     }
 

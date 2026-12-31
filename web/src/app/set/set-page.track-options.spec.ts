@@ -33,7 +33,7 @@ describe('SetPageComponent, track options', () => {
 
   const root = (): HTMLElement => fixture.nativeElement as HTMLElement;
   const words = (element: Element | null | undefined): string => (element?.textContent ?? '').replace(/\s+/g, ' ').trim();
-  const sourceRows = (): HTMLLIElement[] => Array.from(root().querySelectorAll<HTMLLIElement>('app-source-playlist li.item'));
+  const sourceRows = (): HTMLElement[] => Array.from(root().querySelectorAll<HTMLElement>('app-source-playlist .item'));
   const more = (row: Element | undefined): HTMLButtonElement | null => row?.querySelector<HTMLButtonElement>('app-track-options button[aria-haspopup=menu]') ?? null;
   const menu = (): HTMLElement | null => root().querySelector<HTMLElement>('[role=menu]');
   const items = (): HTMLButtonElement[] => Array.from(root().querySelectorAll<HTMLButtonElement>('[role=menu] [role=menuitem]'));

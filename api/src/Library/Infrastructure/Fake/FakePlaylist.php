@@ -45,4 +45,13 @@ final readonly class FakePlaylist
 
         return new self($this->id, $this->name, $this->editable, self::snapshotOf($items), $items);
     }
+
+    /** This playlist with the item at $from at $to (both 0 … count - 1), the ones in between one place on, and its new snapshot. */
+    public function withMoved(int $from, int $to): self
+    {
+        $items = $this->items;
+        array_splice($items, $to, 0, array_splice($items, $from, 1));
+
+        return new self($this->id, $this->name, $this->editable, self::snapshotOf($items), $items);
+    }
 }

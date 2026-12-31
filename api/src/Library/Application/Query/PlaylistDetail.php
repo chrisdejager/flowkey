@@ -8,7 +8,7 @@ namespace App\Library\Application\Query;
 final readonly class PlaylistDetail
 {
     /**
-     * @param bool                 $editable          Flowkey may insert and remove (PlaylistSummary::$editable)
+     * @param bool                 $editable          Flowkey may insert, remove and move its tracks (PlaylistSummary::$editable)
      * @param bool                 $holdsOtherEntries she could change it, but it holds an entry that is no track of its
      *                                                source (a local file, an episode, a track Spotify removed): why
      *                                                it is not editable; false for a followed playlist, read-only anyway

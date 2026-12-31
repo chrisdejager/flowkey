@@ -22,7 +22,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * US8 insert, US6 taking over a sequence and US11 starting a playlist on a small fake source, through the API as the page uses it. The context plays the page: it holds
+ * US8 insert, US6 taking over a sequence, US11 starting a playlist and US13 moving a track on a small fake source, through the API as the page uses it. The context plays the page: it holds
  * the selected position and the candidate, and after a successful insert it reloads the playlist, selects the
  * inserted track and drops the candidate, as SetStore does (its own tests prove the page does that; set.store.spec).
  * Positions in the steps count from 1, as she sees them; the API counts from 0.
@@ -310,6 +310,70 @@ final class InsertContext implements Context
         Assert::assertSame($spotify->snapshot, $this->snapshot);
     }
 
+    #[Given('the source playlist holds ":a", ":b" and ":c" in that order')]
+    public function theSourcePlaylistHolds(string $a, string $b, string $c): void
+    {
+        Database::empty($this->connection);
+        $items = self::items([$this->track($a, '8A', 110.0), $this->track($b, '9A', 112.0), $this->track($c, '8B', 114.0)]);
+        $this->source->save(new FakeSourceState([new FakePlaylist(self::SET, 'Perjantaitanssit 21.11', true, FakePlaylist::snapshotOf($items), $items)],
+            array_values($this->tracks), []));
+        $this->api->readLibrary();
+        $id = $this->connection->fetchOne('SELECT id FROM playlist WHERE external_id = :id', ['id' => self::SET]);
+        Assert::assertIsString($id);
+        $this->playlistId = $id;
+        $this->reload();
+        $this->selected = 1;
+    }
+
+    #[Given('":title" was removed in Spotify after I opened the source playlist')]
+    public function wasRemovedInSpotify(string $title): void
+    {
+        $this->theSourcePlaylistHolds('Track A', $title, 'Track C');
+        $this->source->change(static function (FakeSourceState $state) use ($title): FakeSourceState {
+            $set = $state->playlist(self::SET);
+
+            return $state->withPlaylist($set->withoutItemAt((int) array_search($title, array_column($set->items, 'track'), true)));
+        });
+    }
+
+    #[When('I move ":title" to position :position')]
+    public function move(string $title, int $position): void
+    {
+        $from = array_search($title, array_column($this->shown, 'title'), true);
+        Assert::assertIsInt($from);
+        $selected = $this->shown[$this->selected()]['title'];
+        $this->answer = $this->api->handle(Request::create('/api/commands/move-track', 'POST', server: ['CONTENT_TYPE' => 'application/json'],
+            content: json_encode(['playlistId' => $this->playlistId, 'snapshotId' => $this->snapshot, 'from' => $from, 'to' => $position - 1,
+                'source' => 'fake', 'reference' => $this->shown[$from]['reference']], \JSON_THROW_ON_ERROR)));
+
+        if (204 === $this->answer->getStatusCode()) {
+            $this->reload();
+            $this->selected = (int) array_search($selected, array_column($this->shown, 'title'), true);
+        }
+    }
+
+    #[Then('the Spotify playlist holds ":a", ":b" and ":c" in that order')]
+    public function theSpotifyPlaylistHolds(string $a, string $b, string $c): void
+    {
+        Assert::assertSame([$a, $b, $c], array_map(static fn (FakeItem $item): string => $item->track, $this->source->load()->playlist(self::SET)->items));
+    }
+
+    #[Then('the selected track is still selected')]
+    public function theSelectedTrackIsStillSelected(): void
+    {
+        $this->isTheSelectedTrack('Track B');
+        Assert::assertSame(2, $this->selected(), 'one place further down');
+    }
+
+    #[Then('I see that the playlist changed and that I can try again')]
+    public function thePlaylistChanged(): void
+    {
+        $answer = $this->answer();
+        Assert::assertSame(409, $answer->getStatusCode());
+        // The page shows a message for this code (set-page.move.spec).
+        Assert::assertSame('playlist_changed', self::decode($answer)['error'] ?? null);
+    }
+
     /** POST insert-track for the candidate; on success the page reloads, selects the inserted track, drops the candidate. */
     private function insert(int $position): void
     {
@@ -386,7 +450,7 @@ final class InsertContext implements Context
 
     private function answer(): Response
     {
-        Assert::assertNotNull($this->answer, 'an insert slot was clicked');
+        Assert::assertNotNull($this->answer, 'she changed the playlist');
 
         return $this->answer;
     }

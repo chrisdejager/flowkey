@@ -376,8 +376,11 @@ describe('SetStore', () => {
     http.expectOne('/api/commands/insert-track').flush({ error: 'change_refused', requestId: 'r-5' }, { status: 409, statusText: 'Conflict' });
     await settled();
     http.expectOne('/api/playlists/p-1').flush({ ...playlist([item(0, 'Copper Wire')]), snapshotId: 's3' });
+    await settled();
+    http.expectOne('/api/playlists/p-1/items/0/suggestions').flush(suggestions([]));
     await inserting;
 
+    expect(store.selectedItem()?.title).toBe('Copper Wire'); // so a next try inserts next to the same track
     expect(store.changeError()).toEqual({ code: 'change_refused', requestId: 'r-5', retryAt: null });
     expect(store.playlist()?.snapshotId).toBe('s3');
     expect(store.changing()).toBe(false);
@@ -541,7 +544,7 @@ describe('SetStore', () => {
     expect(http.match('/api/commands/remove-track')).toHaveLength(1);
   });
 
-  it('a refused removal shows the error, reloads the playlist and keeps the selection', async () => {
+  it('a refused removal shows the error, reloads the playlist and keeps the selected track selected at its place there', async () => {
     await opened(['Ochre Morning', 'Warm Field']);
     await selected(1);
 
@@ -549,12 +552,15 @@ describe('SetStore', () => {
     http.expectOne('/api/commands/remove-track').flush({ error: 'change_refused', requestId: 'r-9' }, { status: 409, statusText: 'Conflict' });
     await settled();
     http.expectOne('/api/playlists/p-1').flush({ ...playlist([item(0, 'Warm Field')]), snapshotId: 's3' });
+    await settled();
+    http.expectOne('/api/playlists/p-1/items/0/suggestions').flush(suggestions([]));
     await removing;
 
     expect(store.changeError()).toEqual({ code: 'change_refused', requestId: 'r-9', retryAt: null });
     expect(store.playlist()?.snapshotId).toBe('s3');
     expect(store.changing()).toBe(false);
-    expect(store.selected()).toBe(1);
+    expect(store.selected()).toBe(0);
+    expect(store.selectedItem()?.title).toBe('Warm Field');
   });
 
   it('selects nothing before the playlist is open', async () => {

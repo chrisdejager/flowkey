@@ -55,7 +55,7 @@ Known gaps:
 - An answer lost between the API and Spotify (the 10 s timeout, a 5xx, no `id` or `snapshot_id` in it), or a crash between Spotify and
   our database (accepted at Gate 2, decision 5 there): the index does not have the playlist, so trying again makes a second one. The dialog warns (decision 10).
 - A 5xx of Spotify with a Retry-After looks like its rate limit to the web app: then the dialog does not warn.
-- A create that fails after she closed the dialog is not reported: the playlist just does not come in her list.
+- A create that fails after she closed the dialog is not reported: the playlist just does not come in her list. (Closed in slice 5.)
 - An id that belongs to another user ends in a 500 after Spotify made the playlist (only with a hand-made request).
 - What she types in "Search playlists" is in nginx's access log (`?q=`), as before this slice; that can be a playlist's name.
 

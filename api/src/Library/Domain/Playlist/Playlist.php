@@ -14,7 +14,7 @@ use App\Shared\Domain\UserId;
 
 /**
  * One of the DJ's playlists in a source, as indexed, with its items. The source is leading: the index takes over its
- * name, snapshot, editable flag and items on every sync (replacedBySource). A targeted change (insert, remove) is checked
+ * name, snapshot, editable flag and items on every sync (replacedBySource). A targeted change (insert, remove, move) is checked
  * here first, applied by the source, then recorded here with the source's new snapshot. A playlist she makes in Flowkey
  * (createdEmpty) starts here right after the source made it.
  */
@@ -52,7 +52,7 @@ final class Playlist
     }
 
     /**
-     * @param bool              $editable   she owns it or collaborates on it, so Flowkey may insert and remove
+     * @param bool              $editable   she owns it or collaborates on it, so Flowkey may change it
      * @param bool              $itemsKnown false when the source does not hand out the items (followed playlists)
      * @param int               $trackCount from the source, also when the items are not known
      * @param list<PlaylistItem> $items     at positions 0, 1, 2, … in that order, all of the playlist's own source
@@ -115,6 +115,21 @@ final class Playlist
         }
     }
 
+    /**
+     * Guards only; the source applies the change.
+     *
+     * @throws PlaylistNotEditable       when she may not change it, or its items are not known
+     * @throws PlaylistHoldsOtherEntries when its positions in the source are not the index's
+     * @throws PlaylistChanged           when the index holds another snapshot than the one the change was made for
+     * @throws NoItemAtPosition|ItemMismatch
+     * @throws PositionOutOfRange        when $to is past the last item
+     */
+    public function assertCanMove(Position $from, Position $to, TrackReference $track, SnapshotId $expected): void
+    {
+        $this->assertCanRemove($from, $track, $expected);
+        $this->assertWithin($to, \count($this->items()) - 1);
+    }
+
     /** The source inserted the track at $at (items from there on move one down) and handed out its new snapshot. */
     public function inserted(Position $at, TrackReference $track, \DateTimeImmutable $addedAt, SnapshotId $new): void
     {
@@ -147,6 +162,23 @@ final class Playlist
         }
         $this->snapshot = $new;
         --$this->trackCount;
+    }
+
+    /**
+     * The source moved the item at $from so that it is at $to now (those in between moved one place) and handed out its
+     * new snapshot. The item keeps its added at.
+     */
+    public function moved(Position $from, Position $to, SnapshotId $new): void
+    {
+        $item = $this->itemAt($from);
+        $order = $this->items();
+        $this->assertWithin($to, \count($order) - 1);
+        array_splice($order, $from->value, 1);
+        array_splice($order, $to->value, 0, [$item]);
+        foreach ($order as $position => $each) {
+            $each->movedTo(new Position($position));
+        }
+        $this->snapshot = $new;
     }
 
     public function id(): PlaylistId
@@ -247,9 +279,13 @@ final class Playlist
         if ($track->source !== $this->reference->source) {
             throw new ForeignTrack($this->reference->source, $track->source);
         }
-        $count = \count($this->items());
-        if ($at->value > $count) {
-            throw new PositionOutOfRange($this->id, $count, $at);
+        $this->assertWithin($at, \count($this->items()));
+    }
+
+    private function assertWithin(Position $at, int $last): void
+    {
+        if ($at->value > $last) {
+            throw new PositionOutOfRange($this->id, \count($this->items()), $last, $at);
         }
     }
 

@@ -95,7 +95,7 @@ flowchart LR
   lands in a library that is ready (a failed read logs one line and php starts anyway: the demo login then reads it); on any other source `flowkey:fake-data:purge`, every start: it removes whatever
   the fake source left (users who only logged in on fakes with all their rows, the fake references, recordings no
   source knows any more), so the fixtures never mix with her library; a no-op once it is gone. Every later read is
-  the worker's ("Refresh"). So her inserts and removes survive a redeploy; removing the preview resets them.
+  the worker's ("Refresh"). So her inserts, removes and moves survive a redeploy; removing the preview resets them.
 - **Before a deploy of `main`**, compose-deploy dumps the database with the `dump` service in `compose.deploy.yml`
   (`pg_dump -Fc`) to
   `/var/apps/deploy-backups/flowkey--main/`; a failed dump stops the deploy. Her labels are real work, so this is the
@@ -245,7 +245,7 @@ off, as `environment:` overrides `env_file`. At 1000 ms the read of about 165 ca
 4. **Deploy `main`.** The first start purges the fake test data (above); the login leads to Spotify, and his first
    login queues the read of his library for the worker (`compose-deploy logs flowkey main | grep library_read`).
 
-   Since slices 4 and 5 of phase 2, insert and remove change her Spotify playlists and the player bar controls her
+   Insert, remove and move change her Spotify playlists, and the player bar controls her
    Spotify app (Spotify's player commands need Premium).
 
 **Rotating the token key** (it leaked, or once a year): add a new id with a new key to `TOKEN_ENCRYPTION_KEYS`, keep the
