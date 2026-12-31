@@ -64,6 +64,6 @@ final class SourceSettingsTest extends TestCase
     /** @param list<string> $artists */
     private static function recording(?string $isrc, string $title, array $artists): RecordingLookup
     {
-        return new RecordingLookup(RecordingId::fromString('019ab0c0-3333-7000-8000-000000000001'), new TrackReference(Source::Fake, 'copper'), $isrc, $title, $artists);
+        return new RecordingLookup(RecordingId::fromString('019ab0c0-3333-7000-8000-000000000001'), new TrackReference(Source::Fake, 'copper'), $isrc, $title, $artists, 200_000);
     }
 }

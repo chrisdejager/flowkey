@@ -14,12 +14,12 @@ own, with plain `docker compose`: *Running your own* below.
 ```mermaid
 flowchart LR
     push([push to main,<br/>or a pull request<br/>with the label preview]) --> ci[prod-images.yml<br/>build job]
-    ci -- "flowkey-prod-php:&lt;sha&gt;<br/>flowkey-prod-nginx:&lt;sha&gt;" --> ghcr[(GHCR)]
+    ci -- "flowkey-prod-php:&lt;sha&gt;<br/>flowkey-prod-nginx:&lt;sha&gt;<br/>flowkey-prod-analyser:&lt;sha&gt;" --> ghcr[(GHCR)]
     ci --> job[deploy job<br/>compose-deploy workflow]
     job -- "ssh: compose-deploy deploy flowkey &lt;branch&gt; &lt;sha&gt;<br/>+ compose.deploy.yml" --> server
     tag([tag vX.Y.Z]) --> rel[release.yml]
     rel -. "the commit's images built?" .-> ghcr
-    rel -- "flowkey-prod-php:vX.Y.Z<br/>flowkey-prod-nginx:vX.Y.Z<br/>(the same images, a second tag)" --> ghcr
+    rel -- "flowkey-prod-php:vX.Y.Z<br/>flowkey-prod-nginx:vX.Y.Z<br/>flowkey-prod-analyser:vX.Y.Z<br/>(the same images, a second tag)" --> ghcr
     rel -- "GitHub release,<br/>generated notes" --> releases([releases page])
     rel -- "ssh: compose-deploy deploy flowkey demo &lt;sha&gt;<br/>+ compose.deploy.yml" --> server
     subgraph server[VPS]
@@ -29,11 +29,13 @@ flowchart LR
         php --> vol[(fake-source volume)]
         worker["worker<br/>messenger:consume library_reads audio_lookups scheduler_demo<br/>(on the demo: its reset at 04:00 Finnish time)"] --> db
         worker --> vol
+        worker -- "preview bytes" --> analyser[analyser<br/>main only: profile analysis]
         db -. "pg_dump before each deploy of main or the demo" .-> dumps[(/var/apps/deploy-backups/<br/>flowkey--main/, flowkey--demo/)]
     end
     ghcr -. pull .-> server
     php -- "main only" --> spotify[(Spotify Web API<br/>and accounts service)]
     worker -- "main only" --> spotify
+    worker -- "main only: deezer_preview" --> deezer[(Deezer public API)]
     dj([DJ]) -- HTTPS --> host
     job -. "commit status 'deploy'<br/>with the URL" .-> pr([pull request])
 ```
@@ -44,13 +46,16 @@ flowchart LR
   `preview`): `docker/php/Dockerfile` target `prod` (the app with `composer install --no-dev`, the fixtures, an
   entrypoint) and
   `docker/nginx/Dockerfile` (the Angular build plus `docker/nginx/prod.conf`). Both get the repo as the extra build
-  context `app`, so the php image has one Dockerfile for dev and prod. Tag: the commit sha; for a pull request its head
-  commit.
+  context `app`, so the php image has one Dockerfile for dev and prod. The third, `docker/analyser/Dockerfile` (Python
+  with Essentia: the key and BPM of a preview's bytes), is built for every commit too, as `compose.deploy.yml` names it
+  by the commit, though only `main` runs it. Tag: the commit sha; for a pull request its head commit.
 - **`compose.deploy.yml`**: nginx, php, the `worker` (the same php image running `messenger:consume library_reads
   audio_lookups scheduler_demo`: it reads a library after a login or "Refresh", then looks up the key and BPM of the
   new tracks in steps of its own, and runs the scheduled tasks of symfony/scheduler, so far the schedule `demo`, empty
   unless `FLOWKEY_DEMO=true`; it restarts every hour, and at a stop finishes the step of a read or lookup it is on,
-  waiting up to 120 s for it), db and two volumes (database, fake source state). It is the only file the server gets.
+  waiting up to 120 s for it), db and two volumes (database, fake source state), and the `analyser` (profile
+  `analysis`: it starts only where compose sees `COMPOSE_PROFILES=analysis`, meant for `main`, *Key and BPM on `main`*
+  below; no port, no volume, at most 384 MB). It is the only file the server gets.
   The worker alone sets `SPOTIFY_CALL_INTERVAL_MS` (the least time between two calls to Spotify, `CallPacer`):
   `${SPOTIFY_CALL_INTERVAL_MS:-1000}`, so it can be tuned in the repo's one `.env` below without a commit (a redeploy
   picks it up); in an instance file it has no effect, as `environment:` overrides `env_file`. php keeps 0 from
@@ -79,7 +84,7 @@ flowchart LR
     optional, loaded into php and the worker (`env_file`, `required: false`). Only `main` and the demo have one, so
     every preview runs on fakes as it is. The key/BPM sources (`FLOWKEY_AUDIO_SOURCES`) are `fake` from `api/.env`
     everywhere; the fake one counts only with `FLOWKEY_SOURCE=fake`, so `main` on Spotify looks up nothing until its
-    file names a real source (phase 3). `main`'s holds `FLOWKEY_SOURCE` (`fake` when unset: the fake source and the fake login "Test DJ"),
+    file names a real source (*Key and BPM on `main`* below). `main`'s holds `FLOWKEY_SOURCE` (`fake` when unset: the fake source and the fake login "Test DJ"),
     `FLOWKEY_COOKIE_SECURE=true` (the session and remember-me cookies only travel over HTTPS; the host nginx does
     HTTPS and sets `X-Forwarded-Proto`, which Symfony is not told to trust, so this setting decides) and `APP_SECRET`
     (signs the remember-me cookie: `openssl rand -hex 16`; on fakes the entrypoint makes a random one when it is empty,
@@ -259,6 +264,38 @@ get_byte(refresh_token, 0)), 'UTF8') FROM source_account`). Tokens only a droppe
 that user's next call answers `401 not_logged_in`, she logs in again and keeps her account and labels (the login only
 looks up who she is and seals new tokens; it never opens the old ones).
 
+### Key and BPM on `main`
+
+Her tracks get a key and BPM from the analysis of their 30-second Deezer preview (`deezer_preview`; Chris, 2026-12-29,
+at his own risk under Deezer's terms, `docs/plans/phase-3-key-bpm/spike.md`). Until both settings below are there,
+`main` looks up nothing and marks nothing not found. Chris, at the deploy:
+
+1. **The analyser for `main` only**: `COMPOSE_PROFILES=analysis` where compose-deploy takes compose variables for
+   `main` alone. Not in the repo's one `.env`: that would start an analyser on the demo and every preview too. The
+   instance file `flowkey--main.env` does not do it either: it only reaches the containers (`env_file`), not compose.
+2. **The source**: `FLOWKEY_AUDIO_SOURCES=deezer_preview` in `flowkey--main.env`.
+3. **Deploy `main`.** The next read (a login, "Refresh") queues the lookup; `compose-deploy logs flowkey main | grep
+   -E "audio_lookup|deezer"` shows it go, about 0.7 s per track (her 10,000 tracks in about 2 hours).
+
+When Deezer refuses or times out, or the analyser is down, the lookup waits and goes on by itself, and nothing is marked
+not found for it (`docs/debugging.md`, *A lookup that waits*): with the source on but without the analyser running it asks
+again every 15 minutes, which the log shows as `audio_lookup.waiting` with reason `source_down`.
+
+Tracks that were looked up before the search by artist and title was there (phase 3's slice 5) are marked not found when
+Deezer did not have them by ISRC (origin `deezer_preview/essentia-1`) or when they have none (origin `none`: no enabled
+source could take them). So they can be cleared by origin to be looked up again, in psql on `main`'s database:
+
+```sql
+DELETE FROM audio_features WHERE status = 'not_found' AND key_origin IN ('deezer_preview/essentia-1', 'none');
+```
+
+The next read queues the lookup, which then asks those recordings again.
+
+The analyser takes about 150 MB once warm (`mem_limit: 384m`; it refuses a body over 5 MB). Deezer is asked at most once per 200 ms
+(`DEEZER_CALL_INTERVAL_MS` in `api/.env`, half of Deezer's limit; the instance file can change it). Turning the source
+off is taking `deezer_preview` out of `FLOWKEY_AUDIO_SOURCES` again; what it found stays, with its origin
+(`deezer_preview/essentia-1`), so it can be removed by origin if its terms require it.
+
 ## The release
 
 A release is a tag `vX.Y.Z` (semver; the first is `v0.1.0`). Chris tags a commit on `main` and pushes the tag:
@@ -271,13 +308,13 @@ git fetch origin && git tag v0.1.0 <sha> && git push origin v0.1.0
 has passed):
 
 1. **Checks that the commit's prod images are in GHCR** (`docker buildx imagetools inspect
-   ghcr.io/chrisdejager/flowkey-prod-{php,nginx}:<sha>`, built by `prod-images.yml` on the push to `main` or on a
+   ghcr.io/chrisdejager/flowkey-prod-{php,nginx,analyser}:<sha>`, built by `prod-images.yml` on the push to `main` or on a
    pull request with the label `preview`). If they are not, the run fails with "no prod images for v0.1.0 (<sha>) …
    Tag a commit whose prod images are built", and nothing else happens. This happens when the tag is pushed right after
    a merge, while `prod-images.yml` still builds that commit: wait for that build, then **Re-run all jobs** on the
    failed release run (Actions → release). A re-run runs for the same tag and commit.
 2. **Tags the commit's prod images with the version** (`docker buildx imagetools create -t
-   ghcr.io/chrisdejager/flowkey-prod-{php,nginx}:vX.Y.Z …:<sha>`, the job `version-tags`, the only one with
+   ghcr.io/chrisdejager/flowkey-prod-{php,nginx,analyser}:vX.Y.Z …:<sha>`, the job `version-tags`, the only one with
    `packages: write`): it copies the manifest in GHCR, so `flowkey-prod-php:v0.2.0` is the same image as
    `flowkey-prod-php:<sha>`, and a self-hoster runs a release by its version (*Running your own* below). From `v0.2.0`
    on: a tag runs its own commit's `release.yml`, so `v0.1.0`'s images have no version tag. A tag that is
@@ -374,17 +411,18 @@ instance brings its **own Spotify app**: in Development Mode an app lets at most
 *User Management*) and has a daily quota of its own, so instances never share either. Needed: a Linux server with
 Docker (Compose v2), a hostname for it and a reverse proxy that does HTTPS.
 
-1. **The images.** A release `vX.Y.Z` tags both prod images with its version (*The release*, step 2):
-   `ghcr.io/chrisdejager/flowkey-prod-php:v0.2.0` and `ghcr.io/chrisdejager/flowkey-prod-nginx:v0.2.0`. Pulling them
+1. **The images.** A release `vX.Y.Z` tags the prod images with its version (*The release*, step 2):
+   `ghcr.io/chrisdejager/flowkey-prod-php:v0.2.0`, `ghcr.io/chrisdejager/flowkey-prod-nginx:v0.2.0` and, for key and
+   BPM, `ghcr.io/chrisdejager/flowkey-prod-analyser:v0.2.0`. Pulling them
    without a login needs the GHCR packages to be public; until they are, or when you run changes of your own, build
-   them on the server from a checkout of the version (`make prod-images` builds both with the tag `local`, as
+   them on the server from a checkout of the version (`make prod-images` builds them with the tag `local`, as
    `prod-images.yml` does in CI) and give them the version as their tag. In `v0.2.0` two names are still the old
    ones: `make preview-images` for the target, and `FLOWKEY_PREVIEW_PORT` for the port in step 2.
 
    ```bash
    git clone --depth 1 --branch v0.2.0 https://github.com/chrisdejager/flowkey && cd flowkey
    make prod-images
-   for image in php nginx; do
+   for image in php nginx analyser; do
      docker tag ghcr.io/chrisdejager/flowkey-prod-$image:local ghcr.io/chrisdejager/flowkey-prod-$image:v0.2.0
    done
    ```
@@ -454,7 +492,10 @@ Docker (Compose v2), a hostname for it and a reverse proxy that does HTTPS.
 6. **The read budget**: a library read uses at most `SPOTIFY_READ_CEILING` (600) of the app's calls in any 24 hours,
    so the rest of its daily quota stays free for inserts, removes and playback; a large library's first read can take
    more than a day. Tune it in `.env` (*What runs* above; `docs/debugging.md`, *The daily budget*).
-7. **A new version**: back up first (`docker compose run --rm -T dump > flowkey-$(date +%F).dump`, the `dump`
+7. **Key and BPM**: `COMPOSE_PROFILES=analysis` in `.env` starts the analyser, and
+   `FLOWKEY_AUDIO_SOURCES=deezer_preview` in `flowkey.env` has the worker look up her tracks' key and BPM from their
+   Deezer preview (*Key and BPM on `main`* above, also on Deezer's terms).
+8. **A new version**: back up first (`docker compose run --rm -T dump > flowkey-$(date +%F).dump`, the `dump`
    service, `pg_dump -Fc`), then fetch the new version's `compose.deploy.yml` (step 2), set `DEPLOY_SHA` to it and run
    `docker compose pull && docker compose up -d --wait` (images you built yourself: step 1, without the pull). php
    runs the migrations when it starts.

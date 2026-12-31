@@ -10,17 +10,18 @@ Mode: autopilot (Chris, 2026-12-29, all slices). One branch and draft pull reque
 of the plan docs to `main` as their base. Never merged by an agent.
 
 ## Resume here
-Slice 1 done. Next: build slice 2 in autopilot (`04-slices.md`), stacked on slice 1. No stop for `main`'s settings: Chris sets them at the deploy after
+Slices 1 to 5 done (3 stacked on 2, 5 on 3, 4 on 5). Next, in autopilot (`04-slices.md`): slices 6 and 7, independent
+of each other, stacked on slice 4. No stop for `main`'s settings: Chris sets them at the deploy after
 every slice is merged (Chris, 2026-12-29); slices 2 and 7 are proven locally and in CI.
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 
 - [x] 1. Lookups as their own step, on fakes — `slices/01-lookup-step.md`
-- [ ] 2. Key and BPM from Deezer previews — `slices/02-deezer-previews.md`
-- [ ] 3. From now back into the past — `slices/03-newest-first.md`
-- [ ] 4. A busy or failing source waits — `slices/04-source-waits.md`
-- [ ] 5. Found by artist and title — `slices/05-search.md`
+- [x] 2. Key and BPM from Deezer previews — `slices/02-deezer-previews.md`
+- [x] 3. From now back into the past — `slices/03-newest-first.md`
+- [x] 4. A busy or failing source waits — `slices/04-source-waits.md`
+- [x] 5. Found by artist and title — `slices/05-search.md`
 - [ ] 6. She sees the lookup — `slices/06-lookup-status.md`
 - [ ] 7. The nightly read — `slices/07-nightly-read.md`
 
@@ -49,11 +50,16 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
   so the setting per source stays, for another source. Deezer's servers are not hammered: half of their limit (25 requests per 5 s),
   and a refusal is logged whole to see what they send.
 
+- 2026-12-30 (Chris, after slice 5's review): a Deezer search hit must also have the same base title (Gate 2,
+  decision 4 amended).
+
 ## Assumptions and open questions
 - Open for Chris after the slice-1 review (`slices/01-lookup-step.md`, *Review*): a stall rule so a lookup stuck
   queued/running for ~10 minutes counts as idle; checking `FLOWKEY_AUDIO_SOURCES` when the instance starts instead of
   when the service is built (a typo now gives 500s on insert and remove); AGENTS.md's *Stack* section still names
   `ReadLibrary` as the one async message.
+- Open for Chris after slice 2 (`slices/02-deezer-previews.md`): where compose-deploy takes
+  `COMPOSE_PROFILES=analysis` for `main` alone (`docs/deploy.md`, *Key and BPM on `main`*).
 - From the spec, to be answered by the spike: may key/BPM from each source be kept for good; the real free limits; how
   well the sources know her (often niche) catalogue.
 

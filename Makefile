@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 .PHONY: help setup worktree up down sh logs psql php-image fixtures test phpunit behat phpstan coverage coverage-check coverage-unit crap infection infection-all \
-	quality audit db-migrate db-test-reset docs-check worker-logs fe-sh fe-test fe-coverage fe-coverage-check fe-build fe-lint fe-mutation fe-mutation-all fe-quality \
+	quality audit db-migrate db-test-reset docs-check worker-logs analyser-image analyser-logs analyse fe-sh fe-test fe-coverage fe-coverage-check fe-build fe-lint fe-mutation fe-mutation-all fe-quality \
 	prod-images prod-local e2e
 
 # Containers run as the host user, so the files they create are yours.
@@ -30,7 +30,7 @@ help: ## Show this list
 # first: npm ci replaces node_modules and must not do that under a running dev server. The dev database is migrated
 # (its data stays), the test database rebuilt. The fake source is seeded the first time only (no state yet), as a
 # preview's first start does: after a pull her inserts and removes stay; make fixtures starts it over.
-setup: php-image ## Fresh clone or after a pull: get the php image, install dependencies, start, migrate both databases, seed the fake source once
+setup: php-image analyser-image ## Fresh clone or after a pull: get the php image, install dependencies, start, migrate both databases, seed the fake source once
 	docker compose stop web
 	docker compose run --rm --no-deps php composer install --no-interaction
 	docker compose run --rm --no-deps web npm ci --no-audit --no-fund
@@ -44,7 +44,7 @@ worktree: ## A second working copy with its own docker stack, for two branches a
 
 # --wait: returns once every container runs and db passes its healthcheck, so a command right after up (a migration,
 # a test) does not hit a database that is still starting.
-up: php-image ## Start all containers, wait until the database and the dev server are ready
+up: php-image analyser-image ## Start all containers, wait until the database and the dev server are ready
 	docker compose up -d --wait
 	@echo "Flowkey: http://localhost:$${FLOWKEY_WEB_PORT:-4300}"
 
@@ -54,6 +54,11 @@ php-image: ## Get the php dev image for the current docker/php/: local, else pul
 	@docker image inspect $(PHP_IMAGE):$(PHP_IMAGE_TAG) > /dev/null 2>&1 \
 		|| docker pull $(PHP_IMAGE):$(PHP_IMAGE_TAG) \
 		|| { echo "Could not pull $(PHP_IMAGE):$(PHP_IMAGE_TAG) (not built by CI yet, or no GHCR login): building it here."; docker compose build php; }
+
+# Built here every time, from the layer cache when nothing changed, so it always matches docker/analyser/; with the
+# CA bundle of BUILD_CA_CERTS (below) behind a TLS-intercepting proxy, as pip needs it. compose.yaml only names it.
+analyser-image: ## Build the analyser image (docker/analyser) for the dev stack
+	docker buildx build docker/analyser $(BUILD_SECRETS) --load --quiet -t flowkey-analyser:local > /dev/null
 
 down: ## Stop all containers
 	docker compose down
@@ -76,6 +81,14 @@ fixtures: ## Start the fake source over: the made-up library, already read for T
 
 worker-logs: ## Follow the worker's log: the library reads (docs/debugging.md)
 	docker compose logs -f worker
+
+analyser-logs: ## Follow the analyser's log: one line per analysis, with its X-Request-Id (docs/debugging.md)
+	docker compose logs -f analyser
+
+# One recording of the library through the key/BPM source deezer_preview (Deezer and the analyser), each step logged,
+# nothing stored. Calls Deezer for real: the one command that does (docs/debugging.md).
+analyse: ## Look up one recording's key and BPM from its Deezer preview, e.g. make analyse ISRC=GBDUW0000059 or TRACK="Daft Punk - One More Time"
+	docker compose exec -e FLOWKEY_AUDIO_SOURCES=deezer_preview php bin/console flowkey:audio:analyse $(if $(TRACK),'$(subst ','\'',$(value TRACK))',$(ISRC))
 
 test: phpunit behat fe-test ## Run all tests (backend PHPUnit and Behat, frontend Vitest)
 
@@ -224,9 +237,10 @@ PROD_LOCAL := docker compose -f compose.deploy.yml -f compose.e2e.yml
 comma := ,
 BUILD_SECRETS := $(if $(BUILD_CA_CERTS),--secret id=ca-certificates$(comma)src=$(BUILD_CA_CERTS))
 
-prod-images: ## Build the prod images (php prod stage, nginx with the built app) with the tag `local`
+prod-images: ## Build the prod images (php prod stage, nginx with the built app, the analyser) with the tag `local`
 	docker buildx build docker/php --target prod --build-context app=. $(BUILD_SECRETS) --load -t ghcr.io/chrisdejager/flowkey-prod-php:local
 	docker buildx build docker/nginx --build-context app=. $(BUILD_SECRETS) --load -t ghcr.io/chrisdejager/flowkey-prod-nginx:local
+	docker buildx build docker/analyser $(BUILD_SECRETS) --load -t ghcr.io/chrisdejager/flowkey-prod-analyser:local
 
 prod-local: prod-images ## Build and start the prod build locally (keeps its data), on FLOWKEY_PROD_PORT (8090)
 	$(PROD_LOCAL) up -d --wait

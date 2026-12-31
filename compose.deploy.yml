@@ -100,6 +100,26 @@ services:
       php:
         condition: service_healthy
 
+  # The key and BPM of a preview's bytes (docker/analyser), for the key/BPM source deezer_preview: on `main` only, whose
+  # repo .env turns the profile on (COMPOSE_PROFILES=analysis) and whose instance file names the source
+  # (FLOWKEY_AUDIO_SOURCES=deezer_preview, docs/deploy.md); the previews and the demo run on the fake source without it.
+  # The worker reaches it as http://analyser:8000 (ANALYSER_URL, api/.env). It keeps nothing: no volume, no port. About
+  # 150 MB once warm; the limit leaves room for a long preview.
+  analyser:
+    image: ghcr.io/chrisdejager/flowkey-prod-analyser:${DEPLOY_SHA:-local}
+    profiles: [analysis]
+    restart: unless-stopped
+    mem_limit: 384m
+    # It writes nothing (no audio is ever stored, one-way door 12): a read-only filesystem makes sure.
+    read_only: true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 1h   # only for starting, as for php
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
+
   db:
     image: postgres:18-alpine
     # Small on purpose: the VPS runs many instances at once, and these databases are tiny. The default

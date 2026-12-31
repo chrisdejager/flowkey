@@ -17,8 +17,9 @@ use PHPUnit\Framework\TestCase;
  * Infrastructure: Account's DemoReset seeds the fake source before it reads it for Test DJ. The fake player names what
  * plays from the fake source's catalog through a closure wired in services.yaml (FakeCatalog), so neither names the other.
  * The key/BPM sources (AudioSources, generic) stand behind Library's port AudioFeatureProvider: Library names them only
- * in its fake key/BPM source (FakeAudioSource, which reads the fake source's state), and each source's own clients stay
- * inside AudioSources.
+ * in its fake key/BPM source (FakeAudioSource, which reads the fake source's state); they use only Library's port and
+ * domain values and Shared's technical building blocks (CallPacer), and each source's own clients stay inside
+ * AudioSources.
  */
 final class DomainIsPlainPhpTest extends TestCase
 {
@@ -100,7 +101,8 @@ final class DomainIsPlainPhpTest extends TestCase
         self::assertNotEmpty($sources);
         foreach ($sources as $file) {
             $used = array_filter(self::namesStartingWith($file, ['App\\']), static fn (string $name): bool => !str_starts_with($name.'\\', 'App\\AudioSources\\')
-                && !str_starts_with($name, 'App\\Library\\Application\\Port\\') && !str_starts_with($name, 'App\\Library\\Domain\\'));
+                && !str_starts_with($name, 'App\\Library\\Application\\Port\\') && !str_starts_with($name, 'App\\Library\\Domain\\')
+                && !str_starts_with($name, 'App\\Shared\\'));
             self::assertSame([], array_values($used), $file);
         }
 

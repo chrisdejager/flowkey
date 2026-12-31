@@ -55,7 +55,7 @@ final class FakeAudioSourceTest extends TestCase
 
     private static function lookup(string $n, string $track, Source $source = Source::Fake): RecordingLookup
     {
-        return new RecordingLookup(RecordingId::fromString(self::id($n)), new TrackReference($source, $track), null, $track, ['Ilse Dun']);
+        return new RecordingLookup(RecordingId::fromString(self::id($n)), new TrackReference($source, $track), null, $track, ['Ilse Dun'], 200_000);
     }
 
     private static function id(string $n): string

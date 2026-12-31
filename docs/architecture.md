@@ -6,15 +6,18 @@ progress, insert, remove and move in her Spotify playlists, playing in her Spoti
 has key/BPM, expired and revoked access, and other entries as greyed rows. `main` runs on Spotify once its settings
 file is on the server (`docs/deploy.md`); everything else runs on fakes. Phase 3 (key and BPM,
 `plans/phase-3-key-bpm/`) is being built: so far key/BPM lookups run as their own step on the worker's queue
-`audio_lookups`, behind one chain of key/BPM sources (`App\AudioSources`), on the fake source only. Brought over from
+`audio_lookups`, behind one chain of key/BPM sources (`App\AudioSources`): the fake one, and `deezer_preview`, which
+has the `analyser` container analyse a track's Deezer preview (on `main` once its settings name it, `docs/deploy.md`).
+Brought over from
 `plans/phase-1-interaction/02-architecture.md` at the start of phase 2; that plan file is frozen and this page is
 updated by every slice. Phase 2 is designed in `plans/phase-2-spotify/02-architecture.md`. *Decisions* below are phase
 1's and phase 2's, with why.
 
 ## Fit
 
-Four containers in docker compose: web, api, the worker that reads her library and runs the scheduled tasks, and the
-database. On the VPS, where she uses `main`, the public demo runs and a pull request gets a preview on
+Five containers in docker compose: web, api, the worker that reads her library, looks up key and BPM and runs the
+scheduled tasks, the analyser (the key and BPM of a preview's bytes; always on locally and in CI, on the VPS on `main`
+only: profile `analysis`), and the database. On the VPS, where she uses `main`, the public demo runs and a pull request gets a preview on
 request, the host nginx of compose-deploy sits in front (phase 1 decision 11). The API talks to four ports;
 `FLOWKEY_SOURCE` picks the adapters: `spotify` on `main`, `fake` everywhere else (previews, local stacks, tests).
 
@@ -27,6 +30,7 @@ flowchart LR
         api[api<br/>nginx + PHP-FPM, Symfony 8.1]
         worker[worker<br/>messenger:consume library_reads audio_lookups scheduler_demo]
         db[(db<br/>PostgreSQL 18)]
+        analyser[analyser<br/>Python + Essentia,<br/>nothing stored]
     end
     subgraph fakes[fake adapters, FLOWKEY_SOURCE=fake]
         src[FakeMusicSource<br/>state in var/fake-source/]
@@ -41,7 +45,9 @@ flowchart LR
     subgraph audioSources[key/BPM sources, FLOWKEY_AUDIO_SOURCES]
         chain[AudioFeatureChain<br/>the enabled sources in order]
         feat[FakeAudioSource<br/>key/BPM from the fake state,<br/>only on FLOWKEY_SOURCE=fake]
+        deezerSource[DeezerPreviewSource<br/>deezer_preview/essentia-1]
     end
+    deezer[(Deezer public API<br/>track by ISRC, search, preview MP3)]
     fixtures[/fixtures/exportify-sample<br/>made-up export: tests, make e2e/]
     sample[SampleLibrary<br/>made-up library, fixed seed]
     spotify[(Spotify Web API<br/>and accounts service)]
@@ -58,6 +64,9 @@ flowchart LR
     worker -- MusicSource --> src
     worker -- AudioFeatureProvider --> chain
     chain --> feat
+    chain --> deezerSource
+    deezerSource -- "HTTPS, a call per 200 ms" --> deezer
+    deezerSource -- "the preview's bytes, in memory" --> analyser
     api -- MusicSource, Player, IdentityProvider --> spotifyAdapters
     worker -- MusicSource --> spotifySource
     spotifyAdapters -- HTTPS, her token --> spotify
@@ -150,14 +159,32 @@ flowchart LR
   `LookUpAudioFeatures` to the worker's queue `audio_lookups` (same table, its own queue), in one transaction; a lookup
   on its way is left alone, as its next steps take the new recordings. The worker consumes `library_reads` first, so a
   read never waits behind lookups. Each step (`LookUpAudioFeaturesHandler`) takes the next 20 recordings without a
-  key/BPM status from anyone's pool (Liked songs first, then by id; `AudioFeatureStore::missing`), asks the provider,
+  key/BPM status from anyone's pool (the track added last goes first; `AudioFeatureStore::missing`), asks the provider,
   and stores the answer and sends the next step in one transaction, so exactly one step is on its way while the lookup
   runs; with nothing missing it is `idle` again, decided under the lock, so a read that finishes meanwhile is never
   lost. A step that comes while the lookup is idle is left over and does nothing; a step that fails anywhere (finding
   the batch, asking, storing: a source, or the database going away) leaves the lookup idle (no retries), and the next
-  read queues it again. A source that calls a recording found with neither key nor BPM said no. The provider is the chain of the enabled key/BPM sources
-  (`App\AudioSources`, below); with none enabled nothing is queued (door 10). On fakes `TestDjRead` handles the lookup's
-  steps in the foreground after the read, so the demo opens with key and BPM.
+  read queues it again. A source that calls a recording found with neither key nor BPM said no. The provider is the
+  chain of the enabled key/BPM sources (`App\AudioSources`, below); with none enabled nothing is queued (door 10). On
+  fakes `TestDjRead` handles the lookup's steps in the foreground after the read, so the demo opens with key and BPM.
+  The real source, `deezer_preview`, takes the recordings with an ISRC or an artist and title, one at a time: Deezer's
+  track by ISRC, else (no ISRC, or Deezer does not know it or has no preview for it) the hit of a search on the first
+  artist and the title that has one of the recording's artists and the same title without what a version adds (accents
+  and case ignored) and a duration within 3 s, the closest of several (`DeezerPreviewFinder`); a query Deezer rejects has no hits; then its 30-second preview (two calls,
+  or three with a search, 200 ms apart, half of Deezer's limit), whose bytes go straight to the analyser (`POST
+  /analyse`) and come back as a key and a BPM; the bytes are dropped at once (door 12). No preview on Deezer, a preview
+  Deezer refuses for this track (a 4xx other than 429), one the analyser cannot analyse (422: unreadable, or the
+  analysis failed) or finds nothing in (a BPM outside 40–250 counts as none): not found.
+- **A busy or failing key/BPM source makes the lookup wait**, not fail. A Deezer that refuses otherwise (429, HTTP 200
+  with an error object such as the quota's code 4, 401, 403, 5xx) or does not answer, for a search as for any other
+  call, or an analyser that is down, stops the batch there: the source answers what it had so far and says until when
+  (`AudioSourceUnavailable`: Deezer's `Retry-After`, in seconds or as a date, else 60 s, at most a week; the analyser 15
+  minutes). The chain leaves the unanswered recordings out of its answer whole, so nothing is marked not found for it
+  (door 13). The step stores what was answered, sets the lookup to `waiting` (`resumes_at` in whole seconds, rounded up;
+  `wait_reason` `source_busy` for a refusal, `source_down` for a 5xx, no answer or the analyser) and queues the next
+  step for that moment (`CommandBus::dispatchAfter`, the message's `available_at`), in one transaction, so the worker is
+  free meanwhile, a deploy loses nothing and the lookup goes on by itself. A read that ends meanwhile queues nothing; a
+  step that comes before the moment (a redelivery) ends quietly.
 - Login: every `/api` route but `/api/auth/*` needs a session (Symfony Security, one firewall, remember-me for a
   year; both cookies `Secure` when `FLOWKEY_COOKIE_SECURE` is true, on `main` and the demo). On `main`, "Log in with Spotify" goes
   to Spotify's authorize page (Authorization Code with PKCE, no client secret) and back to `/api/auth/callback`; on
@@ -254,7 +281,7 @@ flowchart LR
 | `Playback` | supporting | The remote control: play at a position, pause, seek, resume, play on another device, set its volume; what plays and her devices, read only at her moments (focus back, the end of a track, the device menu opening) |
 | `Account` | supporting | Users and their source account (source, external id, display name, tokens sealed at rest by `TokenCipher`), login (`LogIn`), a valid access token for the acting user (`AccessTokens`) and the security glue |
 | Source adapters | generic | One per music source behind `MusicSource`, `Player` and `IdentityProvider`, chosen by `FLOWKEY_SOURCE` (`SourceAdapters`): `Fake`, and `Spotify` (`App\Spotify`: music source, player and identity provider) |
-| Key/BPM sources | generic | `App\AudioSources` behind `AudioFeatureProvider`: `AudioFeatureChain` asks the sources `FLOWKEY_AUDIO_SOURCES` enables (`AudioSources`), in order, each with its `SourceSettings` (what it finds a recording by, `LookupField`, and its batch size); now only `FakeAudioSource`, which sits with the fake source in `Library\Infrastructure\Fake`. With no source enabled the lookup is never queued |
+| Key/BPM sources | generic | `App\AudioSources` behind `AudioFeatureProvider`: `AudioFeatureChain` asks the sources `FLOWKEY_AUDIO_SOURCES` enables (`AudioSources`), in order, each with its `SourceSettings` (what it finds a recording by, `LookupField`, and its batch size): `FakeAudioSource`, which sits with the fake source in `Library\Infrastructure\Fake`, and `DeezerPreviewSource` (`deezer_preview/essentia-1`: `Deezer\DeezerPreviewFinder` finds the track through `Deezer\DeezerApi`, by ISRC or else by artist, title and duration, `DeezerApi` fetches its preview, `Analyser\AnalyserClient` has the analyser container analyse it). With no source enabled the lookup is never queued |
 | `Shared` | technical | Request id, logging, `CommandBus`, error-code mapping, `UserId` and the acting user (who a request or a worker run is for), the source link of the running build (`GET /api/about`). No domain |
 
 `Library` stays one context: matching needs recordings, Liked songs, labels and found on together, and splitting them
@@ -273,7 +300,7 @@ flowchart TB
     end
     subgraph generic[generic]
         source[Source adapters<br/>Fake, Spotify]
-        provider[Key/BPM sources<br/>AudioFeatureChain: fake]
+        provider[Key/BPM sources<br/>AudioFeatureChain: fake, deezer_preview]
     end
     shared[Shared: UserId, acting user]
     ui[UI layer<br/>composes responses]
@@ -284,6 +311,7 @@ flowchart TB
     source -- implements Player --> playback
     source -- "implements IdentityProvider,<br/>asks AccessTokens for an AccessToken" --> account
     provider -- implements AudioFeatureProvider --> library
+    provider --> shared
     library --> shared
     playback --> shared
     account --> shared
@@ -303,7 +331,8 @@ source first. That seed (`Library`'s `FakeSourceSeed`) is the one place a UI lay
 infrastructure, on purpose: the fake-data tooling (the seed, like `FakeDataPurge`) is an operation on the fake source
 and the database, not a use case, so a UI layer may use it across contexts. `Library` names `App\AudioSources` only in
 its fake key/BPM source (`FakeAudioSource`, which reads the fake source's state); `AudioSources` uses only `Library`'s
-port and domain values (the architecture test checks both). Playback's UI reads only `Library`'s queries (`PlayController` reads a playlist's source reference with
+port and domain values and `Shared`'s technical building blocks (`CallPacer`), and only `AudioSources` knows its
+`Deezer` and `Analyser` parts (the architecture test checks all three). Playback's UI reads only `Library`'s queries (`PlayController` reads a playlist's source reference with
 `PlaylistsQuery`, with `CurrentUser` and `PlaylistId`).
 
 ## Endpoints
@@ -562,13 +591,16 @@ Query outlines:
   after the `camelot_key` part of `audio_features_key_bpm`, not part of the index range (a few thousand rows at most).
 - **Index status**: count of recordings in her playlists and Liked songs, and of those with `status = found`.
 - **Next batch to look up** (`DbalAudioFeatureStore::missing`): the recordings in anyone's pool (every user's Liked
-  songs and playlist items) without an `audio_features` row, each once, a liked one first, then by recording id,
-  `LIMIT 20`. The answer goes in as one `INSERT … ON CONFLICT DO NOTHING`, so a step run twice stores nothing twice.
+  songs and playlist items) without an `audio_features` row, each once, by its latest `added_at` over all of them,
+  newest first, one without a date last, then by recording id, `LIMIT 20`; its reference is the one of that latest add.
+  It sorts every add of a recording without a status in memory, about 85 ms per step at most (measured on 10,000
+  recordings in 28,000 adds, none with a status), so it needs no index of its own. The answer goes in as one
+  `INSERT … ON CONFLICT DO NOTHING`, so a step run twice stores nothing twice.
   Both origin columns hold one in every row: a value not found takes the other value's origin, a recording not found
   the names of the sources that said no (`none` when no enabled source could take it).
 - **The lookup's state** (`audio_lookup`, `DoctrineAudioLookupRepository`): its one row, read anew `FOR UPDATE` by
-  every queue and step (they run in php and the worker). Its `waiting` state, `resumes_at` and `wait_reason` are there
-  for a busy or failing source; nothing sets them yet.
+  every queue and step (they run in php and the worker). `resumes_at` and `wait_reason` are set exactly while it is
+  `waiting` for a busy or failing source (checked by the table too).
 - **Found on, on sync**: `INSERT … ON CONFLICT DO UPDATE SET found_on = least(found_on.found_on, excluded.found_on)`.
 
 Indexes beyond the keys: `source_reference(recording_id)`, `recording(isrc)`, `playlist(user_id, source,
@@ -988,9 +1020,12 @@ sequenceDiagram
     participant S as AudioFeatureStore
     participant C as AudioFeatureChain
     participant F as FakeAudioSource
+    participant D as DeezerPreviewSource
+    participant Z as Deezer
+    participant A as analyser
     Q->>R: get (locked), idle to queued, save, LookUpAudioFeatures (one transaction)
     loop one step per message
-        H->>R: get (locked), when idle a left-over step ends here
+        H->>R: get (locked), a left-over step (idle) or an early one (waits still) ends here
         H->>S: missing(20)
         alt none missing
             H->>R: done (idle)
@@ -999,8 +1034,23 @@ sequenceDiagram
             H->>C: lookup(batch)
             C->>F: lookup(the recordings it can take, in its batches)
             F-->>C: SourceAnswer (found, not found)
-            C-->>H: LookupAnswer (found with an origin per value, not found)
-            H->>S: save(answer) + the next LookUpAudioFeatures (one transaction)
+            C->>D: lookup(those with an ISRC or artist and title, still missing a value)
+            loop each recording, one at a time, until Deezer or the analyser is busy or down
+                D->>Z: GET /track/isrc:{isrc}
+                opt no ISRC, or no track with a preview for it
+                    D->>Z: GET /search?q= artist and title (a hit with our artist and title, within 3 s)
+                end
+                D->>Z: GET the preview (calls 200 ms apart)
+                D->>A: POST /analyse (the bytes, in memory)
+                A-->>D: key and BPM, or 422 (not found)
+            end
+            D-->>C: SourceAnswer (found, not found, stopped)
+            C-->>H: LookupAnswer (found with an origin per value, not found, stopped)
+            alt every recording answered
+                H->>S: save(answer) + the next LookUpAudioFeatures (one transaction)
+            else a source stopped
+                H->>S: save(answer) + waiting until its moment + the next LookUpAudioFeatures delayed until then (one transaction)
+            end
         end
     end
     Note over H,R: when anything in a step fails, the lookup is idle again and the error goes to Messenger
@@ -1018,8 +1068,20 @@ sequenceDiagram
   purge of fake data does), and `index.source_busy` per wait inside a step; `make worker-logs` follows it. On the
   demo it logs the nightly reset as `command handled` for `ResetDemo` and `demo.reset` (`playlists`). Each step of the
   key/BPM lookup logs `audio_lookup.step` (`batch`, `found`, `not_found`, `ms`), its end `audio_lookup.done`, and a
-  step that came while it was idle `audio_lookup.left_over_step`; `select state, updated_at from audio_lookup` shows
-  where it is.
+  step that came while it was idle `audio_lookup.left_over_step`. A lookup that starts to wait logs
+  `audio_lookup.waiting` (warning: `source`, `reason`, `resumes_at`), a step that came before that moment
+  `audio_lookup.early_step`; `select state, resumes_at, wait_reason, updated_at from audio_lookup` shows
+  where it is. `deezer_preview` logs one line per recording: `deezer_preview.analysed` (recording, ISRC,
+  `deezer_track`, `analysis`, key, BPM) or `deezer_preview.not_found` (`why`: no preview on Deezer, Deezer refused
+  the preview, the analyser cannot analyse it, or found neither key nor BPM), and before it
+  `deezer_preview.searched` when it searched by artist and title (`artist`, `title`, `duration_ms`, `hits`, `matched`,
+  `matched_title`); a Deezer refusal is logged whole as `deezer.refused` (warning: URL, status, headers, body; audio left
+  out), and what stopped a batch, with the recording it stopped at, as `deezer_preview.stopped` (warning: `why`,
+  `retry_at`). The analyser logs one JSON line per analysis
+  to its stderr (`analyser.analysed` or `analyser.refused`, with the `X-Request-Id` Flowkey sends, the `analysis` id
+  of the source's line, `ms`, key and BPM or the error); `make analyser-logs`
+  follows it. `make analyse ISRC=…` (or `TRACK="<artist> - <title>"`) runs one recording of the library through `deezer_preview` and prints the answer
+  without storing it; `select key_origin, count(*) from audio_features group by 1` shows how far the lookup got.
 - The fake adapters log every call at `info` (`fake_source.insert`, `fake_player.play`), so a session shows what
   Spotify would have received. Every `GET /api/player` logs `player.synced` with what Spotify played, whatever the bar
   is answered (`reason`; `state`: `playing`, `paused` or `nothing` as Spotify reports it; `in_library`: null when
@@ -1044,8 +1106,10 @@ sequenceDiagram
 At runtime the host nginx of compose-deploy on the VPS, without basic auth. CI needs the
 repository variables `DEPLOY_SSH_HOST` and `DEPLOY_SSH_KNOWN_HOSTS` and the secret `DEPLOY_SSH_KEY` (a key that may
 only run `compose-deploy ssh`), `docs/deploy.md`. The Spotify app in Spotify's developer dashboard holds the redirect
-URI of `main` and the tester list (Development Mode: at most 5), `docs/external/README.md`. No third-party API
-at runtime but Spotify on `main`: the accounts service (`accounts.spotify.com`, the login with PKCE and the token
+URI of `main` and the tester list (Development Mode: at most 5), `docs/external/README.md`. At runtime Flowkey
+calls Deezer's public API (no key: `api.deezer.com` and the preview's CDN) wherever `FLOWKEY_AUDIO_SOURCES` names
+`deezer_preview` (meant for `main`), paced at a call per 200 ms (`DEEZER_CALL_INTERVAL_MS`), and otherwise no
+third-party API but Spotify on `main`: the accounts service (`accounts.spotify.com`, the login with PKCE and the token
 refresh) and the Web API (`api.spotify.com/v1`), through the scoped HTTP clients `spotify.accounts` and `spotify.api`;
 the test container's HTTP transport refuses every request, so no test reaches them. On the VPS only `main` and the
 demo have their own settings file (the demo's `flowkey--demo.env`: `FLOWKEY_DEMO=true`, `FLOWKEY_COOKIE_SECURE=true`
@@ -1100,10 +1164,18 @@ Phase 2's (Gate 2):
 
 Phase 3's, continuing the numbering (`plans/phase-3-key-bpm/02-architecture.md`):
 
+11. **Origin with method and version** (`deezer_preview/essentia-1`, `DeezerPreviewSource`). Protects: analysing again
+    when the method improves (select by origin; a change to `docker/analyser` is a new version) and removing one
+    source's values if its terms require it (door 4). Cheapest form: a convention in the existing origin columns.
+12. **No audio is ever stored.** The analyser gets the preview's bytes over HTTP and decodes them in memory: no volume,
+    no cache, no file; the preview's signed URL is fetched right before use and never stored, and its bytes are dropped
+    when the recording's analysis returns. Protects: Deezer's terms (III.4, *Local Storage*) as far as Flowkey can keep
+    them, and a clean removal if Chris stops the source. Cheapest form: the design itself.
 13. **"Not found" only when every enabled source that could take a recording said no.** `AudioFeatureChain` marks a
     recording not found only then, or when no enabled source can take it, and its origin names those sources (`none`);
-    a source that leaves a recording unanswered fails the step, which stores nothing. Protects: a source's gap never
-    marks her library not found for good.
+    the recordings a busy or failing source did not answer stay without a status and are asked again after a wait. A
+    source that leaves one unanswered without saying why fails the step, which stores nothing. Protects: a Deezer outage,
+    an analyser crash or a source's gap never marks her library not found for good.
 
 Two-way doors, deliberately light: the HTTP API (only our own web client uses it), the Angular state, the fake
 adapters, the fixture format, the host nginx config and the deploy.
@@ -1229,3 +1301,14 @@ From `plans/phase-3-key-bpm/02-architecture.md` and `03-program-design.md`; what
    default of `api/.env`, which every instance shares; on Spotify the fake knows none of her tracks, so the chain would
    mark them all not found for good (doors 10 and 13). Leaving it out there keeps `main` as it was, with no lookups,
    until its settings name a real source.
+4. **Own analysis of the Deezer preview is the main key/BPM source** (Chris, 2026-12-29, at his own risk: Deezer's terms
+   do not clear it, `plans/phase-3-key-bpm/spike.md`); turning it off is one setting (`FLOWKEY_AUDIO_SOURCES`). Deezer
+   is asked at half its limit (25 requests per 5 s) and a refusal is logged whole. A track not on Deezer by ISRC is
+   searched for by artist and title, and a hit counts only with one of its artists, a duration within 3 s
+   and the same title: another track by the same artist, as the spike's one wrong match was, is refused so. Titles are
+   compared without what a version or a guest adds (Chris, 2026-12-30), as services write those differently ("- Extended
+   Mix", "(Extended Mix)", "feat. ..."); so another remix as long is still accepted.
+5. **The analysis runs in its own `analyser` container** (Python, Essentia, NumPy, soundfile; a small HTTP server of
+   the standard library), not in the PHP image: Essentia has no PHP binding, and Python in the PHP image would grow
+   every php and worker container and every preview. On the VPS on `main` only (profile `analysis`); locally and in CI
+   always, for the one test against it.

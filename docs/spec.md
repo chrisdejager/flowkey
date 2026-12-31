@@ -677,7 +677,8 @@ recognising the same recording across sources later.
 1. Fetch the user's playlists.
 2. Skip playlists whose snapshot id did not change.
 3. For changed playlists, fetch all items (with added at) and update the links and found on.
-4. Collect recordings without key/BPM status: Liked songs first, then the rest.
+4. Collect recordings without key/BPM status, from now back into the past: the track added last, to any playlist or to
+   Liked songs, goes first.
 5. Ask the provider chain for key and BPM, in batches, within each provider's limits.
 6. Store the result, "not found" included, so a recording is not asked for again.
 

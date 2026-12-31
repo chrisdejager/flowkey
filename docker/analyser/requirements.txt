@@ -1,0 +1,10 @@
+# The analyser's Python packages and everything they pull in, each pinned exactly, so the image is the same on every
+# build (installed with --no-deps). Essentia, NumPy and soundfile are the analysis (docs/dependencies.md); the rest
+# are theirs. A new Essentia can give other keys and BPMs: that is a new origin version (deezer_preview/essentia-1).
+essentia==2.1b6.dev1389
+numpy==2.5.5
+soundfile==0.13.1
+cffi==2.1.1
+pycparser==3.12
+PyYAML==6.0.5
+six==1.17.0
