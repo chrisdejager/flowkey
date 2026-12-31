@@ -1,17 +1,19 @@
 # Playwright (make e2e), added to compose.deploy.yml locally and in CI, never sent to the server. The official image
 # has the browsers and what they need (they do not run on node:24-alpine); its tag is the exact @playwright/test
-# version of web/package.json, passed in by the Makefile. On the preview project's network the app is http://nginx.
+# version of web/package.json, passed in by the Makefile. It shares nginx's network, so the app is http://localhost: a
+# browser lets a page make its own ids (crypto.randomUUID) only on HTTPS, which every deploy has, or on localhost.
 services:
   e2e:
     image: mcr.microsoft.com/playwright:v${PLAYWRIGHT_VERSION:-unknown}-noble
     profiles: ["e2e"]
     user: "${UID:-1000}:${GID:-1000}"
     working_dir: /app
+    network_mode: service:nginx
     ipc: host # Chromium needs more shared memory than docker's default 64 MB
     environment:
       HOME: /tmp
       CI: "${CI:-}" # CI: forbid test.only (playwright.config.ts)
-      E2E_BASE_URL: http://nginx
+      E2E_BASE_URL: http://localhost
     volumes:
       - ./web:/app
     depends_on:

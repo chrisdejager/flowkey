@@ -96,7 +96,6 @@ describe('LabelsPageComponent', () => {
     await open();
 
     expect(text('h1')).toBe('Labels');
-    expect(text('nav a')).toBe('All playlists');
     expect(Array.from(root().querySelectorAll('.labels .chip'), (chip) => chip.className)).toEqual(['chip name chip-0', 'chip name chip-1']);
     expect(rows()).toEqual(['Flowing Flowing 2025 ×', 'Lyrisch No playlists linked yet.']);
     expect(unlinkButtons().map((b) => b.getAttribute('aria-label'))).toEqual(['Unlink Flowing 2025 from Flowing']);
@@ -111,11 +110,11 @@ describe('LabelsPageComponent', () => {
     expect(links[0]?.getAttribute('href')).toBe('/set/p%209');
   });
 
-  it('opened from elsewhere, offers only All playlists', async () => {
+  it('opened from elsewhere, offers no way back: her playlists are in the sidebar', async () => {
     fixture.componentRef.setInput('from', '');
     await open();
 
-    expect(Array.from(root().querySelectorAll('nav a'), words)).toEqual(['All playlists']);
+    expect(root().querySelector('nav')).toBeNull();
   });
 
   it('shows no playlists to link until she searches', async () => {

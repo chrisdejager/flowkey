@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Spotify;
 
 use App\Library\Application\Port\ChangeRefused;
+use App\Library\Application\Port\CreatedPlaylist;
 use App\Library\Application\Port\ItemsNotReadable;
 use App\Library\Application\Port\OtherEntry;
 use App\Library\Application\Port\OtherEntryKind;
 use App\Shared\Application\NotLoggedIn;
 use App\Shared\Application\SourceBusy;
+use App\Library\Domain\Playlist\PlaylistName;
 use App\Library\Domain\PlaylistReference;
 use App\Library\Domain\Position;
 use App\Library\Domain\SnapshotId;
@@ -18,6 +20,7 @@ use App\Library\Domain\TrackReference;
 use App\Spotify\SpotifyMusicSource;
 use App\Spotify\SpotifyRefused;
 use App\Tests\Support\SpotifyTesting;
+use Monolog\Handler\TestHandler;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -35,6 +38,13 @@ final class SpotifyMusicSourceTest extends TestCase
 
     /** @var list<string> the body of every call that sent one */
     private array $bodies = [];
+
+    private TestHandler $log;
+
+    protected function setUp(): void
+    {
+        $this->log = new TestHandler();
+    }
 
     #[Test]
     public function a_page_of_her_playlists_comes_in_one_call_editable_when_hers_or_collaborative(): void
@@ -171,6 +181,21 @@ final class SpotifyMusicSourceTest extends TestCase
     }
 
     #[Test]
+    public function create_posts_only_the_name_and_returns_the_new_playlist(): void
+    {
+        $source = $this->source([SpotifyTesting::json(['id' => self::PLAYLIST, 'name' => 'Friday 9.1.2027', 'public' => true, 'snapshot_id' => 'AAAAAnew'], 201)]);
+
+        $created = $source->create(new PlaylistName('Friday 9.1.2027'));
+
+        self::assertEquals(new CreatedPlaylist(new PlaylistReference(Source::Spotify, self::PLAYLIST), new SnapshotId('AAAAAnew')), $created);
+        self::assertSame(['POST https://api.spotify.com/v1/me/playlists'], $this->calls);
+        self::assertSame(['{"name":"Friday 9.1.2027"}'], $this->bodies, 'Spotify ignores `public: false`');
+        $logged = json_encode($this->log->getRecords(), \JSON_THROW_ON_ERROR);
+        self::assertStringContainsString('me\/playlists', $logged);
+        self::assertStringNotContainsString('Friday', $logged, 'her name for it stays out of the logs');
+    }
+
+    #[Test]
     public function insert_posts_the_track_uri_at_the_position_and_returns_the_new_snapshot(): void
     {
         $source = $this->source([SpotifyTesting::json(['snapshot_id' => 'AAAAE1ins'], 201)]);
@@ -195,6 +220,30 @@ final class SpotifyMusicSourceTest extends TestCase
         self::assertSame(['{"positions":[2]}'], $this->bodies, 'never by uri: that removes every copy');
     }
 
+    /** @return iterable<string, array{int, int, string}> */
+    public static function moves(): iterable
+    {
+        yield 'up: before the entry that is there now' => [3, 0, '{"range_start":3,"insert_before":0,"range_length":1}'];
+        yield 'down: Spotify counts before the track is taken out' => [0, 3, '{"range_start":0,"insert_before":4,"range_length":1}'];
+        yield 'one up' => [2, 1, '{"range_start":2,"insert_before":1,"range_length":1}'];
+        yield 'one down' => [1, 2, '{"range_start":1,"insert_before":3,"range_length":1}'];
+        yield 'where it is: before itself' => [2, 2, '{"range_start":2,"insert_before":2,"range_length":1}'];
+    }
+
+    /** The same call with `uris` replaces the whole playlist, so the body is pinned to the letter. */
+    #[Test]
+    #[DataProvider('moves')]
+    public function move_puts_two_positions_and_nothing_else_and_returns_the_new_snapshot(int $from, int $to, string $body): void
+    {
+        $source = $this->source([SpotifyTesting::json(['snapshot_id' => 'AAAAG3mov'])]);
+
+        $snapshot = $source->move(new PlaylistReference(Source::Spotify, self::PLAYLIST), new Position($from), new Position($to));
+
+        self::assertSame('AAAAG3mov', $snapshot->value);
+        self::assertSame(['PUT https://api.spotify.com/v1/playlists/3cEYpjA9oz9GiPac4AsH4n/items'], $this->calls);
+        self::assertSame([$body], $this->bodies);
+    }
+
     /** @return iterable<string, array{int}> */
     public static function refusedChanges(): iterable
     {
@@ -207,13 +256,14 @@ final class SpotifyMusicSourceTest extends TestCase
     #[DataProvider('refusedChanges')]
     public function a_change_spotify_refuses_as_wrong_or_not_allowed_is_change_refused(int $status): void
     {
-        $source = $this->source([SpotifyTesting::json(['error' => ['status' => $status]], $status), SpotifyTesting::json(['error' => ['status' => $status]], $status)]);
+        $source = $this->source(array_fill(0, 3, SpotifyTesting::json(['error' => ['status' => $status]], $status)));
         $playlist = new PlaylistReference(Source::Spotify, self::PLAYLIST);
         $track = new TrackReference(Source::Spotify, '4uLU6hMCjMI75M1A2tKUQC');
 
         foreach ([
             'POST' => static fn () => $source->insert($playlist, new Position(99), $track),
             'DELETE' => static fn () => $source->remove($playlist, new Position(99), $track, new SnapshotId('s')),
+            'PUT' => static fn () => $source->move($playlist, new Position(99), new Position(0)),
         ] as $method => $change) {
             try {
                 $change();
@@ -222,6 +272,20 @@ final class SpotifyMusicSourceTest extends TestCase
                 self::assertSame(\sprintf('Spotify refused %s /v1/playlists/3cEYpjA9oz9GiPac4AsH4n/items with %d.', $method, $status), $refused->getMessage());
                 self::assertInstanceOf(SpotifyRefused::class, $refused->getPrevious());
             }
+        }
+    }
+
+    #[Test]
+    #[DataProvider('refusedChanges')]
+    public function a_create_spotify_refuses_as_wrong_or_not_allowed_is_change_refused_and_never_names_the_playlist(int $status): void
+    {
+        $source = $this->source([SpotifyTesting::json(['error' => ['status' => $status]], $status)]);
+
+        try {
+            $source->create(new PlaylistName('Friday'));
+            self::fail('The create should be refused.');
+        } catch (ChangeRefused $refused) {
+            self::assertSame(\sprintf('Spotify refused POST /v1/me/playlists with %d.', $status), $refused->getMessage());
         }
     }
 
@@ -274,6 +338,6 @@ final class SpotifyMusicSourceTest extends TestCase
             $answer = array_shift($answers) ?? throw new \LogicException('No answer left for '.$url);
 
             return \is_string($answer) ? SpotifyTesting::json($answer) : $answer;
-        }), SpotifyTesting::accessTokens(accountId: 'her-spotify-id'));
+        }, $this->log), SpotifyTesting::accessTokens(accountId: 'her-spotify-id'));
     }
 }

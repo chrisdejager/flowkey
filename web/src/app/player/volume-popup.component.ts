@@ -36,7 +36,7 @@ let popups = 0;
       <div #pop class="pop" tabindex="-1" [id]="id" (keydown)="key($event)">
         @if (mode() === 'slider') {
           <input #slider type="range" min="0" max="100" step="1" aria-label="Volume" [value]="shown()" (input)="drag($event)" (change)="release($event)" />
-          <span class="number muted mono sub">{{ shown() }}</span>
+          <span class="number muted sub">{{ shown() }}</span>
         } @else {
           <p class="note sub" role="status">{{ ownVolume }}. Change it on the device.</p>
         }
@@ -51,10 +51,11 @@ let popups = 0;
     .pop {
       position: absolute; right: 0; bottom: calc(100% + var(--space-2)); z-index: 20; display: flex; flex-direction: column; align-items: center;
       gap: var(--space-2); padding: var(--space-3) var(--space-2); background: var(--surface-raised); border: 1px solid var(--border-control);
-      border-radius: var(--radius-card); box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
+      border-radius: var(--radius-card); box-shadow: var(--shadow);
     }
     .note { width: 200px; margin: 0; }
     input { writing-mode: vertical-lr; direction: rtl; height: 120px; margin: 0; accent-color: var(--accent); }
+    @media (pointer: coarse) { input { width: var(--touch); } }
   `,
 })
 export class VolumePopupComponent {

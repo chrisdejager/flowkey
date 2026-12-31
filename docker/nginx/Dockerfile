@@ -1,4 +1,4 @@
-# The preview image's nginx: the built Angular app plus prod.conf. Built in CI with the repo as the extra build
+# The prod image's nginx: the built Angular app plus prod.conf. Built in CI with the repo as the extra build
 # context "app" (docker buildx build docker/nginx --build-context app=.), like the php prod image.
 
 # Same node as the web service in compose.yaml.

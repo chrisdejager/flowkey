@@ -17,6 +17,7 @@ use App\Library\Infrastructure\Doctrine\DoctrinePlaylistRepository;
 use App\Tests\Support\TestUser;
 use App\Tests\Integration\DatabaseTestCase;
 use Doctrine\ORM\OptimisticLockException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 final class DoctrinePlaylistRepositoryTest extends DatabaseTestCase
@@ -182,6 +183,39 @@ final class DoctrinePlaylistRepositoryTest extends DatabaseTestCase
         self::assertSame(['snapshot_id' => 's3', 'track_count' => 2], $this->connection()->fetchAssociative('SELECT snapshot_id, track_count FROM playlist'));
     }
 
+    /** @return iterable<string, array{int, int, list<int>}> the last one: the rows by where they were */
+    public static function movesOverTheWholePlaylist(): iterable
+    {
+        yield 'the last one to the top' => [3, 0, [3, 0, 1, 2]];
+        yield 'the first one to the end' => [0, 3, [1, 2, 3, 0]];
+    }
+
+    /** @param list<int> $order */
+    #[Test]
+    #[DataProvider('movesOverTheWholePlaylist')]
+    public function a_move_over_the_whole_playlist_shifts_every_row_in_one_flush(int $from, int $to, array $order): void
+    {
+        $this->givenTracks('t1', 't2', 't3', 't4');
+        $playlist = self::playlist(self::ID, 'flowing_2025');
+        $playlist->replacedBySource('Flowing 2025', new SnapshotId('s2'), true, true, 4,
+            [self::item(0, 't1'), self::item(1, 't2'), self::item(2, 't3'), self::item(3, 't4')], false);
+        $this->repository->save($playlist);
+        $rows = $this->connection()->fetchAllNumeric('SELECT external_id, id, added_at FROM playlist_item ORDER BY position');
+        $version = $this->connection()->fetchOne('SELECT version FROM playlist');
+        self::assertIsInt($version);
+        $this->entityManager()->clear();
+        $loaded = $this->repository->get(UserId::fromString(TestUser::ID), PlaylistId::fromString(self::ID));
+
+        $loaded->moved(new Position($from), new Position($to), new SnapshotId('s3'));
+        $this->repository->save($loaded);
+
+        self::assertSame(array_map(static fn (int $was): array => $rows[$was], $order),
+            $this->connection()->fetchAllNumeric('SELECT external_id, id, added_at FROM playlist_item ORDER BY position'), 'the same rows');
+        self::assertSame([0, 1, 2, 3], $this->connection()->fetchFirstColumn('SELECT position FROM playlist_item ORDER BY position'));
+        self::assertSame(['snapshot_id' => 's3', 'track_count' => 4, 'version' => $version + 1],
+            $this->connection()->fetchAssociative('SELECT snapshot_id, track_count, version FROM playlist'));
+    }
+
     #[Test]
     public function get_finds_her_playlist_by_id_and_nobody_elses(): void
     {
@@ -190,6 +224,9 @@ final class DoctrinePlaylistRepositoryTest extends DatabaseTestCase
         $this->entityManager()->clear();
 
         self::assertSame('flowing_2025', $this->repository->get(UserId::fromString(self::OTHER_USER), PlaylistId::fromString(self::ID))->reference()->externalId);
+
+        self::assertSame('flowing_2025', $this->repository->find(UserId::fromString(self::OTHER_USER), PlaylistId::fromString(self::ID))?->reference()->externalId);
+        self::assertNull($this->repository->find(UserId::fromString(TestUser::ID), PlaylistId::fromString(self::ID)));
 
         $this->expectException(UnknownPlaylist::class);
         $this->repository->get(UserId::fromString(TestUser::ID), PlaylistId::fromString(self::ID));

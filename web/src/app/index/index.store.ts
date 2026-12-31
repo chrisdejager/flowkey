@@ -5,20 +5,20 @@ import { requestIdOf } from '../api/request-id';
 import { IndexStatus, LibraryReadStatus } from '../api/types';
 import { waitsForLogin } from '../session/login-required';
 
-/** How often a library read on its way is asked after while it is queued or runs, so the header moves with it. */
+/** How often a library read on its way is asked after while it is queued or runs, so the sidebar moves with it. */
 export const READ_POLL_MS = 2000;
 /** How often a read that waits for Spotify is asked after, at most: such a wait can last hours. */
 export const WAITING_POLL_MS = 60_000;
 
-/** What the header says went wrong: her library read failed (in the worker), or a request of hers did. */
+/** What the sidebar says went wrong: her library read failed (in the worker), or a request of hers did. */
 export type IndexFailure = { readonly kind: 'read' } | { readonly kind: 'request'; readonly requestId: string | null };
 
 /**
- * The header's index: how many of her tracks have a key and BPM, and the Refresh button (a read of her whole library,
+ * The sidebar's index: how many of her tracks have a key and BPM, and the Refresh button (a read of her whole library,
  * all her playlists and Liked songs, by the worker). While a refresh follows its read, `read` is the latest answer, so
- * the header shows how far it is; a read already on its way when the app loads (her first read after her first login,
+ * the sidebar shows how far it is; a read already on its way when the app loads (her first read after her first login,
  * or a refresh she started before she reloaded) is followed the same way, and one that failed shows as failed, so she
- * can try again. `refreshes` counts the finished reads it followed, so the set page and the picker can read again
+ * can try again. `refreshes` counts the finished reads it followed, so the set page and the sidebar can read again
  * what they show. A read stopped because Spotify no longer accepts her login sends her to the login screen, as any
  * other screen goes there then.
  */
@@ -32,7 +32,7 @@ export class IndexStore {
   private readonly refreshesState = signal(0);
   private readonly readState = signal<LibraryReadStatus | null>(null);
 
-  /** Null until the first answer; the header shows nothing for it then. */
+  /** Null until the first answer; the sidebar shows nothing for it then. */
   readonly status = this.statusState.asReadonly();
   /**
    * True once the status says none of her tracks has a key and BPM (her real library until phase 3 adds a provider):
@@ -48,7 +48,7 @@ export class IndexStore {
 
   /**
    * Loads the status, then asks how her latest read is: one that is on its way is followed as a refresh is, so the
-   * header shows how far it is; one that failed shows as failed ("Try again"); one that waits for her login sends her
+   * sidebar shows how far it is; one that failed shows as failed ("Try again"); one that waits for her login sends her
    * to the login screen. App calls this once she is known, never on the login screen.
    */
   async load(): Promise<void> {
@@ -92,7 +92,7 @@ export class IndexStore {
     try {
       this.statusState.set(await this.api.indexStatus());
     } catch {
-      // The status is information only: the header stays without it.
+      // The status is information only: the sidebar stays without it.
     }
   }
 

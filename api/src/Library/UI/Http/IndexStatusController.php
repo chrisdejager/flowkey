@@ -9,7 +9,7 @@ use App\Library\Application\Query\IndexStatusQuery;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-/** The header's index status: her tracks and how many have a key and BPM. */
+/** The sidebar's index status: her tracks and how many have a key and BPM. */
 #[Route('/api/index', name: 'index_status', methods: ['GET'])]
 final readonly class IndexStatusController
 {

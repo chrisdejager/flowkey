@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Shared\Infrastructure\Messenger;
 
+use App\Shared\Application\NotLogged;
 use App\Shared\Infrastructure\Messenger\CommandLoggingMiddleware;
 use App\Tests\Unit\HandlerStack;
 use App\Tests\Unit\Shared\SampleCommand;
@@ -46,6 +47,29 @@ final class CommandLoggingMiddlewareTest extends TestCase
         self::assertSame(['playlistId' => 'p-1', 'position' => 3], $record->context['payload']);
         self::assertSame('handled', $record->context['outcome']);
         self::assertIsFloat($record->context['duration_ms']);
+    }
+
+    #[Test]
+    public function what_is_marked_not_logged_stays_out_whether_the_command_is_handled_or_fails(): void
+    {
+        $command = new class('p-1', 'Friday 9.1.2027') {
+            public function __construct(public readonly string $playlistId, #[NotLogged] public readonly string $name)
+            {
+            }
+        };
+
+        $this->middleware->handle(new Envelope($command), HandlerStack::running(static fn () => null));
+        try {
+            $this->middleware->handle(new Envelope($command), HandlerStack::running(static fn () => throw new \DomainException()));
+            self::fail('The exception should have been rethrown.');
+        } catch (\DomainException) {
+        }
+
+        self::assertSame(
+            [['playlistId' => 'p-1', 'name' => '(not logged)'], ['playlistId' => 'p-1', 'name' => '(not logged)']],
+            array_map(static fn ($record): mixed => $record->context['payload'], $this->log->getRecords()),
+        );
+        self::assertSame('Friday 9.1.2027', $command->name, 'the command itself keeps it');
     }
 
     #[Test]

@@ -14,14 +14,15 @@ use Behat\Behat\Context\Context;
 use Behat\Hook\BeforeScenario;
 use Behat\Step\Given;
 use Behat\Step\Then;
+use Behat\Step\When;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Assert;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
- * US4 on a small fake source: the source playlist "Perjantaitanssit 42" holds the selected track, "Track A"; the
- * steps add Liked songs and playlists. The first Then syncs the index (refresh-index) and asks the API for the
- * suggestions, as the set page does.
+ * US4 and US12 on a small fake source: the source playlist "Perjantaitanssit 42" holds the selected track, "Track A"; the
+ * steps add Liked songs and playlists. The first Then of US4, or the search of US12, syncs the index (refresh-index) and
+ * asks the API for the suggestions or the tracks found, as the set page does.
  */
 final class SuggestionsContext implements Context
 {
@@ -38,6 +39,8 @@ final class SuggestionsContext implements Context
     private array $likedSongs = [];
     /** @var list<array{title: string, key: string, bpm: float, foundYear: int|null}>|null */
     private ?array $suggestions = null;
+    /** @var array<string, array{title: string, source: string, reference: string, inPlaylist: bool}> what the search found, by title */
+    private array $found = [];
 
     public function __construct(private FakeSourceStore $source, private Connection $connection, private TestApi $api)
     {
@@ -49,6 +52,7 @@ final class SuggestionsContext implements Context
         Database::empty($this->connection);
         $this->tracks = $this->playlists = $this->likedSongs = $this->followed = [];
         $this->suggestions = null;
+        $this->found = [];
         $this->select('8A', 110.0);
     }
 
@@ -109,6 +113,47 @@ final class SuggestionsContext implements Context
         $this->followed[] = 'Followed mix';
     }
 
+    #[Given('":title" by ":artist" is in my library, in :key at :bpm BPM')]
+    public function isInMyLibrary(string $title, string $artist, string $key, float $bpm): void
+    {
+        $this->liked($this->track($title, $key, $bpm, $artist), self::ADDED_AT);
+    }
+
+    #[Given('":title" is in the source playlist')]
+    public function isInTheSourcePlaylist(string $title): void
+    {
+        $this->playlists[self::SOURCE_PLAYLIST][] = new FakeItem($this->track($title, '8A', 110.0), self::ADDED_AT);
+    }
+
+    #[When('I search my library for ":query"')]
+    public function iSearchMyLibraryFor(string $query): void
+    {
+        /** @var array{tracks: list<array{title: string, source: string, reference: string, inPlaylist: bool}>} $body */
+        $body = $this->ask('library-tracks?q='.rawurlencode($query));
+        $this->found = array_column($body['tracks'], null, 'title');
+    }
+
+    #[Then('I see ":title"')]
+    public function iSee(string $title): void
+    {
+        Assert::assertSame([$title], array_keys($this->found));
+    }
+
+    #[Then('I can make it the candidate')]
+    public function iCanMakeItTheCandidate(): void
+    {
+        $track = array_first($this->found);
+        Assert::assertNotNull($track);
+        Assert::assertSame(['fake', $track['title']], [$track['source'], $track['reference']], 'what the insert slots send');
+    }
+
+    #[Then('":title" says it is in the source playlist')]
+    public function saysItIsInTheSourcePlaylist(string $title): void
+    {
+        Assert::assertArrayHasKey($title, $this->found);
+        Assert::assertTrue($this->found[$title]['inPlaylist']);
+    }
+
     #[Then('":title" is in the suggestions')]
     public function isInTheSuggestions(string $title): void
     {
@@ -167,25 +212,38 @@ final class SuggestionsContext implements Context
     private function suggestions(): array
     {
         if (null === $this->suggestions) {
-            $this->source->save(new FakeSourceState(
-                array_map(fn (string $name, array $items): FakePlaylist => new FakePlaylist(self::id($name), $name, !\in_array($name, $this->followed, true), 'snapshot-'.self::id($name), $items),
-                    array_keys($this->playlists), array_values($this->playlists)),
-                array_values($this->tracks),
-                $this->likedSongs,
-            ));
-            $this->api->readLibrary();
-            $playlist = $this->connection->fetchOne('SELECT id FROM playlist WHERE external_id = :id', ['id' => self::SOURCE_PLAYLIST]);
-            Assert::assertIsString($playlist);
-
-            $response = $this->api->handle(Request::create(\sprintf('/api/playlists/%s/items/0/suggestions', $playlist)));
-            Assert::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
             /** @var array{suggestions: list<array{title: string, key: string, bpm: float|int, foundYear: int|null}>} $body */
-            $body = json_decode((string) $response->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+            $body = $this->ask('items/0/suggestions');
             $this->suggestions = array_map(static fn (array $s): array => ['title' => $s['title'], 'key' => $s['key'], 'bpm' => (float) $s['bpm'],
                 'foundYear' => $s['foundYear']], $body['suggestions']);
         }
 
         return $this->suggestions;
+    }
+
+    /**
+     * Reads the source the steps noted into her index, then asks the API about the source playlist.
+     *
+     * @return array<mixed>
+     */
+    private function ask(string $path): array
+    {
+        $this->source->save(new FakeSourceState(
+            array_map(fn (string $name, array $items): FakePlaylist => new FakePlaylist(self::id($name), $name, !\in_array($name, $this->followed, true), 'snapshot-'.self::id($name), $items),
+                array_keys($this->playlists), array_values($this->playlists)),
+            array_values($this->tracks),
+            $this->likedSongs,
+        ));
+        $this->api->readLibrary();
+        $playlist = $this->connection->fetchOne('SELECT id FROM playlist WHERE external_id = :id', ['id' => self::SOURCE_PLAYLIST]);
+        Assert::assertIsString($playlist);
+
+        $response = $this->api->handle(Request::create(\sprintf('/api/playlists/%s/%s', $playlist, $path)));
+        Assert::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
+        $body = json_decode((string) $response->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        Assert::assertIsArray($body);
+
+        return $body;
     }
 
     /** "Track A" is the only track of the source playlist, and selected. */
@@ -195,9 +253,9 @@ final class SuggestionsContext implements Context
         $this->playlists[self::SOURCE_PLAYLIST] = [new FakeItem('Track A', self::ADDED_AT)];
     }
 
-    private function track(string $title, ?string $key, ?float $bpm): string
+    private function track(string $title, ?string $key, ?float $bpm, string $artist = 'Fixture DJ'): string
     {
-        $this->tracks[$title] = new FakeTrack($title, $title, ['Fixture DJ'], 200000, null, null, $key, $bpm);
+        $this->tracks[$title] = new FakeTrack($title, $title, [$artist], 200000, null, null, $key, $bpm);
 
         return $title;
     }

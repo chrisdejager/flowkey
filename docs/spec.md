@@ -21,6 +21,8 @@ The phasing of this scope is in [`roadmap.md`](roadmap.md). Terms are defined in
 - A player bar that remote-controls her Spotify app; every track is playable, including in the source playlist
 - Insert a candidate above or below the selected track, and remove tracks from the source playlist; every change goes
   to Spotify immediately
+- Create an empty playlist in Spotify, search her whole library by title or artist, and move a track within the source
+  playlist (UI refresh, Chris, 2026-12-30; US11–US13)
 - The source playlist refreshes automatically when she returns to the app, plus a refresh button
 - Correct a BPM that is half or double the real one: ×2 or ½ per track, saved per user; the corrected BPM is shown and
   matched everywhere (US10)
@@ -36,7 +38,7 @@ The phasing of this scope is in [`roadmap.md`](roadmap.md). Terms are defined in
 - Label groups (e.g. rhythm and energy, filtered with "or" inside a group and "and" across groups)
 - Building whole sets automatically
 - Copying tracks to Liked songs
-- Drag and drop, reordering
+- Dragging a suggestion into the source playlist, moving several tracks at once
 
 ## Terms
 
@@ -44,13 +46,13 @@ The phasing of this scope is in [`roadmap.md`](roadmap.md). Terms are defined in
 | --- | --- |
 | Source playlist | The playlist she opens and builds in. Tracks are inserted here. |
 | Selected track | The track in the source playlist the active mode is about. |
-| Candidate | The one track in the Suggestions list or an opened playlist she is considering. |
+| Candidate | The one track in the Suggestions list, an opened playlist or Search she is considering. |
 | Liked songs | Her standard Liked list; part of the pool. |
 | Pool | Where suggestions come from: Liked songs plus every track in any of her playlists, her own and the ones she follows, editable or not. Each recording once. |
 | Label | A name she defines, e.g. her rhythms Flowing, Staccato, Chaos, Lyrisch and Stilte. A track can have several. |
 | Label playlist | A playlist linked to a label; its tracks have that label. A label can have several, e.g. "Flowing 2025" and "Flowing 2026". |
 | Found on | The date she first added a recording to any of her playlists or Liked songs. |
-| Mode | Suggestions or Playlists: the two views next to the source playlist. |
+| Mode | Suggestions, Playlists or Search: the views next to the source playlist. |
 | Camelot code | Notation for key: 1–12 plus A (minor) or B (major), e.g. 8A. |
 | Match | A track in the pool within the key and BPM limits of the selected track. |
 | BPM correction | Her ×2 or ½ on a recording whose provider BPM is half or double the real one; per user. Every list and the matching use the corrected BPM. |
@@ -60,9 +62,22 @@ The phasing of this scope is in [`roadmap.md`](roadmap.md). Terms are defined in
 
 ## Screen and modes
 
-Two columns: the source playlist on the left, the active mode on the right. Clicking a track on the left makes it the
-selected track; the right column follows that selection. Every track in the source playlist has a play button and a
-remove button, and the list has its own refresh button.
+A sidebar stands beside every screen after login: a new playlist, her playlists with a search (the ones she opened last on
+top), Labels, how many tracks have a key and BPM, Refresh and Log out. One click opens another playlist. It collapses to its
+icons (open it again, a new playlist, Labels), and this browser remembers that.
+
+Two columns: the source playlist on the left, the active mode on the right. Each scrolls on its own, so the matches of a
+track far down a long playlist stay in view. Clicking a track on the left makes it the
+selected track; the right column follows that selection. Every track in the source playlist has a play button and, when she may
+change the playlist, a handle to move it and a remove button; the playlist has its own refresh button.
+
+**On a narrow screen** (under 1000px: a phone, a tablet upright) the sidebar is closed; a menu button on top of every screen
+opens it over the page, and it closes again when she opens a playlist or Labels, with Escape or a tap beside it. The set
+screen shows one column at a time, with a switch "Playlist" / "Matches" that says how many matches the selected track has
+("Playlist" / "First track" while the playlist is empty). Selecting a track stays with the playlist. Clicking a track in the matches
+makes it the candidate and brings her to the playlist with the insert slots in view; playing one does not, nor does a click in a playlist she may not change. After the insert she stays there.
+When the matches could not load, the switch shows a mark.
+Turning the screen or resizing the window keeps the selected track, the candidate, the mode and what she searched for.
 
 A player bar spans the bottom: title and artist, play/pause, −10 and +10 seconds, a progress bar she can click or
 drag, and the time in minutes and seconds. The bar is a remote control: the sound comes from her Spotify app; the
@@ -102,7 +117,7 @@ with the rest of the bar.
 A playlist can hold entries that are no Spotify track: a local file, an episode, or a track Spotify removed. Such a
 playlist is read-only in the app (she can copy it in Spotify to work on it), and every list of it shows those entries
 at their own positions as greyed rows: a local file or an episode with its name, an empty entry as "Unavailable track".
-They have no play, insert or remove button and no labels. Every row number and position she sees is Spotify's, these
+They have no play, insert or remove button, no handle and no labels. Every row number and position she sees is Spotify's, these
 entries counted (Chris, 2026-12-16).
 
 **Mode Suggestions** shows matches from the pool (see Matching rules). On top: a multi-select label filter and the
@@ -123,16 +138,25 @@ BPM are coming" instead, and key and BPM show "–" everywhere, the player bar i
 5. After an insert, the inserted track becomes the selected track and the same playlist stays open around it, so she
    can take over a sequence from an earlier set track by track.
 
+**Mode Search** finds any track of her library by the words of its title and artists, whatever its key and BPM: the 50
+found last, with how many there are in all; without a query her newest finds. A track that is in the source playlist
+already says "in set" (US12). An empty source playlist shows the same search in place of the matches, "Pick a first track":
+the track she clicks is inserted at once (US11).
+
+**Moving a track.** She drags it by its handle, or moves it with the arrow keys on the handle and Enter; Escape puts it back. The
+new order shows at once and goes to Spotify (US13).
+
 **BPM correction.** Hovering a track row (source playlist, suggestions, an opened playlist) shows a more-options
 button (⋯) at the end of the row. Its menu holds "BPM ×2" and "BPM ½", or "Reset BPM (56)" (the provider's BPM) once
-corrected; a track without a BPM has no ⋯. A corrected BPM carries a small marker wherever it shows (US10).
+corrected; a track without a BPM has no ⋯. On a touch screen ⋯ always shows. A corrected BPM carries a small marker wherever it shows (US10).
 
-**Candidate and insert slots.** In the suggestions and in an opened playlist there is always at most one candidate.
+**Candidate and insert slots.** In the suggestions, an opened playlist and Search there is always at most one candidate.
 She makes a track the candidate by clicking it or playing it. While there is a candidate, the source playlist shows
 two dashed rows, "+ Insert here: <title>", directly above and directly below the selected track. Clicking one inserts
 the candidate at that spot. The lists on the right have no insert buttons.
 
-Mockups: [`plans/phase-1-interaction/mockups/`](plans/phase-1-interaction/mockups/).
+Mockups: [`plans/phase-1-interaction/mockups/`](plans/phase-1-interaction/mockups/), and for the look, the sidebar, a new
+playlist and a narrow screen [`plans/ui-refresh/mockups/app.html`](plans/ui-refresh/mockups/app.html).
 
 ## User stories
 
@@ -488,7 +512,7 @@ Scenario: Refresh button on the source playlist
 
 Scenario: Manual index refresh
   Given I added a track to "Flowing 2026" in Spotify, a label playlist of "Flowing"
-  When I click "Refresh" in the header
+  When I click "Refresh" in the sidebar
   Then the app shows the label "Flowing" for that track
 
 Scenario: Nightly sync
@@ -530,6 +554,60 @@ Scenario: The options show on hover only
   Then I see "BPM ×2" and "BPM ½"
 ```
 
+### US11 — Create a playlist
+
+As a DJ I want to start a new set in Flowkey, so I don't have to make the playlist in Spotify first.
+
+```gherkin
+Scenario: Create an empty playlist
+  When I create the playlist "Friday 9.1.2027"
+  Then "Friday 9.1.2027" is an empty playlist in Spotify
+  And it is open as the source playlist
+  And I can pick a first track from my library
+
+Scenario: Pick the first track
+  Given the source playlist is empty
+  When I pick "Track A"
+  Then "Track A" is at position 1 in the Spotify playlist
+  And "Track A" is the selected track
+```
+
+### US12 — Search my library
+
+As a DJ I want to find a track by its title or artist, also when it does not match by key or BPM.
+
+```gherkin
+Scenario: Search ignores key and BPM
+  Given the selected track is 8A at 110 BPM
+  And "Track P" by "Nomad Choir" is in my library, in 3B at 90 BPM
+  When I search my library for "nomad track"
+  Then I see "Track P"
+  And I can make it the candidate
+
+Scenario: A track that is in the source playlist already
+  Given "Track B" is in the source playlist
+  When I search my library for "Track B"
+  Then "Track B" says it is in the source playlist
+```
+
+### US13 — Move a track
+
+As a DJ I want to change the order of my set in Flowkey, with my other transitions intact.
+
+```gherkin
+Scenario: Move a track
+  Given the source playlist holds "Track A", "Track B" and "Track C" in that order
+  When I move "Track C" to position 1
+  Then the Spotify playlist holds "Track C", "Track A" and "Track B" in that order
+  And the selected track is still selected
+
+Scenario: The playlist changed in Spotify meanwhile
+  Given "Track B" was removed in Spotify after I opened the source playlist
+  When I move "Track C" to position 1
+  Then I see that the playlist changed and that I can try again
+  And the source playlist in the app equals the Spotify playlist
+```
+
 ## Matching rules
 
 A track in the pool is a match when it passes every filter below. Labels are shown per match when the track is in one or
@@ -567,11 +645,11 @@ are fetched once per recording and stored permanently.
 
 | Sync | What | When | Direction |
 | --- | --- | --- | --- |
-| 1. Playlist index | All playlists, their tracks, key/BPM for new recordings | Nightly in the background, and via "Refresh" in the header | Spotify → app |
+| 1. Playlist index | All playlists, their tracks, key/BPM for new recordings | Nightly in the background, and via "Refresh" in the sidebar | Spotify → app |
 | 2. Source playlist | The open source playlist, when its snapshot id or its tracks in order changed | When focus returns, and via the refresh button on the list | Spotify → app |
 | 3. Playback | Play, pause, resume, seek | Only on an action in the app | App → Spotify |
 
-Insert and remove go to Spotify directly, apart from these. Spotify's rate limit applies per app across all requests
+A new playlist, an insert, a removal and a move go to Spotify directly, apart from these. Spotify's rate limit applies per app across all requests
 (30-second window); sync 1 paces its requests and waits out `Retry-After` on a 429.
 
 **What the index holds**
@@ -618,11 +696,11 @@ usable in the meantime with the tracks that already have key and BPM, and shows 
 | Playlist contents | Since February 2026 the API only returns the items of playlists she owns or collaborates on; followed playlists give metadata only. |
 | Spotify development mode | The app is registered with a Premium account; at most 5 test users. |
 | Playback | Remote control through the Web API player endpoints; the sound comes from her Spotify app, on the device she chooses in the bar, at the volume she sets there. Needs Premium and an open Spotify app on one of her devices: when none is active (an app that is open but has played nothing since it started), the app asks Spotify once for her devices and plays on the first that takes commands. A track played from a playlist (the source playlist or an opened one) plays as part of that playlist, so the next track and her transition follow; a suggestion plays on its own. Play after a pause goes on where Spotify paused, in its own context and queue (also an album or a playlist the app does not know). The app reads Spotify's player only at her moments (once when the window gets focus back, once when a track runs out on the bar's clock, at most once more for that end when Spotify is a few seconds behind, and her devices when she opens the device menu), never on a timer. If she pauses Spotify on another device while the app has focus, the player bar is wrong until her next action in the app or the next focus; accepted. |
-| Changes made in Spotify | Spotify has no webhooks; the app compares the playlist's snapshot id, its tracks in order and its other entries (local files, episodes, removed tracks: their positions, kinds and names) when focus returns, on the refresh button, and right before every insert or remove: Spotify caches the snapshot id for up to a minute after a change and ignores it on a write. A playlist changed in Spotify meanwhile is reloaded and the change refused ("try again"). |
-| Insert and remove | Only in playlists she owns or collaborates on; every change goes to Spotify immediately. A playlist that holds a local file, an episode or a track Spotify removed is read and shown, those entries as greyed rows at their positions, but not changed from the app, for now (Chris, 2026-12-16). Targeted changes only (insert one track at a position, remove one track), checked against Spotify's current tracks first; never replace the whole list, so the mix transitions of the other tracks stay. Removing by URI removes every occurrence: a duplicate track needs handling. |
+| Changes made in Spotify | Spotify has no webhooks; the app compares the playlist's snapshot id, its tracks in order and its other entries (local files, episodes, removed tracks: their positions, kinds and names) when focus returns, on the refresh button, and right before every insert, removal or move: Spotify caches the snapshot id for up to a minute after a change and ignores it on a write. A playlist changed in Spotify meanwhile is reloaded and the change refused ("try again"). |
+| Insert, remove and move | Only in playlists she owns or collaborates on; every change goes to Spotify immediately. A playlist that holds a local file, an episode or a track Spotify removed is read and shown, those entries as greyed rows at their positions, but not changed from the app, for now (Chris, 2026-12-16). Targeted changes only (insert one track at a position, remove one track, move one track), checked against Spotify's current tracks first; never replace the whole list, so the mix transitions of the other tracks stay. Removing by URI removes every occurrence: a duplicate track needs handling. |
 | Multiple users | v1 has one user; the data model separates global recording data from user data. |
 | Sources | Import, playback and changes behind one adapter per source, so other sources (streaming services, local files) can follow. |
-| Device | Designed for laptop/desktop. |
+| Device | Designed for a laptop first; everything works on a tablet and a phone too, with a finger (*On a narrow screen*). |
 | Hosting | Own VPS with Docker; HTTPS required for the Spotify login. |
 
 ## Open questions
@@ -635,8 +713,7 @@ usable in the meantime with the tracks that already have key and BPM, and shows 
 
 ## Later
 
-- Drag and drop: a candidate to any spot in the source playlist, reordering the source playlist, several consecutive
-  tracks from an earlier set at once
+- Dragging a candidate to any spot in the source playlist; several consecutive tracks from an earlier set at once
 - Entering key/BPM by hand for recordings without a match
 - Live assistant: "this plays now, I want to go to label X, BPM up/down"
 - Sync suggests linking a new playlist whose name starts with an existing label (e.g. "Flowing 2027"); she confirms

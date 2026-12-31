@@ -2,7 +2,8 @@
 
 A set-building companion for Ecstatic Dance DJs. Open a Spotify playlist, pick a track, and Flowkey suggests tracks
 from your Liked songs and playlists that fit by harmonic key (Camelot) and BPM — or shows the earlier sets the track was in, with
-what came before and after. Insert a track with one click; the change lands in Spotify immediately.
+what came before and after. Search your whole library, insert a track with one click, drag it to another place, or start a new
+playlist; every change lands in Spotify immediately. It works on a laptop, a tablet and a phone.
 
 Spotify is the first music source; other streaming services will follow. Flowkey's model does not depend on one
 service: a track, its key, BPM and labels are its own, and each service gets an adapter of its own.
@@ -13,7 +14,7 @@ service: a track, its key, BPM and labels are its own, and each service gets an 
 - Where it is going: [`docs/roadmap.md`](docs/roadmap.md)
 - How we work on it: [`AGENTS.md`](AGENTS.md)
 
-Status: phase 2 (Spotify) — closing the phase.
+Status: phase 3 (key and BPM), being prepared; the UI refresh (sidebar, new look, phone and tablet) is built beside it.
 
 ## Run it locally
 
@@ -42,15 +43,15 @@ and has a daily quota of its own. Step by step: [`docs/deploy.md`, *Running your
 
 ## Data
 
-Key and BPM data come in part from [GetSongBPM](https://getsongbpm.com), whose free API asks for a link back; the footer
-of every screen carries it too.
+Key and BPM data come in part from [GetSongBPM](https://getsongbpm.com), whose free API asks for a link back; every
+screen carries it too.
 
 ## Licence
 
 Copyright © 2026 Chris de Jager. Flowkey is free software under the GNU Affero General Public License, version 3 only
 (`AGPL-3.0-only`, [`LICENSE`](LICENSE)): you may use, change and share it, and whoever offers a changed Flowkey to
-others over a network must offer them the source of that version too. Flowkey does that itself: "Source code" in the
-footer of every screen opens the commit that runs (`FLOWKEY_SOURCE_URL`, [`docs/deploy.md`](docs/deploy.md)).
+others over a network must offer them the source of that version too. Flowkey does that itself: "Source code" on
+every screen opens the commit that runs (`FLOWKEY_SOURCE_URL`, [`docs/deploy.md`](docs/deploy.md)).
 
 A commercial licence without these terms is available on request (dual licensing): ask Chris de Jager
 ([github.com/chrisdejager](https://github.com/chrisdejager)).

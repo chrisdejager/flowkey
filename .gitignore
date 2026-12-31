@@ -14,3 +14,5 @@
 # Settings for one machine (.claude/hooks/cloud-up.sh writes both in a Claude cloud session)
 /compose.override.yaml
 /local.mk
+# The ports of a second working copy (tools/worktree.sh)
+/.env
