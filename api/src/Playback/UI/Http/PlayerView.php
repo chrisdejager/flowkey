@@ -28,8 +28,8 @@ final readonly class PlayerView
 
     /**
      * Nothing plays when the player plays nothing, or at or past the end of the shown track's duration (also a duration
-     * of 0): Spotify never answers that, the fake player does at the end of a track (it does not know what comes next),
-     * so the fake stops there. $own: the DJ's view of the track, null when it is not in their library.
+     * of 0): the fake player answers that at the end of a track (it does not know what comes next), so it stops there,
+     * and Spotify may for a moment before it reports the next track, so the bar asks once more (PlayerStore). $own: the DJ's view of the track, null when it is not in their library.
      */
     public static function of(?NowPlaying $now, ?LibraryTrack $own): self
     {

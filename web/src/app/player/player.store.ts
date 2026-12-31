@@ -52,8 +52,11 @@ const TICK_MS = 250;
  */
 const BEHIND_MS = 5_000;
 
-/** How long after Spotify's own end of the track the follow-up asks, so Spotify has gone on by then. */
-const AFTER_ITS_END_MS = 1_000;
+/**
+ * How long after Spotify's own end of the track the follow-up asks, so Spotify has gone on by then: a phone can take a
+ * few seconds to report the next track, and Spotify answers nothing, or the old track paused, until it does.
+ */
+const AFTER_ITS_END_MS = 3_000;
 
 /**
  * The player bar's state (program design, *Player*). Every command is a request, and the progress is counted here from
@@ -442,27 +445,36 @@ export class PlayerStore {
   }
 
   /**
-   * Spotify's answer to the question on its way. At the end of a track Spotify may still name the track that ran out:
-   * the bar's clock runs ahead of Spotify by the round trip of the play and Spotify's start-up (the server answers
-   * `nothing` only at or past the duration). Playing it with at most 5 s left, the bar stays ended and asks once more
-   * when that time and 1 s have passed, once per end: the follow-up naming it so again leaves the bar ended. Playing it
-   * with more left is news (repeat, or a restart); paused, it stays ended.
+   * Spotify's answer to the question on its way. At the end of a track Spotify may not have gone on yet: the bar's
+   * clock runs ahead of Spotify by the round trip of the play and Spotify's start-up, and Spotify itself reports the next
+   * track late. While it names the track that ran out (paused, or playing with at most 5 s left) or nothing, the bar stays
+   * ended and asks once more when the time left and 3 s have passed, once per end: the same answer to the follow-up
+   * leaves the bar ended. Playing it with more left is news (repeat, or a restart).
    */
   private answered(snapshot: PlayerSnapshot | null, question: Question): void {
-    const shown = this.trackState();
-    let news = snapshot;
-    if (question.reason === 'track_end' && snapshot?.track && shown !== null && isSameTrack(snapshot.track, shown)) {
-      const leftMs = snapshot.track.durationMs - snapshot.positionMs;
-      if (snapshot.state === 'paused' || leftMs <= BEHIND_MS) {
-        if (snapshot.state === 'playing' && !question.again) {
-          this.askAgainIn(leftMs + AFTER_ITS_END_MS, question);
-          return;
-        }
-        news = null;
-      }
+    const leftMs = question.reason === 'track_end' && snapshot !== null ? this.leftBeforeNextTrack(snapshot) : null;
+    if (leftMs !== null && !question.again) {
+      this.askAgainIn(leftMs + AFTER_ITS_END_MS, question);
+      return;
     }
     this.checking = null;
-    this.synced(news, question.from);
+    this.synced(leftMs === null ? snapshot : null, question.from);
+  }
+
+  /** At the end of a track: what Spotify has left of it when it did not go on (yet), 0 when it plays nothing; null when its answer is news. */
+  private leftBeforeNextTrack({ state, track, positionMs }: PlayerSnapshot): number | null {
+    if (track === null) {
+      return 0;
+    }
+    const shown = this.trackState();
+    if (shown === null || !isSameTrack(track, shown)) {
+      return null;
+    }
+    if (state === 'paused') {
+      return 0;
+    }
+    const leftMs = track.durationMs - positionMs;
+    return leftMs <= BEHIND_MS ? leftMs : null;
   }
 
   /**

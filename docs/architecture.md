@@ -923,13 +923,12 @@ sequenceDiagram
 to its end", the restart button) and `PlayerStore.sync('track_end')` asks once, with `reason=track_end`; the ended look
 stays meanwhile (no `checking`), so a track Spotify did not go on from does not flicker. An answer with another track,
 playing or paused (also one not in the DJ's library), applies as on focus and forgets an error about the track that ran
-out; `nothing` or a failed request leaves the bar ended (an earlier error stays). The bar's clock runs ahead of Spotify
-(it starts when the play is sent; Spotify starts after the round trip and its own start-up), so Spotify may still name
-the same track (same reference and title) a little before its end. Playing it with at most 5 s left, the bar stays ended
-and asks once more when that time and 1 s have passed (`BEHIND_MS`, `AFTER_ITS_END_MS`): one follow-up per end, which
-belongs to the same end, not a timer; its answer applies by the same rules, except that the same track with at most
-5 s left again leaves the bar ended. The same track with more than 5 s left (repeat, a restart) plays on at Spotify's
-position; paused, the bar stays ended. Focus going while the question is out, or while the follow-up waits, drops it, as
+out; a failed request leaves the bar ended (an earlier error stays). The bar's clock runs ahead of Spotify
+(it starts when the play is sent; Spotify starts after the round trip and its own start-up), and Spotify can report the
+next track a few seconds late. So it may still name the same track (same reference and title) with at most 5 s left or
+paused, or `nothing`: the bar then stays ended and asks once more when the time left and 3 s have passed (`BEHIND_MS`, `AFTER_ITS_END_MS`): one follow-up per end, which
+belongs to the same end, not a timer; its answer applies by the same rules, except that such an answer again leaves the bar ended. The same track with more than 5 s left (repeat, a restart) plays on at Spotify's
+position. Focus going while the question is out, or while the follow-up waits, drops it, as
 does a command Spotify accepts meanwhile (play on the ended bar: the later news). A seek sent before the end and
 accepted after it plays on from its position.
 
@@ -943,7 +942,7 @@ as the fake source does: title, artists and duration from the fake source's cata
 longer, in the DJ's library (one the DJ removed after the DJ played it); a reference the catalog does not hold has no
 name and duration 0. For a track of the DJ's the controller shows the library's view; at or past the shown track's
 duration the controller answers `nothing`, so the fake stops at the end of the track (Spotify would go on with the next)
-and the bar's question at the end leaves it ended. It has three fixed devices: "Fake laptop" (computer, takes a volume,
+and the bar's two questions at the end leave it ended. It has three fixed devices: "Fake laptop" (computer, takes a volume,
 where it plays until the DJ chooses another), "Fake phone" (sets its own volume) and "Fake TV" (takes no commands:
 play-on refuses it as `UnknownDevice`); play-on moves the state to another device, also before anything was played, so
 the next play goes there. The laptop keeps the volume the DJ sets (in the state, from 70); on the phone the volume is
