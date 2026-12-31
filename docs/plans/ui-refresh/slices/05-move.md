@@ -99,3 +99,9 @@ Review of `b2ebb69`: changes needed, one major finding. All fixed, test first:
 - Two quick moves on the real Spotify (decision 11): unit specs cannot reach `PlaylistIndexSync`, whose tests run against the database; there a late source
   passes after one wait, a changed one is refused after one wait, and an equal one never waits. An API test does two moves in a row on a fake that shows the first one late.
 - The message of a create that failed after the dialog was closed names the playlist, and is announced in a dialog that is open again. Never in a log.
+
+Full run on `072c277` against `8ae9111`: `make quality` green. PHPStan no errors; 1,364 PHPUnit tests; CRAP below 10 for all 920
+methods; every line of `api/src` run; Infection 461 of 461 mutants detected (one by a time-out); Behat 23 scenarios, 104 steps; strict build
+and lint; 842 Vitest tests, every line run (2,211); Stryker 889 of 889 killed; 28 diagrams parse. `make e2e`: 6 of 6. Nothing
+reported without failing. The first `make quality`, on `1ed0c8f`, stopped at PHPStan, which took the second look at the source for a repeat of
+the first (`@phpstan-impure`). The scripts of the reviewer and the drags by mouse, touch and keyboard ran again, without a finding.
