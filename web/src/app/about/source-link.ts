@@ -1,6 +1,6 @@
 import { About } from '../api/types';
 
-/** What a build that no deploy named answers as its commit (FLOWKEY_COMMIT): the local stack and the local preview. */
+/** What a build that no deploy named answers as its commit (FLOWKEY_COMMIT): the local stack, the local prod build. */
 const LOCAL = 'local';
 
 /**

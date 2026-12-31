@@ -10,6 +10,9 @@ of the phase. The whole v1 scope is in [`spec.md`](spec.md).
 | 3. Key/BPM | Key/BPM provider chain with local cache (free sources), Suggestions mode on real data, nightly sync. | Suggestions run on her real library from the VPS. |
 | 4. Operations | Production hardening of the VPS deploy (backups, error reporting, uptime alerts), privacy policy, end user terms, and disconnect with deletion within 5 days. Moved out of phase 3 (Chris, 2026-12-27). | Set at its own Gate 1. |
 
+Beside phase 3 the UI refresh ([`plans/ui-refresh/`](plans/ui-refresh/04-slices.md), Chris, 2026-12-30): the sidebar, the Dusk
+look with a colour per key, searching her library, creating a playlist, moving a track, and Flowkey on a phone and a tablet.
+
 ## Phase 1 details
 
 - **Fixtures from her real data.** A one-off export of a handful of her playlists (her Liked songs sample, her
@@ -30,5 +33,5 @@ of the phase. The whole v1 scope is in [`spec.md`](spec.md).
   today), if one installation should offer several; texts that name the source ("Log in with Spotify", "Daily
   Spotify budget"); pacing and call budgets per service. Open: one source per installation, or several side by side.
 
-Also: drag and drop and reordering, local files as a source, more users, manual key/BPM entry,
+Also: dragging a suggestion into the playlist, moving several tracks at once, undo, local files as a source, more users, manual key/BPM entry,
 half/double tempo matches, a live assistant ("this plays now, I want to go to label X"), suggesting new label playlists during sync, label groups.

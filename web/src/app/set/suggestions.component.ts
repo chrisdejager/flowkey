@@ -1,23 +1,22 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, output } from '@angular/core';
 import { LabelPalette } from '../labels/label-palette';
 import { SuggestionSort } from '../api/types';
 import { IndexStore } from '../index/index.store';
-import { bpmDifference, keyRelation } from './matching';
-import { PlayButtonComponent } from '../player/play-button.component';
-import { BpmComponent } from '../bpm/bpm.component';
-import { LabelChipsComponent } from './label-chips.component';
+import { MatchRowComponent } from './match-row.component';
+import { bpmDifference, keyRelation, matchSummary } from './matching';
 import { SetStore } from './set.store';
-import { TrackOptionsComponent } from './track-options.component';
 
 /**
- * Mode Suggestions: the matches of the selected track, with the multi-select label filter and the sort choice on top.
+ * Mode Suggestions: the matches of the selected track, one row each, newest found first. On top the multi-select label filter,
+ * then one line that says how many matches are left and how they were chosen, with the sort choice.
  * A click on a match makes it the candidate without playing it; its play button plays it and makes it the candidate too.
  * While none of her tracks has a key and BPM (`IndexStore.noKeyOrBpm`) nothing can match: for a selected track a notice
- * says so instead, and `SetStore` asks for no suggestions. Before a selection the column stays empty, as always.
+ * says so instead, and `SetStore` asks for no suggestions. Before a selection nothing shows here, as always. The matches
+ * scroll under the filters and that line.
  */
 @Component({
   selector: 'app-suggestions',
-  imports: [BpmComponent, LabelChipsComponent, PlayButtonComponent, TrackOptionsComponent],
+  imports: [MatchRowComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (index.noKeyOrBpm() && store.selectedItem() !== null) {
@@ -27,99 +26,72 @@ import { TrackOptionsComponent } from './track-options.component';
       </p>
     } @else if (store.selectedItem(); as selected) {
       <div class="controls">
-        <div class="filters" role="group" aria-label="Filter by label">
-          @for (label of palette.labels(); track label.id) {
-            <button type="button" class="filter" [attr.aria-pressed]="store.labelFilter().includes(label.id)" (click)="store.toggleLabel(label.id)">
-              {{ label.name }}
-            </button>
+        @if (palette.labels().length > 0) {
+          <div class="filters" role="group" aria-label="Filter by label">
+            @for (label of palette.labels(); track label.id) {
+              <button type="button" class="filter" [attr.aria-pressed]="store.labelFilter().includes(label.id)" (click)="store.toggleLabel(label.id)">
+                {{ label.name }}
+              </button>
+            }
+          </div>
+        }
+        <div class="meta">
+          @if (store.suggestionsError(); as failure) {
+            <p class="alert" role="alert">
+              Could not load the suggestions.
+              @if (failure.requestId; as requestId) {
+                Request id: {{ requestId }}
+              }
+            </p>
+          } @else if (store.suggestions(); as result) {
+            <p class="summary muted sub">
+              @if (result.reason === 'no_key_or_bpm' || result.bpm === null || selected.key === null || selected.bpm === null) {
+                No key or BPM known for this track, so no suggestions.
+              } @else {
+                {{ summary(result.suggestions.length, result.bpm) }}
+              }
+            </p>
+          } @else {
+            <p class="summary muted sub">Loading the suggestions…</p>
           }
-        </div>
-        <label class="sort muted">
-          Sort
-          <select (change)="chooseSort($event)">
+          <select aria-label="Sort" (change)="chooseSort($event)">
             @for (option of sorts; track option.value) {
               <option [value]="option.value" [selected]="option.value === store.sort()">{{ option.label }}</option>
             }
           </select>
-        </label>
+        </div>
       </div>
-      <section class="card">
-      @if (store.suggestionsError(); as failure) {
-        <p class="alert pad" role="alert">
-          Could not load the suggestions.
-          @if (failure.requestId; as requestId) {
-            Request id: {{ requestId }}
+      @let answer = store.suggestionsError() === null ? store.suggestions() : null;
+      @if (answer && answer.suggestions.length > 0 && selected.key !== null && selected.bpm !== null) {
+        <ul class="track-list scroll" role="list" aria-label="Suggestions">
+          @for (suggestion of answer.suggestions; track suggestion.reference) {
+            @let isCandidate = suggestion.reference === store.candidate()?.reference;
+            <li class="track-row" [class.candidate]="isCandidate">
+              <app-match-row [track]="suggestion" [candidate]="isCandidate" [keyNote]="relation(selected.key, suggestion.key)" [bpmNote]="difference(selected.bpm, suggestion.bpm)"
+                (picked)="store.setCandidate(suggestion); picked.emit()" (played)="store.setCandidate(suggestion)" />
+            </li>
           }
-        </p>
-      } @else if (store.suggestions(); as result) {
-        @if (result.reason === 'no_key_or_bpm' || result.bpm === null || selected.key === null || selected.bpm === null) {
-          <p class="summary muted pad">No key or BPM known for this track, so no suggestions.</p>
-        } @else {
-          <p class="summary muted pad">
-            Key {{ result.keys.join(' · ') }} — BPM {{ round(result.bpm.low) }}–{{ round(result.bpm.high) }} —
-            {{ result.suggestions.length }} {{ result.suggestions.length === 1 ? 'match' : 'matches' }}
-          </p>
-          @if (result.suggestions.length > 0) {
-            <div class="scroll"><table>
-              <thead>
-                <tr><th scope="col"><span class="visually-hidden">Play</span></th><th scope="col">Track</th><th scope="col">Key</th><th scope="col">BPM</th><th scope="col">Found</th><th scope="col">Released</th><th scope="col" class="more"><span class="visually-hidden">More options</span></th></tr>
-              </thead>
-              <tbody>
-                @for (suggestion of result.suggestions; track suggestion.reference) {
-                  @let isCandidate = suggestion.reference === store.candidate()?.reference;
-                  <tr [class.candidate]="isCandidate">
-                    <td class="play"><app-play-button [track]="suggestion" (played)="store.setCandidate(suggestion)" /></td>
-                    <td>
-                      <button type="button" [attr.aria-pressed]="isCandidate" (click)="store.setCandidate(suggestion)">
-                        <span class="name"><span class="title">{{ suggestion.title }}</span> <span class="artists muted">{{ suggestion.artists.join(', ') }}</span></span>
-                        <app-label-chips [labels]="suggestion.labels" />
-                      </button>
-                    </td>
-                    <td>{{ suggestion.key }} <span class="relation muted">{{ relation(selected.key, suggestion.key) }}</span></td>
-                    <td><app-bpm [bpm]="suggestion.bpm" [factor]="suggestion.bpmFactor" /> <span class="relation muted">{{ difference(selected.bpm, suggestion.bpm) }}</span></td>
-                    <td>{{ suggestion.foundYear ?? '–' }}</td>
-                    <td>{{ suggestion.releaseYear ?? '–' }}</td>
-                    <td class="more"><app-track-options [track]="suggestion" /></td>
-                  </tr>
-                }
-              </tbody>
-            </table></div>
-          }
-        }
-      } @else {
-        <p class="summary muted pad">Loading the suggestions…</p>
+        </ul>
       }
-      </section>
     }
   `,
   styles: `
-    :host { display: flex; flex-direction: column; gap: var(--space-3); }
-    .controls { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--space-3); }
-    .filters { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-    .filter { font: inherit; font-size: var(--text-md); min-height: 36px; padding: 0 14px; border-radius: var(--radius-pill); border: 1px solid var(--border-control); background: transparent; color: var(--text-muted); cursor: pointer; }
+    :host { display: flex; flex-direction: column; container-type: inline-size; }
+    :host > * { flex: none; }
+    .notice { margin: var(--space-3) var(--space-4); padding: var(--space-4); line-height: 1.5; background: var(--surface-raised); }
+    .controls { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4) var(--space-2); border-bottom: 1px solid var(--border); }
+    /* Two rows of labels and the edge of a third, so she sees that there are more; the padding keeps the focus ring whole. */
+    .filters { display: flex; flex-wrap: wrap; gap: 6px; max-height: 96px; margin: -4px; padding: 4px; overflow-y: auto; }
+    .filter { font: inherit; font-size: var(--text-md); font-weight: 600; min-height: 36px; padding: 0 var(--space-3); border-radius: var(--radius-pill); border: 1px solid var(--border-control); background: transparent; color: var(--text); cursor: pointer; }
     .filter:hover { background: var(--surface-hover); }
-    .filter[aria-pressed='true'] { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
-    .sort { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-md); }
-    .sort select { min-height: 36px; font-size: var(--text-md); }
-    .notice { margin: 0; padding: 18px; line-height: 1.5; }
-    .pad { padding: var(--space-4) 18px; }
-    .summary { font-size: var(--text-md); }
-    .relation { font-size: var(--text-sm); margin-left: 4px; }
-    .artists { font-size: var(--text-sm); display: block; }
-    .name { min-width: 0; }
-    table { width: 100%; min-width: 560px; border-collapse: collapse; }
-    th { text-align: left; padding: 8px 8px 8px 0; color: var(--text-muted); font-weight: 500; font-size: var(--text-sm); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
-    th:first-child { width: 52px; }
-    td { padding: 0 8px 0 0; height: 56px; border-bottom: 1px solid var(--border-row); }
-    td.play { padding: 0 0 0 16px; }
-    td:nth-child(2) { padding: 0; }
-    tr:last-child td { border-bottom: 0; }
-    .title { font-size: var(--text-base); font-weight: 500; display: block; }
-    td:nth-child(2) button { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 56px; padding: 6px 16px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-    tbody tr:hover { background: var(--surface-hover); }
-    .more { width: 44px; }
-    tr:hover app-track-options, tr:has(:focus-visible) app-track-options { visibility: visible; }
-    tr.candidate { background: var(--surface-hover); box-shadow: inset 3px 0 0 var(--candidate); }
+    .filter[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+    .meta { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+    .meta select { flex: none; min-height: var(--touch); padding: 0 var(--space-1); font-size: var(--text-md); font-weight: 600; background: var(--surface); border-color: transparent; }
+    /* Takes the height that is left; when that is less than some three rows, the column scrolls (SetPageComponent). */
+    .track-list { flex: 1 1 0; min-height: 180px; overflow-y: auto; }
+    /* On a phone the column scrolls as a whole (SetPageComponent). */
+    @media (max-width: 559.98px), (max-width: 999.98px) and (max-height: 599.98px) { .track-list { flex: none; min-height: 0; } }
+    @media (pointer: coarse) { .filter { min-height: var(--touch); } .filters { max-height: 104px; } .meta select { font-size: 16px; } }
   `,
 })
 export class SuggestionsComponent {
@@ -131,7 +103,9 @@ export class SuggestionsComponent {
     { value: 'release', label: 'Newest release' },
     { value: 'bpm', label: 'Closest BPM' },
   ];
-  protected readonly round = Math.round;
+  /** She clicked a match, which is the candidate now. */
+  readonly picked = output();
+  protected readonly summary = matchSummary;
   protected readonly relation = keyRelation;
   protected readonly difference = bpmDifference;
 

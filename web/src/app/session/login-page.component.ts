@@ -26,9 +26,9 @@ const LOGIN_FAILED = 'Logging in did not work. Please try again.';
   styles: `
     :host { display: flex; justify-content: center; align-items: center; min-height: 80vh; }
     .box { width: 100%; max-width: 440px; padding: 32px; display: flex; flex-direction: column; gap: var(--space-4); }
-    h1 { font-size: var(--text-lg); font-weight: 600; }
-    .spotify { justify-content: center; min-height: var(--touch-large); background: var(--spotify); border-color: var(--spotify); color: var(--bg); font-weight: 600; }
-    .btn.spotify:hover { background: var(--spotify); filter: brightness(1.1); }
+    .spotify { justify-content: center; min-height: var(--touch-large); background: var(--spotify); border-color: var(--spotify); color: var(--bg); font-weight: 700; }
+    /* As specific as .btn:hover in styles.css, which would take its green away. */
+    .btn.spotify:hover:not(:disabled) { background: var(--spotify); filter: brightness(1.1); }
   `,
 })
 export class LoginPageComponent {

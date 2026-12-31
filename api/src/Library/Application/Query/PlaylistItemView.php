@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Library\Application\Query;
 
-/** One item of a PlaylistDetail. The source reference is there for the UI to insert, remove and play exactly it. */
+/** One item of a PlaylistDetail. The source reference is there for the UI to insert, remove, move and play exactly it. */
 final readonly class PlaylistItemView
 {
     /**

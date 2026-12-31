@@ -1,28 +1,47 @@
-/* Flowkey design tokens and shared classes. Described in docs/design.md; the look comes from the Gate 1 mockups. */
+/* Flowkey design tokens and shared classes ("Dusk"). Described in docs/design.md, with the measured contrasts; the look comes from docs/plans/ui-refresh/mockups/app.html. */
+
+/* Figtree, served by Flowkey itself (web/public/fonts, licence beside it): every weight in one file per part of the alphabet. */
+@font-face {
+  font-family: Figtree; font-style: normal; font-weight: 300 900; font-display: swap; src: url('/fonts/figtree-latin-ext.woff2') format('woff2');
+  unicode-range: U+D, U+20, U+A0, U+100-113, U+116-127, U+12A-12B, U+12E-130, U+132-137, U+139-13E, U+141-148, U+14A-14D, U+150-151, U+154-161, U+164-165, U+16A-17E, U+1CD-1CE, U+218-21B, U+237, U+2C7, U+2DD, U+300-304, U+306-308, U+30A-30C, U+326-328, U+1E80-1E85, U+1E9E, U+1EF2-1EF3, U+2020, U+20B9;
+}
+@font-face {
+  font-family: Figtree; font-style: normal; font-weight: 300 900; font-display: swap; src: url('/fonts/figtree-latin.woff2') format('woff2');
+  unicode-range: U+D, U+20-7E, U+A0-AC, U+AE-FF, U+131, U+152-153, U+2C6, U+2DA, U+2DC, U+300-301, U+303-304, U+308, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2039-203A, U+2044, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215;
+}
+
 :root {
   color-scheme: dark;
-  --bg: #111316;
-  --surface: #181b20;
-  --surface-inset: #14171b;
-  --surface-raised: #20242a;
-  --surface-hover: #252a31;
-  --border: #252930;
-  --border-row: #20242a;
-  --border-control: #3a3f48;
-  --text: #e8eaed;
-  --text-muted: #9aa1ab;
-  --accent: #7cc4f5;
-  --accent-bg: #1f3447;
-  --candidate: #f2a541;
-  --candidate-bg: #2a2114;
-  --candidate-text: #f7c27a;
-  --danger: #f5a3a8;
+  --bg: #24131f;
+  --surface-side: #2f1828;
+  --surface: #351d2e;
+  --surface-inset: #2f1828;
+  --surface-raised: #432639;
+  --surface-hover: #432639;
+  --border: #5a374c;
+  --border-row: #482a3d;
+  --border-control: #a87b90;
+  --text: #fff3ec;
+  --text-muted: #d3b1bf;
+  --accent: #ff8a65;
+  --on-accent: #2b0f0a;
+  --accent-bg: #5a2c43;
+  --danger: #ffb4ab;
   --spotify: #1db954;
-  --button-bg: #262a31;
-  --button-border: #363b44;
+  --button-bg: #4e2d43;
+  --button-hover: #5a374c;
+  --on-key: #1a1210;
+  --label-0: #4fb7ff;
+  --label-1: #ffb13d;
+  --label-2: #ff5a6e;
+  --label-3: #c58bff;
+  --label-4: #7fdca4;
+  --shadow: 0 8px 24px rgb(0 0 0 / 45%);
+  --dim: rgb(0 0 0 / 65%);
 
-  --radius-control: 8px;
-  --radius-card: 12px;
+  --radius-control: 10px;
+  --radius-row: 12px;
+  --radius-card: 16px;
   --radius-pill: 999px;
 
   --space-1: 4px;
@@ -30,24 +49,40 @@
   --space-3: 12px;
   --space-4: 16px;
   --space-5: 24px;
-  --gutter: 28px;
-  --touch: 36px;
+  --gutter: 20px;
+  --touch: 40px;
   --touch-large: 44px;
+  /* What the first line of a screen keeps free for the menu button (App), which only a narrow one has. */
+  --menu-room: 0px;
+  /* The page is drawn to the edges of the screen (viewport-fit=cover): what lies along an edge keeps clear of a notch or the home bar. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
 
-  --font: Inter, system-ui, sans-serif;
-  --text-sm: 12px;
-  --text-md: 13px;
-  --text-base: 14px;
+  --font: Figtree, system-ui, sans-serif;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-base: 15px;
   --text-lg: 20px;
+  --text-xl: 26px;
 }
 
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); font-size: var(--text-base); font-variant-numeric: tabular-nums; }
+html { scrollbar-color: var(--border-control) transparent; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); font-size: var(--text-base); line-height: 1.4; font-variant-numeric: tabular-nums; }
 h1, h2, p { margin: 0; }
-h1, h2 { font-size: 15px; }
+h1, h2 { font-weight: 800; line-height: 1.1; }
+h1 { font-size: var(--text-xl); }
+h2 { font-size: 18px; }
 a { color: var(--accent); }
 code { background: var(--surface-raised); padding: 1px 6px; border-radius: 4px; }
-@media (max-width: 560px) { :root { --gutter: 16px; } }
+@media (max-width: 1200px) { :root { --gutter: 16px; } }
+@media (max-width: 999.98px) { :root { --menu-room: 48px; } h1 { font-size: var(--text-lg); } }
+@media (max-width: 559.98px) { :root { --gutter: 10px; } }
+
+/* A finger taps, and taps again: no zoom of the page. */
+button, a, label { touch-action: manipulation; }
 
 .muted { color: var(--text-muted); }
 .sub { font-size: var(--text-sm); }
@@ -55,35 +90,53 @@ code { background: var(--surface-raised); padding: 1px 6px; border-radius: 4px; 
 .alert { color: var(--danger); font-size: var(--text-md); }
 
 /* Card: every block of content on the page. */
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-card); overflow: hidden; }
-.card-head { padding: var(--space-4) 18px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); }
-.scroll { overflow-x: auto; }
+.card { background: var(--surface); border-radius: var(--radius-card); overflow: hidden; position: relative; }
+/* Positioned, as .card is, so a .visually-hidden text in a list scrolls and clips with it instead of making the page longer. */
+.scroll { overflow-x: auto; position: relative; }
 
-/* Button: .btn is a text button, add .icon for a round icon-only one, .ghost for a quiet one. Also on <a>. */
+/* Button: .btn is a text button, add .primary for the one that makes something, .icon for a round icon-only one (a list in a narrow column makes it slimmer with --icon-width), .ghost for a quiet one. Also on <a>. */
 .btn {
-  font: inherit; font-size: var(--text-md); font-weight: 500; color: var(--text); background: var(--button-bg); border: 1px solid var(--button-border);
-  border-radius: var(--radius-control); min-height: var(--touch); padding: 0 var(--space-3); display: inline-flex; align-items: center; gap: 6px; cursor: pointer; text-decoration: none;
+  font: inherit; font-size: var(--text-md); font-weight: 600; color: var(--text); background: var(--button-bg); border: 0;
+  border-radius: var(--radius-control); min-height: var(--touch); padding: 0 14px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; text-decoration: none;
 }
-.btn:hover:not(:disabled) { background: var(--surface-hover); }
+.btn:hover:not(:disabled) { background: var(--button-hover); }
 .btn:disabled { opacity: 0.6; cursor: wait; }
-.btn.icon { width: var(--touch); padding: 0; justify-content: center; border-radius: 50%; }
-.btn.ghost { background: transparent; border-color: transparent; color: var(--text-muted); }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.btn.primary { background: var(--accent); color: var(--on-accent); font-weight: 700; }
+.btn.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
+.btn.icon { width: var(--icon-width, var(--touch)); padding: 0; justify-content: center; border-radius: var(--radius-pill); }
+.btn.ghost { background: transparent; color: var(--text-muted); }
+.btn.ghost:hover:not(:disabled) { background: var(--button-hover); color: var(--text); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Form controls. */
 input[type='text'], select {
-  font: inherit; font-size: var(--text-base); min-height: 40px; padding: 0 var(--space-3); border-radius: var(--radius-control);
-  border: 1px solid var(--border-control); background: var(--bg); color: var(--text);
+  font: inherit; font-size: var(--text-base); min-height: var(--touch-large); padding: 0 var(--space-3); border-radius: var(--radius-control);
+  border: 1px solid var(--border-control); background: var(--surface-raised); color: var(--text);
+}
+input::placeholder { color: var(--text-muted); opacity: 1; }
+/* For a finger: a slider as high as a button, and text in a field of at least 16px, or iOS zooms the page in on it. */
+@media (pointer: coarse) {
+  input[type='range'] { min-height: var(--touch); }
+  input[type='text'], select { font-size: 16px; }
 }
 
 /* Label chip: .chip plus one of .chip-0 to .chip-4 (see labelChipClass); .chip-none for a label she has no colour for. */
-.chip { display: inline-flex; font-size: var(--text-sm); font-weight: 500; padding: 2px 8px; border-radius: var(--radius-pill); margin: 1px 2px 1px 0; }
-.chip-0 { background: #16324a; color: #9fd2fa; }
-.chip-1 { background: #3d2a10; color: #f7c27a; }
-.chip-2 { background: #43191c; color: #f5a3a8; }
-.chip-3 { background: #2e2147; color: #cfb6fa; }
-.chip-4, .chip-none { background: #2a2e34; color: #c3cbd4; }
+.chip { --label: var(--text-muted); display: inline-flex; font-size: var(--text-sm); font-weight: 600; line-height: 1.4; padding: 2px 9px; border-radius: var(--radius-pill); background: color-mix(in oklab, var(--label) 28%, var(--surface)); color: color-mix(in oklab, var(--label) 45%, white); }
+.chip-0 { --label: var(--label-0); }
+.chip-1 { --label: var(--label-1); }
+.chip-2 { --label: var(--label-2); }
+.chip-3 { --label: var(--label-3); }
+.chip-4 { --label: var(--label-4); }
 
-.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* A list of tracks, a rounded row each: .selected is the track she works on, .candidate the one she may insert. */
+.track-list { list-style: none; margin: 0; padding: 6px; }
+.track-row { border-radius: var(--radius-row); padding: 3px 4px; }
+.track-row:hover { background: var(--surface-hover); }
+.track-row.selected, .track-row.candidate { --button-bg: var(--surface-raised); background: var(--accent-bg); box-shadow: inset 0 0 0 2px var(--accent); }
+.track-row .title, .track-row .artists { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.track-row .title { font-weight: 600; }
+/* The two she compares show their whole title and artists. */
+.track-row.selected :is(.title, .artists), .track-row.candidate :is(.title, .artists) { white-space: normal; overflow-wrap: anywhere; }
+.track-row .artists { font-size: var(--text-sm); }
 
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

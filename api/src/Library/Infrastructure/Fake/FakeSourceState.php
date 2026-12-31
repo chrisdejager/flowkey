@@ -55,6 +55,12 @@ final readonly class FakeSourceState
         );
     }
 
+    /** This state with a new playlist on top of her library: the newest first. */
+    public function withNewPlaylist(FakePlaylist $playlist): self
+    {
+        return new self([$playlist, ...$this->playlists], $this->tracks, $this->likedSongs, $this->busyUntil);
+    }
+
     /** This state, busy until $until (null: not busy). */
     public function withBusyUntil(?\DateTimeImmutable $until): self
     {

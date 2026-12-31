@@ -3,7 +3,7 @@ import { FlowkeyApi } from '../api/flowkey-api';
 import { sourceLink } from './source-link';
 
 /**
- * The footer of every screen, the login screen too (App): "Source code", the source of exactly the version that runs
+ * The links at the end of every screen, in the sidebar and under the login screen (App): "Source code", the source of exactly the version that runs
  * (GET /api/about, no login needed), the AGPL's offer to everyone who uses it over a network; not there until it is
  * known, and a failed request leaves it out, as it adds nothing she needs to work. Always there: the credit to
  * GetSongBPM, a key and BPM source whose free API requires a link back on the site.
@@ -20,8 +20,10 @@ import { sourceLink } from './source-link';
     </footer>
   `,
   styles: `
-    footer { padding: var(--space-3) var(--gutter); display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2) var(--space-5); }
+    :host { display: block; }
+    footer { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-5); }
     a { text-decoration: none; }
+    @media (pointer: coarse) { footer { column-gap: var(--space-4); } a { display: inline-flex; align-items: center; min-height: var(--touch); } }
     a:hover, a:focus-visible { color: var(--text); text-decoration: underline; }
   `,
 })

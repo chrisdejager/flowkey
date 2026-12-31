@@ -15,7 +15,7 @@ own, with plain `docker compose`: *Running your own* below.
 flowchart LR
     push([push to main,<br/>or a pull request<br/>with the label preview]) --> ci[prod-images.yml<br/>build job]
     ci -- "flowkey-prod-php:&lt;sha&gt;<br/>flowkey-prod-nginx:&lt;sha&gt;<br/>flowkey-prod-analyser:&lt;sha&gt;" --> ghcr[(GHCR)]
-    ci --> job[preview job<br/>compose-deploy workflow]
+    ci --> job[deploy job<br/>compose-deploy workflow]
     job -- "ssh: compose-deploy deploy flowkey &lt;branch&gt; &lt;sha&gt;<br/>+ compose.deploy.yml" --> server
     tag([tag vX.Y.Z]) --> rel[release.yml]
     rel -. "the commit's images built?" .-> ghcr
@@ -68,10 +68,10 @@ flowchart LR
   use it, and php's `flowkey:library:read`; set it in the shared `.env`, so both get the same value (previews too: on
   fakes it only matters with `flowkey:read-budget:fill`). How to read the real quota from the log:
   `docs/debugging.md`, *The daily budget*.
-- **The source link** (AGPL-3.0, section 13: whoever uses Flowkey over the network is offered its source): the footer
-  of every screen links "Source code" to `<FLOWKEY_SOURCE_URL>/tree/<FLOWKEY_COMMIT>` (`GET /api/about`, no login).
+- **The source link** (AGPL-3.0, section 13: whoever uses Flowkey over the network is offered its source): every
+  screen links "Source code" (in the sidebar, and under the login screen) to `<FLOWKEY_SOURCE_URL>/tree/<FLOWKEY_COMMIT>` (`GET /api/about`, no login).
   `compose.deploy.yml` gives php and the worker `FLOWKEY_COMMIT: ${DEPLOY_SHA:-local}`, so every deploy links exactly
-  the commit it runs (a release tag works the same); `local` (the local preview, the dev stack) links the repository
+  the commit it runs (a release tag works the same); `local` (the local prod build, the dev stack) links the repository
   itself. `FLOWKEY_SOURCE_URL` defaults to `https://github.com/chrisdejager/flowkey`; a fork that runs its own changes
   sets its own repository in the repo's one `.env` (`${FLOWKEY_SOURCE_URL}`; in an instance file it has no effect, as
   `environment:` overrides `env_file`).
@@ -103,13 +103,13 @@ flowchart LR
   lands in a library that is ready (a failed read logs one line and php starts anyway: the demo login then reads it); on any other source `flowkey:fake-data:purge`, every start: it removes whatever
   the fake source left (users who only logged in on fakes with all their rows, the fake references, recordings no
   source knows any more), so the fixtures never mix with her library; a no-op once it is gone. Every later read is
-  the worker's ("Refresh"). So her inserts and removes survive a redeploy; removing the preview resets them.
+  the worker's ("Refresh"). So her inserts, removes and moves survive a redeploy; removing the preview resets them.
 - **Before a deploy of `main`**, compose-deploy dumps the database with the `dump` service in `compose.deploy.yml`
   (`pg_dump -Fc`) to
   `/var/apps/deploy-backups/flowkey--main/`; a failed dump stops the deploy. Her labels are real work, so this is the
   safety net for a migration that goes wrong. Restore and a daily dump come later. The demo is an environment too, so
   it is dumped the same way (`flowkey--demo/`), though nothing in it needs keeping.
-- **The URL on the pull request**: the commit status `deploy`, which is why the preview job in `prod-images.yml` has
+- **The URL on the pull request**: the commit status `deploy`, which is why the deploy job in `prod-images.yml` has
   `statuses: write`.
 - **Closing a pull request**, or taking its label off, removes its preview, volumes included. `main` and the demo are
   kept: an environment is only removed by `compose-deploy remove flowkey <main|demo>` on the server.
@@ -137,9 +137,9 @@ are in `/etc/compose-deploy.env` on the server, the per-repo files under `/var/a
 on the same server with the same key. For this repository:
 
 ```bash
-gh variable set PREVIEW_SSH_HOST        -R chrisdejager/flowkey --body 'deploy@<server>'
-gh variable set PREVIEW_SSH_KNOWN_HOSTS -R chrisdejager/flowkey --body "$(ssh-keyscan -t ed25519 <server> 2>/dev/null)"
-gh secret   set PREVIEW_SSH_KEY         -R chrisdejager/flowkey < preview_key
+gh variable set DEPLOY_SSH_HOST        -R chrisdejager/flowkey --body 'deploy@<server>'
+gh variable set DEPLOY_SSH_KNOWN_HOSTS -R chrisdejager/flowkey --body "$(ssh-keyscan -t ed25519 <server> 2>/dev/null)"
+gh secret   set DEPLOY_SSH_KEY         -R chrisdejager/flowkey < deploy_key
 ```
 
 And once, the label:
@@ -148,7 +148,7 @@ And once, the label:
 gh label create preview -R chrisdejager/flowkey --description 'Deploy a preview of this pull request'
 ```
 
-Until `PREVIEW_SSH_HOST` is set, `prod-images.yml` builds and pushes the images and skips the deploy, and
+Until `DEPLOY_SSH_HOST` is set, `prod-images.yml` builds and pushes the images and skips the deploy, and
 `release.yml` makes the release and skips the demo's deploy.
 
 On the server, `main` as the environment `flowkey`, and the demo as the environment `demo-flowkey` (*The demo*
@@ -205,7 +205,7 @@ EOF
 chmod 600 /var/apps/deploy-config/flowkey/flowkey--demo.env
 ```
 
-`FLOWKEY_DEMO=true` does two things. The banner above the header says "**Demo** — a made-up library. Everything you
+`FLOWKEY_DEMO=true` does two things. The banner at the top says "**Demo** — a made-up library. Everything you
 change goes back every night." (`GET /api/me` answers `demo: true`; the previews keep their test-data banner). And the
 schedule `demo` in the worker sends `ResetDemo` every night at 04:00 Finnish time (Europe/Helsinki, through summer
 time), which runs the **reset** (`flowkey:demo:reset`, also by hand: `docs/debugging.md`, *The demo's reset*): every
@@ -253,7 +253,7 @@ off, as `environment:` overrides `env_file`. At 1000 ms the read of about 165 ca
 4. **Deploy `main`.** The first start purges the fake test data (above); the login leads to Spotify, and his first
    login queues the read of his library for the worker (`compose-deploy logs flowkey main | grep library_read`).
 
-   Since slices 4 and 5 of phase 2, insert and remove change her Spotify playlists and the player bar controls her
+   Insert, remove and move change her Spotify playlists, and the player bar controls her
    Spotify app (Spotify's player commands need Premium).
 
 **Rotating the token key** (it leaked, or once a year): add a new id with a new key to `TOKEN_ENCRYPTION_KEYS`, keep the
@@ -323,15 +323,15 @@ has passed):
 3. **Makes a GitHub release** for the tag, with GitHub's generated notes: the pull requests merged since the previous
    release. A tag that already has a release (made in GitHub's UI first, or by an earlier run) keeps it as it is.
 4. **Deploys the demo** at the tagged commit: `compose-deploy deploy flowkey demo <sha>` over ssh with that commit's
-   `compose.deploy.yml`, the same `PREVIEW_SSH_*` variables and key as `prod-images.yml`, inline (compose-deploy's
+   `compose.deploy.yml`, the same `DEPLOY_SSH_*` variables and key as `prod-images.yml`, inline (compose-deploy's
    reusable workflow takes the branch from the event, which for a tag is the tag name). The URL goes in the run's
    summary and on the commit as the status `deploy demo` (its own context, so the commit's `deploy` link to `main`
-   stays). Skipped until `PREVIEW_SSH_HOST` is set. One deploy of the demo at a time: a tag pushed while another
+   stays). Skipped until `DEPLOY_SSH_HOST` is set. One deploy of the demo at a time: a tag pushed while another
    deploys waits, so the last tag pushed is what the demo runs.
 
 The tag must be on a commit that has `release.yml` (GitHub runs the tagged commit's workflows), so on a commit after
 plan F8–F9. A tag on a pull request's head commit works too, if its images exist (the label `preview`), but
-a release is meant to come from `main`. The app shows no version of its own: the footer's "Source code" links the commit
+a release is meant to come from `main`. The app shows no version of its own: "Source code" links the commit
 it runs (or the release tag, when `DEPLOY_SHA` is one).
 
 ## A clean history for the public repository
@@ -360,8 +360,8 @@ behind it (secrets, licences, where her data is) are in `docs/plans/phase-2-spot
 4. **Create** a new private repository `chrisdejager/flowkey`, empty: no README, licence or `.gitignore`. Set the merge
    button as in the archive (merge commits; git-workflow never squashes).
 5. **Variables and secret**, before the first push, which runs `prod-images.yml` and deploys `main` (*Once: server
-   and repository* above, the same values): `gh variable set PREVIEW_SSH_HOST`, `gh variable set
-   PREVIEW_SSH_KNOWN_HOSTS` and `gh secret set PREVIEW_SSH_KEY`, each with `-R chrisdejager/flowkey`. Or in the web:
+   and repository* above, the same values): `gh variable set DEPLOY_SSH_HOST`, `gh variable set
+   DEPLOY_SSH_KNOWN_HOSTS` and `gh secret set DEPLOY_SSH_KEY`, each with `-R chrisdejager/flowkey`. Or in the web:
    Settings → *Secrets and variables* → *Actions*, tabs *Variables* and *Secrets*.
 6. **Package access**: the packages stay linked to the archive, so for each of `flowkey-php`, `flowkey-prod-php` and
    `flowkey-prod-nginx`: your profile → *Packages* → the package → *Package settings* → *Manage Actions access* →
@@ -396,12 +396,12 @@ the environment and her data; the dumps stay.
 
 The same images, tagged `local`, as their own compose project next to the dev stack:
 
-- `make preview`: build and start on `http://localhost:8090` (`FLOWKEY_PREVIEW_PORT`); keeps its data. As the demo:
-  `DEPLOY_CONFIG=<a directory> make preview` with `FLOWKEY_DEMO=true` in `<a directory>/local.env`, the local
+- `make prod-local`: build and start on `http://localhost:8090` (`FLOWKEY_PROD_PORT`); keeps its data. As the demo:
+  `DEPLOY_CONFIG=<a directory> make prod-local` with `FLOWKEY_DEMO=true` in `<a directory>/local.env`, the local
   preview's instance file (`docs/debugging.md`, *The demo's reset*).
-- `make e2e`: the preview build from empty (its volumes removed: no user, no index), the fake source reset to the
+- `make e2e`: the prod build from empty (its volumes removed: no user, no index), the fake source reset to the
   fixtures, then Playwright (`web/e2e/`), whose flows log in first.
-- Stop it: `docker compose -p flowkey-preview down` (add `--volumes` to drop its data).
+- Stop it: `docker compose -p flowkey-prod-local down` (add `--volumes` to drop its data).
 
 ## Running your own
 
@@ -415,12 +415,13 @@ Docker (Compose v2), a hostname for it and a reverse proxy that does HTTPS.
    `ghcr.io/chrisdejager/flowkey-prod-php:v0.2.0`, `ghcr.io/chrisdejager/flowkey-prod-nginx:v0.2.0` and, for key and
    BPM, `ghcr.io/chrisdejager/flowkey-prod-analyser:v0.2.0`. Pulling them
    without a login needs the GHCR packages to be public; until they are, or when you run changes of your own, build
-   them on the server from a checkout of the version (`make preview-images` builds them with the tag `local`, as
-   `prod-images.yml` does in CI) and give them the version as their tag:
+   them on the server from a checkout of the version (`make prod-images` builds them with the tag `local`, as
+   `prod-images.yml` does in CI) and give them the version as their tag. In `v0.2.0` two names are still the old
+   ones: `make preview-images` for the target, and `FLOWKEY_PREVIEW_PORT` for the port in step 2.
 
    ```bash
    git clone --depth 1 --branch v0.2.0 https://github.com/chrisdejager/flowkey && cd flowkey
-   make preview-images
+   make prod-images
    for image in php nginx analyser; do
      docker tag ghcr.io/chrisdejager/flowkey-prod-$image:local ghcr.io/chrisdejager/flowkey-prod-$image:v0.2.0
    done
@@ -444,15 +445,15 @@ Docker (Compose v2), a hostname for it and a reverse proxy that does HTTPS.
    DEPLOY_SHA=v0.2.0
    DEPLOY_CONFIG=.
    DEPLOY_NAME=flowkey
-   FLOWKEY_PREVIEW_PORT=8090
+   FLOWKEY_PROD_PORT=8090
    DB_PASSWORD=$(openssl rand -hex 16)
    ENV
    chmod 600 .env
    ```
 
-   `DEPLOY_SHA` picks the images and is the commit the footer's "Source code" links (`FLOWKEY_COMMIT`); `DEPLOY_CONFIG`
+   `DEPLOY_SHA` picks the images and is the commit "Source code" links (`FLOWKEY_COMMIT`); `DEPLOY_CONFIG`
    and `DEPLOY_NAME` point the instance file below at `./flowkey.env`; nginx listens on `127.0.0.1:8090`
-   (`FLOWKEY_PREVIEW_PORT`), on the server only. **`compose.override.yml`**: in `compose.deploy.yml` only the worker
+   (`FLOWKEY_PROD_PORT`), on the server only. **`compose.override.yml`**: in `compose.deploy.yml` only the worker
    has a restart policy; with this, nginx, php and the database come back after a reboot or a crash too:
 
    ```yaml
@@ -501,5 +502,4 @@ Docker (Compose v2), a hostname for it and a reverse proxy that does HTTPS.
 
 **Changes of your own** (AGPL-3.0, section 13): whoever uses your Flowkey over the network must be offered the source
 of what runs. Push your changes to a repository of yours, build the images from it (step 1, with a tag or commit of
-yours as `DEPLOY_SHA`), and add `FLOWKEY_SOURCE_URL=https://github.com/<you>/<your fork>` to `.env`: the footer's
-"Source code" then opens `<your repository>/tree/<DEPLOY_SHA>`.
+yours as `DEPLOY_SHA`), and add `FLOWKEY_SOURCE_URL=https://github.com/<you>/<your fork>` to `.env`: "Source code" then opens `<your repository>/tree/<DEPLOY_SHA>`.

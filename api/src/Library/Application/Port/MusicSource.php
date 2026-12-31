@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Library\Application\Port;
 
+use App\Library\Domain\Playlist\PlaylistName;
 use App\Library\Domain\PlaylistReference;
 use App\Library\Domain\Position;
 use App\Library\Domain\SnapshotId;
@@ -11,7 +12,7 @@ use App\Library\Domain\TrackReference;
 
 /**
  * A source of the DJ's playlists, one adapter per source (phase 1: FakeMusicSource; phase 2: Spotify). Changes are
- * targeted: one track at a position, never a whole playlist (AGENTS.md, Domain constraints).
+ * targeted: one track inserted, removed or moved, never a whole playlist (AGENTS.md, Domain constraints).
  */
 interface MusicSource
 {
@@ -36,6 +37,14 @@ interface MusicSource
     public function snapshotOf(PlaylistReference $playlist): SnapshotId;
 
     /**
+     * Makes an empty playlist of hers with this name, at once and every time it is asked: another one may have the same
+     * name. Who may see it is up to the source (on Spotify everyone: it makes them public).
+     *
+     * @throws ChangeRefused when the source refuses; there is no new playlist then
+     */
+    public function create(PlaylistName $name): CreatedPlaylist;
+
+    /**
      * Inserts one track at a position (0 = first, the entry count = last); the entries from there on move one down.
      * Positions count every entry of the playlist in the source, other entries included.
      *
@@ -55,4 +64,15 @@ interface MusicSource
      * @throws ChangeRefused when the source refuses; nothing changed then
      */
     public function remove(PlaylistReference $playlist, Position $at, TrackReference $track, SnapshotId $expected): SnapshotId;
+
+    /**
+     * Moves the one entry at $from so that it ends at $to; the entries in between move one place, and it keeps its added
+     * at. Positions count every entry, as for insert. The source checks nothing but the positions, so the caller checks
+     * the playlist right before (PlaylistIndexSync::ensureCurrent).
+     *
+     * @return SnapshotId the playlist's new version
+     *
+     * @throws ChangeRefused when the source refuses; nothing changed then
+     */
+    public function move(PlaylistReference $playlist, Position $from, Position $to): SnapshotId;
 }
