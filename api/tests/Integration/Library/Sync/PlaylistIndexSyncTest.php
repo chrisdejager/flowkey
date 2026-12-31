@@ -288,6 +288,22 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
     }
 
     #[Test]
+    public function sync_one_of_an_unchanged_playlist_still_queues_the_lookup_for_tracks_without_key_and_bpm(): void
+    {
+        $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1', FakeSource::items(['a']))], [FakeSource::track('a')]));
+        $this->sync->syncAll($this->user);
+        // As when the key/BPM source is turned on after the library was read: the lookup is idle.
+        $before = Worker::queued(self::getContainer(), 'audio_lookups');
+        $this->connection()->executeStatement("UPDATE audio_lookup SET state = 'idle'");
+        $this->entityManager()->clear();
+
+        $this->sync->syncOne($this->indexed('set'));
+
+        self::assertSame($before + 1, Worker::queued(self::getContainer(), 'audio_lookups'));
+        self::assertSame([], $this->reloads());
+    }
+
+    #[Test]
     public function sync_one_with_the_same_snapshot_and_items_changes_nothing(): void
     {
         $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1', FakeSource::items(['a', 'b']))], [FakeSource::track('a'), FakeSource::track('b')]));
