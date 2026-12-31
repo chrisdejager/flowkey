@@ -63,3 +63,15 @@ Fast checks while building: 669 Vitest tests, lint, strict build, 59 of 59 mutan
 and 1280x600: set (selected track, candidate, filters), Playlists, labels, home, login (also refused), read-only with other
 entries, a track without a key, the menus, volume and the frozen bar. At 1100px no list scrolls sideways, and the page asks no host
 but its own. The end-to-end test of the long playlist now also checks the suggestions at 1100px; it runs with the full run.
+
+The one full run, on `34c1e62` (after the review's fixes), against `7fad402`:
+
+- `make quality`: green. PHPStan no errors; PHPUnit 1,215 tests; CRAP all 880 methods below 10; every line of `api/src`
+  run by a test; Infection had nothing to mutate (no PHP changed); Behat 17 scenarios, 80 steps; strict build and lint;
+  Vitest 670 tests, all 1,768 lines of `web/src` run by one; Stryker 59 of 59 mutants killed in the changed logic; 27
+  Mermaid diagrams parse. Reported without failing: 18 mutants in `app.routes.ts`, which no unit spec covers, as in slice 1.
+- `make e2e`: 5 of 5 passed, with ⋯ reached by Tab and the suggestions at 1100px.
+- On that preview build: both font files and `OFL.txt` answer 200, Figtree loads, and login, set, Playlists and labels ask no
+  other host.
+- Looked at again at 1440x900, 1100x800, 390x844 and 1280x600, also with 12 and 20 labels, one of 40 characters, a title of 90
+  characters and corrected BPMs.
