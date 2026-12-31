@@ -94,6 +94,28 @@ describe('SetPageComponent, moving a track', () => {
     expect(fixture.debugElement.queryAll(By.directive(CdkDrag)).map((row) => row.injector.get(CdkDrag).disabled)).toEqual([true]);
   });
 
+  it('while she drags at an edge the list scrolls, until she leaves the edge or lets go', async () => {
+    await open();
+    const list = root().querySelector('ol')!;
+    vi.spyOn(list, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 300, 400));
+    const row = fixture.debugElement.query(By.directive(CdkDrag));
+    const dragTo = async (y: number): Promise<number> => {
+      const before = list.scrollTop;
+      row.triggerEventHandler('cdkDragMoved', { pointerPosition: { x: 20, y } });
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      return list.scrollTop - before;
+    };
+
+    expect(await dragTo(300)).toBe(0);
+    expect(await dragTo(490)).toBeGreaterThan(20);
+    expect(await dragTo(300)).toBe(0);
+    expect(await dragTo(110)).toBeLessThan(0);
+    row.triggerEventHandler('cdkDragReleased', {});
+    const stopped = list.scrollTop;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(list.scrollTop).toBe(stopped);
+  });
+
   it('a dropped track is at its new place at once, with its focus; the handles wait until Spotify has it', async () => {
     await open();
     handle('Iron').focus();

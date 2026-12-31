@@ -40,7 +40,7 @@ import { SetStore } from './set.store';
         </p>
       }
       <!-- Always there: a screen reader reads out what comes into a status, not a status that comes. -->
-      <p class="place sub" role="status">@if (needsPlace()) {Select the track in the source playlist that it goes next to.}</p>
+      <p class="place sub" role="status">@if (store.needsPlace()) {Select the track in the source playlist that it goes next to.}</p>
     </div>
     @if (search.found(); as found) {
       @if (found.tracks.length > 0) {
@@ -64,7 +64,7 @@ import { SetStore } from './set.store';
     .again { flex: none; }
     /* As the list of suggestions: the height that is left, and at least some three rows. */
     .track-list { flex: 1 1 0; min-height: 180px; overflow-y: auto; }
-    @media (max-width: 999.98px) { .track-list { flex: none; min-height: 0; } }
+    @media (max-width: 559.98px), (max-width: 999.98px) and (max-height: 599.98px) { .track-list { flex: none; min-height: 0; } }
   `,
 })
 export class LibrarySearchComponent {
@@ -80,9 +80,6 @@ export class LibrarySearchComponent {
   private readonly trimmed = computed(() => this.query().trim());
   private readonly list = viewChild<ElementRef<HTMLElement>>('list');
   protected readonly summary = searchSummary;
-
-  /** She picked a track and could insert it, but the insert slots only show at a selected track. */
-  protected readonly needsPlace = computed(() => this.store.candidate() !== null && this.store.selected() === null && this.store.playlist()?.editable === true);
 
   constructor() {
     effect(() => {

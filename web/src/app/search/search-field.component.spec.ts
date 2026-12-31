@@ -47,4 +47,19 @@ describe('SearchFieldComponent', () => {
     expect(document.activeElement).toBe(field());
     expect(clear()).toBeNull();
   });
+
+  it('Escape clears it; only then is that Escape used up, so another one can close what the field is in', async () => {
+    const escape = async (): Promise<KeyboardEvent> => {
+      const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      field().dispatchEvent(event);
+      await fixture.whenStable();
+      return event;
+    };
+    field().value = 'friday';
+    field().dispatchEvent(new Event('input'));
+
+    expect((await escape()).defaultPrevented).toBe(true);
+    expect(fixture.componentInstance.query()).toBe('');
+    expect((await escape()).defaultPrevented).toBe(false);
+  });
 });

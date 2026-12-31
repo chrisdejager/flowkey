@@ -1,4 +1,4 @@
-import { moved, positionAfter, positionBefore, withMove } from './moving';
+import { edgeScroll, moved, positionAfter, positionBefore, withMove } from './moving';
 import { item, playlist } from './set.testing';
 
 /** The same cases as the domain test: PlaylistTest::moves in api/tests. */
@@ -20,6 +20,12 @@ describe('moving a track', () => {
     expect(moved(letters, move).join('')).toBe(order);
     expect(letters.map((_, position) => positionAfter(position, move))).toEqual(letters.map((letter) => order.indexOf(letter)));
     expect(letters.map((_, position) => positionBefore(position, move))).toEqual([...order].map((letter) => letters.indexOf(letter)));
+  });
+
+  it.each([
+    [89, 0], [90, -1], [139, -1], [140, 0], [260, 0], [261, 1], [310, 1], [311, 0],
+  ])('at %i, in a list from 100 to 300, scrolls %i', (y, way) => {
+    expect(edgeScroll(y, { top: 100, bottom: 300 })).toBe(way);
   });
 
   it('shows the playlist with the track moved, numbered from the top, and leaves the one it came from alone', () => {

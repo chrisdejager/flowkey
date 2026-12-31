@@ -63,6 +63,25 @@ describe('SetStore, mode Search', () => {
     expect(store.candidate()).toEqual(hit);
   });
 
+  it('a found track needs a place until she selects a track', async () => {
+    expect(store.needsPlace()).toBe(false);
+    store.setCandidate(hit);
+    expect(store.needsPlace()).toBe(true);
+    await store.select(0);
+    expect(store.needsPlace()).toBe(false);
+  });
+
+  it('there is no place to ask for in a playlist she may not change, nor before it is there', async () => {
+    const other = TestBed.runInInjectionContext(() => new SetStore());
+    other.setCandidate(hit);
+    expect(other.needsPlace()).toBe(false);
+
+    const opening = other.open('p-1');
+    http.expectOne('/api/playlists/p-1').flush({ ...before, editable: false });
+    await opening;
+    expect(other.needsPlace()).toBe(false);
+  });
+
   it('after an insert the inserted track is selected, there is no candidate, and the mode stays', async () => {
     await store.select(1);
     store.setCandidate(hit);

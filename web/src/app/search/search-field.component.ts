@@ -6,7 +6,7 @@ import { ChangeDetectionStrategy, Component, input, model, output } from '@angul
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <input #field type="text" role="searchbox" autocomplete="off" [placeholder]="placeholder()" [attr.aria-label]="label() ?? placeholder()"
-      [value]="query()" (input)="query.set(field.value)" (keydown.enter)="submitted.emit()" (keydown.escape)="query.set('')" />
+      [value]="query()" (input)="query.set(field.value)" (keydown.enter)="submitted.emit()" (keydown.escape)="clear($event)" />
     @if (query() !== '') {
       <button type="button" aria-label="Clear search" (click)="query.set(''); field.focus()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
     }
@@ -25,4 +25,12 @@ export class SearchFieldComponent {
   readonly label = input<string>();
   /** Enter was pressed. */
   readonly submitted = output();
+
+  /** Escape is used up when there was something to clear: what the field is in does not close on it too. */
+  protected clear(escape: Event): void {
+    if (this.query() !== '') {
+      escape.preventDefault();
+      this.query.set('');
+    }
+  }
 }

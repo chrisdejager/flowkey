@@ -1,7 +1,9 @@
-import { ChangeDetectionStrategy, Component, Injector, OnInit, afterNextRender, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, Injector, OnInit, afterNextRender, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Candidate } from '../api/types';
 import { LabelPalette } from '../labels/label-palette';
+import { Screen } from '../screen';
+import { PlaylistAlertsComponent } from './playlist-alerts.component';
 import { SelectedTrackComponent } from './selected-track.component';
 import { SetStore } from './set.store';
 import { SourcePlaylistComponent } from './source-playlist.component';
@@ -9,19 +11,20 @@ import { LibrarySearchComponent } from './library-search.component';
 import { PlaylistsModeComponent } from './playlists-mode.component';
 import { SuggestionsComponent } from './suggestions.component';
 
-/** How long the columns take no click after she picked a first track: longer than the pause in a double-click (500 ms by default). */
+/** How long the columns take no click after a pick brought other rows under her finger: longer than the pause in a double-click (500 ms by default). */
 const SHIELD_MS = 600;
 
 /**
  * Route /set/:playlistId: the source playlist on the left, the selected track and the mode (Suggestions, Playlists or Search) on
  * the right. An empty playlist has no track to match: she picks its first one from her library there, or, when she may
  * not change it, there is nothing. The two columns scroll on their own, so the matches of a track far down a long playlist stay in view; on a
- * narrow screen they stack and the page scrolls. `?select=<source>:<reference>` (the player bar's "from <playlist>") selects that track once the playlist is
+ * narrow screen she sees one of them at a time, with a switch above it. A track she picks as the candidate brings her to the playlist there, with the
+ * insert slots in view. The other column keeps its place, its scroll position and what she typed (it is hidden, not gone). `?select=<source>:<reference>` (the player bar's "from <playlist>") selects that track once the playlist is
  * there; it goes from the URL at once. On the playlist already open the page stays and only selects it.
  */
 @Component({
   selector: 'app-set-page',
-  imports: [SourcePlaylistComponent, SelectedTrackComponent, SuggestionsComponent, PlaylistsModeComponent, LibrarySearchComponent],
+  imports: [PlaylistAlertsComponent, SourcePlaylistComponent, SelectedTrackComponent, SuggestionsComponent, PlaylistsModeComponent, LibrarySearchComponent],
   providers: [SetStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -37,7 +40,7 @@ const SHIELD_MS = 600;
       @let length = playlist.items.length + playlist.otherEntries.length;
       <div class="top">
         <div>
-          <h1>{{ playlist.name }}</h1>
+          <h1 [title]="playlist.name">{{ playlist.name }}</h1>
           <p class="count muted sub">
             @if (!playlist.itemsKnown) {
               read-only
@@ -52,6 +55,22 @@ const SHIELD_MS = 600;
           </p>
         </div>
         <button type="button" class="btn ghost icon" aria-label="Refresh source playlist" title="Refresh source playlist" [disabled]="store.refreshing()" (click)="store.refresh()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
+        @if (screen.narrow() && hasMatches()) {
+          <div class="switch" role="group" aria-label="Show">
+            <button #toPlaylist type="button" [class.on]="shown() === 'playlist'" [attr.aria-pressed]="shown() === 'playlist'" (click)="view.set('playlist')">Playlist</button>
+            <button #toMatches type="button" [class.on]="shown() === 'matches'" [attr.aria-pressed]="shown() === 'matches'" (click)="view.set('matches')">
+              @if (picksFirst()) {
+                First track
+              } @else {
+                Matches
+                @let count = store.matchCount();
+                @if (count !== null) {
+                  <span class="number">{{ count }}</span>
+                }
+              }
+            </button>
+          </div>
+        }
       </div>
       @if (store.correctionError(); as failure) {
         <p class="alert correction" role="alert">
@@ -61,8 +80,16 @@ const SHIELD_MS = 600;
           }
         </p>
       }
-      <div class="columns">
-        <section class="left" aria-label="Source playlist"><app-source-playlist /></section>
+      @if (screen.narrow() && shown() === 'matches') {
+        <app-playlist-alerts class="card" />
+      }
+      <div class="columns" [class.matches]="shown() === 'matches'">
+        <section class="left" aria-label="Source playlist">
+          @if (screen.narrow() && store.needsPlace()) {
+            <p class="place sub" role="status">Select the track that “{{ store.candidate()?.title }}” goes next to.</p>
+          }
+          <app-source-playlist />
+        </section>
         @if (picksFirst()) {
         <section class="right first" aria-label="First track" [class.busy]="store.changing()">
           <h2>Pick a first track</h2>
@@ -81,11 +108,11 @@ const SHIELD_MS = 600;
               (click)="store.setMode('search')">Search</button>
           </nav>
           @if (store.mode() === 'suggestions') {
-            <app-suggestions />
+            <app-suggestions (picked)="picked()" />
           } @else if (store.mode() === 'playlists') {
-            <app-playlists-mode />
+            <app-playlists-mode (picked)="picked()" />
           } @else {
-            <app-library-search (picked)="store.setCandidate($event)" (played)="store.setCandidate($event)" />
+            <app-library-search (picked)="store.setCandidate($event); picked()" (played)="store.setCandidate($event)" />
           }
         </section>
         }
@@ -119,11 +146,28 @@ const SHIELD_MS = 600;
     .modes button { min-height: var(--touch); padding: 0 var(--space-3); font: inherit; font-weight: 600; color: var(--text-muted); background: none; border: 0; border-radius: var(--radius-control); cursor: pointer; }
     .modes button:hover { color: var(--text); }
     .modes .on { color: var(--text); background: var(--surface-raised); }
+    .switch { flex: 0 1 340px; margin-left: auto; display: flex; gap: var(--space-1); padding: var(--space-1); background: var(--surface-side); border-radius: var(--radius-row); }
+    .switch button { flex: 1; min-height: var(--touch); padding: 0 var(--space-2); font: inherit; font-weight: 700; color: var(--text-muted); background: none; border: 0; border-radius: var(--radius-control); cursor: pointer; }
+    .switch .on { color: var(--text); background: var(--accent-bg); }
+    .switch .number { margin-left: 2px; font-size: var(--text-sm); font-weight: 600; }
+    .place { padding: 0 var(--space-1) var(--space-2); }
+    app-playlist-alerts { flex: none; }
+    app-playlist-alerts:has(p) { margin-bottom: var(--space-2); }
     @media (max-width: 999.98px) {
-      :host { height: auto; }
-      .columns { min-height: 0; grid-template-columns: minmax(0, 1fr); }
-      .right { overflow-y: visible; }
-      .right > app-suggestions, .right > app-playlists-mode, .right > app-library-search { flex: none; }
+      .top { min-height: var(--touch); padding-left: var(--menu-room); margin-bottom: var(--space-2); gap: var(--space-2); }
+      .top > div:first-child { flex: 1; min-width: 0; }
+      h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+      :host > .alert:first-child, :host > .muted:first-child { padding: 10px 0 0 var(--menu-room); }
+      .columns { min-height: 160px; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+      /* One column at a time, both in the same place. By its visibility, so the other one keeps its scroll position. */
+      .left, .right { grid-area: 1 / 1; }
+      .columns:not(.matches) > .right, .matches > .left { visibility: hidden; }
+      .right { overscroll-behavior: contain; }
+    }
+    /* On a phone the switch has a line of its own, and the matches scroll with what is above them. */
+    @media (max-width: 559.98px) {
+      .top { flex-wrap: wrap; }
+      .switch { flex: 1 0 100%; margin-left: calc(-1 * var(--menu-room)); }
     }
   `,
 })
@@ -141,10 +185,20 @@ export class SetPageComponent implements OnInit {
   /** `?select=`, from the route too. */
   readonly select = input<string>();
 
+  protected readonly screen = inject(Screen);
+  private readonly toPlaylist = viewChild<ElementRef<HTMLButtonElement>>('toPlaylist');
+  private readonly toMatches = viewChild<ElementRef<HTMLButtonElement>>('toMatches');
+
   protected readonly picksFirst = computed(() => this.store.empty() && this.store.playlist()?.editable === true);
+  /** There is a right column: a track to match, or a first one to pick. */
+  protected readonly hasMatches = computed(() => this.picksFirst() || (this.store.playlist()?.itemsKnown === true && !this.store.empty()));
+  /** The column a narrow screen shows. A wide one shows both, and this waits for a narrow one. */
+  protected readonly view = signal<'playlist' | 'matches'>('playlist');
+  protected readonly shown = computed(() => (this.hasMatches() ? this.view() : 'playlist'));
   private readonly justPicked = signal(false);
+  private shieldTimer: ReturnType<typeof setTimeout> | undefined;
   /**
-   * The first track is on its way, or only just in: then its matches stand where the found tracks stood, and the second
+   * On a narrow screen a pick puts the playlist under her finger, where the second tap of a double-tap would remove or insert something. And the first track is on its way, or only just in: then its matches stand where the found tracks stood, and the second
    * click of a double-click would land on one of them, on its play button or on a tab. So a shield is over the columns. It
    * leaves the focus where it is. The keyboard needs no shield: the focus is on the new row by then.
    */
@@ -165,6 +219,7 @@ export class SetPageComponent implements OnInit {
         if (started && select !== undefined) {
           this.asked = select;
           void this.store.selectReference(select);
+          this.view.set('playlist'); // where the track is
           this.dropSelect();
         }
       });
@@ -176,10 +231,20 @@ export class SetPageComponent implements OnInit {
         this.picking = false;
         afterNextRender(() => {
           if (document.activeElement === document.body) {
-            this.source()?.focusFirst();
+            this.focusShown();
           }
         }, { injector: this.injector });
       }
+    });
+    // On a narrow screen the insert slots are in view when she comes to the playlist, and when she selects another track there.
+    let wasHere = false;
+    effect(() => {
+      const isHere = this.screen.narrow() && this.shown() === 'playlist';
+      const cameBack = isHere && !wasHere;
+      if (isHere && this.store.candidate() !== null && this.store.selected() !== null) {
+        afterNextRender(() => this.source()?.showSlots(cameBack), { injector: this.injector });
+      }
+      wasHere = isHere;
     });
   }
 
@@ -190,9 +255,32 @@ export class SetPageComponent implements OnInit {
     void this.palette.load();
   }
 
-  protected pickFirst(track: Candidate): void {
+  /** She picked a candidate. On a narrow screen she goes on in the playlist, where the insert slots are; one she may not change has none. */
+  protected picked(): void {
+    if (this.screen.narrow() && this.store.playlist()?.editable === true) {
+      this.shield();
+      this.view.set('playlist');
+      afterNextRender(() => this.focusShown(), { injector: this.injector });
+    }
+  }
+
+  /** The focus was on something that is gone or hidden now: it goes on to the selected track in the playlist, or to the switch of a narrow screen. */
+  private focusShown(): void {
+    if (this.screen.narrow() && this.shown() === 'matches') {
+      this.toMatches()?.nativeElement.focus();
+    } else if (this.source()?.focusSelected() !== true) {
+      this.toPlaylist()?.nativeElement.focus();
+    }
+  }
+
+  private shield(): void {
+    clearTimeout(this.shieldTimer);
     this.justPicked.set(true);
-    setTimeout(() => this.justPicked.set(false), SHIELD_MS);
+    this.shieldTimer = setTimeout(() => this.justPicked.set(false), SHIELD_MS);
+  }
+
+  protected pickFirst(track: Candidate): void {
+    this.shield();
     this.picking = true;
     void this.store.insertFirst(track);
   }

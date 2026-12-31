@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, output } from '@angular/core';
 import { LabelPalette } from '../labels/label-palette';
 import { SuggestionSort } from '../api/types';
 import { IndexStore } from '../index/index.store';
@@ -68,7 +68,7 @@ import { SetStore } from './set.store';
             @let isCandidate = suggestion.reference === store.candidate()?.reference;
             <li class="track-row" [class.candidate]="isCandidate">
               <app-match-row [track]="suggestion" [candidate]="isCandidate" [keyNote]="relation(selected.key, suggestion.key)" [bpmNote]="difference(selected.bpm, suggestion.bpm)"
-                (picked)="store.setCandidate(suggestion)" (played)="store.setCandidate(suggestion)" />
+                (picked)="store.setCandidate(suggestion); picked.emit()" (played)="store.setCandidate(suggestion)" />
             </li>
           }
         </ul>
@@ -89,8 +89,9 @@ import { SetStore } from './set.store';
     .meta select { flex: none; min-height: var(--touch); padding: 0 var(--space-1); font-size: var(--text-md); font-weight: 600; background: var(--surface); border-color: transparent; }
     /* Takes the height that is left; when that is less than some three rows, the column scrolls (SetPageComponent). */
     .track-list { flex: 1 1 0; min-height: 180px; overflow-y: auto; }
-    /* Stacked, the page scrolls, not the list. */
-    @media (max-width: 999.98px) { .track-list { flex: none; min-height: 0; } }
+    /* On a phone the column scrolls as a whole (SetPageComponent). */
+    @media (max-width: 559.98px), (max-width: 999.98px) and (max-height: 599.98px) { .track-list { flex: none; min-height: 0; } }
+    @media (pointer: coarse) { .filter { min-height: var(--touch); } .filters { max-height: 104px; } .meta select { font-size: 16px; } }
   `,
 })
 export class SuggestionsComponent {
@@ -102,6 +103,8 @@ export class SuggestionsComponent {
     { value: 'release', label: 'Newest release' },
     { value: 'bpm', label: 'Closest BPM' },
   ];
+  /** She clicked a match, which is the candidate now. */
+  readonly picked = output();
   protected readonly summary = matchSummary;
   protected readonly relation = keyRelation;
   protected readonly difference = bpmDifference;

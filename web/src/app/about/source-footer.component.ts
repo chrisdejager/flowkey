@@ -23,6 +23,7 @@ import { sourceLink } from './source-link';
     :host { display: block; }
     footer { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-5); }
     a { text-decoration: none; }
+    @media (pointer: coarse) { footer { column-gap: var(--space-4); } a { display: inline-flex; align-items: center; min-height: var(--touch); } }
     a:hover, a:focus-visible { color: var(--text); text-decoration: underline; }
   `,
 })

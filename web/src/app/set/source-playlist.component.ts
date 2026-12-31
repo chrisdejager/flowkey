@@ -1,14 +1,15 @@
-import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
+import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDragMove, CdkDropList } from '@angular/cdk/drag-drop';
 import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, viewChild, viewChildren } from '@angular/core';
-import { limitedText } from '../api/source-busy';
 import { PlaylistItem } from '../api/types';
 import { PlayButtonComponent } from '../player/play-button.component';
+import { Screen } from '../screen';
 import { BpmComponent } from '../bpm/bpm.component';
 import { KeyComponent } from '../key/key.component';
 import { LabelChipsComponent } from './label-chips.component';
-import { Move } from './moving';
+import { Move, edgeScroll } from './moving';
+import { PlaylistAlertsComponent } from './playlist-alerts.component';
 import { RowKey, otherEntryText, playlistRows } from './playlist-rows';
-import { ChangeFailure, SetStore } from './set.store';
+import { SetStore } from './set.store';
 import { TrackOptionsComponent } from './track-options.component';
 
 /** How long insert slots that just came or moved take no click: a second click of the gesture that brought them would insert. */
@@ -20,38 +21,19 @@ const SCROLL_STEP_PX = 10;
  * The left column: the source playlist, one row per item (its name, length and Refresh are above the columns: the page), numbered as in Spotify; a click selects the track, and an editable playlist has a remove
  * button per row. Its other entries (a local file, an episode, a track Spotify removed) sit between them at their own positions as greyed rows without buttons. At the end of a row its more-options menu (⋯), shown while the row is hovered. Hovering a row highlights all of it, play and remove buttons included. While there is a candidate and the playlist is editable, two dashed insert
  * slots sit directly above and below the selected track; new ones take no click for a moment (`slotsReady`). The rows scroll by themselves.
- * In an editable playlist every row starts with a handle: she drags it (Angular CDK, which scrolls the list at its edges), or shows
+ * In an editable playlist every row starts with a handle: she drags it (Angular CDK; at its edges the list scrolls), or shows
  * the track at another place with the arrow keys on it; Enter moves it there, Escape or leaving the handle puts it back.
  * An empty playlist says so in place of the rows, as does one whose tracks Spotify keeps closed.
  */
 @Component({
   selector: 'app-source-playlist',
-  imports: [BpmComponent, CdkDrag, CdkDragHandle, CdkDropList, KeyComponent, LabelChipsComponent, PlayButtonComponent, TrackOptionsComponent],
+  imports: [BpmComponent, CdkDrag, CdkDragHandle, CdkDropList, KeyComponent, LabelChipsComponent, PlayButtonComponent, PlaylistAlertsComponent, TrackOptionsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (store.playlist(); as playlist) {
       <section class="card">
       <h2 class="visually-hidden">Source playlist</h2>
-      @if (store.refreshError(); as failure) {
-        <p class="alert" role="alert">
-          @if (failure.retryAt; as retryAt) {
-            {{ limited(retryAt) }}
-          } @else {
-            Could not refresh the playlist.
-          }
-          @if (failure.requestId; as requestId) {
-            Request id: {{ requestId }}
-          }
-        </p>
-      }
-      @if (store.changeError(); as failure) {
-        <p class="alert" role="alert">
-          {{ message(failure) }}
-          @if (failure.requestId; as requestId) {
-            Request id: {{ requestId }}
-          }
-        </p>
-      }
+      <app-playlist-alerts />
       @if (store.empty()) {
         <div class="nothing">
           <p class="nothing-title">This playlist is empty</p>
@@ -63,7 +45,7 @@ const SCROLL_STEP_PX = 10;
         <p class="nothing muted">Spotify does not show Flowkey the tracks of this playlist.</p>
       } @else {
       <p id="move-hint" class="visually-hidden">Drag, or press arrow up or down and then Enter.</p>
-      <ol class="track-list scroll" role="list" cdkDropList cdkDropListLockAxis="y" [cdkDropListAutoScrollStep]="scrollStep" (cdkDropListDropped)="dropped($event)">
+      <ol #list class="track-list scroll" role="list" cdkDropList cdkDropListLockAxis="y" cdkDropListAutoScrollDisabled (cdkDropListDropped)="dropped($event)">
         @for (row of rows(); track row.key) {
           @if (row.kind === 'other') {
             @let other = text(row.entry);
@@ -81,7 +63,7 @@ const SCROLL_STEP_PX = 10;
           @let selected = item.position === store.selected();
           @let slots = playlist.editable && selected ? store.candidate() : null;
           <!-- The insert slots belong to the selected track, so they are in its row: they go along when it is dragged, and a place counts tracks only. -->
-          <li class="entry" cdkDrag cdkDragPreviewContainer="parent" [cdkDragDisabled]="!playlist.editable || store.changing()" (cdkDragStarted)="store.startDrag()">
+          <li class="entry" cdkDrag cdkDragPreviewContainer="parent" [cdkDragDisabled]="!playlist.editable || store.changing()" (cdkDragStarted)="store.startDrag()" (cdkDragMoved)="dragged($event)" (cdkDragReleased)="draggedTo.set(null)">
             @if (slots) {
               <div class="slot-row">
                 <button type="button" class="slot" [disabled]="store.changing()" [attr.aria-disabled]="slotsReady() ? null : true" [title]="slots.title" [attr.aria-label]="'Insert ' + slots.title + ' above ' + item.title"
@@ -127,7 +109,6 @@ const SCROLL_STEP_PX = 10;
     .card { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
     .card > * { flex: none; }
     .card > .track-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-    .alert { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); }
     .nothing { padding: 28px 20px; max-width: 46ch; }
     .nothing-title { margin-bottom: var(--space-2); font-size: 18px; font-weight: 800; line-height: 1.2; }
     .lead { flex: none; width: var(--touch); }
@@ -179,6 +160,21 @@ const SCROLL_STEP_PX = 10;
       .track { --chips-width: 100%; flex-direction: column; align-items: stretch; gap: 3px; }
       .name { flex: none; }
     }
+    /* For a finger every button is as wide as it is high. In a narrow column key, BPM and labels go under the title for that. */
+    @media (pointer: coarse) { .handle { width: var(--touch); } }
+    @container (max-width: 480px) {
+      @media (pointer: coarse) {
+        .remove, .tail { --icon-width: var(--touch); }
+        .handle { width: var(--touch); }
+        .row { grid-template-columns: auto auto auto minmax(0, 1fr); gap: 2px 4px; padding: 3px 2px; }
+        .track { display: contents; }
+        .name { grid-area: 1 / 1 / auto / -1; }
+        .number { grid-area: 2 / 1; padding-right: 0; }
+        app-key { grid-area: 2 / 2; min-width: 0; }
+        .bpm { grid-area: 2 / 3; }
+        app-label-chips { grid-area: 2 / 4; }
+      }
+    }
   `,
 })
 export class SourcePlaylistComponent {
@@ -194,13 +190,12 @@ export class SourcePlaylistComponent {
       key: row.kind === 'item' ? keys[playlist?.items.indexOf(row.item) ?? 0] : row.sourcePosition,
     }));
   });
-  protected readonly scrollStep = SCROLL_STEP_PX;
   protected readonly text = otherEntryText;
-  protected readonly limited = limitedText;
 
   /**
    * Selecting a track or picking a candidate puts slots between the rows, right under the pointer: the second click of a
-   * double-click lands on one. So new and moved slots wait SLOT_PAUSE_MS, without looking different.
+   * double-click lands on one. So new and moved slots wait SLOT_PAUSE_MS, without looking different; so do those a narrow
+   * screen brings into view, which can be there since she played the track.
    */
   protected readonly slotsReady = signal(false);
 
@@ -208,34 +203,86 @@ export class SourcePlaylistComponent {
   protected readonly said = signal('');
 
   private readonly handles = viewChildren<ElementRef<HTMLButtonElement>>('handle');
-  private readonly firstRow = viewChild<ElementRef<HTMLButtonElement>>('rowButton');
+  private readonly rowButtons = viewChildren<ElementRef<HTMLButtonElement>>('rowButton');
+  /** On a narrow screen: how often she came here from the matches (`showSlots`). */
+  private readonly arrivals = signal(0);
+  private readonly screen = inject(Screen);
+  private readonly list = viewChild<ElementRef<HTMLElement>>('list');
+  /** How high on the screen she holds the track she drags; null when she drags none. */
+  protected readonly draggedTo = signal<number | null>(null);
 
   constructor() {
     effect((onCleanup) => {
       this.store.playlist();
       this.store.selected();
       this.store.candidate();
+      this.arrivals();
       this.slotsReady.set(false);
       const timer = setTimeout(() => this.slotsReady.set(true), SLOT_PAUSE_MS);
       onCleanup(() => clearTimeout(timer));
     });
   }
 
-  focusFirst(): void {
-    this.firstRow()?.nativeElement.focus();
+  /** The focus goes to the selected track, which has the insert slots around it. False when there is none. */
+  focusSelected(): boolean {
+    const row = this.selectedRow();
+    row?.focus({ preventScroll: true });
+    return row !== undefined;
+  }
+
+  /**
+   * On a narrow screen, where the matches took the place of the playlist: the selected track with the insert slots in the middle
+   * when she comes back here, and in view when she selects another track.
+   */
+  showSlots(cameBack: boolean): void {
+    if (cameBack) {
+      this.arrivals.update((count) => count + 1);
+    }
+    this.selectedRow()?.closest('li')?.scrollIntoView({ block: cameBack ? 'center' : 'nearest' });
   }
 
   /** `detail` counts the clicks of one gesture (0 from the keyboard): it still tells a double-click slower than the pause. */
-  protected insert(where: 'above' | 'below', click: MouseEvent): void {
-    if (this.slotsReady() && click.detail <= 1) {
-      void this.store.insert(where);
+  protected async insert(where: 'above' | 'below', click: MouseEvent): Promise<void> {
+    if (!this.slotsReady() || click.detail > 1) {
+      return;
     }
+    await this.store.insert(where);
+    if (this.screen.narrow() && !this.destroyRef.destroyed) {
+      afterNextRender(() => {
+        this.selectedRow()?.scrollIntoView({ block: 'nearest' });
+        if (document.activeElement === document.body) {
+          this.focusSelected(); // the slot she pressed is gone
+        }
+      }, { injector: this.injector });
+    }
+  }
+
+  private selectedRow(): HTMLButtonElement | undefined {
+    return this.rowButtons()[this.store.selected() ?? -1]?.nativeElement;
   }
 
   /** The mouse or a finger goes to another handle than the one of the track she previews: that one is back first. */
   protected grab(item: PlaylistItem): void {
     if (this.store.moving()?.to !== item.position) {
       this.store.cancelMove();
+    }
+  }
+
+  /** At an edge the list scrolls until she leaves the edge or lets go. The CDK can do it too, but only within 5% of the list's height: too little in a low one. */
+  protected dragged({ pointerPosition }: CdkDragMove): void {
+    const scrolling = this.draggedTo() !== null;
+    this.draggedTo.set(pointerPosition.y);
+    if (!scrolling) {
+      this.scrollAtEdge();
+    }
+  }
+
+  private scrollAtEdge(): void {
+    const y = this.draggedTo();
+    const list = this.list()?.nativeElement;
+    if (y !== null && list !== undefined && !this.destroyRef.destroyed) {
+      list.scrollTop += edgeScroll(y, list.getBoundingClientRect()) * SCROLL_STEP_PX;
+      requestAnimationFrame(() => this.scrollAtEdge());
     }
   }
 
@@ -332,24 +379,5 @@ export class SourcePlaylistComponent {
         handle.scrollIntoView({ block: 'nearest' });
       }
     }, { injector: this.injector });
-  }
-
-  /** Spotify limiting Flowkey until a named moment says so; otherwise the text of the code. */
-  protected message(failure: ChangeFailure): string {
-    if (failure.retryAt !== null) {
-      return limitedText(failure.retryAt);
-    }
-    switch (failure.code) {
-      case 'change_refused':
-        return 'Spotify refused the change. The playlist now shows what Spotify has.';
-      case 'playlist_changed':
-        return 'The playlist changed in Spotify. It now shows what Spotify has; try again.';
-      case 'playlist_holds_other_entries':
-        return 'This playlist holds a local file, an episode or a track Spotify removed, so Flowkey does not change it. Change it in Spotify.';
-      case 'source_unavailable':
-        return 'Spotify is busy. Try again in a moment.';
-      default:
-        return 'Could not change the playlist.';
-    }
   }
 }

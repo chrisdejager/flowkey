@@ -1,5 +1,5 @@
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, output, signal, untracked } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { IndexStore } from '../index/index.store';
 import { PlaylistPages, ReadMark } from '../playlists/playlist-pages';
@@ -84,7 +84,7 @@ const RECENT_SHOWN = 4;
     </nav>
     <ng-template #row let-playlist let-marked="marked">
       <li>
-        <a [routerLink]="['/set', playlist.id]" [title]="playlist.name" routerLinkActive #link="routerLinkActive"
+        <a [routerLink]="['/set', playlist.id]" [title]="playlist.name" routerLinkActive #link="routerLinkActive" (click)="opened.emit()"
           [class.on]="marked && link.isActive" [attr.aria-current]="marked && link.isActive ? 'page' : null">
           <span class="name">{{ playlist.name }}</span>
           @if (!playlist.editable) {
@@ -111,12 +111,12 @@ const RECENT_SHOWN = 4;
     .count, .read-only { flex: none; font-weight: 400; }
     .more { display: flex; align-items: center; gap: var(--space-2); }
     .more .btn { padding: 0 10px; }
-    @media (max-width: 999.98px) {
-      .lists { max-height: 30dvh; }
-    }
   `,
 })
 export class PlaylistNavComponent {
+  /** She opened a playlist, also the one that is open already. */
+  readonly opened = output();
+
   protected readonly pages = inject(PlaylistPages);
   private readonly recentPlaylists = inject(RecentPlaylists);
   /** More are remembered: one that is gone makes room for the next. */
@@ -161,6 +161,7 @@ export class PlaylistNavComponent {
     const first = this.pages.query() === this.trimmed() && this.trimmed() !== '' ? this.pages.items()[0] : undefined;
     if (first) {
       void this.router.navigate(['/set', first.id]);
+      this.opened.emit();
     }
   }
 }

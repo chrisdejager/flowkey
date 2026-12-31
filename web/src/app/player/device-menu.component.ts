@@ -57,7 +57,7 @@ import { PlayerStore } from './player.store';
     :host { position: relative; display: inline-flex; }
     .btn:disabled { opacity: 0.5; cursor: default; }
     .menu {
-      position: absolute; right: 0; bottom: calc(100% + var(--space-2)); z-index: 20; width: 280px; display: flex; flex-direction: column; padding: var(--space-1);
+      position: absolute; right: 0; bottom: calc(100% + var(--space-2)); z-index: 20; width: 280px; max-height: calc(100dvh - 88px); overflow-y: auto; display: flex; flex-direction: column; padding: var(--space-1);
       background: var(--surface-raised); border: 1px solid var(--border-control); border-radius: var(--radius-card); box-shadow: var(--shadow);
     }
     .list { display: flex; flex-direction: column; }

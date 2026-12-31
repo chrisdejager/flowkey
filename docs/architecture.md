@@ -652,12 +652,15 @@ is public: Spotify ignores `public: false` (`docs/plans/ui-refresh/spike.md`), s
 **The web app's shell** (`App`). Every screen after login is one frame as high as the window: the test-data banner, the
 sidebar beside the screen, the player bar. The page itself does not scroll: the sidebar's list does, the set screen's two
 columns each do, and any other screen scrolls in `main`. So a track far down a long playlist, its matches and her other
-playlists are in view together. Under 1000px it all stacks, sidebar first, and the page scrolls. The login screen is
+playlists are in view together. The login screen is
 `bare` (`app.routes.ts`): only itself and the links of `SourceFooterComponent`.
 
 ```mermaid
 flowchart TB
     App --> Sidebar[SidebarComponent<br/>Labels, Log out, source links]
+    App --> State[SidebarState<br/>whole, collapsed, over the page]
+    Sidebar --> State
+    State --> Screen[Screen<br/>narrow or wide]
     Sidebar --> New[NewPlaylistComponent<br/>the dialog]
     Sidebar --> Nav[PlaylistNavComponent<br/>search, Recent, all playlists]
     Sidebar --> Status[LibraryStatusComponent<br/>key/BPM count, read progress, Refresh]
@@ -666,7 +669,8 @@ flowchart TB
     Status --> Index[IndexStore]
     App --> Home[HomePageComponent, /]
     Home --> Recent
-    App --> SetPage[SetPageComponent, /set/:playlistId]
+    App --> SetPage[SetPageComponent, /set/:playlistId<br/>which column a narrow screen shows]
+    SetPage --> Screen
     SetPage --> Store[SetStore]
     SetPage --> Search[LibrarySearchComponent<br/>mode Search, and Pick a first track]
     Search --> SearchStore[LibrarySearchStore]
@@ -683,8 +687,28 @@ open playlist is under "Recent" too, where they are right.
 
 `NewPlaylistComponent` makes the id once each time its dialog opens. Its dialog is the browser's own (`<dialog>`,
 `showModal`): that keeps the focus inside, closes on Escape and gives the focus back. She can close it while the playlist is
-being made; then the playlist comes in her lists but does not open, and when it fails the sidebar says so under the button, and the dialog when it is open again. The page behind it takes no click until at least 600 ms after "Create", so a double-click
+being made; then the playlist comes in her lists but does not open, and when it fails the sidebar says so under the button (`MissedPlaylistComponent`; above the player bar while the sidebar does not show all of it), and the dialog when it is open again. The page behind it takes no click until at least 600 ms after "Create", so a double-click
 ends on the dialog. After a create the sidebar reads its list again (`PlaylistNavComponent.playlistCreated`).
+
+**Collapsed, and narrow screens.** `Screen` says whether the window is under 1000px, by the same media query as the styles. The
+styles do the layout; the code only what they cannot: the focus, what is inert, and what to scroll to. `SidebarState` holds how the sidebar shows:
+
+- *Wide*: beside the page, whole or collapsed to its icons, which `localStorage` keeps (`flowkey.sidebar-collapsed`); a browser that stores nothing
+  has it until she leaves. Collapsed hides the rest with CSS, so her search in it stays.
+- *Narrow*: closed, or open over the page. `App` has the menu button that opens it, on top of `main`. While it is open the banner, `main` and the player bar are
+  `inert`; the focus goes into the sidebar and back to that button. It closes when she opens a playlist or Labels, logs out, presses Escape (unless that was
+  for something in it: `defaultPrevented`, or its dialog) or clicks beside it, and when the screen gets wide. Closed it is `visibility: hidden`, not `display: none`: a dialog that is
+  open in it stays in sight when a tablet is turned.
+
+On a narrow screen `SetPageComponent.view` says which column shows. Both are always there, in the same place, and the one that does not show is
+`visibility: hidden`: it keeps its scroll position, its search and its opened playlist, also across a change of width.
+
+- *A pick* (`picked` of `SuggestionsComponent`, `PlaylistsModeComponent` and `LibrarySearchComponent`; not `played`) goes to the playlist, when she may change it. The insert slots scroll to
+  the middle and the focus goes to the selected track. Found in Search without a selected track, a line above the playlist asks for one (`SetStore.needsPlace`).
+- *The second tap of a double-tap* would land on what took the place of the first: a slot, "×", play. So the shield of the first track (below) is over the columns for 600 ms after a pick,
+  and slots that come into view wait their 400 ms again, also when they were there since she played the track. The sidebar takes no click for its first 350 ms, and what is
+  behind it none for half a second after it closed.
+- *What went wrong with the playlist* (`PlaylistAlertsComponent`) shows above the matches too, while those have the screen.
 
 **An empty playlist** (`SetStore.empty`: no items and no other entries, and its items are known). One she may change shows
 "Pick a first track" in place of the matches: `LibrarySearchComponent` again, but `SetPageComponent` sends a pick to
@@ -724,6 +748,7 @@ the page hands to the store are the shown ones; the store turns them into the AP
 - *Rows* are tracked by a key that goes along with the item (`rowKeys` in `playlist-rows.ts`), not by position or reference (a track can be in the playlist
   twice): the moved row keeps its element, and its handle the focus.
 - *The insert slots* are inside the row of the selected track, so they go along with it and a drop position counts tracks only.
+- *At an edge of the list* she scrolls it while she drags (`edgeScroll` in `moving.ts`): within 40px inside it. The CDK's own does that within 5% of the list's height, some 12px on a phone on its side.
 
 **The look** (`docs/design.md`): tokens in `web/src/styles.css`; a key shows through `KeyComponent` everywhere, on the colour
 `keyColour` computes from its Camelot code (`web/src/app/key/`), nothing comes from the server for it. The font is a file of

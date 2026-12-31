@@ -9,8 +9,9 @@ Domain terms as used in code and conversation. Keep in sync with the code.
 | Source reference | The id of a recording in one source (a Spotify track id). |
 | Playlist | An ordered list of source references in one source. |
 | Source playlist | The playlist the DJ has open and builds in. |
-| Sidebar | Beside every screen after login: her playlists that are read (the index holds a playlist only once it is read with its items), in her library's order (as Spotify lists them, from the latest read), the first 20 and "More" for the next, searched on the name by the server; Labels; her library (how many tracks have a key and BPM, Refresh); Log out. While a library read runs its list fills as the read goes on. |
+| Sidebar | Beside every screen after login: New playlist; her playlists that are read (the index holds a playlist only once it is read with its items), in her library's order (as Spotify lists them, from the latest read), the first 20 and "More" for the next, searched on the name by the server; Labels; her library (how many tracks have a key and BPM, Refresh); Log out. It is *whole* or *collapsed* to its icons, which this browser remembers; on a *narrow screen* it is closed, or open over the page (`SidebarState`). While a library read runs its list fills as the read goes on. |
 | Recent | The playlists she opened last in this browser (`RecentPlaylists` remembers ten), the last four on top in the *sidebar*; `/` goes on to the first. |
+| Narrow screen | A window under 1000px wide, as a phone or a tablet upright (`Screen`): the *sidebar* slides in over the page, and the set screen shows the source playlist or the matches, with a switch. A wide one shows both. |
 | Selected track | The track in the source playlist the active mode is about. |
 | Candidate | The one track in Suggestions, an opened playlist or Search the DJ is considering. |
 | Insert slot | A dashed row above or below the selected track that inserts the candidate there. |

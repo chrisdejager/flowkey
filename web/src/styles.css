@@ -37,6 +37,7 @@
   --label-3: #c58bff;
   --label-4: #7fdca4;
   --shadow: 0 8px 24px rgb(0 0 0 / 45%);
+  --dim: rgb(0 0 0 / 65%);
 
   --radius-control: 10px;
   --radius-row: 12px;
@@ -51,6 +52,13 @@
   --gutter: 20px;
   --touch: 40px;
   --touch-large: 44px;
+  /* What the first line of a screen keeps free for the menu button (App), which only a narrow one has. */
+  --menu-room: 0px;
+  /* The page is drawn to the edges of the screen (viewport-fit=cover): what lies along an edge keeps clear of a notch or the home bar. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
 
   --font: Figtree, system-ui, sans-serif;
   --text-sm: 13px;
@@ -70,6 +78,11 @@ h2 { font-size: 18px; }
 a { color: var(--accent); }
 code { background: var(--surface-raised); padding: 1px 6px; border-radius: 4px; }
 @media (max-width: 1200px) { :root { --gutter: 16px; } }
+@media (max-width: 999.98px) { :root { --menu-room: 48px; } h1 { font-size: var(--text-lg); } }
+@media (max-width: 559.98px) { :root { --gutter: 10px; } }
+
+/* A finger taps, and taps again: no zoom of the page. */
+button, a, label { touch-action: manipulation; }
 
 .muted { color: var(--text-muted); }
 .sub { font-size: var(--text-sm); }
@@ -101,6 +114,11 @@ input[type='text'], select {
   border: 1px solid var(--border-control); background: var(--surface-raised); color: var(--text);
 }
 input::placeholder { color: var(--text-muted); opacity: 1; }
+/* For a finger: a slider as high as a button, and text in a field of at least 16px, or iOS zooms the page in on it. */
+@media (pointer: coarse) {
+  input[type='range'] { min-height: var(--touch); }
+  input[type='text'], select { font-size: 16px; }
+}
 
 /* Label chip: .chip plus one of .chip-0 to .chip-4 (see labelChipClass); .chip-none for a label she has no colour for. */
 .chip { --label: var(--text-muted); display: inline-flex; font-size: var(--text-sm); font-weight: 600; line-height: 1.4; padding: 2px 9px; border-radius: var(--radius-pill); background: color-mix(in oklab, var(--label) 28%, var(--surface)); color: color-mix(in oklab, var(--label) 45%, white); }

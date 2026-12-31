@@ -151,7 +151,20 @@ export class SetStore {
   readonly labelFilter = this.labelFilterState.asReadonly();
   readonly sort = this.sortState.asReadonly();
   private readonly sourceTracks = computed(() => new Set(this.playlistState()?.items.map(trackOf)));
+  /** She picked a candidate (in mode Search) and could insert it, but the insert slots only show at a selected track. */
+  readonly needsPlace = computed(() => this.candidateState() !== null && this.selectedState() === null && this.playlistState()?.editable === true);
   readonly mode = this.modeState.asReadonly();
+  /** How many matches the active mode has for the selected track; null while loading, before a selection and in mode Search, which has none. */
+  readonly matchCount = computed(() => {
+    switch (this.modeState()) {
+      case 'suggestions':
+        return this.suggestionsState()?.suggestions.length ?? null;
+      case 'playlists':
+        return this.playlistsState()?.length ?? null;
+      default:
+        return null;
+    }
+  });
   /** The other playlists that hold the selected track, alphabetically; null while loading or before a selection. */
   readonly playlistsOfTrack = this.playlistsState.asReadonly();
   readonly playlistsError = this.playlistsFailure.asReadonly();

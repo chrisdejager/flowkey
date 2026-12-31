@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, output } from '@angular/core';
 import { PlayButtonComponent } from '../player/play-button.component';
 import { BpmComponent } from '../bpm/bpm.component';
 import { KeyComponent } from '../key/key.component';
@@ -88,7 +88,7 @@ import { TrackOptionsComponent } from './track-options.component';
                                   <app-label-chips [labels]="item.labels" />
                                 </span>
                               } @else {
-                                <button type="button" class="choose" [attr.aria-pressed]="isCandidate" (click)="store.setCandidate(item)">
+                                <button type="button" class="choose" [attr.aria-pressed]="isCandidate" (click)="store.setCandidate(item); picked.emit()">
                                   <span class="name">
                                     <span class="title">{{ item.title }}</span>
                                     <span class="artists muted">
@@ -163,12 +163,26 @@ import { TrackOptionsComponent } from './track-options.component';
       .choose { --chips-width: 100%; flex-direction: column; align-items: stretch; justify-content: center; gap: 3px; }
       .name { flex: none; }
       .more { --icon-width: 28px; }
+      /* For a finger ⋯ is as wide as it is high; number, key, BPM and year go under the title for that, as in the source playlist. */
+      @media (pointer: coarse) {
+        thead { position: absolute; clip-path: inset(50%); }
+        tr { display: grid; grid-template-columns: 48px auto auto auto minmax(0, 1fr) auto; column-gap: 6px; align-items: center; padding: 3px 0; border-radius: var(--radius-row); }
+        td { height: auto; padding: 0; }
+        td.play { grid-area: 1 / 1 / 3; }
+        td.track { grid-area: 1 / 2 / auto / 6; }
+        td.more { --icon-width: var(--touch); grid-area: 1 / 6 / 3; }
+        .choose { min-height: 0; padding: 3px 0; }
+        tr.other .number { grid-column: 2; }
+        td[colspan] { display: none; }
+      }
     }
-    @media (max-width: 999.98px) { .playlists { flex: none; min-height: 0; } }
+    @media (max-width: 559.98px), (max-width: 999.98px) and (max-height: 599.98px) { .playlists { flex: none; min-height: 0; } }
   `,
 })
 export class PlaylistsModeComponent {
   protected readonly store = inject(SetStore);
+  /** She clicked a track of the opened playlist, which is the candidate now. */
+  readonly picked = output();
   protected readonly window = playlistWindow;
   protected readonly rowsOf = playlistRows;
   protected readonly text = otherEntryText;

@@ -33,7 +33,7 @@ describe('NewPlaylistComponent', () => {
   const making = (): string => words(root().querySelector('[role=status]'));
   const alerts = (): string[] => Array.from(root().querySelectorAll('dialog [role=alert]'), words);
   const alert = (): string => alerts().join(' | ');
-  const missed = (): string => words(root().querySelector(':scope > [role=alert] p'));
+  const missed = (): string => words(root().querySelector('app-missed-playlist [role=alert] p'));
 
   async function settle(ms = 0): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, ms));

@@ -75,7 +75,7 @@ const SKIP_MS = 10_000;
             @if (track) {
               <div class="title">{{ track.title }}</div>
               @if (track.inLibrary) {
-                <div class="muted sub">{{ track.artists.join(', ') }} · <app-key [code]="track.key" /> · <app-bpm [bpm]="track.bpm" [factor]="track.bpmFactor" /> BPM</div>
+                <div class="muted sub line"><span class="artists">{{ track.artists.join(', ') }}</span> · <app-key [code]="track.key" /> · <span><app-bpm [bpm]="track.bpm" [factor]="track.bpmFactor" /> BPM</span></div>
               } @else {
                 <div class="muted sub">{{ track.artists.length > 0 ? track.artists.join(', ') + ' · ' : '' }}Not in your library</div>
               }
@@ -105,9 +105,9 @@ const SKIP_MS = 10_000;
     }
   `,
   styles: `
-    /* Above what a screen keeps in place while it scrolls (z-index 1), so the bar's menus are too. Sticky for a narrow screen, where the page scrolls. */
-    :host { display: block; position: sticky; bottom: 0; z-index: 2; }
-    footer { background: var(--surface-side); border-top: 1px solid var(--border); padding: var(--space-3) var(--gutter); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-5); }
+    /* Above what a screen keeps in place while it scrolls (z-index 1), so the bar's menus are too. */
+    :host { display: block; position: relative; z-index: 2; }
+    footer { background: var(--surface-side); border-top: 1px solid var(--border); padding: var(--space-3) max(var(--gutter), var(--safe-right)) max(var(--space-3), var(--safe-bottom)) max(var(--gutter), var(--safe-left)); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-5); }
     footer.frozen > *, footer.idle > :not(.alert, .tools), footer.ended > .now, footer.ended > .prog, footer.ended > .state { filter: grayscale(1); opacity: 0.55; }
     .alert { flex: 1 0 100%; margin: 0; }
     .controls { display: flex; gap: var(--space-2); align-items: center; }
@@ -122,6 +122,28 @@ const SKIP_MS = 10_000;
     .prog input { flex: 1; min-width: 0; accent-color: var(--accent); }
     .time { min-width: 3ch; text-align: center; }
     .tools { display: flex; align-items: center; gap: var(--space-3); margin-left: auto; }
+    /* For a finger the link reaches over the line above it, which takes no tap. */
+    @media (pointer: coarse) { .now .from { display: block; padding: 18px 0 4px; margin: -18px 0 -4px; } }
+    /* A narrow screen: one low line, on a phone two, with each text on one line of its own, cut off with "…". */
+    @media (max-width: 999.98px) {
+      footer { padding-top: var(--space-2); padding-bottom: max(var(--space-2), var(--safe-bottom)); display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.2fr) auto auto; gap: var(--space-1) var(--space-4); }
+      .alert { grid-column: 1 / -1; }
+      .now { min-width: 0; line-height: 1.3; }
+      .title, .now .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .line { display: flex; align-items: center; gap: var(--space-1); }
+      .line > * { flex: none; }
+      .line > .artists { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+      .now .from { display: block; }
+      .tools { gap: var(--space-2); }
+    }
+    @media (max-width: 639.98px) {
+      footer { grid-template-columns: auto minmax(0, 1fr) auto auto; column-gap: var(--space-3); }
+      .now { grid-area: auto / 1 / auto / 3; }
+      .state { grid-column: 3; }
+      .tools { grid-column: 4; }
+      .controls { grid-row: 3; }
+      .prog { grid-area: 3 / 2 / auto / -1; }
+    }
   `,
 })
 export class PlayerBarComponent {

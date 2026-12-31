@@ -1,19 +1,11 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, ElementRef, inject, output, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { FlowkeyApi } from '../api/flowkey-api';
 import { errorCodeOf, requestIdOf } from '../api/request-id';
 import { limitedText, retryAtOf } from '../api/source-busy';
-
-interface CreateFailure {
-  readonly message: string;
-  readonly requestId: string | null;
-}
-
-/** One that came after she closed its dialog: of which playlist, as she can be making another one by then. */
-interface MissedFailure extends CreateFailure {
-  readonly name: string;
-}
+import { CreateFailure, MissedPlaylist, MissedPlaylistComponent } from './missed-playlist.component';
+import { SidebarState } from './sidebar-state';
 
 /** The dialog stays at least this long after "Create": the second click of a double-click (500 ms by default) ends on it, not on the page. */
 const DIALOG_STAYS_MS = 600;
@@ -28,23 +20,16 @@ const NO_NAME = 'A playlist name has 1 to 100 characters.';
  * a second try can make a second one: then the dialog says to look in Spotify first. The browser's own dialog keeps the focus
  * inside, closes on Escape and gives the focus back. She can close it while the playlist is being made: that cannot be
  * stopped, so it comes in her list, but does not open. When it then fails, the sidebar says so under the button, with its name, until she
- * dismisses it or opens the dialog again; a dialog that is open by then says it too, as nothing behind it is announced.
+ * dismisses it or opens the dialog again (`MissedPlaylistComponent`; App says it while the sidebar is collapsed or closed); a dialog that is open by then says it too, as nothing behind it is announced.
  */
 @Component({
   selector: 'app-new-playlist',
+  imports: [MissedPlaylistComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <button #opener type="button" class="btn primary new" aria-haspopup="dialog" (click)="show()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>New playlist</button>
-    @if (missed(); as failure) {
-      <div class="alert missed" role="alert">
-        <p>
-          “{{ failure.name }}”: {{ failure.message }}
-          @if (failure.requestId; as requestId) {
-            Request id: {{ requestId }}
-          }
-        </p>
-        <button type="button" class="btn ghost icon" aria-label="Dismiss" (click)="missed.set(null); opener.focus()">×</button>
-      </div>
+    <button #opener type="button" class="btn primary new" [class.icon]="iconOnly()" aria-haspopup="dialog" [attr.aria-label]="iconOnly() ? 'New playlist' : null" [title]="iconOnly() ? 'New playlist' : ''" (click)="show()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>{{ iconOnly() ? '' : 'New playlist' }}</button>
+    @if (sidebar.whole()) {
+      <app-missed-playlist (dismissed)="opener.focus()" />
     }
     <dialog #dialog aria-labelledby="new-playlist-title" aria-describedby="new-playlist-note">
       <form novalidate (submit)="create($event)">
@@ -82,15 +67,15 @@ const NO_NAME = 'A playlist name has 1 to 100 characters.';
   styles: `
     :host { display: block; }
     .new { width: 100%; min-height: var(--touch-large); justify-content: center; }
-    dialog { width: min(420px, 92vw); padding: 22px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+    .new.icon { width: var(--touch); min-height: var(--touch); }
+    /* An open one stays in sight when the sidebar around it closes (a tablet that is turned). */
+    dialog { visibility: visible; width: min(420px, 92vw); padding: 22px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
     dialog::backdrop { background: rgb(0 0 0 / 65%); }
     form { display: grid; gap: 14px; }
     label { display: grid; gap: var(--space-1); font-weight: 600; }
     input { width: 100%; font-weight: 400; }
     .alert { overflow-wrap: anywhere; }
-    .missed { display: flex; align-items: flex-start; gap: var(--space-1); padding: var(--space-2) 0 0 10px; }
-    .missed p { flex: 1; min-width: 0; padding-top: var(--space-2); }
-    .missed .btn { flex: none; font-size: 18px; }
+    app-missed-playlist { padding-left: 10px; }
     .making:empty { display: none; }
     .actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
     [aria-disabled] { opacity: 0.6; cursor: wait; }
@@ -101,14 +86,19 @@ export class NewPlaylistComponent {
   private readonly router = inject(Router);
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
 
+  /** The button shows its icon only (the collapsed sidebar). */
+  readonly iconOnly = input(false);
   /** Spotify has a new playlist of hers, also when she closed the dialog meanwhile. */
   readonly created = output();
+  /** The new playlist opens. */
+  readonly opened = output();
 
   protected readonly noName = NO_NAME;
   protected readonly name = signal('');
   protected readonly busy = signal(false);
   protected readonly failure = signal<CreateFailure | null>(null);
-  protected readonly missed = signal<MissedFailure | null>(null);
+  protected readonly missed = inject(MissedPlaylist).failure;
+  protected readonly sidebar = inject(SidebarState);
   /** Of the playlist this dialog makes: another one each time it opens. */
   private id = '';
 
@@ -152,6 +142,7 @@ export class NewPlaylistComponent {
     const dialog = this.dialog().nativeElement;
     if (this.id === id && dialog.open) {
       dialog.close();
+      this.opened.emit();
       await this.router.navigate(['/set', id]);
     }
   }

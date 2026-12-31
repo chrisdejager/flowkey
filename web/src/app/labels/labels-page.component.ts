@@ -89,6 +89,7 @@ import { CommandFailure, LabelsStore } from './labels.store';
     form { display: flex; flex-wrap: wrap; gap: 10px; padding: var(--space-4) 18px; }
     input { flex: 1 1 220px; min-width: 0; }
     form .btn { min-height: var(--touch-large); }
+    @media (max-width: 999.98px) { :host > :first-child { min-height: var(--touch); padding: 0 0 0 var(--menu-room); display: flex; align-items: center; } }
     @media (max-width: 560px) {
       .labels > li { grid-template-columns: 1fr; }
       h2 { min-height: 0; }

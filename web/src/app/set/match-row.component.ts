@@ -53,6 +53,17 @@ import { TrackOptionsComponent } from './track-options.component';
       app-track-options { --icon-width: 28px; }
       .choose { --chips-width: 100%; flex-direction: column; align-items: stretch; justify-content: center; gap: 3px; }
       .name { flex: none; }
+      /* For a finger ⋯ is as wide as it is high; the BPM goes under the key and the years under the artists for that. */
+      @media (pointer: coarse) {
+        :host { grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 2px 6px; }
+        app-track-options { --icon-width: var(--touch); grid-area: 1 / 4 / 3 / auto; }
+        app-play-button { grid-area: 1 / 1 / 3 / auto; }
+        .choose { grid-area: 1 / 2; min-height: 0; padding-bottom: 0; }
+        .value { flex-direction: row; align-items: baseline; justify-content: flex-end; gap: var(--space-1); }
+        .key { grid-area: 1 / 3; }
+        .bpm { grid-area: 2 / 3; }
+        .found { grid-area: 2 / 2; justify-content: flex-start; padding-left: var(--space-1); font-size: var(--text-sm); color: var(--text-muted); }
+      }
     }
   `,
 })

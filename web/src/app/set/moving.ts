@@ -6,6 +6,20 @@ export interface Move {
   readonly to: number;
 }
 
+/** How close to an edge of the list, inside it, a drag scrolls it: room enough for a finger, also in the low list of a phone on its side. */
+const EDGE_PX = 40;
+/** How far outside the list, as a part of its height: up to there the CDK still finds a new place for the track. */
+const OUTSIDE = 0.05;
+
+/** Which way the list scrolls while she drags at this height on the screen: -1 up, 1 down, 0 not. */
+export function edgeScroll(y: number, { top, bottom }: { readonly top: number; readonly bottom: number }): -1 | 0 | 1 {
+  const outside = (bottom - top) * OUTSIDE;
+  if (y < top - outside || y > bottom + outside) {
+    return 0;
+  }
+  return y < top + EDGE_PX ? -1 : y > bottom - EDGE_PX ? 1 : 0;
+}
+
 /** The list with the one at `from` at `to`; those in between moved one place. Pure, as the rest here. */
 export function moved<T>(list: readonly T[], { from, to }: Move): readonly T[] {
   const rest = list.filter((_, position) => position !== from);

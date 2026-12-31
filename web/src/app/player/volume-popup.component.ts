@@ -55,6 +55,7 @@ let popups = 0;
     }
     .note { width: 200px; margin: 0; }
     input { writing-mode: vertical-lr; direction: rtl; height: 120px; margin: 0; accent-color: var(--accent); }
+    @media (pointer: coarse) { input { width: var(--touch); } }
   `,
 })
 export class VolumePopupComponent {
