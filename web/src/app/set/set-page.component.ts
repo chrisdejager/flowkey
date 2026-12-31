@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, Injector, OnInit, afterNextRender, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Candidate } from '../api/types';
 import { LabelPalette } from '../labels/label-palette';
@@ -90,7 +90,7 @@ const SHIELD_MS = 600;
         </section>
         }
         @if (shielded()) {
-          <div class="shield"></div>
+          <div class="shield" (mousedown)="$event.preventDefault()"></div>
         }
       </div>
     } @else {
@@ -133,6 +133,8 @@ export class SetPageComponent implements OnInit {
 
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly injector = inject(Injector);
+  private readonly source = viewChild(SourcePlaylistComponent);
 
   /** From the route (withComponentInputBinding). */
   readonly playlistId = input.required<string>();
@@ -143,10 +145,13 @@ export class SetPageComponent implements OnInit {
   private readonly justPicked = signal(false);
   /**
    * The first track is on its way, or only just in: then its matches stand where the found tracks stood, and the second
-   * click of a double-click would land on one of them, on its play button or on a tab. So a shield is over the columns. The
-   * keyboard needs none: the found track that had the focus is gone.
+   * click of a double-click would land on one of them, on its play button or on a tab. So a shield is over the columns. It
+   * leaves the focus where it is. The keyboard needs no shield: the focus is on the new row by then.
    */
   protected readonly shielded = computed(() => this.justPicked() || (this.picksFirst() && this.store.changing()));
+
+  /** She picked a first track, and it is not in yet. */
+  private picking = false;
 
   /** The latest ?select=, which leaves the URL at once: a playlist that opens only at "Try again" still selects its track. */
   private asked: string | undefined;
@@ -165,6 +170,17 @@ export class SetPageComponent implements OnInit {
       });
       started = true;
     });
+    // The found track she picked had the focus and is gone now: it goes on to the same track in the playlist, unless she moved it.
+    effect(() => {
+      if (!this.picksFirst() && this.picking) {
+        this.picking = false;
+        afterNextRender(() => {
+          if (document.activeElement === document.body) {
+            this.source()?.focusFirst();
+          }
+        }, { injector: this.injector });
+      }
+    });
   }
 
   ngOnInit(): void {
@@ -177,6 +193,7 @@ export class SetPageComponent implements OnInit {
   protected pickFirst(track: Candidate): void {
     this.justPicked.set(true);
     setTimeout(() => this.justPicked.set(false), SHIELD_MS);
+    this.picking = true;
     void this.store.insertFirst(track);
   }
 

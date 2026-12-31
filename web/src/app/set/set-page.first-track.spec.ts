@@ -88,6 +88,31 @@ describe('SetPageComponent, an empty playlist', () => {
     expect(shielded()).toBe(false);
   });
 
+  it.each([
+    ['on nothing', null],
+    ['where she put it meanwhile', 'button[aria-label="Refresh source playlist"]'],
+  ])('the focus goes to the new row when it is %s once the found track is gone', async (_, elsewhere) => {
+    await openEmpty();
+    document.body.append(root());
+    pick(0).focus();
+    pick(0).click();
+    pick(0).click(); // Enter held down
+    await settle();
+    if (elsewhere !== null) {
+      root().querySelector<HTMLElement>(elsewhere)!.focus();
+    }
+    http.expectOne('/api/commands/insert-track').flush(null);
+    await settle();
+    http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Track A')]));
+    await settle();
+
+    // Its suggestions are still on their way.
+    expect(document.activeElement).toBe(root().querySelector(elsewhere ?? 'app-source-playlist button.row'));
+    http.expectOne('/api/playlists/p-1/items/0/suggestions').flush(suggestions([]));
+    await settle();
+    root().remove();
+  });
+
   it('nothing takes a click either while Spotify takes longer', async () => {
     await openEmpty();
     pick(0).click();

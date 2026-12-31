@@ -5,7 +5,8 @@ Log of the steps, decisions and proofs. The checklist lives in `../00-status.md`
 
 - [x] 4a. `POST /api/commands/create-playlist` on the fake and on Spotify (`CreatePlaylistTest` and the unit tests first):
   `PlaylistName`, `Playlist::createdEmpty`, `MusicSource::create`, `CreatePlaylistHandler`.
-- [x] 4b. `#[NotLogged]`, and a test that her name for a playlist is in no log line of any channel, whether it is made,
+- [x] 4b. `#[NotLogged]`, and a test that her name for a playlist is in no log line of any channel (the handler `recorded` of the test
+  environment is on all of them), whether it is made,
   refused, busy, invalid or fails unexpectedly; the Spotify call log in `SpotifyMusicSourceTest`.
 - [x] 4c. A library read at the same moment (`PlaylistLock::adding`, below).
 - [x] 4d. `features/new-playlist.feature`, the two scenarios of US11; their steps are in `InsertContext`, which plays the page.
@@ -16,16 +17,17 @@ Log of the steps, decisions and proofs. The checklist lives in `../00-status.md`
 Decisions for slice 4:
 
 1. **One lock per user around adding a playlist to her index**, in place of a lock on the client's id. It covers the double
-   submit and the retry as the plan's lock does, and also a library read that lists the new playlist before our save: without it the
+   submit and the retry as the plan's lock does (one playlist, when the index has it: Known gaps), and also a library read that lists the new playlist before our save: without it the
    read indexes the playlist under another id and our save breaks on the unique reference (500, and a retry makes a second
    playlist), or our save comes first and the read breaks. The read takes the same lock before it adds a playlist and looks
    again. Rejected: catching the unique violation, as Doctrine's entity manager is closed after it, and it would have to
    be handled on both sides.
-2. **The same id with another name is the same playlist** (the id belongs to the opened dialog). After a timeout that did make the playlist,
-   a retry under a new name opens it with the first name, instead of leaving her with two.
+2. **The same id with another name is the same playlist** (the id belongs to the opened dialog). When the playlist was
+   made and indexed but the answer never came to the browser, a retry under a new name opens it with the first name, instead of leaving her with two.
 3. **Control characters in a name are refused**: PostgreSQL cannot hold a NUL, and Spotify would have made the playlist before the save failed.
-4. **Escape and Cancel work while the playlist is being made.** The create cannot be stopped, so the playlist comes in her
-   lists, but does not open.
+   The web app sends them as spaces, so a pasted tab is no reason to refuse. An empty string is `invalid_command`, from the validation of the command.
+4. **She can close the dialog while the playlist is being made** (Escape, or the button, which says "Close" then and not
+   "Cancel"). The create cannot be stopped, so the playlist comes in her lists, but does not open; a line in the dialog says so.
 5. **A double-click does one thing.** On "Create": the dialog stays at least 600 ms, else the second click lands on the page
    (on a narrow screen it led away from the new playlist). On a found track: a shield over the columns until the track is in, at least 600 ms after the click.
    A shield and not `inert`: a double-click on inert content selected text elsewhere on the page.
@@ -36,6 +38,11 @@ Decisions for slice 4:
 9. **The end-to-end tests reach the app as `http://localhost`** (the e2e container shares nginx's network). On `http://nginx`
    Chromium has no `crypto.randomUUID`, which the dialog uses, as creating a label already did; every deploy is HTTPS.
 
+10. **When Spotify may have made the playlist, the dialog says to look there first**: without an answer, and on a 5xx. Not on a
+   4xx, nor on a `503` with a `retryAt` (a 429, or a call Flowkey held back after one): nothing was made then. The API tells
+   no more than that; its own code for "maybe made" would have to go through the port and every source error.
+11. **After the first pick the focus goes to the new row** in the source playlist, unless she moved it meanwhile.
+
 Deviations from Gate 3:
 
 - The lock (decision 1): `PlaylistLock::adding`, used by `CreatePlaylistHandler` and `PlaylistIndexSync`.
@@ -45,8 +52,11 @@ Deviations from Gate 3:
 
 Known gaps:
 
-- A crash between Spotify and our database: accepted at Gate 2 (decision 5 there).
-- After the pick the keyboard focus is on nothing, as after an insert; the next Tab goes to the mode tabs.
+- An answer lost between the API and Spotify (the 10 s timeout, a 5xx, no `id` or `snapshot_id` in it), or a crash between Spotify and
+  our database (accepted at Gate 2, decision 5 there): the index does not have the playlist, so trying again makes a second one. The dialog warns (decision 10).
+- A 5xx of Spotify with a Retry-After looks like its rate limit to the web app: then the dialog does not warn.
+- A create that fails after she closed the dialog is not reported: the playlist just does not come in her list.
+- An id that belongs to another user ends in a 500 after Spotify made the playlist (only with a hand-made request).
 - What she types in "Search playlists" is in nginx's access log (`?q=`), as before this slice; that can be a playlist's name.
 
 ## Proof

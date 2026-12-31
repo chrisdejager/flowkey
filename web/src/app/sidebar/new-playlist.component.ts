@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, ElementRef, inject, output, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { FlowkeyApi } from '../api/flowkey-api';
@@ -11,13 +12,17 @@ interface CreateFailure {
 
 /** The dialog stays at least this long after "Create": the second click of a double-click (500 ms by default) ends on it, not on the page. */
 const DIALOG_STAYS_MS = 600;
+/** A pasted tab, for one: the API refuses them in a name. */
+const CONTROL_CHARACTERS = /\p{Cc}/gu;
 const NO_NAME = 'A playlist name has 1 to 100 characters.';
 
 /**
  * "New playlist" and its dialog: only a name. The playlist is made in Spotify at once and opens as the source playlist. The
- * id is made once per opened dialog, so a second try, also after an answer that never came, is the same command and
- * makes one playlist. The browser's own dialog keeps the focus inside, closes on Escape and gives the focus back. She can
- * close it while the playlist is being made: that cannot be stopped, so it comes in her list, but does not open.
+ * id is made once per opened dialog, so a second try is the same command: it makes no second playlist when the first one
+ * is in Flowkey's index, also when its answer never came here. When Spotify's answer never came to Flowkey the index does not have it, and
+ * a second try can make a second one: then the dialog says to look in Spotify first. The browser's own dialog keeps the focus
+ * inside, closes on Escape and gives the focus back. She can close it while the playlist is being made: that cannot be
+ * stopped, so it comes in her list, but does not open.
  */
 @Component({
   selector: 'app-new-playlist',
@@ -41,8 +46,9 @@ const NO_NAME = 'A playlist name has 1 to 100 characters.';
             }
           </p>
         }
+        <p class="making muted sub" role="status">{{ busy() ? 'The playlist is still being made. You can close this: it will show in your list.' : '' }}</p>
         <div class="actions">
-          <button type="button" class="btn ghost" (click)="dialog.close()">Cancel</button>
+          <button type="button" class="btn ghost" (click)="dialog.close()">{{ busy() ? 'Close' : 'Cancel' }}</button>
           <button type="submit" class="btn primary" [attr.aria-disabled]="busy() ? true : null">{{ busy() ? 'Creating…' : 'Create' }}</button>
         </div>
       </form>
@@ -57,6 +63,7 @@ const NO_NAME = 'A playlist name has 1 to 100 characters.';
     label { display: grid; gap: var(--space-1); font-weight: 600; }
     input { width: 100%; font-weight: 400; }
     .alert { overflow-wrap: anywhere; }
+    .making:empty { display: none; }
     .actions { display: flex; justify-content: flex-end; gap: var(--space-2); }
     [aria-disabled] { opacity: 0.6; cursor: wait; }
   `,
@@ -89,7 +96,7 @@ export class NewPlaylistComponent {
     if (this.busy()) {
       return;
     }
-    const name = this.name().trim();
+    const name = this.name().replace(CONTROL_CHARACTERS, ' ').trim();
     if (name === '') {
       this.failure.set({ message: NO_NAME, requestId: null });
       return;
@@ -117,7 +124,7 @@ export class NewPlaylistComponent {
   }
 }
 
-/** Spotify limiting Flowkey until a named moment says so; otherwise the text of the code. */
+/** Spotify limiting Flowkey until a named moment made nothing and says so; otherwise the text of the code. */
 function message(failure: unknown): string {
   const retryAt = retryAtOf(failure);
   if (retryAt !== null) {
@@ -129,8 +136,13 @@ function message(failure: unknown): string {
     case 'change_refused':
       return 'Spotify refused to create the playlist.';
     case 'source_unavailable':
-      return 'Spotify is busy. Try again in a moment.';
+      return 'Spotify is busy. The playlist may already be there: look in Spotify before you try again.';
     default:
-      return 'Could not create the playlist. Try again.';
+      return refused(failure) ? 'Could not create the playlist. Try again.' : 'Something went wrong. The playlist may already be in Spotify: look there before you try again.';
   }
+}
+
+/** A 4xx: Spotify was not asked, or made nothing. Without an answer, or on a 5xx, it may have made the playlist. */
+function refused(failure: unknown): boolean {
+  return failure instanceof HttpErrorResponse && failure.status >= 400 && failure.status < 500;
 }

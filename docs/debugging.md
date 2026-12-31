@@ -208,7 +208,8 @@ sequenceDiagram
   `request refused`, with the error code and exception class.
 - Dev logs at `info` and leaves out the noisy channels `event`, `doctrine`, `messenger` and `deprecation`
   (`api/config/packages/monolog.yaml`). To see every SQL query, set `level: debug` and remove `"!doctrine"` there.
-- Tests log warnings and up to `api/var/log/test.log` only, so the test output stays clean.
+- Tests log warnings and up to `api/var/log/test.log` only, so the test output stays clean. For a test about the log itself,
+  the handler `recorded` (`monolog.handler.recorded`, a `TestHandler`) has the lines of every channel, from the level the test sets on it.
 
 ## Step through the code: Xdebug
 

@@ -302,7 +302,7 @@ form cannot send JSON.
 | `GET /api/playlists/{id}/items/{position}/playlists` | The other playlists containing that track: name, first position (and its `sourcePosition`), track count, alphabetical |
 | `GET /api/labels` | Labels with their linked playlists |
 | `GET /api/index` | Index status for the sidebar: tracks with key/BPM of all tracks |
-| `POST /api/commands/create-playlist` | `{playlistId, name}`: makes an empty playlist in the source and indexes it. The client makes the id, so a retry is a no-op, also with another name; two playlists may have the same name. `400 invalid_playlist_name` (1 to 100 characters once trimmed, no control characters), `409 change_refused`, `503 source_unavailable`; nothing is indexed then |
+| `POST /api/commands/create-playlist` | `{playlistId, name}`: makes an empty playlist in the source and indexes it. The client makes the id, so a retry of a playlist that is indexed is a no-op, also with another name (not when the source's answer got lost: *Creating a playlist*); two playlists may have the same name. `400 invalid_command` for an empty string or a malformed body, `400 invalid_playlist_name` (1 to 100 characters once trimmed, no control characters), `409 change_refused`, `503 source_unavailable`; nothing is indexed then |
 | `POST /api/commands/insert-track` | `{playlistId, snapshotId, position, source, reference}`: insert one track at a position, after checking the playlist in the source; `409 playlist_changed` (also when the source's items differ: the playlist is reloaded) / `playlist_not_editable` / `playlist_holds_other_entries` / `change_refused`, `503 source_unavailable`, `400 invalid_command` for a malformed body |
 | `POST /api/commands/remove-track` | `{playlistId, snapshotId, position, source, reference}`: remove the one item at that position (the track must be the one there), checked as for insert; `409 playlist_changed` / `playlist_not_editable` / `playlist_holds_other_entries` / `change_refused`, `503 source_unavailable`, `404 no_item_at_position` |
 | `POST /api/commands/refresh-source-playlist` | `{playlistId}`: sync 2, reload when the snapshot id or the items differ from the index |
@@ -619,7 +619,7 @@ sequenceDiagram
     DJ->>Web: "New playlist", a name, "Create"
     Web->>Handler: POST /api/commands/create-playlist {playlistId made by the web app, name}
     Handler->>DB: lock: one at a time adds a playlist to her index (PlaylistLock.adding)
-    alt her index has this playlistId already (a retry, a double submit)
+    alt her index has this playlistId already (a double submit, a retry after 204 got lost)
         Handler-->>Web: 204
     else
         Handler->>Handler: new PlaylistName(name)
@@ -634,9 +634,12 @@ sequenceDiagram
 A library read can list the new playlist before the index has it. So `PlaylistIndexSync` takes the same lock before it adds
 any playlist, and looks again: by then the playlist is there under the id her screen knows, and the read leaves it as it
 is. Without the lock one of the two would break on the unique reference: her create after Spotify had made the playlist, or the
-read. The lock is per user and held during one call to the source; the read holds it only to write. A crash between the
-source and the index leaves a playlist in Spotify that the next library read adds; a retry then makes a second one
-(accepted). The playlist has no `source_position` until the next read, so under "All playlists" it comes last. On Spotify it
+read. The lock is per user and held during one call to the source; the read holds it only to write. One id
+gives one playlist when the answer is lost between the browser and the API. It does not when it is lost between the API and
+Spotify (the 10 s timeout, a 5xx, an answer without `id` or `snapshot_id`) or when we crash before the index is saved: the
+playlist may be in Spotify then, the next library read adds it, and a retry makes a second one (accepted). So the dialog says to
+look in Spotify before she tries again, after a 5xx and without an answer. It does not after a 4xx or a `503` that names a
+`retryAt` (Spotify's rate limit): nothing was made then. The playlist has no `source_position` until the next read, so under "All playlists" it comes last. On Spotify it
 is public: Spotify ignores `public: false` (`docs/plans/ui-refresh/spike.md`), so the adapter sends the name only and the dialog says so.
 
 **The web app's shell** (`App`). Every screen after login is one frame as high as the window: the test-data banner, the
@@ -681,7 +684,7 @@ ends on the dialog. After a create the sidebar reads its list again (`PlaylistNa
 `SetStore.insertFirst`, which inserts it at position 0, selects it and goes to mode Suggestions; playing a found track only
 plays it. A read-only one only says that it is empty. The found tracks give way to the matches at the same place, so while the first track is
 on its way, and at least 600 ms after the pick, a shield over the two columns takes the clicks: the second click of a
-double-click does nothing. Removing the last track leads back here.
+double-click does nothing. The focus was on the found track; it goes on to the new row. Removing the last track leads back here.
 
 **The modes of the set screen** (`SetStore.mode`). Suggestions and Playlists are about the selected track, so selecting
 another one loads them again and drops the candidate. Search (`LibrarySearchComponent`) is about her whole library: it works

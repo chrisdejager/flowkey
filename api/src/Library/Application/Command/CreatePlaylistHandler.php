@@ -16,8 +16,9 @@ use App\Library\Domain\PlaylistId;
 
 /**
  * The source first, then the index, as for every change. Both happen while nobody else adds a playlist to her index
- * (PlaylistLock::adding): the same command again (a double click, a retry after a timeout) waits and then finds the
- * playlist, and a library read that lists it already does not index it under an id of its own.
+ * (PlaylistLock::adding): the same command again (a double click, a retry when this answer got lost) waits and then finds the
+ * playlist, and a library read that lists it already does not index it under an id of its own. When the source made the
+ * playlist but its answer never came, the index does not have it, and the same command again makes a second one.
  */
 final readonly class CreatePlaylistHandler
 {

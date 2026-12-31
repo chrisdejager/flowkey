@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, effect, inject, signal, viewChild } from '@angular/core';
 import { limitedText } from '../api/source-busy';
 import { PlayButtonComponent } from '../player/play-button.component';
 import { BpmComponent } from '../bpm/bpm.component';
@@ -79,7 +79,7 @@ const SLOT_PAUSE_MS = 400;
           }
           <li class="item track-row" [class.selected]="item.position === store.selected()">
             <app-play-button [track]="item" [playlistId]="playlist.id" />
-            <button type="button" class="row" [class.selected]="item.position === store.selected()" [attr.aria-pressed]="item.position === store.selected()"
+            <button #rowButton type="button" class="row" [class.selected]="item.position === store.selected()" [attr.aria-pressed]="item.position === store.selected()"
               (click)="store.select(item.position)">
               <span class="number muted">{{ item.sourcePosition + 1 }}</span>
               <span class="track"><span class="name"><span class="title" [title]="item.title">{{ item.title }}</span> <span class="artists muted" [title]="item.artists.join(', ')">{{ item.artists.join(', ') }}</span></span> <app-label-chips [labels]="item.labels" /></span>
@@ -161,6 +161,8 @@ export class SourcePlaylistComponent {
    */
   protected readonly slotsReady = signal(false);
 
+  private readonly firstRow = viewChild<ElementRef<HTMLButtonElement>>('rowButton');
+
   constructor() {
     effect((onCleanup) => {
       this.store.playlist();
@@ -170,6 +172,10 @@ export class SourcePlaylistComponent {
       const timer = setTimeout(() => this.slotsReady.set(true), SLOT_PAUSE_MS);
       onCleanup(() => clearTimeout(timer));
     });
+  }
+
+  focusFirst(): void {
+    this.firstRow()?.nativeElement.focus();
   }
 
   /** `detail` counts the clicks of one gesture (0 from the keyboard): it still tells a double-click slower than the pause. */

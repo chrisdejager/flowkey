@@ -32,6 +32,7 @@ test('create a playlist, pick a first track with the search, insert a match belo
   await expect(open).toBeFocused();
 
   await open.click();
+  await expect(name).toBeFocused();
   await name.fill(NEW);
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: NEW })).toBeVisible();
@@ -60,6 +61,7 @@ test('create a playlist, pick a first track with the search, insert a match belo
   await expect(selected).toContainText('Copper Wire');
   await expect(source.getByRole('listitem')).toHaveCount(1);
   expect(commands).toEqual(['play', 'insert-track']);
+  await expect(source.getByRole('button', { name: /^1 Copper Wire / })).toBeFocused();
 
   await matches.getByRole('button', { name: /^Basalt Choir / }).click();
   await source.getByRole('button', { name: 'Insert Basalt Choir below Copper Wire' }).click();

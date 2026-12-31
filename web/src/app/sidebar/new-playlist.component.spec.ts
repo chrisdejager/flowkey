@@ -30,6 +30,7 @@ describe('NewPlaylistComponent', () => {
   const button = (name: string): HTMLButtonElement => Array.from(root().querySelectorAll('button')).find((each) => words(each) === name)!;
   const dialog = (): HTMLDialogElement => root().querySelector('dialog')!;
   const field = (): HTMLInputElement => root().querySelector('input')!;
+  const making = (): string => words(root().querySelector('[role=status]'));
   const alert = (): string => words(root().querySelector('[role=alert]'));
 
   async function settle(ms = 0): Promise<void> {
@@ -126,7 +127,7 @@ describe('NewPlaylistComponent', () => {
     first.flush('<html>', { status: 504, statusText: 'Gateway Timeout', headers: { 'X-Request-Id': 'r-9' } });
     await settle();
 
-    expect(alert()).toBe('Could not create the playlist. Try again. Request id: r-9');
+    expect(alert()).toBe('Something went wrong. The playlist may already be in Spotify: look there before you try again. Request id: r-9');
     expect(dialog().open).toBe(true);
     expect(field().value).toBe('Friday');
     expect(field().readOnly).toBe(false);
@@ -172,8 +173,10 @@ describe('NewPlaylistComponent', () => {
   it.each([
     [400, 'invalid_playlist_name', {}, 'A playlist name has 1 to 100 characters. Request id: r-1'],
     [409, 'change_refused', {}, 'Spotify refused to create the playlist. Request id: r-1'],
-    [503, 'source_unavailable', {}, 'Spotify is busy. Try again in a moment. Request id: r-1'],
-    [500, 'internal_error', {}, 'Could not create the playlist. Try again. Request id: r-1'],
+    [415, 'unsupported_media_type', {}, 'Could not create the playlist. Try again. Request id: r-1'],
+    // Spotify may have made it before it, or our own index, failed: another try could make a second one.
+    [503, 'source_unavailable', {}, 'Spotify is busy. The playlist may already be there: look in Spotify before you try again. Request id: r-1'],
+    [500, 'internal_error', {}, 'Something went wrong. The playlist may already be in Spotify: look there before you try again. Request id: r-1'],
   ])('says in the dialog why it failed (%i %s) and keeps what she typed', async (status, error, more, message) => {
     await click('New playlist');
     await type('Friday');
@@ -184,6 +187,51 @@ describe('NewPlaylistComponent', () => {
     expect(field().value).toBe('Friday');
     expect(field().getAttribute('aria-invalid')).toBe(error === 'invalid_playlist_name' ? 'true' : null);
     expect(created).toBe(0);
+  });
+
+  it('without any answer it may have been made too', async () => {
+    await click('New playlist');
+    await type('Friday');
+    await submit();
+    sent().error(new ProgressEvent('error'));
+    await settle();
+
+    expect(alert()).toBe('Something went wrong. The playlist may already be in Spotify: look there before you try again.');
+  });
+
+  it('sends a pasted tab or other control character as a space', async () => {
+    await click('New playlist');
+    await type('\tFriday\t9.1.2027\u0000\u0085');
+    await submit();
+    const request = sent();
+    expect((request.request.body as CreatePlaylist).name).toBe('Friday 9.1.2027');
+    await make(request);
+  });
+
+  it('a name of only control characters is refused without asking', async () => {
+    await click('New playlist');
+    await type('\t\u0000');
+    await submit();
+
+    expect(alert()).toBe('A playlist name has 1 to 100 characters.');
+    http.expectNone(() => true);
+  });
+
+  it('while the playlist is being made she can close the dialog, not cancel', async () => {
+    await click('New playlist');
+    expect(making()).toBe('');
+    expect(button('Cancel')).toBeDefined();
+    await type('Friday');
+    await submit();
+
+    expect(making()).toBe('The playlist is still being made. You can close this: it will show in your list.');
+    expect(button('Cancel')).toBeUndefined();
+    expect(button('Close')).toBeDefined();
+
+    await refuse(sent(), 409, 'change_refused');
+    expect(making()).toBe('');
+    expect(button('Close')).toBeUndefined();
+    expect(button('Cancel')).toBeDefined();
   });
 
   it('says until when Spotify limits Flowkey', async () => {
@@ -200,7 +248,7 @@ describe('NewPlaylistComponent', () => {
     await type('Friday');
     await submit();
     const request = sent();
-    await click('Cancel');
+    await click('Close');
     await make(request);
 
     expect(created).toBe(1);
@@ -212,7 +260,7 @@ describe('NewPlaylistComponent', () => {
     await type('Friday');
     await submit();
     const failing = sent();
-    await click('Cancel');
+    await click('Close');
     await click('New playlist');
     await type('Saturday');
     await submit();
@@ -222,7 +270,7 @@ describe('NewPlaylistComponent', () => {
     expect(alert()).toBe('');
     expect(words(root().querySelector('button[type=submit]'))).toBe('Creating…');
 
-    await click('Cancel');
+    await click('Close');
     await click('New playlist');
     await type('Sunday');
     await make(succeeding);

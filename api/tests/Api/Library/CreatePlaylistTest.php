@@ -9,10 +9,8 @@ use App\Library\Infrastructure\Fake\FakePlaylist;
 use App\Library\Infrastructure\Fake\FakeSourceStore;
 use App\Tests\Api\ApiTestCase;
 use Doctrine\DBAL\Connection;
-use Monolog\Formatter\JsonFormatter;
 use Monolog\Handler\TestHandler;
 use Monolog\Level;
-use Monolog\Logger;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -215,16 +213,13 @@ final class CreatePlaylistTest extends ApiTestCase
         self::assertSame(0, $this->service(Connection::class)->fetchOne('SELECT count(*) FROM playlist WHERE id = :id', ['id' => self::ID]));
     }
 
-    /** What every channel logs from here on, at the level and in the format of production (config/packages/monolog.yaml). */
+    /** What every channel logs from here on, at the level and in the format of production: `recorded` in config/packages/monolog.yaml. */
     private function logOfEveryChannel(): TestHandler
     {
-        $log = new TestHandler(Level::Info);
-        $log->setFormatter(new JsonFormatter());
-        foreach (['', '.request', '.messenger', '.doctrine', '.security', '.php'] as $channel) {
-            $logger = self::getContainer()->get('monolog.logger'.$channel);
-            self::assertInstanceOf(Logger::class, $logger);
-            $logger->pushHandler($log);
-        }
+        $log = self::getContainer()->get('monolog.handler.recorded');
+        self::assertInstanceOf(TestHandler::class, $log);
+        $log->setSkipReset(true); // the kernel resets its services before every request
+        $log->setLevel(Level::Info);
 
         return $log;
     }
