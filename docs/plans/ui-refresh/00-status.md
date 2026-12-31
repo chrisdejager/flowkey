@@ -9,13 +9,13 @@ Mode: autopilot since 2026-12-31, all six slices, one after another on one branc
 (Chris). Runs in parallel with phase 3 (`../phase-3-key-bpm/`).
 
 ## Resume here
-Next: slice 1. Per slice: build, commit, independent review, fixes, one full run of `make quality INFECTION_BASE=<the commit
+Slice 1 is done; next: slice 2. Per slice: build, commit, independent review, fixes, one full run of `make quality INFECTION_BASE=<the commit
 before the slice>` and `make e2e`, then check it off here with its log in `slices/`.
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 
-- [ ] 1. Sidebar and columns that scroll
+- [x] 1. Sidebar and columns that scroll — [log](slices/01-sidebar-and-columns.md)
 - [ ] 2. The Dusk look and a colour per key
 - [ ] 3. Search her library
 - [ ] 4. Create a playlist
