@@ -9,14 +9,14 @@ Mode: autopilot since 2026-12-31, all six slices, one after another on one branc
 (Chris). Runs in parallel with phase 3 (`../phase-3-key-bpm/`).
 
 ## Resume here
-Slice 1 is done; next: slice 2. Per slice: build, commit, independent review, fixes, one full run of `make quality INFECTION_BASE=<the commit
+Slices 1 and 2 are done; next: slice 3. Per slice: build, commit, independent review, fixes, one full run of `make quality INFECTION_BASE=<the commit
 before the slice>` and `make e2e`, then check it off here with its log in `slices/`.
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 
 - [x] 1. Sidebar and columns that scroll — [log](slices/01-sidebar-and-columns.md)
-- [ ] 2. The Dusk look and a colour per key
+- [x] 2. The Dusk look and a colour per key — [log](slices/02-dusk-look.md)
 - [ ] 3. Search her library
 - [ ] 4. Create a playlist
 - [ ] 5. Move a track
@@ -40,3 +40,5 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 ## Assumptions and open questions
 - Open, not blocking: which sorts help the DJ? Chris asks her. Until then today's sort menu stays, with newest found as
   the default; removing or adding a sort later is a small change.
+- Open, not blocking: does the DJ miss the four keys and the exact BPM range above the suggestions? The line now says
+  "191 matches in key, within 10 BPM", as in the mockup. Putting them back is a small change.
