@@ -3,10 +3,10 @@ import { FlowkeyApi, PLAYLIST_PAGE_SIZE } from '../api/flowkey-api';
 import { requestIdOf } from '../api/request-id';
 import { PlaylistSummary } from '../api/types';
 
-/** The least time between two loads of the first page while her library is read: the list must not jump under her. */
+/** The least time between two loads of the first page while the DJ's library is read: the list must not jump under the DJ. */
 export const REFILL_MS = 10_000;
 
-/** How far the reads of her library are that the sidebar follows: how many have ended, and the playlists the one on its way has read. */
+/** How far the reads of the DJ's library are that the sidebar follows: how many have ended, and the playlists the one on its way has read. */
 export interface ReadMark {
   readonly ended: number;
   readonly done: number;
@@ -14,14 +14,14 @@ export interface ReadMark {
 const NO_READ: ReadMark = { ended: 0, done: 0 };
 
 /**
- * Her playlists a page at a time, as the server pages and searches them (GET /api/playlists): the first page for a
+ * The DJ's playlists a page at a time, as the server pages and searches them (GET /api/playlists): the first page for a
  * query, and "More" for the next. Only the answer to the latest request counts, so a slow answer to an older query
  * never replaces a newer one. Provided per list (the sidebar's, each label's link choice).
  *
- * While her library is read, the sidebar hands a mark of how far the read is with the query (`show`): when it moved,
- * the first page loads again, at most every REFILL_MS, but only while she does not search and has not loaded more
- * than the first page. Once a read has ended every page she has loaded comes again: the sidebar never closes, so a
- * playlist the read found would not show there otherwise.
+ * While the DJ's library is read, the sidebar hands a mark of how far the read is with the query (`show`): when it
+ * moved, the first page loads again, at most every REFILL_MS, but only while the DJ does not search and has not loaded
+ * more than the first page. Once a read has ended every page the DJ has loaded comes again: the sidebar never closes,
+ * so a playlist the read found would not show there otherwise.
  */
 @Injectable()
 export class PlaylistPages implements OnDestroy {
@@ -80,7 +80,7 @@ export class PlaylistPages implements OnDestroy {
     });
   }
 
-  /** Asks again, after a failure or when she made a playlist: the query she asked last, with as many pages as she had loaded of it. */
+  /** Asks again, after a failure or when the DJ made a playlist: the query the DJ asked last, with as many pages as the DJ had loaded of it. */
   async retry(): Promise<void> {
     this.failureState.set(null);
     // Neither happens before the first query.
@@ -97,7 +97,7 @@ export class PlaylistPages implements OnDestroy {
     return this.queryState() === this.wanted ? this.pages : 1;
   }
 
-  /** The query from its start: one page, or as many as she had loaded. */
+  /** The query from its start: one page, or as many as the DJ had loaded. */
   private async first(query: string, pages: number): Promise<void> {
     clearTimeout(this.timer);
     this.markAtLoad = this.mark;

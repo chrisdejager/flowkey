@@ -15,8 +15,8 @@ use App\Shared\Domain\UserId;
 /**
  * One of the DJ's playlists in a source, as indexed, with its items. The source is leading: the index takes over its
  * name, snapshot, editable flag and items on every sync (replacedBySource). A targeted change (insert, remove, move) is checked
- * here first, applied by the source, then recorded here with the source's new snapshot. A playlist she makes in Flowkey
- * (createdEmpty) starts here right after the source made it.
+ * here first, applied by the source, then recorded here with the source's new snapshot. A playlist the DJ makes in
+ * Flowkey (createdEmpty) starts here right after the source made it.
  */
 final class Playlist
 {
@@ -52,7 +52,7 @@ final class Playlist
     }
 
     /**
-     * @param bool              $editable   she owns it or collaborates on it, so Flowkey may change it
+     * @param bool              $editable   the DJ owns it or collaborates on it, so Flowkey may change it
      * @param bool              $itemsKnown false when the source does not hand out the items (followed playlists)
      * @param int               $trackCount from the source, also when the items are not known
      * @param list<PlaylistItem> $items     at positions 0, 1, 2, … in that order, all of the playlist's own source
@@ -65,7 +65,7 @@ final class Playlist
         return new self($id, $user, $reference, $name, $snapshot, $editable, $itemsKnown, $trackCount, $items, $holdsOtherEntries);
     }
 
-    /** The playlist the source just made for her: hers to change, without a track. */
+    /** The playlist the source just made for the DJ: theirs to change, without a track. */
     public static function createdEmpty(PlaylistId $id, UserId $user, PlaylistReference $reference, PlaylistName $name, SnapshotId $snapshot): self
     {
         return new self($id, $user, $reference, $name->value, $snapshot, true, true, 0, [], false);
@@ -87,7 +87,7 @@ final class Playlist
     /**
      * Guards only; the source applies the change.
      *
-     * @throws PlaylistNotEditable       when she may not change it, or its items are not known
+     * @throws PlaylistNotEditable       when the DJ may not change it, or its items are not known
      * @throws PlaylistHoldsOtherEntries when its positions in the source are not the index's
      * @throws PlaylistChanged           when the index holds another snapshot than the one the change was made for
      * @throws ForeignTrack|PositionOutOfRange
@@ -101,7 +101,7 @@ final class Playlist
     /**
      * Guards only; the source applies the change.
      *
-     * @throws PlaylistNotEditable       when she may not change it, or its items are not known
+     * @throws PlaylistNotEditable       when the DJ may not change it, or its items are not known
      * @throws PlaylistHoldsOtherEntries when its positions in the source are not the index's
      * @throws PlaylistChanged           when the index holds another snapshot than the one the change was made for
      * @throws NoItemAtPosition|ItemMismatch
@@ -118,7 +118,7 @@ final class Playlist
     /**
      * Guards only; the source applies the change.
      *
-     * @throws PlaylistNotEditable       when she may not change it, or its items are not known
+     * @throws PlaylistNotEditable       when the DJ may not change it, or its items are not known
      * @throws PlaylistHoldsOtherEntries when its positions in the source are not the index's
      * @throws PlaylistChanged           when the index holds another snapshot than the one the change was made for
      * @throws NoItemAtPosition|ItemMismatch

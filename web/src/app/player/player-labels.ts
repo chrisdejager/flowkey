@@ -17,7 +17,7 @@ export function mainButtonLabel(state: PlayerState): string {
 
 /**
  * What the bar says about its track when it does not play it. After the end it claims neither playing nor stopped:
- * Spotify may be playing her next track.
+ * Spotify may be playing the DJ's next track.
  */
 export function stateText(state: PlayerState): string | null {
   switch (state) {

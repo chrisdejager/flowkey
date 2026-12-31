@@ -15,7 +15,7 @@ foreground; the architecture test fences `AudioSources`. Order of the batches as
 - Depends on: none
 
 ### 2. Key and BPM from Deezer previews (real happy path)
-After it, on `main`: after a read her tracks with an ISRC on Deezer get a key and BPM from the analyser, newest
+After it, on `main`: after a read the DJ's tracks with an ISRC on Deezer get a key and BPM from the analyser, newest
 batches as they come; the header count grows. The `analyser` container (`docker/analyser`, in both compose files,
 profile `analysis` on the server, the third prod image), `AnalyserClient`, `DeezerApi` (ISRC lookup and preview,
 paced 200 ms), `DeezerPreviewSource` (`deezer_preview/essentia-1`), the one integration test against the real
@@ -26,8 +26,8 @@ the maintainer before it goes live: `COMPOSE_PROFILES=analysis` and `FLOWKEY_AUD
 - Depends on: 1
 
 ### 3. From now back into the past
-After it: the track she added last, to any playlist or her Liked songs, is looked up first, across every user's pool;
-each recording once. `DbalAudioFeatureStore::missing` with the new order, its integration test.
+After it: the track the DJ added last, to any playlist or their Liked songs, is looked up first, across every user's
+pool; each recording once. `DbalAudioFeatureStore::missing` with the new order, its integration test.
 - Depends on: 1
 
 ### 4. A busy or failing source waits
@@ -44,7 +44,7 @@ duration is within 3 s; the spike's wrong match is refused. `DeezerApi::search`,
 rule, `RecordingLookup::durationMs`.
 - Depends on: 2
 
-### 6. She sees the lookup
+### 6. The DJ sees the lookup
 After it: the header says "· looking up" or "· goes on at 14:30" and asks again every 60 s while the lookup runs or
 waits; Suggestions shows the "so far" line while it is not done; a selected track without key and BPM gets notice B
 (not looked up yet) or C (no source knows it); before any track has them, notice D with its new words.
@@ -53,10 +53,10 @@ waits; Suggestions shows the "so far" line while it is not done; a selected trac
 - Depends on: 4 (the waiting state)
 
 ### 7. The nightly read
-After it, on `main`: every night at `FLOWKEY_NIGHTLY_READ_AT` (03:00 Finnish time) her library is read by itself, and
-the lookup of new tracks follows. `NightlySchedule`, `ReadNightly` and its handler, `ReadTrigger::Nightly` (migration),
-`SourceAccountRepository::usersOf`, the worker consumes `scheduler_nightly`; `FLOWKEY_NIGHTLY_READ=true` on `main`
-(*Stop and ask*, with slice 2's variables).
+After it, on `main`: every night at `FLOWKEY_NIGHTLY_READ_AT` (03:00 Finnish time) the DJ's library is read by itself,
+and the lookup of new tracks follows. `NightlySchedule`, `ReadNightly` and its handler, `ReadTrigger::Nightly`
+(migration), `SourceAccountRepository::usersOf`, the worker consumes `scheduler_nightly`; `FLOWKEY_NIGHTLY_READ=true` on
+`main` (*Stop and ask*, with slice 2's variables).
 - Depends on: 1
 
 Independent once 1 and 2 are done: 3, 4, 5 and 7 (6 waits for 4).

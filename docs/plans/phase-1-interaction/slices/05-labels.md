@@ -32,7 +32,7 @@ Mermaid parses.
 Decisions and deviations for slice 5:
 1. `label_playlist` has an identity `id` plus a unique pair (architecture said a composite key), like `playlist_item`.
 2. Label names are unique per user regardless of case (unique index on `lower(name)`); architecture said "unique".
-3. `InvalidLabelName` is a normal refusal (`400 invalid_label_name`), not `InvalidValue`, since she types the name.
-4. Linking checks the playlist is hers (`unknown_playlist`); unlinking does not check it.
+3. `InvalidLabelName` is a normal refusal (`400 invalid_label_name`), not `InvalidValue`, since the DJ types the name.
+4. Linking checks the playlist is the DJ's (`unknown_playlist`); unlinking does not check it.
 5. A label's chips are one neutral style; colours per label belong to the design slice.
 6. Labels are shown as names; filter and sort by label are slice 6 (`Candidate.labels` carries ids for it).

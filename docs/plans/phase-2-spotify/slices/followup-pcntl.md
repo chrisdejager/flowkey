@@ -82,9 +82,9 @@ at once.
 
 ## Grace period: 120 s
 
-A step lists her playlists, reads changed ones until its 60 s budget is spent (checked between playlists) and finishes
-the playlist it is on; so a stop lands at most about 60 s plus one playlist before the step ends. 90 s covered that
-with 30 s to spare, but not a step that also waits for a busy Spotify: `Retry-After`, usually up to 30 s (Spotify's
+A step lists the DJ's playlists, reads changed ones until its 60 s budget is spent (checked between playlists) and
+finishes the playlist it is on; so a stop lands at most about 60 s plus one playlist before the step ends. 90 s covered
+that with 30 s to spare, but not a step that also waits for a busy Spotify: `Retry-After`, usually up to 30 s (Spotify's
 rate limit is over a 30 s window), at most 60 s at once, three times per call. 120 s covers the budget with one or two
 usual waits. A step still running then (a long wait, or several) is killed as before pcntl and handed on after
 `redeliver_timeout`, so the read still only pauses. The cost of the longer period is paid only when a step is running

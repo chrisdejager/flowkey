@@ -10,8 +10,8 @@ use App\Shared\Domain\UserId;
 interface LikedSongStore
 {
     /**
-     * Her Liked songs become exactly these; their references must be known already. v1 has one music source, so these
-     * are all of them.
+     * The DJ's Liked songs become exactly these; their references must be known already. v1 has one music source, so
+     * these are all of them.
      *
      * @param list<SourceTrack> $likedSongs
      */

@@ -44,14 +44,14 @@ describe('HomePageComponent', () => {
     await harness.fixture.whenStable();
   }
 
-  it('says what to do when she opened no playlist in this browser yet', async () => {
+  it('says what to do when the DJ opened no playlist in this browser yet', async () => {
     await open();
 
     expect(words()).toBe(EXPLAINS);
     expect(TestBed.inject(Router).url).toBe('/');
   });
 
-  it('goes on to the playlist she opened last, in place of itself in the history', async () => {
+  it('goes on to the playlist the DJ opened last, in place of itself in the history', async () => {
     const replace = vi.spyOn(TestBed.inject(Location), 'replaceState');
     await open('p-2', 'p-1');
     expect(words()).toBe('Opening your last playlist…');

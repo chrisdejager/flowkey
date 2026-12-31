@@ -48,8 +48,9 @@ After trying `main`. 1–4 are slice 13; 5 is slice 14.
 
 ## Assumptions and open questions
 Each with its cost to change; details in the slice logs.
-1. Fixtures: a fictional sample in Exportify's format, `fixtures/exportify-sample/`, until her own export (format read
-   from Exportify's source: CSV per playlist, no snapshot, owner or collaborative flag; the converter fills those in).
+1. Fixtures: a fictional sample in Exportify's format, `fixtures/exportify-sample/`, until the DJ's own export (format
+   read from Exportify's source: CSV per playlist, no snapshot, owner or collaborative flag; the converter fills those
+   in).
 2. Slice 1: the picker shows 12 playlists (the manifest's 13 rows minus Liked songs), read-only ones marked.
 3. Slice 1: "sync transport" = Messenger without routing (one line in `messenger.yaml`).
 4. Slice 1: host ports 8080 (nginx) and 4300 (web), db not published; override with `FLOWKEY_HTTP_PORT` /
@@ -57,16 +58,16 @@ Each with its cost to change; details in the slice logs.
 5. Slice 2: `docs/dependencies.md` exists; a CI audit workflow is left for whoever owns the harness.
 6. Slice 2: a read-only playlist can be opened (marked); slice 3 hides the insert slots there.
 7. Slice 2: found year is the year in UTC; the fake takes a track's details from its first row (Liked songs first);
-   `LikedSongStore::replace` replaces all her Liked songs (one source in v1); a key without BPM is found with a null
-   BPM and gets no suggestions; BPM shown rounded, with key relation and BPM difference.
-8. Slice 3: a refused or stale insert keeps the selection and the candidate, so she can retry on the reloaded
+   `LikedSongStore::replace` replaces all the DJ's Liked songs (one source in v1); a key without BPM is found with a
+   null BPM and gets no suggestions; BPM shown rounded, with key relation and BPM difference.
+8. Slice 3: a refused or stale insert keeps the selection and the candidate, so the DJ can retry on the reloaded
    playlist. Cost: two lines in `SetStore.insert`.
 9. Slice 3: a track outside the index, a foreign track or a position out of range is a client bug (500, logged), not
    a refusal code. Cost: a line per exception in `LibraryErrorCodes`.
-10. Slice 3: the fake source refuses what Spotify would (not hers, past the end, unknown track); Spotify's own
+10. Slice 3: the fake source refuses what Spotify would (not the DJ's, past the end, unknown track); Spotify's own
     answers are for the spike (slice 11). Cost: none.
 11. Slice 13 (confirmed by the maintainer, 2026-12-03: "grey until something plays"): "no track selected" for the player bar
-    means nothing played yet — the bar plays what she pressed play on, not the selected row. Pinned on the set screen
+    means nothing played yet — the bar plays what the DJ pressed play on, not the selected row. Pinned on the set screen
     only.
 12. Slice 13 (confirmed by the maintainer, 2026-12-03): the source playlist keeps its list of row buttons and gets a header row
     on the same grid, rather than becoming a `<table>`.
@@ -82,7 +83,7 @@ Each with its cost to change; details in the slice logs.
     44px column in three rows.
 15. Slice 14: a corrected BPM offers only "Reset BPM (56)", not ×2 or ½ again: factors do not stack (×4 is never
     right), so the stored factor is ½ or 2 of the provider's BPM. The menu also shows in read-only playlists (the
-    correction is hers, not the playlist's). Cost: the template of `TrackOptionsComponent`.
+    correction is the DJ's, not the playlist's). Cost: the template of `TrackOptionsComponent`.
 16. Slice 14: a correction reads the source playlist and the suggestions (or the opened playlist) again and keeps the
     selection and the candidate; the bar shows the corrected BPM at once. Corrections, refreshes and changes do not
     overlap: a correction waits for the other two, a refresh asked for during a correction runs after it. An unknown
@@ -90,19 +91,19 @@ Each with its cost to change; details in the slice logs.
     `SetStore.correctBpm`.
 
 ## Decisions during the gates
-- 2026-11-23: rhythms became generic **labels** (user-defined, each fed by one or more playlists), because her rhythm
-  playlists are per year ("Flowing 2026") and Flowkey should suit other DJs too. **Found on** = earliest `added_at`
-  over her playlists and Liked songs; suggestions sort newest found first by default; newest release and closest
-  BPM are the other choices. No "found this year" filter (sorting is enough), no fallback year per playlist.
+- 2026-11-23: rhythms became generic **labels** (user-defined, each fed by one or more playlists), because the DJ's
+  rhythm playlists are per year ("Flowing 2026") and Flowkey should suit other DJs too. **Found on** = earliest
+  `added_at` over the DJ's playlists and Liked songs; suggestions sort newest found first by default; newest release and
+  closest BPM are the other choices. No "found this year" filter (sorting is enough), no fallback year per playlist.
   Suggesting new label playlists during sync and label groups: later.
-- 2026-11-23: success metric baseline is her own estimate, about 8 hours per Friday set; target about 4. Not measured
-  before phase 1 (she is sure it saves a lot of time).
+- 2026-11-23: success metric baseline is the DJ's own estimate, about 8 hours per Friday set; target about 4. Not
+  measured before phase 1 (the DJ is sure it saves a lot of time).
 - 2026-11-23: fixtures come from one **Exportify "Export all"** (exportify.app, CSV per playlist, Liked songs
   included, with added-at dates). All playlists, not a few, because found on is the earliest added-at over all of
-  them and Playlists mode needs her earlier sets. The export stays out of the repo; the fixtures are a small, chosen
-  subset of it (repo is private). Key/BPM in the fixtures: from the export if it has them, otherwise filled in.
+  them and Playlists mode needs the DJ's earlier sets. The export stays out of the repo; the fixtures are a small,
+  chosen subset of it (repo is private). Key/BPM in the fixtures: from the export if it has them, otherwise filled in.
 - 2026-11-23: mockups updated: labels instead of rhythms, found and release year, sort choice, a labels screen.
-- 2026-11-23 (Gate 2): she tries phase 1 on the VPS behind basic auth, so a minimal deploy (HTTPS, basic auth,
+- 2026-11-23 (Gate 2): the DJ tries phase 1 on the VPS behind basic auth, so a minimal deploy (HTTPS, basic auth,
   `make deploy`) moves from phase 3 to phase 1. The VPS already runs nginx: it does HTTPS and basic auth in front of
   the stack (Gate 2, decision 11; a doc edit inside the approved decision).
 - 2026-11-23 (autopilot, to save usage): slices 4–10 are built by Sonnet subagents in bundles (4+5, 6+7, 8+9, 10)
@@ -113,13 +114,13 @@ Each with its cost to change; details in the slice logs.
 
 - 2026-11-28 (slice 10, the maintainer): every branch is a preview on the VPS, made by the branch-previews tool (a reusable
   workflow plus a script on the server), instead of `compose.vps.yaml` and `make deploy` by hand. CI builds the prod
-  images per commit; the preview of `main` is what she tries; basic auth is branch-previews' htpasswd. Gate 2,
+  images per commit; the preview of `main` is what the DJ tries; basic auth is branch-previews' htpasswd. Gate 2,
   decision 11 is updated.
 
-- 2026-12-01 (with her): suggestions come from Liked songs **plus all tracks in the playlists of her library**,
-  her own and the ones she follows (she does not like every track she uses; 723 of the 5832 tracks in her sets are
-  liked). Per-user choice of which playlists count: later. Copying playlists to Liked songs (one or all at once):
-  later, needs phase 2. Slice 12 also adds a search field to "Open a playlist" and multi-select linking with
+- 2026-12-01 (with the DJ): suggestions come from Liked songs **plus all tracks in the playlists of their library**,
+  their own and the ones the DJ follows (the DJ does not like every track the DJ uses; 723 of the 5832 tracks in their
+  sets are liked). Per-user choice of which playlists count: later. Copying playlists to Liked songs (one or all at
+  once): later, needs phase 2. Slice 12 also adds a search field to "Open a playlist" and multi-select linking with
   select all on the labels screen. Spike (slice 11) must check that tracks of followed playlists are readable in
   development mode.
 - 2026-12-01: the quality gates run locally only; `quality.yml` is a manual run. The free Actions minutes ran
@@ -130,7 +131,7 @@ Each with its cost to change; details in the slice logs.
   suits any app; plan in `docs/plans/environments/plan.md`. The rename away from "preview" names comes later.
 
 - 2026-12-10 (spike): Spotify allows a Development Mode app at most 5 users (owner needs Premium); extended
-  quota needs a business with 250k monthly users. So Flowkey stays one app for the maintainer and her, no per-user apps: the
+  quota needs a business with 250k monthly users. So Flowkey stays one app for the maintainer and the DJ, no per-user apps: the
   Developer Terms allow one client id per app and forbid sharing it. The maintainer read the Developer Terms (2026-12-08) and
   accepts the risk of the parts Flowkey stretches (small and non-commercial): storing Spotify content in the
   database beyond a cache (IV.3), Spotify content seen by an AI coding tool (IV.4). Kept cheap anyway: spike scripts

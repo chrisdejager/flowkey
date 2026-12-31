@@ -57,7 +57,7 @@ final class ReadBudgetFillCommandTest extends DatabaseTestCase
     #[Test]
     public function fill_refuses_any_source_but_the_fake_one(): void
     {
-        // On main it would fill the real window and hold her reads back for nothing.
+        // On main it would fill the real window and hold the DJ's reads back for nothing.
         $calls = new InMemorySourceCalls();
         $clock = new MockClock('2026-12-19T12:00:00+00:00');
         $output = new BufferedOutput();

@@ -7,8 +7,8 @@ namespace App\Library\Domain;
 use App\Shared\Domain\Uuid;
 
 /**
- * Our id of one of her labels, made by the client so that a retried create is a no-op. Stringable because Doctrine's
- * identity map keys entities by their id as a string.
+ * Our id of one of the DJ's labels, made by the client so that a retried create is a no-op. Stringable because
+ * Doctrine's identity map keys entities by their id as a string.
  */
 final readonly class LabelId implements \Stringable
 {

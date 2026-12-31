@@ -8,7 +8,7 @@ Log of the steps, decisions and proofs. The checklist lives in `../00-status.md`
   up, new snapshot, track count - 1). Proven: `PlaylistTest` red (no methods), then green;
   `DoctrinePlaylistRepositoryTest::remove_in_the_middle_deletes_one_row_and_shifts_later_positions_in_one_flush`.
 - [x] 4b. Fake source — done: `MusicSource::remove(playlist, at, track, expected)`; `FakePlaylist::withoutItemAt`;
-  `FakeMusicSource::remove` refuses what Spotify would (not hers, another snapshot, no item there, another track
+  `FakeMusicSource::remove` refuses what Spotify would (not the DJ's, another snapshot, no item there, another track
   there) and the next change after `refuseNextChange()`; logs `fake_source.remove` / `fake_source.refused`. Proven:
   `FakeMusicSourceTest` (only the item at the position goes, the other copy of the same track stays; 4 refusals).
 - [x] 4c. Command — done: `RemoveTrack` + `RemoveTrackHandler` + `RemoveTrackController`

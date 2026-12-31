@@ -8,6 +8,6 @@ use App\Shared\Domain\UserId;
 
 interface LabelsQuery
 {
-    /** @return list<LabelView> her labels in the order she made them */
+    /** @return list<LabelView> the DJ's labels in the order the DJ made them */
     public function forUser(UserId $user): array;
 }

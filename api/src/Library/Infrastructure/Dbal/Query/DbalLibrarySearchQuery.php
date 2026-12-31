@@ -15,7 +15,7 @@ use App\Shared\Domain\UserId;
 use Doctrine\DBAL\Connection;
 
 /**
- * Her pool in the playlist's source → the recordings whose title and artists hold every word (SearchWords, FoldedText) →
+ * The DJ's pool in the playlist's source → the recordings whose title and artists hold every word (SearchWords, FoldedText) →
  * the first ones by found on. Only those get their key/BPM, labels and place in the playlist, so a word that nearly every track holds stays
  * quick. A recording under several references comes once, with the reference the suggestions would give it
  * (DbalSuggestionCandidates).

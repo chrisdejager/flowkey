@@ -11,8 +11,8 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
- * Her devices, asked when she opens the device menu: a list of DeviceView, empty when no Spotify app is open. One
- * `player.devices` line per question.
+ * The DJ's devices, asked when the DJ opens the device menu: a list of DeviceView, empty when no Spotify app is open.
+ * One `player.devices` line per question.
  */
 #[Route('/api/player/devices', name: 'player_devices', methods: ['GET'])]
 final readonly class GetDevicesController

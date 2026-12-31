@@ -11,17 +11,17 @@ let popups = 0;
 
 /**
  * The speaker button on the right of the player bar (design option B), labelled and titled "Volume <n>%": it opens a
- * vertical slider above it at the volume of the device it plays on, with the number under it. The number follows her
- * hand while she drags; Flowkey sends the volume when she lets go (the change event; the store sends only the newest
- * while one is on its way, as the arrows let go at every press), and the thumb stays where she put it until the last
- * one is answered. Refused, the slider goes back to the device's volume. A newer answer from Spotify naming another
- * volume moves the slider, but not while she drags. On a device that sets its own volume (titled "This device sets its
- * own volume") the button is greyed but answers: a tap opens a note in its place, as a phone shows no title. Disabled,
- * and closed, while Spotify named no device and with the rest of the bar while it is frozen; it also closes when the
- * device comes to take a volume or to set its own. Escape, a click outside or Tab closes it; Escape gives the focus
- * back to the button. Closing forgets a drag she did not let go of. When it closes by itself while the window has
- * focus and the focus was in the popup, or on the button that is now disabled, it says so (`focusLost`), so the bar
- * can give the focus to the device button.
+ * vertical slider above it at the volume of the device it plays on, with the number under it. The number follows the
+ * DJ's hand while the DJ drags; Flowkey sends the volume when the DJ lets go (the change event; the store sends only
+ * the newest while one is on its way, as the arrows let go at every press), and the thumb stays where the DJ put it
+ * until the last one is answered. Refused, the slider goes back to the device's volume. A newer answer from Spotify
+ * naming another volume moves the slider, but not while the DJ drags. On a device that sets its own volume (titled
+ * "This device sets its own volume") the button is greyed but answers: a tap opens a note in its place, as a phone
+ * shows no title. Disabled, and closed, while Spotify named no device and with the rest of the bar while it is frozen;
+ * it also closes when the device comes to take a volume or to set its own. Escape, a click outside or Tab closes it;
+ * Escape gives the focus back to the button. Closing forgets a drag the DJ did not let go of. When it closes by itself
+ * while the window has focus and the focus was in the popup, or on the button that is now disabled, it says so
+ * (`focusLost`), so the bar can give the focus to the device button.
  */
 @Component({
   selector: 'app-volume-popup',
@@ -74,9 +74,9 @@ export class VolumePopupComponent {
   private readonly pop = viewChild<ElementRef<HTMLElement>>('pop');
   protected readonly ownVolume = OWN_VOLUME;
   protected readonly open = signal(false);
-  /** Where the thumb is while she drags it, and until Spotify answered her release; null otherwise. */
+  /** Where the thumb is while the DJ drags it, and until Spotify answered their release; null otherwise. */
   private readonly dragged = signal<number | null>(null);
-  /** The last volume she let go of, until the store sent every volume she set; null when none is on its way. */
+  /** The last volume the DJ let go of, until the store sent every volume the DJ set; null when none is on its way. */
   private released: number | null = null;
   /** The device's volume; null without a device or on one that sets its own. */
   private readonly volume = computed(() => this.player.device()?.volumePercent ?? null);
@@ -137,7 +137,7 @@ export class VolumePopupComponent {
     }
   }
 
-  /** Closes; a drag she did not let go of is forgotten, one on its way stays until it is answered. */
+  /** Closes; a drag the DJ did not let go of is forgotten, one on its way stays until it is answered. */
   private close(): void {
     this.open.set(false);
     if (this.released === null) {
@@ -145,19 +145,19 @@ export class VolumePopupComponent {
     }
   }
 
-  /** While she drags only the thumb and the number follow her hand. */
+  /** While the DJ drags only the thumb and the number follow their hand. */
   protected drag(event: Event): void {
     this.dragged.set(Number((event.target as HTMLInputElement).value));
   }
 
   /**
-   * She let go: the volume is sent. Once the store sent every volume she set, the slider shows the device's volume
-   * (hers once Spotify accepted it), unless she dragged on meanwhile.
+   * The DJ let go: the volume is sent. Once the store sent every volume the DJ set, the slider shows the device's
+   * volume (the DJ's once Spotify accepted it), unless the DJ dragged on meanwhile.
    */
   protected async release(event: Event): Promise<void> {
     const percent = Number((event.target as HTMLInputElement).value);
     this.released = percent;
-    // Every release she made meanwhile awaits the same sending, so all of them come back here together.
+    // Every release the DJ made meanwhile awaits the same sending, so all of them come back here together.
     await this.player.setVolume(percent);
     this.released = null;
     if (!this.open() || this.dragged() === percent) {

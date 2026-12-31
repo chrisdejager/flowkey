@@ -81,7 +81,7 @@ describe('SetStore, moving a track', () => {
     expect(store.playlist()?.snapshotId).toBe('s2');
     expect(store.changing()).toBe(false);
     expect(store.moving()).toBeNull();
-    expect(store.selected()).toBeNull(); // she selected nothing, and still has not
+    expect(store.selected()).toBeNull(); // the DJ selected nothing, and still has not
   });
 
   it.each([
@@ -116,7 +116,7 @@ describe('SetStore, moving a track', () => {
     await switching;
   });
 
-  it('keeps the playlists of the selected track and the one she opened', async () => {
+  it('keeps the playlists of the selected track and the one the DJ opened', async () => {
     await opened();
     await store.setMode('playlists');
     const selecting = store.select(0);
@@ -134,7 +134,7 @@ describe('SetStore, moving a track', () => {
     expect(store.playlistsOfTrack()).toHaveLength(1);
   });
 
-  it('is no other version of what the playlist holds, so a search of her library does not run again', async () => {
+  it('is no other version of what the playlist holds, so a search of their library does not run again', async () => {
     await opened();
     const version = store.version();
 
@@ -339,7 +339,7 @@ describe('SetStore, moving a track', () => {
       expect(matches()).toEqual(['Newest']);
     });
 
-    it('a track she selects meanwhile is the one she sees there, and the preview ends', async () => {
+    it('a track the DJ selects meanwhile is the one the DJ sees there, and the preview ends', async () => {
       await opened();
       store.previewMove({ from: 3, to: 0 });
 
@@ -351,7 +351,7 @@ describe('SetStore, moving a track', () => {
       expect(order()).toBe('ABCD');
     });
 
-    it('a track she removes meanwhile is the one she sees there', async () => {
+    it('a track the DJ removes meanwhile is the one the DJ sees there', async () => {
       await opened();
       store.previewMove({ from: 3, to: 0 });
 
@@ -383,7 +383,7 @@ describe('SetStore, moving a track', () => {
   });
 
   describe('while Spotify moves it', () => {
-    it('another track she selects is the one she sees there; its matches are asked for once its place is certain', async () => {
+    it('another track the DJ selects is the one the DJ sees there; its matches are asked for once its place is certain', async () => {
       await opened();
       await selected(0);
 
@@ -446,7 +446,7 @@ describe('SetStore, moving a track', () => {
       expect(matches()).toEqual(['Newest']);
     });
 
-    it('the playlists of the track are asked for after it, when she goes to that mode', async () => {
+    it('the playlists of the track are asked for after it, when the DJ goes to that mode', async () => {
       await opened();
       await selected(3);
 
@@ -476,7 +476,7 @@ describe('SetStore, moving a track', () => {
     await inserting;
   });
 
-  describe('and the results of the mode she is not in', () => {
+  describe('and the results of the mode the DJ is not in', () => {
     const PLAYLISTS = [{ id: 'p-3', name: 'Flowing 2026', position: 0, trackCount: 1 }];
 
     it('stay when they are there', async () => {
@@ -572,7 +572,7 @@ describe('SetStore, moving a track', () => {
       expect(matches()).toEqual(['Match']);
     });
 
-    it('a candidate she picked in Search with nothing selected stays, whatever a refused move brings', async () => {
+    it('a candidate the DJ picked in Search with nothing selected stays, whatever a refused move brings', async () => {
       await opened();
       await store.setMode('search');
       store.setCandidate(suggestion('Match', '9A', 117.02, 2025));
@@ -604,9 +604,9 @@ describe('SetStore, moving a track', () => {
     }
 
     it.each([
-      { name: 'she drags', hold: () => store.startDrag() },
-      { name: 'she previews with the arrow keys', hold: () => store.previewMove({ from: 3, to: 0 }) },
-    ])('one asked for while $name waits until she lets go, and runs once', async ({ hold }) => {
+      { name: 'the DJ drags', hold: () => store.startDrag() },
+      { name: 'the DJ previews with the arrow keys', hold: () => store.previewMove({ from: 3, to: 0 }) },
+    ])('one asked for while $name waits until the DJ lets go, and runs once', async ({ hold }) => {
       await opened();
       hold();
       const shown = order();
@@ -629,7 +629,7 @@ describe('SetStore, moving a track', () => {
       store.cancelMove(); // nothing is held any more
     });
 
-    it('one asked for while she drags runs too when she drops the track where it came from', async () => {
+    it('one asked for while the DJ drags runs too when the DJ drops the track where it came from', async () => {
       await opened();
       store.startDrag();
       await store.refresh();
@@ -660,7 +660,7 @@ describe('SetStore, moving a track', () => {
       expect(store.candidate()?.title).toBe('Match');
     });
 
-    it('a refresh that brings another list does not read the playlist she opened again', async () => {
+    it('a refresh that brings another list does not read the playlist the DJ opened again', async () => {
       await opened();
       await store.setMode('playlists');
       const selecting = store.select(0);
@@ -700,7 +700,7 @@ describe('SetStore, moving a track', () => {
       expect(matches()).toEqual(['With its new labels']);
     });
 
-    it('one that brings another list while she drags waits, and runs again when she lets go', async () => {
+    it('one that brings another list while the DJ drags waits, and runs again when the DJ lets go', async () => {
       await opened();
       const refreshing = store.refresh();
       http.expectOne(REFRESH).flush(null, NO_CONTENT);
@@ -718,7 +718,7 @@ describe('SetStore, moving a track', () => {
       expect(order()).toBe('XABCD');
     });
 
-    it('a library read that ends while she drags waits too: its matches change', async () => {
+    it('a library read that ends while the DJ drags waits too: its matches change', async () => {
       await opened();
       await selected(0);
       await libraryRead();
@@ -764,7 +764,7 @@ describe('SetStore, moving a track', () => {
     const OTHER_LISTS = [
       { name: 'another track in it', other: set('XABCD') },
       { name: 'a local file in it', other: { ...set('ABCD'), editable: false, holdsOtherEntries: true, otherEntries: [{ sourcePosition: 4, kind: 'local_file', name: 'Intro', by: null } as const] } },
-      { name: 'one she may not change any more', other: { ...set('ABCD'), editable: false } },
+      { name: 'one the DJ may not change any more', other: { ...set('ABCD'), editable: false } },
     ];
 
     /** The change is refused here, without asking the API, and the list is read. */
@@ -777,7 +777,7 @@ describe('SetStore, moving a track', () => {
       expect(store.changing()).toBe(false);
     }
 
-    /** She refreshes, and Spotify's answer comes while `off` has a track off its place. */
+    /** The DJ refreshes, and Spotify's answer comes while `off` has a track off its place. */
     async function refreshFinds(other: PlaylistDetail, off: () => void): Promise<void> {
       const refreshing = store.refresh();
       http.expectOne(REFRESH).flush(null, NO_CONTENT);
@@ -791,7 +791,7 @@ describe('SetStore, moving a track', () => {
       await opened();
       await refreshFinds(other, () => store.startDrag());
       expect(order()).toBe('ABCD');
-      expect(store.playlist()?.editable).toBe(true); // the handle under her finger stays
+      expect(store.playlist()?.editable).toBe(true); // the handle under the DJ's finger stays
 
       const moving = store.move({ from: 3, to: 0 });
       await refusedAsChanged(moving, other);
@@ -1008,7 +1008,7 @@ describe('SetStore, moving a track', () => {
       await settled(); // nothing more is asked
     });
 
-    it('one asked for while her next drag is on, after the change, still runs', async () => {
+    it('one asked for while their next drag is on, after the change, still runs', async () => {
       await opened();
       const selecting = store.select(3);
       const old = matchesAt(3);

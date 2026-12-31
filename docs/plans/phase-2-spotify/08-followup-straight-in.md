@@ -9,8 +9,8 @@ after F6, in the same pull request (PR 33).
 ## Product
 
 1. **Read ready on fakes.** On the fake source (`make setup`, the previews, later the demo) the login stays as it is
-   today, the demo login: one click and she is "Test DJ", without leaving Flowkey. Then no waiting screen: the made-up
-   library is already read. Header, login screen and Spotify (`main`) are unchanged.
+   today, the demo login: one click and the DJ is "Test DJ", without leaving Flowkey. Then no waiting screen: the
+   made-up library is already read. Header, login screen and Spotify (`main`) are unchanged.
 2. **The made-up library itself is F6's**: the same shape (159 playlists, 13 read-only, 300 Liked songs, the sets, the
    rhythm playlists, the followed ones, the messy names), the same cases, the greyed-rows set, nobody's music. Made
    from a **fixed seed**, so every stack, preview and screenshot shows the same library and a bug can be replayed.

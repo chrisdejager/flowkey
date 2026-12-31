@@ -1,11 +1,11 @@
 # Spike: key and BPM sources (2026-12-28)
 
-Throwaway code, outside the repo; her tracks stay out of it too (the repository is public), so this page holds numbers
-and conclusions only. Plan: [sources.md](sources.md), *The spike*.
+Throwaway code, outside the repo; the DJ's tracks stay out of it too (the repository is public), so this page holds
+numbers and conclusions only. Plan: [sources.md](sources.md), *The spike*.
 
 ## Sample
-150 of her tracks from `main` (2026-12-28): the 100 she added last, to any playlist or to Liked songs (nearly all on
-25–26 December), and 50 picked at random from the rest (added 2017–2026). Mostly melodic house and techno, plus
+150 of the DJ's tracks from `main` (2026-12-28): the 100 the DJ added last, to any playlist or to Liked songs (nearly
+all on 25–26 December), and 50 picked at random from the rest (added 2017–2026). Mostly melodic house and techno, plus
 world, ambient and ecstatic-dance tracks among the older ones.
 
 ## Results
@@ -22,7 +22,7 @@ world, ambient and ecstatic-dance tracks among the older ones.
 further apart.
 Essentia's faster BPM method (`degara`, 0.16 s per track instead of 0.48 s for `multifeature`) does as well: 81
 within 2 BPM, 2 half or double, 6 further apart. With it, own analysis takes about 0.7 s per track, Deezer lookup and
-download included: her 10,000 tracks in about 2 hours, one at a time.
+download included: the DJ's 10,000 tracks in about 2 hours, one at a time.
 
 **Key: own analysis against ReccoBeats**, on the same 89, in Camelot:
 
@@ -50,8 +50,8 @@ versions, not from the sample). Found on Deezer by artist and title and analysed
 Deezer with a preview, 1 wrong match). Key against Spotify: 6 the same, 2 neighbours, 1 diagonal. BPM: 4 within 2,
 2 half or double, 3 further apart; several were live versions on Spotify against a studio version on Deezer.
 Together with the first 3: **own analysis gives Spotify's key on 9 of 12 tracks, and is within one step on the other
-3**; its BPM is right in the house and techno of her sample (92% agree with ReccoBeats) and off more often in other
-genres, where half or double is what her BPM correction (×2, ½) is for.
+3**; its BPM is right in the house and techno of the DJ's sample (92% agree with ReccoBeats) and off more often in other
+genres, where half or double is what their BPM correction (×2, ½) is for.
 
 ## What this means
 - **BPM is solved for 95% of the sample**: ReccoBeats where it knows the track, own analysis of the preview for the
@@ -62,15 +62,15 @@ genres, where half or double is what her BPM correction (×2, ½) is for.
 - **Deezer is a preview source, not a BPM source.**
 
 ## Conclusion (2026-12-29)
-Deezer's terms (below, *Open for Gate 2*) may not allow analysing its previews; **The maintainer chose own analysis anyway, at their own risk (2026-12-29).** Their reading: a known list of tracks, not general data mining; non-commercial; their content used only indirectly through own analysis, in memory, no audio kept. The maintainer finds the evidence enough. **Own analysis of the Deezer preview is the main source**: free, 95% of her sample, found by
+Deezer's terms (below, *Open for Gate 2*) may not allow analysing its previews; **The maintainer chose own analysis anyway, at their own risk (2026-12-29).** Their reading: a known list of tracks, not general data mining; non-commercial; their content used only indirectly through own analysis, in memory, no audio kept. The maintainer finds the evidence enough. **Own analysis of the Deezer preview is the main source**: free, 95% of the DJ's sample, found by
 ISRC (and by artist and title when the ISRC is not found), so it does not depend on Spotify, about 0.7 s per track
-(her library in about 2 hours), and its key is closest to the one she sees in Spotify. ReccoBeats adds almost nothing
-next to it (1 track of 150) and its key is further from Spotify's; GetSongBPM, FreqBlog, Songstats and TIDAL are not
-needed now. The lookup flow keeps a setting per source, so another source can be added later.
+(their library in about 2 hours), and its key is closest to the one the DJ sees in Spotify. ReccoBeats adds almost
+nothing next to it (1 track of 150) and its key is further from Spotify's; GetSongBPM, FreqBlog, Songstats and TIDAL are
+not needed now. The lookup flow keeps a setting per source, so another source can be added later.
 
 ## Open for Gate 2
 - Own analysis means a new dependency: Essentia (C++ with Python bindings, AGPL-3.0, so compatible with Flowkey's
-  licence) in its own container or the worker, and about 4 hours of CPU for her 10,000 tracks.
+  licence) in its own container or the worker, and about 4 hours of CPU for the DJ's 10,000 tracks.
 - **Deezer's terms** (Terms of Use, last updated 27 October 2026; developer guidelines), read 2026-12-29: no clause
   names audio analysis, but several come close. Use is for "private, personal and non-commercial purpose(s)" only
   (III.1), and any change of use needs Deezer's prior approval (IV.6). The Developer may not "make any local copy of

@@ -7,8 +7,8 @@ namespace App\Playback\UI\Http;
 use App\Playback\Domain\Device;
 
 /**
- * The device her player plays on, as the player bar shows it: its kind and name, and its volume (`volumePercent` null
- * and `takesVolume` false when the device sets its own volume).
+ * The device the DJ's player plays on, as the player bar shows it: its kind and name, and its volume (`volumePercent`
+ * null and `takesVolume` false when the device sets its own volume).
  */
 final readonly class PlayerDeviceView
 {

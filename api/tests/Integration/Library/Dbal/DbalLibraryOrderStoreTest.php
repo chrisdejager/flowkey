@@ -16,7 +16,7 @@ use PHPUnit\Framework\Attributes\Test;
 final class DbalLibraryOrderStoreTest extends DatabaseTestCase
 {
     #[Test]
-    public function her_playlist_takes_its_place_and_another_user_s_playlist_with_the_same_reference_keeps_its_own(): void
+    public function the_djs_playlist_takes_its_place_and_another_user_s_playlist_with_the_same_reference_keeps_its_own(): void
     {
         $this->connection()->insert('app_user', ['id' => self::OTHER_USER, 'display_name' => 'Other DJ']);
         $repository = new DoctrinePlaylistRepository($this->entityManager());

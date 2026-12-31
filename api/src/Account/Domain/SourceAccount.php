@@ -7,9 +7,9 @@ namespace App\Account\Domain;
 use App\Shared\Domain\UserId;
 
 /**
- * The account a user logs in with at a music source (one-way door 1): the source's id of her account lives only here,
- * the rest of Flowkey knows her by our own UserId. Every login opens it anew with the name and tokens of then (a
- * known account keeps its user), every refresh replaces the tokens; they are plain here and sealed at rest by the
+ * The account a user logs in with at a music source (one-way door 1): the source's id of the DJ's account lives only
+ * here, the rest of Flowkey knows the DJ by our own UserId. Every login opens it anew with the name and tokens of then
+ * (a known account keeps its user), every refresh replaces the tokens; they are plain here and sealed at rest by the
  * repository.
  */
 final class SourceAccount

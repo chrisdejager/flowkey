@@ -1,7 +1,7 @@
 {
-  "id": "her-spotify-id",
-  "display_name": "Her",
+  "id": "dj-spotify-id",
+  "display_name": "DJ",
   "type": "user",
-  "uri": "spotify:user:her-spotify-id",
+  "uri": "spotify:user:dj-spotify-id",
   "product": "premium"
 }

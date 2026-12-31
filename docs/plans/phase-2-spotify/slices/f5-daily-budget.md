@@ -5,7 +5,7 @@ Log of slice F5, the plan addition [06-followup-daily-budget.md](../06-followup-
 autopilot). Why: Spotify's limit turned out to be a quota per 24 hours per app (`429 QUOTA_EXCEEDED`,
 `retry_after: 73503`, blocked until exactly 24 hours after the day's first call; about 850 calls used). F2's pacing per
 second does not protect a daily quota. The maintainer: a 24-hour window; reads stop when all calls to Spotify in the last 24
-hours reach 600; her own use is never held back by the budget. Built in the git worktree `../flowkey-slice` on
+hours reach 600; the DJ's own use is never held back by the budget. Built in the git worktree `../flowkey-slice` on
 `phase-2-spotify/large-libraries`, after F1–F4.
 
 ## What changed
@@ -17,16 +17,16 @@ Backend (`api/`):
   library read's call while the window holds `$readCeiling` calls or more, with **`ReadBudgetUsed`**
   (`Shared\Application`, a `SourceBusy`) whose `retryAt` is the moment the window has room for `$resumeMargin` calls
   again (review: hysteresis; rounded up to a whole second) and logs `read_budget.full` (`call`, `calls_in_window`, `ceiling`,
-  `room_at`); her own calls pass. `callsInWindow()` for the log; `fill($seconds)` for trying it (below). The ceiling is
-  at least one call, the margin 1 up to the ceiling. Counting is best effort (review): a record that fails logs
-  `read_budget.count_failed` (warning) and the call goes on, as Spotify may have applied her change by then.
+  `room_at`); the DJ's own calls pass. `callsInWindow()` for the log; `fill($seconds)` for trying it (below). The
+  ceiling is at least one call, the margin 1 up to the ceiling. Counting is best effort (review): a record that fails
+  logs `read_budget.count_failed` (warning) and the call goes on, as Spotify may have applied the DJ's change by then.
 - **Storage**: port `SourceCalls` (`record(at, forgetBefore, calls)`, `countSince`, `newestSince(since, n)`),
   `DbalSourceCalls` on table **`source_call`** (`called_at timestamptz`, indexed; migration `Version20261219000005`).
   A record deletes the rows that left the window, then inserts (two statements per call: fine at a call a second);
   moments are stored to the microsecond (Doctrine's `datetimetz` type drops them). Tests empty the table with the rest
   (`tests/Support/Database.php`); unit tests use `tests/Support/InMemorySourceCalls.php`. A record is its own
-  transaction (a savepoint inside her command's), so a failed one leaves her command's transaction usable.
-- **`SpotifyApi`**: checks the budget right after the block (before her token, so a refused read refreshes nothing)
+  transaction (a savepoint inside the DJ's command's), so a failed one leaves their command's transaction usable.
+- **`SpotifyApi`**: checks the budget right after the block (before the DJ's token, so a refused read refreshes nothing)
   and counts every request it sends right after its answer (the retry after a `401` too; not a call the block holds
   back, which is never sent). Of a paged list (`entries`: items, Liked songs) only the first page is checked (review):
   a list a read started finishes past the ceiling. **`SpotifyBlock`**: `spotify.blocked` gets `calls_in_window`.
@@ -67,7 +67,7 @@ fakes; `wait_reason` and `reason` in *A read that waits*), `docs/deploy.md` (`SP
 
 Locally or on a preview (fakes): `docker compose exec php bin/console flowkey:read-budget:fill 150`, then "Refresh".
 The read's first call meets the full window: the header says "Daily Spotify budget used; reading goes on at HH:MM."
-(two and a half minutes on), her insert or play meanwhile go on, and at that moment the worker reads on by itself,
+(two and a half minutes on), the DJ's insert or play meanwhile go on, and at that moment the worker reads on by itself,
 also when that is under a minute away. Tried in the worktree's dev stack before the review: `fill 90` and Refresh
 logged `read_budget.full`, and the read ended `done`; `fill 150` gave `GET /api/sync`
 `waiting` with `resumesAt` and `waitReason: budget`, and `messenger_messages` one row with `available_at` then.
@@ -86,7 +86,7 @@ logged `read_budget.full`, and the read ended `done`; `fill 150` gave `GET /api/
   (orchestrator's decision after the review, reversible). Room from the first call that leaves would wake the read for
   every call that leaves on the second day (yesterday's read went at a call a second), and the header would flap. The
   moment is when only the newest `ceiling − margin` calls are left (`newestSince(since, ceiling − margin + 1)`), so it
-  also covers her own calls having taken the window above the ceiling. The refusal itself stays at the ceiling.
+  also covers the DJ's own calls having taken the window above the ceiling. The refusal itself stays at the ceiling.
 - **A started list finishes** (orchestrator's decision after the review, reversible): `SpotifyApi::entries` checks the
   budget before its first page only. Refused part-way, a list (Liked songs at 50 a page, a playlist over 100 items)
   started again from page 1 on every try (`PlaylistIndexSync::patiently` repeats the whole call), used up the room it
@@ -94,10 +94,10 @@ logged `read_budget.full`, and the read ended `done`; `fill 150` gave `GET /api/
 - **A full budget is never waited out in the step** (review): `ReadBudgetUsed` goes straight to F2's queue wait
   (`waiting`, reason `budget`), so it never fails a read either.
 - **A read's own overshoot is small**: the rest of one list, plus one call because count and send are not one
-  transaction (one worker). Her own calls are never held back, so they can take the window well past the ceiling;
+  transaction (one worker). The DJ's own calls are never held back, so they can take the window well past the ceiling;
   that is what the room above it is for. No lock per call.
-- **Counting is best effort** (review): Spotify has answered, and may have applied her change, by the time a call is
-  counted; a failed count is logged (`read_budget.count_failed`) and the window counts one too few.
+- **Counting is best effort** (review): Spotify has answered, and may have applied the DJ's change, by the time a call
+  is counted; a failed count is logged (`read_budget.count_failed`) and the window counts one too few.
 - **The fake music source counts every call and holds back a read's**, as Spotify would; a console command reaches the ceiling
   (rather than a low ceiling on a preview), as F2's `flowkey:fake-source:busy` plays the block: no timing, and it works
   in a shared preview without a redeploy. It refuses anywhere but on the fake source (review): on `main` it would fill
@@ -128,18 +128,18 @@ logged `read_budget.full`, and the read ended `done`; `fill 150` gave `GET /api/
 ## Proof
 
 Test first throughout. New and changed tests: `CallBudgetTest` (the window with a mock clock: counting, the call that
-leaves at exactly 24 hours, pruning, room under the ceiling, the moment of room at and above the ceiling, her calls
+leaves at exactly 24 hours, pruning, room under the ceiling, the moment of room at and above the ceiling, the DJ's calls
 never refused, `fill`, the ceiling's minimum), `DbalSourceCallsTest` (integration: count, n-th newest to the
 microsecond, pruning, the test reset), `ActingUserTest`, `SpotifyApiTest` (every request counts, the `401` retry too,
 not a held-back call; a read's call under the ceiling and at it without a request; no token refresh at the ceiling;
-her calls above the ceiling), `SpotifyBlockTest` (`calls_in_window`), `FakeMusicSourceTest` (every call counts, a
+their calls above the ceiling), `SpotifyBlockTest` (`calls_in_window`), `FakeMusicSourceTest` (every call counts, a
 read's call at the ceiling waits uncounted), `ReadLibraryHandlerTest` (a read at the ceiling waits with reason
 `budget` and the right `resumes_at`, through the real acting context), `LibraryReadTest`,
 `DoctrineLibraryReadRepositoryTest`, `WaitReasonMigrationTest`, `LibraryReadTest` (API: `waitReason`),
 `ReadBudgetFillCommandTest`. After the review: `CallBudgetTest` (room for the margin, a read still calls in the
 margin, the margin's bounds, a failed count logged), `SpotifyApiTest` (a list started under the ceiling finishes past
 it; a change is not failed by a failed count), `ReadLibraryHandlerTest` (a full budget is never waited out in the
-step), `DbalSourceCallsTest` (a failed record leaves her command's transaction usable), `ReadBudgetFillCommandTest`
+step), `DbalSourceCallsTest` (a failed record leaves the DJ's command's transaction usable), `ReadBudgetFillCommandTest`
 (refused off the fake source); Vitest `source-busy.spec.ts` (the budget text) and `app.spec.ts` (the
 header's budget text).
 

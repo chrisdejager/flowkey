@@ -6,7 +6,7 @@ import { PlayableTrack, PlayerSnapshot, SyncedTrack } from '../api/types';
 import { PlayerBarComponent } from './player-bar.component';
 import { PlayerStore } from './player.store';
 
-/** The player bar on a fake clock: what she sees and which requests her clicks send. */
+/** The player bar on a fake clock: what the DJ sees and which requests their clicks send. */
 describe('PlayerBarComponent', () => {
   let fixture: ComponentFixture<PlayerBarComponent>;
   let store: PlayerStore;
@@ -101,7 +101,7 @@ describe('PlayerBarComponent', () => {
     expect(root().querySelector('.state')).toBeNull();
   });
 
-  it('pinned before anything was played, the device button works and is not greyed: she can choose where the first play goes', async () => {
+  it('pinned before anything was played, the device button works and is not greyed: the DJ can choose where the first play goes', async () => {
     fixture.componentRef.setInput('pinned', true);
     await settle();
 
@@ -145,7 +145,7 @@ describe('PlayerBarComponent', () => {
     expect(button('Pause')).toBeTruthy();
   });
 
-  it('marks a BPM she corrected, as every list does', async () => {
+  it('marks a BPM the DJ corrected, as every list does', async () => {
     void store.play({ ...trackD, bpm: 223.2, bpmFactor: 2 }, 0);
     await answer('/api/commands/play', { source: 'fake', reference: 'ref d/1', positionMs: 0 });
 
@@ -208,7 +208,7 @@ describe('PlayerBarComponent', () => {
     expect(text('.prog .time:first-child')).toBe('1:10');
   });
 
-  it('seeks when she lets go of the progress bar, and only then', async () => {
+  it('seeks when the DJ lets go of the progress bar, and only then', async () => {
     await startTrack();
     await tickFor(1_000);
 
@@ -320,7 +320,7 @@ describe('PlayerBarComponent', () => {
     expect(root().querySelector('.from')).toBeNull();
   });
 
-  it('says which playlist of hers Spotify plays it from, under the artist line, linking to it with the track to select', async () => {
+  it('says which playlist of theirs Spotify plays it from, under the artist line, linking to it with the track to select', async () => {
     await startTrack();
     await blur();
     await focus();
@@ -344,10 +344,10 @@ describe('PlayerBarComponent', () => {
     await blur();
     await focus();
 
-    await spotifyAnswers({ ...snapshot('playing'), device: { id: 'phone-2', name: 'Her phone', kind: 'phone', takesVolume: false, volumePercent: null } });
+    await spotifyAnswers({ ...snapshot('playing'), device: { id: 'phone-2', name: 'DJ phone', kind: 'phone', takesVolume: false, volumePercent: null } });
 
-    expect(button('Play on: Her phone').title).toBe('Play on: Her phone');
-    expect(button('Play on: Her phone').disabled).toBe(false);
+    expect(button('Play on: DJ phone').title).toBe('Play on: DJ phone');
+    expect(button('Play on: DJ phone').disabled).toBe(false);
     expect(root().querySelector('.tools svg')?.getAttribute('data-kind')).toBe('phone');
     expect(button('This device sets its own volume').classList).toContain('own');
   });
@@ -358,10 +358,10 @@ describe('PlayerBarComponent', () => {
     expect(button('Volume').disabled).toBe(true);
     await blur();
     await focus();
-    await spotifyAnswers({ ...snapshot('playing'), device: { id: 'laptop-1', name: 'Her laptop', kind: 'computer', takesVolume: true, volumePercent: 70 } });
+    await spotifyAnswers({ ...snapshot('playing'), device: { id: 'laptop-1', name: 'DJ laptop', kind: 'computer', takesVolume: true, volumePercent: 70 } });
 
     expect(button('Volume 70%').disabled).toBe(false);
-    expect(Array.from(root().querySelectorAll('.tools button'), (tool) => tool.getAttribute('aria-label'))).toEqual(['Play on: Her laptop', 'Volume 70%']);
+    expect(Array.from(root().querySelectorAll('.tools button'), (tool) => tool.getAttribute('aria-label'))).toEqual(['Play on: DJ laptop', 'Volume 70%']);
 
     await blur();
     expect(button('Volume 70%').disabled).toBe(true);
@@ -379,7 +379,7 @@ describe('PlayerBarComponent', () => {
     expect(button('Play').disabled).toBe(false);
   });
 
-  describe('a track not in her library', () => {
+  describe('a track not in their library', () => {
     const sundayBells: SyncedTrack = { title: 'Sunday Bells', artists: ['Ama Lindqvist', 'Oro'], durationMs: 305_000, source: 'fake', reference: 'ref-s', inLibrary: false };
     const localFile: SyncedTrack = { title: 'mix-intro.mp3', artists: [], durationMs: 60_000, source: null, reference: null, inLibrary: false };
     const plays = (track: SyncedTrack): PlayerSnapshot => ({ state: 'playing', positionMs: 48_000, track, playlist: null, device: null });
@@ -414,7 +414,7 @@ describe('PlayerBarComponent', () => {
       expect(text('.now .sub')).toBe('Not in your library');
     });
 
-    it('plays a stopped track that is not hers again, by its reference', async () => {
+    it('plays a stopped track that is not theirs again, by its reference', async () => {
       await synced(plays(sundayBells));
       await synced(nothing);
 
@@ -431,7 +431,7 @@ describe('PlayerBarComponent', () => {
       expect(button('Play').disabled).toBe(true);
     });
 
-    it('opens the playlist of hers an episode or a local file plays from, with no track to select', async () => {
+    it('opens the playlist of theirs an episode or a local file plays from, with no track to select', async () => {
       await synced({ ...plays(localFile), playlist: { id: 'p-2', name: 'Intro mixes' } });
 
       const from = root().querySelector<HTMLAnchorElement>('.now a.from');
@@ -505,7 +505,7 @@ describe('PlayerBarComponent', () => {
     await startTrack();
     await blur();
     await focus();
-    await spotifyAnswers({ ...snapshot('playing'), device: { id: 'laptop-1', name: 'Her laptop', kind: 'computer', takesVolume: true, volumePercent: 70 } });
+    await spotifyAnswers({ ...snapshot('playing'), device: { id: 'laptop-1', name: 'DJ laptop', kind: 'computer', takesVolume: true, volumePercent: 70 } });
     void store.setVolume(40);
     http.expectOne('/api/commands/set-volume').flush({ error: 'volume_not_allowed', requestId: 'req-6' }, { status: 409, statusText: 'Conflict' });
     await settle();
@@ -519,17 +519,17 @@ describe('PlayerBarComponent', () => {
     await startTrack();
     await blur();
     await focus();
-    await spotifyAnswers({ ...snapshot('playing'), device: { id: 'laptop-1', name: 'Her laptop', kind: 'computer', takesVolume: true, volumePercent: 70 } });
+    await spotifyAnswers({ ...snapshot('playing'), device: { id: 'laptop-1', name: 'DJ laptop', kind: 'computer', takesVolume: true, volumePercent: 70 } });
     button('Volume 70%').click();
     await settle();
     expect(document.activeElement).toBe(root().querySelector('.pop input[type=range]'));
 
     void store.sync('track_end');
-    http.expectOne({ method: 'GET', url: '/api/player?reason=track_end' }).flush({ ...snapshot('playing'), device: { id: 'phone-2', name: 'Her phone', kind: 'phone', takesVolume: false, volumePercent: null } });
+    http.expectOne({ method: 'GET', url: '/api/player?reason=track_end' }).flush({ ...snapshot('playing'), device: { id: 'phone-2', name: 'DJ phone', kind: 'phone', takesVolume: false, volumePercent: null } });
     await settle();
 
     expect(root().querySelector('.pop')).toBeNull();
-    expect(document.activeElement).toBe(button('Play on: Her phone'));
+    expect(document.activeElement).toBe(button('Play on: DJ phone'));
     root().remove();
   });
 
@@ -538,20 +538,20 @@ describe('PlayerBarComponent', () => {
     await startTrack();
     await blur();
     await focus();
-    await spotifyAnswers({ ...snapshot('playing'), device: { id: 'laptop-1', name: 'Her laptop', kind: 'computer', takesVolume: true, volumePercent: 70 } });
+    await spotifyAnswers({ ...snapshot('playing'), device: { id: 'laptop-1', name: 'DJ laptop', kind: 'computer', takesVolume: true, volumePercent: 70 } });
     button('Volume 70%').click();
     await settle();
 
     await blur();
 
     expect(root().querySelector('.pop')).toBeNull();
-    expect(document.activeElement).not.toBe(button('Play on: Her laptop'));
+    expect(document.activeElement).not.toBe(button('Play on: DJ laptop'));
     root().remove();
   });
 
-  it('says there is no active device without a link when she chose a device before anything played', async () => {
+  it('says there is no active device without a link when the DJ chose a device before anything played', async () => {
     fixture.componentRef.setInput('pinned', true);
-    void store.playOn({ id: 'phone-2', name: 'Her phone', kind: 'phone', takesVolume: false, volumePercent: null, active: false, takesCommands: true });
+    void store.playOn({ id: 'phone-2', name: 'DJ phone', kind: 'phone', takesVolume: false, volumePercent: null, active: false, takesCommands: true });
     http.expectOne('/api/commands/play-on').flush({ error: 'no_active_device', requestId: 'req-4' }, { status: 409, statusText: 'Conflict' });
     await settle();
 

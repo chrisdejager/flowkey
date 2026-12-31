@@ -10,10 +10,11 @@ Log of the steps, decisions and proofs. The checklist lives in `../00-status.md`
   one row added, the deferred unique constraint holds).
 - [x] 3b. Fake source — done: `MusicSource::snapshotOf` / `insert`, `ChangeRefused` (Application/Port).
   `FakeSourceStore::change` (load, change, save) under an exclusive `flock` on `state.json.lock`, with the atomic
-  rename as before. `FakeMusicSource` refuses what Spotify would (a playlist she cannot edit, a position past the end,
-  an unknown or foreign track) and the next change after `refuseNextChange()`; the new snapshot follows the import's
-  rule (`FakePlaylist::snapshotOf`). Logs `fake_source.insert` / `fake_source.refused`. Proven: `FakeMusicSourceTest`,
-  `StoresTest` (another open file cannot take the lock during a change; released after it, also when the change throws).
+  rename as before. `FakeMusicSource` refuses what Spotify would (a playlist the DJ cannot edit, a position past the
+  end, an unknown or foreign track) and the next change after `refuseNextChange()`; the new snapshot follows the
+  import's rule (`FakePlaylist::snapshotOf`). Logs `fake_source.insert` / `fake_source.refused`. Proven:
+  `FakeMusicSourceTest`, `StoresTest` (another open file cannot take the lock during a change; released after it, also
+  when the change throws).
 - [x] 3c. Command — done: `PlaylistIndexSync::syncOne` (snapshotOf first, the playlist only when it changed, found on
   and key/BPM for new recordings, no Liked songs); `InsertTrack` + `InsertTrackHandler`; `InsertTrackController`
   (`POST /api/commands/insert-track`) with `Shared\UI\CommandBody` → `400 invalid_command`; `LibraryErrorCodes`:
@@ -53,10 +54,10 @@ Decisions for slice 3:
    letting a bad value reach a value object as a 500. Remove (slice 4) reuses it.
 5. **`Playlist::$items` is appended to, not replaced**, in a targeted change: Doctrine deletes a replaced collection
    whole (one DELETE), which would lose the moved items. `items()` sorts by position.
-6. **The fake source refuses what Spotify would** (not hers, past the end, unknown track), besides `refuseNextChange`,
-   so a bug in the guards shows as `change_refused` instead of a corrupt fake state.
+6. **The fake source refuses what Spotify would** (not the DJ's, past the end, unknown track), besides
+   `refuseNextChange`, so a bug in the guards shows as `change_refused` instead of a corrupt fake state.
 7. **No separate `insert-slot.component.ts`**: the two slots are a few lines in `source-playlist.component.ts`; their
    tests are in `set-page.component.spec.ts` with the page, as slice 2 did for the suggestions.
-8. **After a refusal the selection and the candidate stay**, so she can try again on the reloaded playlist.
+8. **After a refusal the selection and the candidate stay**, so the DJ can try again on the reloaded playlist.
 9. **`api/.gitignore` ignores `/.lock`**: Infection's mutant of the lock path (`'.lock'` alone) leaves that file in
    `api/`; the tests kill the mutant.

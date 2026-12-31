@@ -18,7 +18,7 @@ final class AccountUserProviderTest extends TestCase
     private const string USER = '019ab0c0-0000-7000-8000-000000000001';
 
     #[Test]
-    public function loads_a_known_user_with_her_name(): void
+    public function loads_a_known_user_with_the_djs_name(): void
     {
         $user = self::provider()->loadUserByIdentifier(self::USER);
 

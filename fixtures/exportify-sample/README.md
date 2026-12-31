@@ -1,10 +1,10 @@
 # Exportify sample (fictional)
 
 Made-up tracks in the exact CSV format of an Exportify "Export all" with audio features ticked
-(github.com/watsonbox/exportify). It stands in for the DJ's real export until she has made one; the format, not the
+(github.com/watsonbox/exportify). It stands in for the DJ's real export until the DJ has made one; the format, not the
 music, is what matters here.
 
-- One CSV per playlist, rows in playlist order; `liked_songs.csv` is her Liked songs.
+- One CSV per playlist, rows in playlist order; `liked_songs.csv` is the DJ's Liked songs.
 - `playlists.csv` is ours, not Exportify's: Exportify's file names lose the real playlist name
   (`Perjantaitanssit 12.9.2025` → `perjantaitanssit_12_9_2025.csv`) and the export has no editable flag.
 - Cases on purpose: a classic in `Flowing 2023` and `Flowing 2026`; "Basalt Choir" under a second Spotify id with the

@@ -16,23 +16,23 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
 /**
- * Spotify's Web API on behalf of the acting user: her access token as the bearer (AccessTokens refreshes it when it
- * has expired), every page of a list over its `next` links, a log line per call (SpotifyCallLog). A 429 or 5xx is
+ * Spotify's Web API on behalf of the acting user: the DJ's access token as the bearer (AccessTokens refreshes it when
+ * it has expired), every page of a list over its `next` links, a log line per call (SpotifyCallLog). A 429 or 5xx is
  * SourceBusy with Spotify's Retry-After; a 429 blocks every call until then (or for 30 s when it names no wait:
- * SpotifyBlock), in every process, so a call during the block (her token's refresh included) is SourceBusy without
- * going to Spotify. A 401 refreshes her token once (AccessTokens::refreshedAfter) and sends the
- * call again; a refused refresh or a second 401 is LoginNoLongerAccepted: Spotify no longer accepts her login (she
- * removed Flowkey's access in her account), so she has to log in again. Another refusal is SpotifyRefused. Every
- * request waits for the interval since the one before (CallPacer: SPOTIFY_CALL_INTERVAL_MS, on the worker only), so a
- * library read never sends its calls back to back; a call the block holds back waits for nothing, and a call that
+ * SpotifyBlock), in every process, so a call during the block (the DJ's token's refresh included) is SourceBusy without
+ * going to Spotify. A 401 refreshes the DJ's token once (AccessTokens::refreshedAfter) and sends the
+ * call again; a refused refresh or a second 401 is LoginNoLongerAccepted: Spotify no longer accepts the DJ's login (the
+ * DJ removed Flowkey's access in the DJ's account), so the DJ has to log in again. Another refusal is SpotifyRefused.
+ * Every request waits for the interval since the one before (CallPacer: SPOTIFY_CALL_INTERVAL_MS, on the worker only),
+ * so a library read never sends its calls back to back; a call the block holds back waits for nothing, and a call that
  * waited is checked against the block again. Every request sent counts for 24 hours (CallBudget, Spotify's quota is per
  * day): a library read's call is not sent while those reach the reads' ceiling (ReadBudgetUsed, checked after the block,
- * before her token), her own calls always are. Of a paged list only the first page is checked: refused part-way, a read
- * would start the list again from its first page on every try and use up the room it got.
+ * before the DJ's token), their own calls always are. Of a paged list only the first page is checked: refused part-way,
+ * a read would start the list again from its first page on every try and use up the room it got.
  */
 final readonly class SpotifyApi
 {
-    /** Where every call goes, `next` links included: her token is sent nowhere else. */
+    /** Where every call goes, `next` links included: the DJ's token is sent nowhere else. */
     public const string BASE = 'https://api.spotify.com/v1/';
 
     /** The body of the one PUT a playlist gets. */
@@ -53,7 +53,7 @@ final readonly class SpotifyApi
      * @param string               $path  relative to https://api.spotify.com/v1/ (no leading slash), or a `next` link
      * @param array<string, mixed> $query
      *
-     * @return array<string, mixed> empty for an answer without a body (her player answers 204 when nothing plays)
+     * @return array<string, mixed> empty for an answer without a body (the DJ's player answers 204 when nothing plays)
      *
      * @throws SourceBusy     ReadBudgetUsed too, for a library read's call at the ceiling
      * @throws SpotifyRefused
@@ -154,15 +154,15 @@ final readonly class SpotifyApi
         $token = $this->tokens->current();
         $response = $this->requestWith($method, $path, $options, $token, $call);
         if (401 === $response->getStatusCode()) {
-            // Spotify can reject a token before it expires; a refresh tells whether it still accepts her login. A 401
-            // applied nothing, so a change is safe to send once more.
+            // Spotify can reject a token before it expires; a refresh tells whether it still accepts the DJ's login. A
+            // 401 applied nothing, so a change is safe to send once more.
             $response = $this->requestWith($method, $path, $options, $this->tokens->refreshedAfter($token), $call);
         }
         $status = $response->getStatusCode();
         SpotifyBusy::check($status, $response, $method.' '.SpotifyCallLog::path($response), $this->clock->now());
         if ($status >= 300) {
             $refused = new SpotifyRefused($status, $method, SpotifyCallLog::path($response), SpotifyJson::errorReason($response->getContent(false)));
-            throw 401 === $status ? new LoginNoLongerAccepted('Spotify refused her access token again after its refresh: she has to log in again.', $refused) : $refused;
+            throw 401 === $status ? new LoginNoLongerAccepted('Spotify refused their access token again after its refresh: the DJ has to log in again.', $refused) : $refused;
         }
 
         return $response;
@@ -185,8 +185,9 @@ final readonly class SpotifyApi
     }
 
     /**
-     * A PUT to a playlist's items replaces them all when it holds `uris`, in the body or the query: her set and its
-     * transitions would be gone. So outside her player only the exact body of a move (SpotifyMusicSource::move) goes out.
+     * A PUT to a playlist's items replaces them all when it holds `uris`, in the body or the query: the DJ's set and
+     * its transitions would be gone. So outside the DJ's player only the exact body of a move
+     * (SpotifyMusicSource::move) goes out.
      *
      * @param array<string, mixed> $options
      */

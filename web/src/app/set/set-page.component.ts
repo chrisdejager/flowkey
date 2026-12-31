@@ -11,16 +11,18 @@ import { LibrarySearchComponent } from './library-search.component';
 import { PlaylistsModeComponent } from './playlists-mode.component';
 import { SuggestionsComponent } from './suggestions.component';
 
-/** How long the columns take no click after a pick brought other rows under her finger: longer than the pause in a double-click (500 ms by default). */
+/** How long the columns take no click after a pick brought other rows under the DJ's finger: longer than the pause in a double-click (500 ms by default). */
 const SHIELD_MS = 600;
 
 /**
  * Route /set/:playlistId: the source playlist on the left, the selected track and the mode (Suggestions, Playlists or Search) on
- * the right. An empty playlist has no track to match: she picks its first one from her library there, or, when she may
- * not change it, there is nothing. The two columns scroll on their own, so the matches of a track far down a long playlist stay in view; on a
- * narrow screen she sees one of them at a time, with a switch above it. A track she picks as the candidate brings her to the playlist there, with the
- * insert slots in view. The other column keeps its place, its scroll position and what she typed (it is hidden, not gone). `?select=<source>:<reference>` (the player bar's "from <playlist>") selects that track once the playlist is
- * there; it goes from the URL at once. On the playlist already open the page stays and only selects it.
+ * the right. An empty playlist has no track to match: the DJ picks its first one from their library there, or, when the
+ * DJ may not change it, there is nothing. The two columns scroll on their own, so the matches of a track far down a
+ * long playlist stay in view; on a narrow screen the DJ sees one of them at a time, with a switch above it. A track the
+ * DJ picks as the candidate brings the DJ to the playlist there, with the insert slots in view. The other column keeps
+ * its place, its scroll position and what the DJ typed (it is hidden, not gone). `?select=<source>:<reference>` (the
+ * player bar's "from <playlist>") selects that track once the playlist is there; it goes from the URL at once. On the
+ * playlist already open the page stays and only selects it.
  */
 @Component({
   selector: 'app-set-page',
@@ -205,13 +207,13 @@ export class SetPageComponent implements OnInit {
   private readonly justPicked = signal(false);
   private shieldTimer: ReturnType<typeof setTimeout> | undefined;
   /**
-   * On a narrow screen a pick puts the playlist under her finger, where the second tap of a double-tap would remove or insert something. And the first track is on its way, or only just in: then its matches stand where the found tracks stood, and the second
+   * On a narrow screen a pick puts the playlist under the DJ's finger, where the second tap of a double-tap would remove or insert something. And the first track is on its way, or only just in: then its matches stand where the found tracks stood, and the second
    * click of a double-click would land on one of them, on its play button or on a tab. So a shield is over the columns. It
    * leaves the focus where it is. The keyboard needs no shield: the focus is on the new row by then.
    */
   protected readonly shielded = computed(() => this.justPicked() || (this.picksFirst() && this.store.changing()));
 
-  /** She picked a first track, and it is not in yet. */
+  /** The DJ picked a first track, and it is not in yet. */
   private picking = false;
 
   /** The latest ?select=, which leaves the URL at once: a playlist that opens only at "Try again" still selects its track. */
@@ -232,7 +234,7 @@ export class SetPageComponent implements OnInit {
       });
       started = true;
     });
-    // The found track she picked had the focus and is gone now: it goes on to the same track in the playlist, unless she moved it.
+    // The found track the DJ picked had the focus and is gone now: it goes on to the same track in the playlist, unless the DJ moved it.
     effect(() => {
       if (!this.picksFirst() && this.picking) {
         this.picking = false;
@@ -244,8 +246,8 @@ export class SetPageComponent implements OnInit {
         }, { injector: this.injector });
       }
     });
-    // On a narrow screen the insert slots are in view when she comes to the playlist, and when she selects another track there. Not when the
-    // selected track only got another place (a move across it, a removal above it): she is looking at something else then.
+    // On a narrow screen the insert slots are in view when the DJ comes to the playlist, and when the DJ selects another track there. Not when the
+    // selected track only got another place (a move across it, a removal above it): the DJ is looking at something else then.
     let wasHere = false;
     effect(() => {
       const isHere = this.screen.narrow() && this.shown() === 'playlist';
@@ -264,7 +266,7 @@ export class SetPageComponent implements OnInit {
     void this.palette.load();
   }
 
-  /** She picked a candidate. On a narrow screen she goes on in the playlist, where the insert slots are; one she may not change has none. */
+  /** The DJ picked a candidate. On a narrow screen the DJ goes on in the playlist, where the insert slots are; one the DJ may not change has none. */
   protected picked(): void {
     if (this.screen.narrow() && this.store.playlist()?.editable === true) {
       this.shield();

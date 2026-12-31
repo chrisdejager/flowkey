@@ -121,7 +121,7 @@ describe('NewPlaylistComponent', () => {
     expect(created).toBe(1);
   });
 
-  it('after an answer that never came she tries again with the same id, also under another name', async () => {
+  it('after an answer that never came the DJ tries again with the same id, also under another name', async () => {
     await click('New playlist');
     await type('Friday');
     await submit();
@@ -179,7 +179,7 @@ describe('NewPlaylistComponent', () => {
     // Spotify may have made it before it, or our own index, failed: another try could make a second one.
     [503, 'source_unavailable', {}, 'Spotify is busy. The playlist may already be there: look in Spotify before you try again. Request id: r-1'],
     [500, 'internal_error', {}, 'Something went wrong. The playlist may already be in Spotify: look there before you try again. Request id: r-1'],
-  ])('says in the dialog why it failed (%i %s) and keeps what she typed', async (status, error, more, message) => {
+  ])('says in the dialog why it failed (%i %s) and keeps what the DJ typed', async (status, error, more, message) => {
     await click('New playlist');
     await type('Friday');
     await submit();
@@ -219,7 +219,7 @@ describe('NewPlaylistComponent', () => {
     http.expectNone(() => true);
   });
 
-  it('while the playlist is being made she can close the dialog, not cancel', async () => {
+  it('while the playlist is being made the DJ can close the dialog, not cancel', async () => {
     await click('New playlist');
     expect(making()).toBe('');
     expect(button('Cancel')).toBeDefined();
@@ -245,7 +245,7 @@ describe('NewPlaylistComponent', () => {
     expect(alert()).toMatch(/^Spotify is limiting Flowkey right now; try again after \d\d:\d\d on 1 Jan\. Request id: r-1$/);
   });
 
-  it('closed while the playlist is being made: it comes in her list, but she stays where she is', async () => {
+  it('closed while the playlist is being made: it comes in their list, but the DJ stays where the DJ is', async () => {
     await click('New playlist');
     await type('Friday');
     await submit();
@@ -257,7 +257,7 @@ describe('NewPlaylistComponent', () => {
     expect(TestBed.inject(Router).url).toBe('/');
   });
 
-  it('an answer for an earlier dialog leaves the one she opened after it alone', async () => {
+  it('an answer for an earlier dialog leaves the one the DJ opened after it alone', async () => {
     await click('New playlist');
     await type('Friday');
     await submit();
@@ -269,7 +269,7 @@ describe('NewPlaylistComponent', () => {
     const succeeding = sent();
 
     await refuse(failing, 409, 'change_refused');
-    // In the open dialog, as nothing behind it is announced, and in the sidebar for when she is done here.
+    // In the open dialog, as nothing behind it is announced, and in the sidebar for when the DJ is done here.
     expect(alerts()).toEqual(['“Friday”: Spotify refused to create the playlist. Request id: r-1']);
     expect(missed()).toBe('“Friday”: Spotify refused to create the playlist. Request id: r-1');
     expect(field().getAttribute('aria-invalid')).toBeNull();
@@ -284,7 +284,7 @@ describe('NewPlaylistComponent', () => {
     expect(TestBed.inject(Router).url).toBe('/');
   });
 
-  it('closed before it fails: the sidebar says so with its name and the text of the dialog, until she dismisses it', async () => {
+  it('closed before it fails: the sidebar says so with its name and the text of the dialog, until the DJ dismisses it', async () => {
     await click('New playlist');
     await type('Friday');
     await submit();
@@ -301,7 +301,7 @@ describe('NewPlaylistComponent', () => {
     expect(document.activeElement).toBe(button('New playlist'));
   });
 
-  it('a failure she saw in the dialog is not told again; opening the dialog takes a missed one away', async () => {
+  it('a failure the DJ saw in the dialog is not told again; opening the dialog takes a missed one away', async () => {
     await click('New playlist');
     await type('Friday');
     await submit();

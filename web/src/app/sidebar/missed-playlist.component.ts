@@ -5,12 +5,12 @@ export interface CreateFailure {
   readonly requestId: string | null;
 }
 
-/** One that came after she closed its dialog: of which playlist, as she can be making another one by then. */
+/** One that came after the DJ closed its dialog: of which playlist, as the DJ can be making another one by then. */
 export interface MissedFailure extends CreateFailure {
   readonly name: string;
 }
 
-/** The playlist that could not be made after she closed its dialog, until she dismisses the message or opens the dialog again. */
+/** The playlist that could not be made after the DJ closed its dialog, until the DJ dismisses the message or opens the dialog again. */
 @Injectable({ providedIn: 'root' })
 export class MissedPlaylist {
   readonly failure = signal<MissedFailure | null>(null);

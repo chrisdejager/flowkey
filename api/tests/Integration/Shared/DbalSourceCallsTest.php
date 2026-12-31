@@ -54,7 +54,7 @@ final class DbalSourceCallsTest extends DatabaseTestCase
     }
 
     #[Test]
-    public function a_record_that_fails_inside_her_command_s_transaction_leaves_that_transaction_usable(): void
+    public function a_record_that_fails_inside_the_djs_command_s_transaction_leaves_that_transaction_usable(): void
     {
         // CallBudget::called logs a failed count and goes on; the command's own transaction must still commit.
         $calls = $this->calls();

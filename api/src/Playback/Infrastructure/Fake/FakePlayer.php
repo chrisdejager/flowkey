@@ -27,10 +27,10 @@ use Psr\Log\LoggerInterface;
  * user in a cache pool (FakePlayerState), because previews and the demo ask it across requests, so now() answers what
  * plays with the position counted on by the clock, and resume() goes on from where it paused. The pool is in the
  * database, so php and the worker (the demo's reset) share it. It names what plays as the fake source does ($catalog:
- * title, artists, duration of a track of the fake source, in her library or not; empty and 0 for one it does not hold).
- * It has three fixed devices: "Fake laptop" (a computer that takes a volume, where it plays until she chooses another),
- * "Fake phone" (sets its own volume) and "Fake TV" (takes no commands); play-on moves what plays to another one. The
- * laptop keeps the volume she sets; on the phone the volume is refused, as Spotify refuses it.
+ * title, artists, duration of a track of the fake source, in the DJ's library or not; empty and 0 for one it does not
+ * hold). It has three fixed devices: "Fake laptop" (a computer that takes a volume, where it plays until the DJ chooses
+ * another), "Fake phone" (sets its own volume) and "Fake TV" (takes no commands); play-on moves what plays to another
+ * one. The laptop keeps the volume the DJ sets; on the phone the volume is refused, as Spotify refuses it.
  * Without an active device (FAKE_PLAYER_ACTIVE_DEVICE=false) no Spotify app is open: it lists no device, every command
  * is refused like Spotify's 404 NO_ACTIVE_DEVICE, and nothing plays.
  */
@@ -74,7 +74,7 @@ final class FakePlayer implements Player
         return $this->playedIn;
     }
 
-    /** The device it plays on (or the next play goes to): the laptop until she chooses another. */
+    /** The device it plays on (or the next play goes to): the laptop until the DJ chooses another. */
     public function deviceId(): string
     {
         return $this->current()->deviceId;
@@ -203,7 +203,7 @@ final class FakePlayer implements Player
         $this->fakePlayerCache->save($this->fakePlayerCache->getItem($this->key())->set($state->toArray()));
     }
 
-    /** Her user id: the pool is the fake player's own. */
+    /** The DJ's user id: the pool is the fake player's own. */
     private function key(): string
     {
         return $this->acting->id()->toString();

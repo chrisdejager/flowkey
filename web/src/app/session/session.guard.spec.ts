@@ -21,14 +21,14 @@ describe('sessionGuard', () => {
 
   const target = (result: unknown): string => (result instanceof UrlTree ? result.toString() : String(result));
 
-  it('sends her to /login when nobody is logged in', async () => {
+  it('sends the DJ to /login when nobody is logged in', async () => {
     const result = guard();
     http.expectOne('/api/me').flush({ error: 'not_logged_in', requestId: 'r-1' }, { status: 401, statusText: 'Unauthorized' });
 
     expect(target(await result)).toBe('/login');
   });
 
-  it('lets her through once she is known, while her first read runs too, and then without asking again', async () => {
+  it('lets the DJ through once the DJ is known, while their first read runs too, and then without asking again', async () => {
     const first = guard();
     http.expectOne('/api/me').flush({ name: 'Test DJ', testData: true, demo: false });
     expect(await first).toBe(true);
@@ -37,7 +37,7 @@ describe('sessionGuard', () => {
     http.expectNone('/api/me');
   });
 
-  it('lets her through when /api/me fails otherwise, so the screen shows the failure', async () => {
+  it('lets the DJ through when /api/me fails otherwise, so the screen shows the failure', async () => {
     const result = guard();
     http.expectOne('/api/me').flush({ error: 'boom', requestId: 'r-2' }, { status: 500, statusText: 'Server Error' });
 

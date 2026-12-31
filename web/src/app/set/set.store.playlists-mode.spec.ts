@@ -134,7 +134,7 @@ describe('SetStore, mode Playlists', () => {
     expect(store.suggestions()).not.toBeNull();
   });
 
-  it('choosing the mode she is in keeps the candidate', async () => {
+  it('choosing the mode the DJ is in keeps the candidate', async () => {
     await store.setMode('playlists');
     await selectedInPlaylists(1, [afterglow]);
     store.setCandidate({ title: 'Basalt Choir', source: 'fake', reference: 'ref-Basalt Choir' });
@@ -144,7 +144,7 @@ describe('SetStore, mode Playlists', () => {
     expect(store.candidate()?.title).toBe('Basalt Choir');
   });
 
-  it('choosing the mode she is in loads nothing again', async () => {
+  it('choosing the mode the DJ is in loads nothing again', async () => {
     await store.setMode('playlists');
     await selectedInPlaylists(1, [afterglow]);
 
@@ -250,7 +250,7 @@ describe('SetStore, mode Playlists', () => {
     expect(store.openedPosition()).toBe(1);
   });
 
-  it('an answer for a playlist she has closed meanwhile is dropped', async () => {
+  it('an answer for a playlist the DJ has closed meanwhile is dropped', async () => {
     await inPlaylistsMode();
     const opening = store.togglePlaylist('p-3');
     const late = http.expectOne('/api/playlists/p-3');
@@ -262,7 +262,7 @@ describe('SetStore, mode Playlists', () => {
     expect(store.openedId()).toBeNull();
   });
 
-  it('keeps the request id when the opened playlist cannot be loaded, until she opens another', async () => {
+  it('keeps the request id when the opened playlist cannot be loaded, until the DJ opens another', async () => {
     await inPlaylistsMode();
     const opening = store.togglePlaylist('p-3');
     http.expectOne('/api/playlists/p-3').flush({ error: 'x', requestId: 'r-4' }, { status: 500, statusText: 'Error' });
@@ -287,7 +287,7 @@ describe('SetStore, mode Playlists', () => {
     expect(store.openedError()).toBeNull();
   });
 
-  it('a failure for a playlist she has left is dropped', async () => {
+  it('a failure for a playlist the DJ has left is dropped', async () => {
     await inPlaylistsMode();
     const opening = store.togglePlaylist('p-3');
     const late = http.expectOne('/api/playlists/p-3');
@@ -340,7 +340,7 @@ describe('SetStore, mode Playlists', () => {
     expect(store.openedPosition()).toBe(9);
   });
 
-  it('keeps showing everything when she took over a sequence from the whole playlist', async () => {
+  it('keeps showing everything when the DJ took over a sequence from the whole playlist', async () => {
     await inPlaylistsMode();
     await opened();
     store.showAllTracks();

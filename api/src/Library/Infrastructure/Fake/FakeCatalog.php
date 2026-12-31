@@ -7,9 +7,9 @@ namespace App\Library\Infrastructure\Fake;
 use App\Library\Domain\Source;
 
 /**
- * What the fake source says about one of its tracks, in her library or not: title, artists and duration, as Spotify
- * names what plays. The fake player asks it (FakePlayer's $catalog), wired as a closure in services.yaml, so neither
- * context names the other.
+ * What the fake source says about one of its tracks, in the DJ's library or not: title, artists and duration, as
+ * Spotify names what plays. The fake player asks it (FakePlayer's $catalog), wired as a closure in services.yaml, so
+ * neither context names the other.
  */
 final readonly class FakeCatalog
 {

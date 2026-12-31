@@ -10,7 +10,7 @@ use Psr\Container\ContainerInterface;
  * The enabled key/BPM sources, in order, from FLOWKEY_AUDIO_SOURCES (comma-separated: `fake` on the previews and the
  * demo, empty for none), chosen at runtime like SourceAdapters, as the prod image is built before it knows where it
  * runs. The locator holds every source by its setting name (config/services.yaml). The fake key/BPM source only counts
- * on the fake music source (FLOWKEY_SOURCE): it knows nothing of her real tracks, and would mark every one of them
+ * on the fake music source (FLOWKEY_SOURCE): it knows nothing of the DJ's real tracks, and would mark every one of them
  * not found for good (one-way door 13) if `fake` were left in the settings of an instance on Spotify.
  */
 final readonly class AudioSources

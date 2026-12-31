@@ -31,7 +31,7 @@ abstract class ApiTestCase extends WebTestCase
         $this->logIn();
     }
 
-    /** Her session, as the login would leave it (KernelBrowser::loginUser): every request after this is hers. */
+    /** The DJ's session, as the login would leave it (KernelBrowser::loginUser): every request after this is theirs. */
     protected function logIn(string $user = TestUser::ID, string $name = TestUser::NAME): void
     {
         $this->client->loginUser(new SecurityUser(UserId::fromString($user), $name), 'api');
@@ -65,7 +65,7 @@ abstract class ApiTestCase extends WebTestCase
         return $service;
     }
 
-    /** The fictional Exportify sample in the fake source, read into her index as `make fixtures` does. */
+    /** The fictional Exportify sample in the fake source, read into the DJ's index as `make fixtures` does. */
     protected function givenTheSample(): void
     {
         $this->service(FakeSourceStore::class)->save(new ExportifyImporter()->import(__DIR__.'/../../../fixtures/exportify-sample'));

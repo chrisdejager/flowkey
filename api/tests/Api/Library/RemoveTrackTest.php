@@ -81,7 +81,7 @@ final class RemoveTrackTest extends ApiTestCase
     }
 
     #[Test]
-    public function a_playlist_she_cannot_edit_answers_409_playlist_not_editable(): void
+    public function a_playlist_the_dj_cannot_edit_answers_409_playlist_not_editable(): void
     {
         $this->remove(0, self::COPPER_WIRE, playlist: 'Afterglow favourites');
 
@@ -92,8 +92,8 @@ final class RemoveTrackTest extends ApiTestCase
     #[Test]
     public function refused_change_answers_409_and_the_index_equals_the_source(): void
     {
-        // A new snapshot id with the same tracks (she changed the description in Spotify): the check before the change
-        // passes, the reload after the refusal takes the snapshot over.
+        // A new snapshot id with the same tracks (the DJ changed the description in Spotify): the check before the
+        // change passes, the reload after the refusal takes the snapshot over.
         $this->service(FakeSourceStore::class)->change(static function (FakeSourceState $state): FakeSourceState {
             $set = $state->playlist(self::SET_ID);
 
@@ -113,7 +113,7 @@ final class RemoveTrackTest extends ApiTestCase
     #[Test]
     public function a_playlist_changed_in_spotify_meanwhile_is_reloaded_and_answers_409_playlist_changed(): void
     {
-        // She inserted a track at the top in Spotify, so position 5 holds another track there now; the snapshot id
+        // The DJ inserted a track at the top in Spotify, so position 5 holds another track there now; the snapshot id
         // Spotify hands out is still the old one (its cached minute).
         $this->service(FakeSourceStore::class)->change(static function (FakeSourceState $state): FakeSourceState {
             $set = $state->playlist(self::SET_ID);

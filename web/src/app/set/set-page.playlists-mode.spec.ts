@@ -292,7 +292,7 @@ describe('SetPageComponent, mode Playlists', () => {
     expect(Array.from(root().querySelectorAll('app-playlists-mode tbody tr'), (tr) => tr.classList.contains('candidate'))).toEqual([false, false, false, false, true]);
   });
 
-  it('the candidate goes when she changes the mode', async () => {
+  it('the candidate goes when the DJ changes the mode', async () => {
     await inPlaylistsMode();
     await opened();
     await click(trackButtons()[2]);
@@ -333,7 +333,7 @@ describe('SetPageComponent, mode Playlists', () => {
     ]);
   });
 
-  it('closes the opened playlist when she selects another track of the source playlist', async () => {
+  it('closes the opened playlist when the DJ selects another track of the source playlist', async () => {
     await inPlaylistsMode();
     await opened();
 

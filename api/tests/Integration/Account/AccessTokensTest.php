@@ -20,7 +20,7 @@ use Doctrine\DBAL\DriverManager;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Clock\MockClock;
 
-/** The refresh of her token against the real database: it commits on its own, never with other work. */
+/** The refresh of the DJ's token against the real database: it commits on its own, never with other work. */
 final class AccessTokensTest extends DatabaseTestCase
 {
     private const string KEY = 'AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=';
@@ -31,8 +31,8 @@ final class AccessTokensTest extends DatabaseTestCase
     {
         parent::setUp();
         $this->accounts = new DbalSourceAccountRepository($this->connection(), new TokenCipher(['k1' => self::KEY], 'k1'));
-        $this->accounts->save(SourceAccount::opened(TestUser::id(), 'fake', 'her', 'Her',
-            new Tokens(new AccessToken('expired'), new RefreshToken('fake-refresh:her'), new \DateTimeImmutable('2026-12-15T10:00:00+00:00'))));
+        $this->accounts->save(SourceAccount::opened(TestUser::id(), 'fake', 'dj', 'DJ',
+            new Tokens(new AccessToken('expired'), new RefreshToken('fake-refresh:dj'), new \DateTimeImmutable('2026-12-15T10:00:00+00:00'))));
     }
 
     #[Test]
@@ -40,9 +40,9 @@ final class AccessTokensTest extends DatabaseTestCase
     {
         $token = $this->tokens()->current();
 
-        self::assertSame('fake-access:her', $token->value);
+        self::assertSame('fake-access:dj', $token->value);
         $elsewhere = new DbalSourceAccountRepository(DriverManager::getConnection($this->connection()->getParams()), new TokenCipher(['k1' => self::KEY], 'k1'));
-        self::assertSame('fake-access:her', $elsewhere->forUser(TestUser::id(), 'fake')?->tokens()->access->value);
+        self::assertSame('fake-access:dj', $elsewhere->forUser(TestUser::id(), 'fake')?->tokens()->access->value);
     }
 
     #[Test]
@@ -57,7 +57,7 @@ final class AccessTokensTest extends DatabaseTestCase
         }
 
         self::assertSame('expired', $this->accounts->forUser(TestUser::id(), 'fake')?->tokens()->access->value);
-        self::assertSame('fake-access:her', $this->tokens()->current()->value);
+        self::assertSame('fake-access:dj', $this->tokens()->current()->value);
     }
 
     private function tokens(): AccessTokens

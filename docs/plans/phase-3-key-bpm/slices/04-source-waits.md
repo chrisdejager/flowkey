@@ -45,8 +45,8 @@ In reading order: domain, port, sources, application, UI, tests.
 - **Busy or down**: an answer Deezer gave below 500 (429, an error object, an answer without a track) is `source_busy`;
   a 5xx, no answer, and the analyser are `source_down`. Only the log and `wait_reason` show the difference.
 - **Every refusal waits, not only the four named ones**: also another error object, a 403 or 404 of the API itself or
-  an answer that is no JSON, as they were refusals in slice 2 already. Marking not found for them could mark her whole
-  library when Deezer blocks the server (door 13).
+  an answer that is no JSON, as they were refusals in slice 2 already. Marking not found for them could mark the DJ's
+  whole library when Deezer blocks the server (door 13).
 - **A code that is no ISRC is not asked** (`DeezerApi::byIsrc`: 12 letters and digits, separators and blanks left out
   first). Checked by hand on Deezer:
   unknown or oddly written codes are "no data" (800), but a blank in the URL is a 403 page and a slash a 404 page. With

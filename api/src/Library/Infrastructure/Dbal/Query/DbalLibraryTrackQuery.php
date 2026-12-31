@@ -9,7 +9,7 @@ use App\Library\Application\Query\LibraryTrackQuery;
 use App\Shared\Domain\UserId;
 use Doctrine\DBAL\Connection;
 
-/** Her library is the pool of references she has (PoolReferences), with her BPM correction as in every list. */
+/** The DJ's library is the pool of references the DJ has (PoolReferences), with their BPM correction as in every list. */
 final readonly class DbalLibraryTrackQuery implements LibraryTrackQuery
 {
     public function __construct(private Connection $connection)

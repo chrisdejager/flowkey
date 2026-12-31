@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Library\Infrastructure\Dbal\Query;
 
 /**
- * The pool of references she has, in SQL (spec, Matching rules): her Liked songs plus the items of all her playlists
- * (followed and read-only too). Shared by the suggestions, the search in her library and the
+ * The pool of references the DJ has, in SQL (spec, Matching rules): their Liked songs plus the items of all their
+ * playlists (followed and read-only too). Shared by the suggestions, the search in the DJ's library and the
  * key/BPM lookup queue, so all mean the same pool.
  */
 final class PoolReferences
@@ -25,7 +25,7 @@ final class PoolReferences
     /**
      * The same pool for one reference the query already has (`$alias.source`, `$alias.external_id`), for a query that
      * starts from key/BPM and reaches the pool through the references of the few recordings that match: zero rows when
-     * she has the reference nowhere, else one per place, with `liked` and `added_at` as in SUBQUERY. Needs :user.
+     * the DJ has the reference nowhere, else one per place, with `liked` and `added_at` as in SUBQUERY. Needs :user.
      */
     public static function placesOf(string $alias): string
     {

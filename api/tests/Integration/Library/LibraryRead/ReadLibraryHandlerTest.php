@@ -109,7 +109,7 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
     }
 
     #[Test]
-    public function the_steps_go_on_until_her_library_is_read_and_then_the_read_is_done_without_its_listing(): void
+    public function the_steps_go_on_until_the_djs_library_is_read_and_then_the_read_is_done_without_its_listing(): void
     {
         $handler = $this->handler(stepSeconds: 0);
         $this->step($handler);
@@ -165,7 +165,7 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
     #[Test]
     public function a_step_of_a_read_that_is_gone_ends_quietly(): void
     {
-        // The purge of a fake user's data deleted her read while its step was still queued: nothing went wrong.
+        // The purge of a fake user's data deleted the DJ's read while its step was still queued: nothing went wrong.
         $this->connection()->executeStatement('DELETE FROM sync_run');
 
         self::assertSame(1, $this->step($this->handler()));
@@ -339,11 +339,11 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
     }
 
     #[Test]
-    public function a_source_that_no_longer_accepts_her_login_fails_the_read_as_login_required(): void
+    public function a_source_that_no_longer_accepts_the_djs_login_fails_the_read_as_login_required(): void
     {
-        $refused = $this->sourceThat(items: static fn () => throw new LoginNoLongerAccepted('Spotify refused her access token again after its refresh: she has to log in again.'));
+        $refused = $this->sourceThat(items: static fn () => throw new LoginNoLongerAccepted('Spotify refused their access token again after its refresh: the DJ has to log in again.'));
 
-        // No exception for Messenger: her login is no failure of the worker, the next login queues a new read.
+        // No exception for Messenger: the DJ's login is no failure of the worker, the next login queues a new read.
         $this->step($this->handler(source: $refused));
 
         self::assertSame(['failed', 'login_required'], $this->connection()->fetchFirstColumn("SELECT state FROM sync_run UNION ALL SELECT error FROM sync_run"));
@@ -355,7 +355,7 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
     }
 
     #[Test]
-    public function nobody_acting_in_a_step_is_a_failure_of_the_worker_not_her_login(): void
+    public function nobody_acting_in_a_step_is_a_failure_of_the_worker_not_the_djs_login(): void
     {
         // A programming error (the step forgot to act as the read's user), so Messenger has to record it.
         $nobody = $this->sourceThat(items: static fn () => throw new NotLoggedIn());

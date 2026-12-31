@@ -26,7 +26,7 @@ Repo root and docs.
 Shared/
   Domain/UserId.php                            moved from Library/Domain (every context uses it)
   Application/ActingUser.php                   who this request or worker step is for; set once, read by ports
-  Application/NotLoggedIn.php                  no acting user, or the source refused her login
+  Application/NotLoggedIn.php                  no acting user, or the source refused the DJ's login
   Infrastructure/SourceAdapters.php            picks Fake or Spotify adapters at runtime from FLOWKEY_SOURCE
   UI/SharedErrorCodes.php                      + not_logged_in (401)
 Account/                                       new, supporting

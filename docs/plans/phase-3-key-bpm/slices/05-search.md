@@ -106,4 +106,4 @@ Left open: nothing.
 ## Proof
 
 Written test first. The spike's wrong match (another track by the same artist, another length) is refused in
-`DeezerPreviewFinderTest`; her real track is not named, as the repository is public.
+`DeezerPreviewFinderTest`; the DJ's real track is not named, as the repository is public.

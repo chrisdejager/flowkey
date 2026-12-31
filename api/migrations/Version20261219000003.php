@@ -8,7 +8,7 @@ use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
 
 /**
- * A library read lists her playlists once, page by page over its steps, and keeps the listing until it ends
+ * A library read lists the DJ's playlists once, page by page over its steps, and keeps the listing until it ends
  * (sync_run_playlist, deleted with the read's end); its steps read on from there. Before, every step listed them all
  * again. listing_offset is where the next page starts in the source, playlists_listed how many the pages so far hold;
  * playlists_total is set once the listing is whole, to that count.

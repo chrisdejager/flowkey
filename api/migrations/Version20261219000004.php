@@ -8,15 +8,15 @@ use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
 
 /**
- * The picker shows her playlists in her library's order (2026-12-19): each playlist keeps its place in the latest
- * listing of a library read. Null until a read places it (playlists indexed before this get theirs with the next read);
- * those come last.
+ * The picker shows the DJ's playlists in their library's order (2026-12-19): each playlist keeps its place in the
+ * latest listing of a library read. Null until a read places it (playlists indexed before this get theirs with the next
+ * read); those come last.
  */
 final class Version20261219000004 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return 'playlist.source_position: its place in her library';
+        return 'playlist.source_position: its place in their library';
     }
 
     public function up(Schema $schema): void

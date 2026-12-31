@@ -19,7 +19,7 @@ library, which goes back to its seeded state every night. Built in the git workt
   command bus in `services.yaml`, so `CommandLoggingMiddleware` logs it.
 - **`Account\UI\Console\`**: `DemoReset` refuses off source `fake`, then seeds the made-up library
   (`FakeSourceSeed::madeUp`, which purges first), forgets the window of calls (as `ReadForTestDjCommand` does), reads
-  Test DJ's library in the foreground (`TestDjRead`) and logs `demo.reset` (`playlists`). If her read does not end
+  Test DJ's library in the foreground (`TestDjRead`) and logs `demo.reset` (`playlists`). If the DJ's read does not end
   `done` it throws `DemoResetFailed`. `ResetDemoCommand` (`flowkey:demo:reset`) prints "The demo is back to the
   made-up library: 159 playlists read for Test DJ.", or the error with exit 1.
 - **`Library\Infrastructure\Fake\FakeSourceSeed`**, taken out of `SeedFakeSourceCommand`: one rule for "a seed starts
@@ -96,7 +96,7 @@ library, which goes back to its seeded state every night. Built in the git workt
 - `DemoResetTest` (API, whole, `#[CoversNothing]`):
   1. Test DJ logs in through the demo login, inserts, removes, creates and links a label, then
      `flowkey:demo:reset` brings back the fake source and the index of the fresh seed (playlists, snapshots, items in
-     order, Liked songs), no labels and one finished read. Her session answers 401; the next demo login has her
+     order, Liked songs), no labels and one finished read. The DJ's session answers 401; the next demo login has their
      library ready with nothing queued.
   2. Two resets in a row (the second as `ResetDemo` through the command bus) give the same demo.
   3. A read queued by "Refresh" before the reset is dropped as `library_read.gone` with its id, nothing is left on

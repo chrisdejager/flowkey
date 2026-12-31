@@ -38,7 +38,7 @@ describe('LabelsStore', () => {
     await settled();
   }
 
-  it('loads her labels', async () => {
+  it('loads their labels', async () => {
     expect(store.labels()).toBeNull();
 
     await loaded();

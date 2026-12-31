@@ -5,8 +5,8 @@ Status: APPROVED 2026-12-02. Step 1 and 2 built 2026-12-02; server steps done by
 
 ## Why
 
-Today every branch is a preview, `main` included. The preview of `main` is what she uses, and her labels live in its
-database, yet it has the lifetime of a throwaway branch: `preview prune` removes it after 14 days without a push,
+Today every branch is a preview, `main` included. The preview of `main` is what the DJ uses, and their labels live in
+its database, yet it has the lifetime of a throwaway branch: `preview prune` removes it after 14 days without a push,
 volumes included. We want a standard deployment with its own address (`flowkey.example.com`) that is never
 pruned and is dumped before every deploy. Previews stay the exception: they start empty and get cleaned up.
 
@@ -22,7 +22,7 @@ via cron and `restore` (step 3), prod secrets and acceptance (step 4, phase 3).
 2. **No reload per environment, no data migration.** The instance keeps its name and volumes (`flowkey--main`). An
    environment is a symlink `$PREVIEW_ROOT/<label>` → `<repo>--<branch>`, made or updated by `deploy`. The
    existing nginx server block gets `PREVIEW_ENV_HOST` as a second `server_name` regex, capturing into the same
-   variable, so `$PREVIEW_ROOT/$name/sock/nginx.sock` serves both (one block). Her current data in
+   variable, so `$PREVIEW_ROOT/$name/sock/nginx.sock` serves both (one block). The DJ's current data in
    `flowkey--main` stays where it is.
    This keeps branch-previews' hard rule: nginx is reloaded once, when this version is installed, never per app.
 3. **Labels never contain `--`**, preview names always do. The environment regex excludes `--`, so a preview

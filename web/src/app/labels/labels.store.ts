@@ -3,19 +3,19 @@ import { FlowkeyApi } from '../api/flowkey-api';
 import { errorCodeOf, requestIdOf } from '../api/request-id';
 import { Label } from '../api/types';
 
-/** A failed load, with the request id she can pass on (docs/debugging.md). */
+/** A failed load, with the request id the DJ can pass on (docs/debugging.md). */
 export interface LoadFailure {
   readonly requestId: string | null;
 }
 
-/** A refused or failed command: the API's error code, the request id, and the name she tried to create (empty for a link or unlink). */
+/** A refused or failed command: the API's error code, the request id, and the name the DJ tried to create (empty for a link or unlink). */
 export interface CommandFailure extends LoadFailure {
   readonly code: string | null;
   readonly name: string;
 }
 
 /**
- * The state of the labels screen: her labels with the playlists that feed them (the playlists to link are searched
+ * The state of the labels screen: the DJ's labels with the playlists that feed them (the playlists to link are searched
  * per label, LinkPlaylistsComponent). Every command is followed by a fresh GET /api/labels, so the screen shows what
  * the API has.
  */
@@ -27,7 +27,7 @@ export class LabelsStore {
   private readonly loadFailure = signal<LoadFailure | null>(null);
   private readonly busyState = signal(false);
   private readonly commandFailure = signal<CommandFailure | null>(null);
-  /** The id of the create she is trying: a retry of the same name sends it again, so the API creates the label once. */
+  /** The id of the create the DJ is trying: a retry of the same name sends it again, so the API creates the label once. */
   private attempt: { readonly name: string; readonly id: string } | null = null;
 
   /** Null while loading. */
@@ -65,7 +65,7 @@ export class LabelsStore {
 
   /**
    * Links several playlists with the existing link command, one call each (idempotent on the API): no new endpoint for
-   * what is a loop. On a failure the ones before it are linked; the labels are shown again so she sees which.
+   * what is a loop. On a failure the ones before it are linked; the labels are shown again so the DJ sees which.
    */
   linkMany(labelId: string, playlistIds: readonly string[]): Promise<boolean> {
     return this.command(async () => {

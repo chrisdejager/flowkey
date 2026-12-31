@@ -36,7 +36,7 @@ final readonly class DemoReset
     /**
      * @return LibraryReadView Test DJ's read of the made-up library, done
      *
-     * @throws DemoResetFailed off the fake source (nothing changed), or when her read did not end done
+     * @throws DemoResetFailed off the fake source (nothing changed), or when the DJ's read did not end done
      */
     public function __invoke(): LibraryReadView
     {

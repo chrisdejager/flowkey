@@ -49,7 +49,7 @@ final class GetPlayerTest extends ApiTestCase
         $this->service(FakeSourceStore::class)->save(new FakeSourceState(
             [new FakePlaylist('flowing_2025', 'Flowing 2025', true, FakePlaylist::snapshotOf($items), $items)],
             [FakeSource::track('copper', bpm: 104.0, title: 'Copper Wire', artist: 'Nordvik Collective'), FakeSource::track('other'),
-                new FakeTrack('not-hers', 'Sunday Bells', ['Ama Lindqvist'], 305000, null, null, null, null)],
+                new FakeTrack('not-the-djs', 'Sunday Bells', ['Ama Lindqvist'], 305000, null, null, null, null)],
         ));
         $this->readLibrary();
     }
@@ -64,7 +64,7 @@ final class GetPlayerTest extends ApiTestCase
     }
 
     #[Test]
-    public function a_track_of_her_library_plays_on_where_spotify_is_as_she_sees_it_in_her_lists_in_her_playlist(): void
+    public function a_track_of_the_djs_library_plays_on_where_spotify_is_as_the_dj_sees_it_in_the_djs_lists_in_the_djs_playlist(): void
     {
         $this->play('copper', 30000, $this->playlistId('Flowing 2025'));
         $this->service(Connection::class)->insert('bpm_correction', ['user_id' => TestUser::ID, 'recording_id' => $this->recordingId('Copper Wire'), 'factor' => 0.5]);
@@ -95,10 +95,10 @@ final class GetPlayerTest extends ApiTestCase
         self::assertNull($this->json()['playlist']);
     }
 
-    /** Only a playlist in her index is shown: not another Flowkey user's, not one Flowkey has not read. */
+    /** Only a playlist in the DJ's index is shown: not another Flowkey user's, not one Flowkey has not read. */
     #[Test]
-    #[DataProvider('notHerPlaylists')]
-    public function in_a_playlist_that_is_not_one_of_hers_it_plays_from_no_playlist(string $externalId): void
+    #[DataProvider('notOwnPlaylists')]
+    public function in_a_playlist_that_is_not_one_of_the_djs_it_plays_from_no_playlist(string $externalId): void
     {
         $this->service(Connection::class)->insert('app_user', ['id' => self::OTHER_USER, 'display_name' => 'Other DJ']);
         $this->service(Connection::class)->insert('playlist', ['id' => '019ab0c0-1111-7000-8000-0000000000aa', 'user_id' => self::OTHER_USER, 'source' => 'fake',
@@ -113,7 +113,7 @@ final class GetPlayerTest extends ApiTestCase
     }
 
     /** @return iterable<string, array{string}> */
-    public static function notHerPlaylists(): iterable
+    public static function notOwnPlaylists(): iterable
     {
         yield 'another Flowkey user\'s' => ['theirs'];
         yield 'one Flowkey does not know' => ['unknown'];
@@ -180,13 +180,13 @@ final class GetPlayerTest extends ApiTestCase
     }
 
     /**
-     * A reference she does not have plays as the source names it (the fake source's catalog holds it), not in her
-     * library, from her playlist when it plays in one.
+     * A reference the DJ does not have plays as the source names it (the fake source's catalog holds it), not in their
+     * library, from the DJ's playlist when it plays in one.
      */
     #[Test]
-    public function a_track_that_is_not_in_her_library_plays_as_spotify_names_it(): void
+    public function a_track_that_is_not_in_the_djs_library_plays_as_spotify_names_it(): void
     {
-        $this->play('not-hers', 30000, $this->playlistId('Flowing 2025'));
+        $this->play('not-the-djs', 30000, $this->playlistId('Flowing 2025'));
         $this->clock->sleep(60);
 
         $this->player();
@@ -194,7 +194,7 @@ final class GetPlayerTest extends ApiTestCase
         self::assertSame([
             'state' => 'playing',
             'positionMs' => 90000,
-            'track' => ['source' => 'fake', 'reference' => 'not-hers', 'title' => 'Sunday Bells', 'artists' => ['Ama Lindqvist'], 'durationMs' => 305000, 'inLibrary' => false],
+            'track' => ['source' => 'fake', 'reference' => 'not-the-djs', 'title' => 'Sunday Bells', 'artists' => ['Ama Lindqvist'], 'durationMs' => 305000, 'inLibrary' => false],
             'playlist' => ['id' => $this->playlistId('Flowing 2025'), 'name' => 'Flowing 2025'],
             'device' => self::LAPTOP,
         ], $this->json());
@@ -211,7 +211,7 @@ final class GetPlayerTest extends ApiTestCase
         self::assertSame(self::NOTHING, $this->client->getResponse()->getContent());
     }
 
-    /** What Spotify played, as it reports it, also whether the track is in her library. */
+    /** What Spotify played, as it reports it, also whether the track is in the DJ's library. */
     #[Test]
     public function each_question_logs_what_spotify_played(): void
     {
@@ -219,7 +219,7 @@ final class GetPlayerTest extends ApiTestCase
         $this->player('focus');
         $this->play('copper', 0, $this->playlistId('Flowing 2025'));
         $this->player('track_end');
-        $this->play('not-hers', 0);
+        $this->play('not-the-djs', 0);
         $this->player('focus');
 
         self::assertSame([
@@ -247,7 +247,7 @@ final class GetPlayerTest extends ApiTestCase
     }
 
     #[Test]
-    public function she_has_to_be_logged_in(): void
+    public function the_dj_has_to_be_logged_in(): void
     {
         $this->logOut();
 

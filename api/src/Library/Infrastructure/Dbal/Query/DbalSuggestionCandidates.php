@@ -21,10 +21,10 @@ use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 
 /**
- * The SQL pre-filter of the suggestions (architecture, Data: query outlines): the pool (her Liked songs plus every track
- * in any playlist of hers, followed and read-only ones too) → recording → key/BPM found, in the key set and the BPM
+ * The SQL pre-filter of the suggestions (architecture, Data: query outlines): the pool (the DJ's Liked songs plus every track
+ * in any playlist of the DJ's, followed and read-only ones too) → recording → key/BPM found, in the key set and the BPM
  * window, minus the recordings in the source playlist. A recording under several references comes once, with the
- * reference she liked last; if she never liked it, the one most recently added to a playlist; then the lowest id.
+ * reference the DJ liked last; if the DJ never liked it, the one most recently added to a playlist; then the lowest id.
  */
 final readonly class DbalSuggestionCandidates implements SuggestionCandidates
 {

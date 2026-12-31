@@ -18,7 +18,7 @@ use Symfony\Component\Security\Http\Event\LogoutEvent;
 final class SubscribersTest extends TestCase
 {
     #[Test]
-    public function the_acting_user_is_set_right_after_the_firewall_loaded_her(): void
+    public function the_acting_user_is_set_right_after_the_firewall_loaded_the_dj(): void
     {
         self::assertSame([KernelEvents::REQUEST => ['onRequest', 7]], ActingUserSubscriber::getSubscribedEvents());
     }

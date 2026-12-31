@@ -27,8 +27,8 @@ services:
       db:
         condition: service_healthy
 
-  # Reads her library in the background (ReadLibrary from the table messenger_messages), looks up the key and BPM of
-  # the new tracks after a read (LookUpAudioFeatures, queue audio_lookups) and runs the scheduled tasks
+  # Reads the DJ's library in the background (ReadLibrary from the table messenger_messages), looks up the key and BPM
+  # of the new tracks after a read (LookUpAudioFeatures, queue audio_lookups) and runs the scheduled tasks
   # (the schedule `demo`: empty unless FLOWKEY_DEMO=true), as on the server (compose.deploy.yml). --limit=1: it exits
   # after each message and docker starts it again, so every read runs on the code as it is on disk now. Its log:
   # make worker-logs.

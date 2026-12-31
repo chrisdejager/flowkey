@@ -95,7 +95,7 @@ final class PlaylistIndexSyncStepsTest extends DatabaseTestCase
 
         self::assertFalse($sync->readStep($this->user, $progress, $deadline));
         self::assertFalse($sync->readStep($this->user, $progress, $deadline));
-        self::assertSame(['listed 3 from 0', 'read 1', 'read 2', 'read 3'], $this->recorded->calls, 'it stops before her Liked songs too');
+        self::assertSame(['listed 3 from 0', 'read 1', 'read 2', 'read 3'], $this->recorded->calls, 'it stops before their Liked songs too');
         self::assertSame(0, $this->connection()->fetchOne('SELECT count(*) FROM liked_song'));
 
         self::assertTrue($sync->readStep($this->user, $progress, $deadline));
@@ -178,7 +178,7 @@ final class PlaylistIndexSyncStepsTest extends DatabaseTestCase
         while (!$sync->readStep($this->user, $progress, $this->clock->now()->modify('-1 second'))) {
             ++$steps;
         }
-        self::assertSame(5, $steps, 'the listing, three playlists, then her Liked songs');
+        self::assertSame(5, $steps, 'the listing, three playlists, then their Liked songs');
         $stepped = $this->everything();
         foreach (['playlist_item', 'liked_song', 'found_on', 'audio_features', 'source_reference', 'recording', 'playlist'] as $table) {
             $this->connection()->executeStatement("DELETE FROM {$table}");
@@ -240,7 +240,7 @@ final class PlaylistIndexSyncStepsTest extends DatabaseTestCase
     #[Test]
     public function the_reload_of_one_playlist_does_not_wait_for_a_busy_source(): void
     {
-        // syncOne runs in her request: a busy source answers 503 at once, the worker's read is the one that waits.
+        // syncOne runs in the DJ's request: a busy source answers 503 at once, the worker's read is the one that waits.
         $this->givenThreePlaylists();
         $this->sync()->syncAll($this->user);
         $one = new DoctrinePlaylistRepository($this->entityManager())->byReference($this->user, new Reference(Source::Fake, 'one'));

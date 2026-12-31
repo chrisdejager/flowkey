@@ -1,7 +1,7 @@
 # Follow-up slice F3 — One listing per read
 
 Log of slice 3 of the follow-up plan [05-followup-large-libraries.md](../05-followup-large-libraries.md) (approved by
-the maintainer on 2026-12-19, built in autopilot). Why: every step of a library read listed all her playlists again before it
+the maintainer on 2026-12-19, built in autopilot). Why: every step of a library read listed all the DJ's playlists again before it
 read one (Gate 3, 2026-12-15, sized for about 1,500). At about 10,000 playlists that is 200 calls per step at 50 per
 page, and with F2's pacing (one call a second on the worker) over three minutes per step before any reading. Built in
 the git worktree `../flowkey-slice` on `phase-2-spotify/large-libraries`, after F1 and F2.
@@ -10,12 +10,12 @@ the git worktree `../flowkey-slice` on `phase-2-spotify/large-libraries`, after 
 
 Backend (`api/`):
 
-- **`MusicSource::playlistPage(int $offset): SourcePlaylistPage`** replaces `playlists()`: one page of her playlists
-  in the source's order, with the source's `total` and the `nextOffset` (null on the last page). `SourcePlaylistPage`
-  is new in `Library\Application\Port`.
+- **`MusicSource::playlistPage(int $offset): SourcePlaylistPage`** replaces `playlists()`: one page of the DJ's
+  playlists in the source's order, with the source's `total` and the `nextOffset` (null on the last page).
+  `SourcePlaylistPage` is new in `Library\Application\Port`.
   - `SpotifyMusicSource`: one `GET me/playlists?limit=50&offset=…` per page (through `SpotifyApi::get`, so F1's block
     and F2's pacing hold for it as for every call); the next offset is the offset plus 50 while Spotify names a `next`.
-    Her own playlists are told by her Spotify id as her login stored it (`AccessTokens::accountId()`, new: the
+    The DJ's own playlists are told by their Spotify id as their login stored it (`AccessTokens::accountId()`, new: the
     `source_account.external_id`), so a page is one call, not two (before, `/me` was asked once per listing; per page
     it would double the calls).
   - `FakeMusicSource`: pages of 50 (`$playlistsPerPage`, smaller in tests), `fake_source.playlists` logs `offset`,
@@ -75,11 +75,11 @@ header's listing text), `00-status.md`.
   `PESSIMISTIC_WRITE` (its readonly properties rule out `refresh`). The take-over then waits for the page, or the page
   for the take-over, which deletes the listing.
 - **`save` of a read and the deletion of its listing are one transaction** (review of F3).
-- **Her Spotify id from her stored account** (`AccessTokens::accountId`) instead of `GET /me` per page: the id is the
-  one her login read from `/me`, it does not change, and asking per page would double the listing's calls.
+- **The DJ's Spotify id from their stored account** (`AccessTokens::accountId`) instead of `GET /me` per page: the id is
+  the one their login read from `/me`, it does not change, and asking per page would double the listing's calls.
 - **A page listed counts as a step that moved** for the deadline: at one call a second a page is quick, but a step
   must stop somewhere to show progress and keep a deploy's wait short.
-- **What changes in Spotify during a read** is seen by the next read (plan). A playlist she adds or deletes while the
+- **What changes in Spotify during a read** is seen by the next read (plan). A playlist the DJ adds or deletes while the
   listing is under way shifts Spotify's offsets: that read may list one playlist twice (read once, the second time
   unchanged) or miss one; accepted, the next read lists it as it is. A playlist changed after its page was listed is
   skipped when the index already held the listed snapshot (the next read takes the change), or else read with its
@@ -112,7 +112,7 @@ header's listing text), `00-status.md`.
 ## Proof
 
 Test first throughout. New and changed tests: `FakeMusicSourceTest` (pages from an offset, 50 per page, the log),
-`SpotifyMusicSourceTest` (one call per page with limit and offset, the next offset, the last page, editable by her
+`SpotifyMusicSourceTest` (one call per page with limit and offset, the next offset, the last page, editable by the DJ's
 stored id, an empty entry), `SpotifyApiTest` (`entries` over `next` links, `pages` gone), `AccessTokensTest`
 (`accountId`), `LibraryReadTest` (pages, the offset, the count, whole, a whole listing refuses a page, the count
 rules), `DoctrineLibraryReadRepositoryTest` (offset and count saved, a finished read keeps no listing),

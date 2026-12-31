@@ -1,8 +1,8 @@
 # Key/BPM sources — research and plan (2026-12-27)
 
-Desk research before the spike; the spike checks these numbers and the coverage on 100 of her tracks. Figures come from
-the sources' own pages where they have one, else from developer projects that use them: marked *(unofficial)*.
-Spotify's own audio features are closed to new apps; Spotify's daily budget (600 calls a day) is for reading her
+Desk research before the spike; the spike checks these numbers and the coverage on 100 of the DJ's tracks. Figures come
+from the sources' own pages where they have one, else from developer projects that use them: marked *(unofficial)*.
+Spotify's own audio features are closed to new apps; Spotify's daily budget (600 calls a day) is for reading the DJ's
 library and is not touched by these lookups.
 
 ## What they offer for free
@@ -18,8 +18,8 @@ library and is not touched by these lookups.
 | AcousticBrainz | key, BPM | MusicBrainz id | open dumps | — | left out: needs a MusicBrainz id, and frozen since 2022 |
 
 So FreqBlog's bulk saves requests, not quota: 50 tracks in one call still count as 50 (1,000 tracks a month, not
-50,000). Her library (about 10,000 tracks) would take ten months on FreqBlog's free plan alone; GetSongBPM's 3,000 an
-hour would do it in an afternoon, if it knows her tracks.
+50,000). The DJ's library (about 10,000 tracks) would take ten months on FreqBlog's free plan alone; GetSongBPM's 3,000
+an hour would do it in an afternoon, if it knows their tracks.
 
 ## Plan
 
@@ -39,7 +39,7 @@ is too little to matter), kept below only as a fallback.
   counted per request or per track found;
 - its place in the order, and whether it is on.
 
-**Order of the tracks: from now back into the past.** Every track that has no key and BPM yet gets the date of her
+**Order of the tracks: from now back into the past.** Every track that has no key and BPM yet gets the date of the DJ's
 last add of it, to any playlist or to Liked songs; the flow takes the next batch with the latest dates. This year's
 sets and likes go before last year's, Liked songs and playlists mixed, each track once; a batch only holds tracks that
 were not asked before, so nothing is asked twice.
@@ -55,13 +55,14 @@ and only what is missing goes on. A source out of room is skipped until it has r
 wait and the header says until when.
 
 The spike sets the final order: a source that is clearly more often right moves up, one that adds little goes. Only if
-the free sources leave large gaps: FreqBlog as a fallback (one month of its cheapest paid plan, 15,000 tracks, fills her
-whole library at once, after which its free plan covers her new tracks), and only with the maintainer's go-ahead.
+the free sources leave large gaps: FreqBlog as a fallback (one month of its cheapest paid plan, 15,000 tracks, fills the
+DJ's whole library at once, after which its free plan covers their new tracks), and only with the maintainer's go-ahead.
 
 ## The spike
-100 of her tracks, the latest she added (Liked songs and playlists mixed), against ReccoBeats, GetSongBPM and Deezer:
+100 of the DJ's tracks, the latest the DJ added (Liked songs and playlists mixed), against ReccoBeats, GetSongBPM and
+Deezer:
 - found: per source and together, by each field a source takes;
-- right: where sources disagree on key or BPM, and on about 20 tracks the maintainer or she checks by ear;
+- right: where sources disagree on key or BPM, and on about 20 tracks the maintainer or the DJ checks by ear;
 - the real limits and the answers on an overrun;
 - the terms: may the values be kept for good, and what the backlink and the non-commercial free plan mean for Flowkey.
 

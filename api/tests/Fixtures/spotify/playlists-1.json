@@ -11,7 +11,7 @@
       "description": "",
       "id": "3cEYpjA9oz9GiPac4AsH4n",
       "name": "Friday Flow 2026-12",
-      "owner": {"id": "her-spotify-id", "display_name": "Her", "type": "user"},
+      "owner": {"id": "dj-spotify-id", "display_name": "DJ", "type": "user"},
       "public": false,
       "snapshot_id": "AAAAA2p3c1Rk",
       "items": {"href": "https://api.spotify.com/v1/playlists/3cEYpjA9oz9GiPac4AsH4n/items", "total": 3},

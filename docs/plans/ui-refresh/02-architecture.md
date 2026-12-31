@@ -1,7 +1,7 @@
 # Architecture: UI refresh
 
 Starts from `docs/architecture.md` and the code as of 2026-12-30. Two new changes to a playlist (create, move), one new
-query (search her library) and a new shell for the web app. No new service, context or table.
+query (search the DJ's library) and a new shell for the web app. No new service, context or table.
 
 ## Fit
 
@@ -45,7 +45,8 @@ flowchart LR
 - **Sidebar.** Takes over the header (key/BPM count, read progress, Refresh, Log out, their error messages) and the
   playlist picker (search, recent, all, "More" per 20). It reuses `PlaylistPages`, `PlaylistSearchComponent` and the
   recent playlists in the browser's storage. The "Source code" link moves into it; the login screen keeps its own.
-- **`/` without a picker.** It opens the playlist she opened last; without one it says "Open a playlist, or create one".
+- **`/` without a picker.** It opens the playlist the DJ opened last; without one it says "Open a playlist, or create
+  one".
 - **Look.** The tokens in `styles.css` take the Dusk values, so most components follow by themselves. One small `app-key`
   component shows a key everywhere, its colour computed from the Camelot code.
 
@@ -55,7 +56,7 @@ flowchart LR
 | --- | --- |
 | `POST /api/commands/create-playlist` | New: `{playlistId, name}`, the id made by the client as for a label. Creates an empty playlist in the source and indexes it; `204`. `400 invalid_playlist_name`, `409 change_refused`, `503 source_unavailable` |
 | `POST /api/commands/move-track` | New: `{playlistId, snapshotId, from, to, source, reference}`: moves the item at `from`, which must hold that track, so that it ends at `to`. Errors as for `remove-track`, plus `400 invalid_command` for a `to` outside the playlist |
-| `GET /api/playlists/{id}/library-tracks?q=` | New: the first 50 tracks of her library whose title and artists hold every word of `q`, newest found first, and the `total`. Each looks like a suggestion plus `inPlaylist`. Without `q`: her newest finds. `400 invalid_query` for text that is no UTF-8 or holds a NUL byte |
+| `GET /api/playlists/{id}/library-tracks?q=` | New: the first 50 tracks of the DJ's library whose title and artists hold every word of `q`, newest found first, and the `total`. Each looks like a suggestion plus `inPlaylist`. Without `q`: the DJ's newest finds. `400 invalid_query` for text that is no UTF-8 or holds a NUL byte |
 
 The search hangs under a playlist because a playlist only holds tracks with a reference in its own source.
 
@@ -65,12 +66,12 @@ No migration: a created playlist is a `playlist` row without items, and a move c
 constraint is already checked at the end of the transaction) and `playlist.snapshot_id`. A moved item keeps its row and its
 `added_at`; found on does not change.
 
-- **Search**: her pool (`PoolReferences`: Liked songs and playlist items) → `source_reference` in the playlist's source →
-  `recording`, with key/BPM, her BPM correction, labels and found on joined as for suggestions. Every word must occur
+- **Search**: the DJ's pool (`PoolReferences`: Liked songs and playlist items) → `source_reference` in the playlist's source →
+  `recording`, with key/BPM, their BPM correction, labels and found on joined as for suggestions. Every word must occur
   literally in `lower(title + artists)`. One row per recording with the reference rule of suggestions, then sorted by
   found on, title, id; `LIMIT 50`. A draft without key, BPM and labels took 42 ms on the test library (1,841 recordings,
-  2,880 places, a word that nearly every track matches). Her library is about five times that, so roughly 0.2 s is
-  expected; no search index now. Slice proof: measured on a library of her size, under 0.5 s.
+  2,880 places, a word that nearly every track matches). The DJ's library is about five times that, so roughly 0.2 s is
+  expected; no search index now. Slice proof: measured on a library of the DJ's size, under 0.5 s.
 - **A new playlist's place**: `source_position` stays null until the next library read, so under "All playlists" it comes
   last; it is on top under "Recent" at once, because it opens right away.
 
@@ -114,7 +115,7 @@ the source answered. The web app then opens `/set/<id>`, which shows "Pick a fir
 
 ## Debugging & observability
 
-The request id and the command log cover the new commands. A playlist's name is her text: the command log must not hold it
+The request id and the command log cover the new commands. A playlist's name is the DJ's text: the command log must not hold it
 (names of playlists stay out of the logs, 2026-12-10). The Spotify call log shows the new calls.
 
 ## External
@@ -133,7 +134,7 @@ No new environment variables.
 ## One-way doors
 
 - **A playlist's id made by the client** is our own id, never Spotify's, as for labels. Protects: other sources later.
-- Nothing else: a wrong look, sidebar or search is changed by changing code. A playlist made in her Spotify is real, but she
+- Nothing else: a wrong look, sidebar or search is changed by changing code. A playlist made in the DJ's Spotify is real, but the DJ
   can delete it there.
 
 ## Decisions
@@ -148,8 +149,8 @@ No new environment variables.
 4. **A new playlist is public in Spotify**, and the dialog says so: "New playlists are public on Spotify; you can make them
    private there." Changed after approval (2026-12-31): the plan was private, but Spotify ignores that.
 5. **A crash between Spotify and our database** can leave an empty playlist in Spotify that Flowkey does not know yet; the
-   next library read adds it. Trying again then makes a second one. Accepted: rare, and she can delete it.
-6. **Search on the server**, not over tracks loaded into the browser: her library is about 10,000 tracks.
+   next library read adds it. Trying again then makes a second one. Accepted: rare, and the DJ can delete it.
+6. **Search on the server**, not over tracks loaded into the browser: the DJ's library is about 10,000 tracks.
 7. **The font Figtree from the mockup is served by Flowkey itself** (open licence), not by Google, so no visitor data goes
    to Google and the page needs no other host.
 8. **Built beside phase 3.** Both touch the Suggestions screen and the key/BPM count. Whichever merges second takes over the

@@ -40,7 +40,7 @@ Decisions and deviations for slice 7:
 3. Changing the mode drops the candidate: it was made in a list that is no longer shown. Choosing a label filter or
    sort still keeps it (slice 6, decision 5).
 4. The "already in source playlist" marker compares source and reference, not the recording: the same recording under
-   another Spotify id is not marked. The API could answer by recording; left until it shows in her real data.
+   another Spotify id is not marked. The API could answer by recording; left until it shows in the DJ's real data.
 5. The selected track in an opened playlist is highlighted and is not clickable; every other track is a button that
    makes it the candidate. A track that is already in the source playlist can still be made the candidate (the marker
    informs, it does not forbid).
@@ -54,4 +54,4 @@ Decisions and deviations for slice 7:
 
 - Playing a track of an opened playlist also makes it the candidate (not the selected track); `isCandidate` compares source and reference; the component uses `SetStore.openedPosition` for the window.
 - `setMode` to the current mode returns early, so the candidate stays.
-- The forced reload (header refresh) drops the opened playlist's answer when she closed or switched it meanwhile.
+- The forced reload (header refresh) drops the opened playlist's answer when the DJ closed or switched it meanwhile.

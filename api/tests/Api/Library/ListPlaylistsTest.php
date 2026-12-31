@@ -15,12 +15,12 @@ use PHPUnit\Framework\Attributes\Test;
 
 /**
  * GET /api/playlists: the playlists of the logged-in user, as indexed from the source by a library read, a page at a
- * time: `{ items, total }`, in her library's order (the source's listing), searched on the name with `q`.
+ * time: `{ items, total }`, in the DJ's library's order (the source's listing), searched on the name with `q`.
  */
 final class ListPlaylistsTest extends ApiTestCase
 {
     #[Test]
-    public function lists_the_indexed_playlists_in_her_library_s_order_with_track_count_and_editable(): void
+    public function lists_the_indexed_playlists_in_the_djs_library_s_order_with_track_count_and_editable(): void
     {
         $this->service(FakeSourceStore::class)->save(new FakeSourceState([
             new FakePlaylist('stilte_2026', 'Stilte 2026', true, 'snap-1', FakeSource::items(['t1', 't2', 't3'])),

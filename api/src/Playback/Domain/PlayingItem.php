@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Playback\Domain;
 
 /**
- * What her player plays, as the source names it. A track has its reference; an episode or a local file has none, only
- * its name. The source may leave the title, artists and duration out (the fake player knows only the reference): the
- * library knows them for a track of hers.
+ * What the DJ's player plays, as the source names it. A track has its reference; an episode or a local file has none,
+ * only its name. The source may leave the title, artists and duration out (the fake player knows only the reference):
+ * the library knows them for a track of the DJ's.
  */
 final readonly class PlayingItem
 {

@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Playback\Domain;
 
 /**
- * What her player plays at the moment it was asked: the item, where it is, whether it plays or is paused, the
+ * What the DJ's player plays at the moment it was asked: the item, where it is, whether it plays or is paused, the
  * playlist it plays in, and the device it plays on (null when the source does not say). Without a playlist ($in null)
- * it plays in another context (an album, an artist, her Liked songs: $inAnotherContext) or on its own.
+ * it plays in another context (an album, an artist, the DJ's Liked songs: $inAnotherContext) or on its own.
  */
 final readonly class NowPlaying
 {

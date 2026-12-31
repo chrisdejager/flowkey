@@ -120,7 +120,7 @@ input::placeholder { color: var(--text-muted); opacity: 1; }
   input[type='text'], select { font-size: 16px; }
 }
 
-/* Label chip: .chip plus one of .chip-0 to .chip-4 (see labelChipClass); .chip-none for a label she has no colour for. */
+/* Label chip: .chip plus one of .chip-0 to .chip-4 (see labelChipClass); .chip-none for a label the DJ has no colour for. */
 .chip { --label: var(--text-muted); display: inline-flex; font-size: var(--text-sm); font-weight: 600; line-height: 1.4; padding: 2px 9px; border-radius: var(--radius-pill); background: color-mix(in oklab, var(--label) 28%, var(--surface)); color: color-mix(in oklab, var(--label) 45%, white); }
 .chip-0 { --label: var(--label-0); }
 .chip-1 { --label: var(--label-1); }
@@ -128,14 +128,14 @@ input::placeholder { color: var(--text-muted); opacity: 1; }
 .chip-3 { --label: var(--label-3); }
 .chip-4 { --label: var(--label-4); }
 
-/* A list of tracks, a rounded row each: .selected is the track she works on, .candidate the one she may insert. */
+/* A list of tracks, a rounded row each: .selected is the track the DJ works on, .candidate the one the DJ may insert. */
 .track-list { list-style: none; margin: 0; padding: 6px; }
 .track-row { border-radius: var(--radius-row); padding: 3px 4px; }
 .track-row:hover { background: var(--surface-hover); }
 .track-row.selected, .track-row.candidate { --button-bg: var(--surface-raised); background: var(--accent-bg); box-shadow: inset 0 0 0 2px var(--accent); }
 .track-row .title, .track-row .artists { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .track-row .title { font-weight: 600; }
-/* The two she compares show their whole title and artists. */
+/* The two the DJ compares show their whole title and artists. */
 .track-row.selected :is(.title, .artists), .track-row.candidate :is(.title, .artists) { white-space: normal; overflow-wrap: anywhere; }
 .track-row .artists { font-size: var(--text-sm); }
 

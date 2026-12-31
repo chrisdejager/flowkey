@@ -203,7 +203,7 @@ final class FakePlayerTest extends TestCase
     }
 
     #[Test]
-    public function each_user_has_her_own_player(): void
+    public function each_user_has_the_djs_own_player(): void
     {
         $this->player(true)->play(new TrackReference('fake', 't1'), new PositionMs(0));
 
@@ -260,7 +260,7 @@ final class FakePlayerTest extends TestCase
             $this->cache->getItem(TestUser::ID)->get());
     }
 
-    /** The fake source names what it plays, as Spotify does, whether or not it is in her library; it may not know it. */
+    /** The fake source names what it plays, as Spotify does, whether or not it is in the DJ's library; it may not know it. */
     #[Test]
     public function it_names_what_plays_as_its_source_does(): void
     {
@@ -283,7 +283,7 @@ final class FakePlayerTest extends TestCase
     }
 
     #[Test]
-    public function it_has_three_devices_and_plays_on_the_laptop_until_she_chooses_another(): void
+    public function it_has_three_devices_and_plays_on_the_laptop_until_the_dj_chooses_another(): void
     {
         $player = $this->player(true);
 
@@ -335,7 +335,7 @@ final class FakePlayerTest extends TestCase
     }
 
     #[Test]
-    public function with_nothing_played_the_next_play_goes_to_the_device_she_chose(): void
+    public function with_nothing_played_the_next_play_goes_to_the_device_the_dj_chose(): void
     {
         $player = $this->player(true);
         $player->playOn(FakePlayer::PHONE);
@@ -367,11 +367,11 @@ final class FakePlayerTest extends TestCase
     public static function notToChoose(): iterable
     {
         yield 'the TV' => ['fake-tv'];
-        yield 'a device it does not have' => ['her-real-phone'];
+        yield 'a device it does not have' => ['dj-real-phone'];
     }
 
     #[Test]
-    public function the_laptop_keeps_the_volume_she_set_also_for_a_new_instance_and_after_another_device(): void
+    public function the_laptop_keeps_the_volume_the_dj_set_also_for_a_new_instance_and_after_another_device(): void
     {
         $player = $this->player(true);
         $player->setVolume(new VolumePercent(40));

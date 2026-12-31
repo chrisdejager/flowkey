@@ -13,7 +13,7 @@ use App\Library\Domain\Bpm;
 final class Matcher
 {
     /**
-     * The candidates with a chosen label (all when none is chosen), in the order she picked. Recordings without the
+     * The candidates with a chosen label (all when none is chosen), in the order the DJ picked. Recordings without the
      * sorted date go last. Ties are broken by ascending BPM difference to the selected track, then artist, then title;
      * closest BPM breaks its ties on newest found first, then artist, then title.
      *

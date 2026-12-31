@@ -24,7 +24,7 @@ final class LabelsTest extends ApiTestCase
     }
 
     #[Test]
-    public function she_has_no_labels_at_first(): void
+    public function the_dj_has_no_labels_at_first(): void
     {
         $this->client->request('GET', '/api/labels');
 
@@ -83,7 +83,7 @@ final class LabelsTest extends ApiTestCase
     }
 
     #[Test]
-    public function labels_come_in_the_order_she_made_them_with_their_playlists_alphabetically(): void
+    public function labels_come_in_the_order_the_dj_made_them_with_their_playlists_alphabetically(): void
     {
         $this->command('create-label', ['labelId' => self::FLOWING, 'name' => 'Flowing']);
         $this->command('create-label', ['labelId' => self::LYRISCH, 'name' => 'Lyrisch']);
@@ -174,7 +174,7 @@ final class LabelsTest extends ApiTestCase
     }
 
     #[Test]
-    public function a_label_of_another_user_is_not_hers(): void
+    public function a_label_of_another_user_is_not_the_djs(): void
     {
         $connection = $this->service(Connection::class);
         TestUser::insert($connection, '019ab0c0-0000-7000-8000-0000000000ff', 'Other DJ');

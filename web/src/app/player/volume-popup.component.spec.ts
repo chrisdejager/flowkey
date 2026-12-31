@@ -5,14 +5,14 @@ import { PlayerDevice, PlayerSnapshot } from '../api/types';
 import { PlayerStore } from './player.store';
 import { VolumePopupComponent } from './volume-popup.component';
 
-/** The volume button and its slider with the real store: what she sees, and the one request each release sends. */
+/** The volume button and its slider with the real store: what the DJ sees, and the one request each release sends. */
 describe('VolumePopupComponent', () => {
   let fixture: ComponentFixture<VolumePopupComponent>;
   let store: PlayerStore;
   let http: HttpTestingController;
 
-  const laptop: PlayerDevice = { id: 'laptop-1', name: 'Her laptop', kind: 'computer', takesVolume: true, volumePercent: 70 };
-  const phone: PlayerDevice = { id: 'phone-2', name: 'Her phone', kind: 'phone', takesVolume: false, volumePercent: null };
+  const laptop: PlayerDevice = { id: 'laptop-1', name: 'DJ laptop', kind: 'computer', takesVolume: true, volumePercent: 70 };
+  const phone: PlayerDevice = { id: 'phone-2', name: 'DJ phone', kind: 'phone', takesVolume: false, volumePercent: null };
 
   beforeEach(async () => {
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
@@ -56,14 +56,14 @@ describe('VolumePopupComponent', () => {
     await settle();
   }
 
-  /** She drags the thumb to that volume: input events only, she has not let go. */
+  /** The DJ drags the thumb to that volume: input events only, the DJ has not let go. */
   async function drag(percent: number): Promise<void> {
     slider().value = String(percent);
     slider().dispatchEvent(new Event('input', { bubbles: true }));
     await settle();
   }
 
-  /** She lets go of the thumb where it is. */
+  /** The DJ lets go of the thumb where it is. */
   async function release(): Promise<void> {
     slider().dispatchEvent(new Event('change', { bubbles: true }));
     await settle();
@@ -104,7 +104,7 @@ describe('VolumePopupComponent', () => {
     expect(document.activeElement).toBe(slider());
   });
 
-  it('sends nothing while she drags, the number follows her hand; one request when she lets go, then the button says it', async () => {
+  it('sends nothing while the DJ drags, the number follows their hand; one request when the DJ lets go, then the button says it', async () => {
     await opened();
 
     await drag(55);
@@ -151,7 +151,7 @@ describe('VolumePopupComponent', () => {
     expect(toggle().title).toBe('This device sets its own volume');
   });
 
-  it('keeps the thumb where her presses put it while they go one after another, and sends the last once the first is answered', async () => {
+  it('keeps the thumb where their presses put it while they go one after another, and sends the last once the first is answered', async () => {
     await opened();
     for (const percent of [71, 72, 73, 74, 75]) {
       await drag(percent);
@@ -174,7 +174,7 @@ describe('VolumePopupComponent', () => {
     expect(toggle().getAttribute('aria-label')).toBe('Volume 75%');
   });
 
-  it('keeps the thumb where she drags it on after she let go, while the volume she let go of is on its way', async () => {
+  it('keeps the thumb where the DJ drags it on after the DJ let go, while the volume the DJ let go of is on its way', async () => {
     await opened();
     await drag(40);
     await release();
@@ -187,7 +187,7 @@ describe('VolumePopupComponent', () => {
     expect(toggle().getAttribute('aria-label')).toBe('Volume 40%');
   });
 
-  it('forgets where she dragged when it closes before she let go: it opens again at the device\'s volume', async () => {
+  it('forgets where the DJ dragged when it closes before the DJ let go: it opens again at the device\'s volume', async () => {
     const closers: Record<string, () => Promise<unknown>> = {
       Escape: () => key('Escape'),
       Tab: () => key('Tab'),
@@ -226,7 +226,7 @@ describe('VolumePopupComponent', () => {
     expect(slider().value).toBe('70');
   });
 
-  it('keeps the volume she let go of when it closes while that volume is on its way', async () => {
+  it('keeps the volume the DJ let go of when it closes while that volume is on its way', async () => {
     await opened();
     await drag(40);
     await release();
@@ -242,7 +242,7 @@ describe('VolumePopupComponent', () => {
     expect(toggle().getAttribute('aria-label')).toBe('Volume 40%');
   });
 
-  it('moves to a volume a newer answer names, but not while she drags', async () => {
+  it('moves to a volume a newer answer names, but not while the DJ drags', async () => {
     await opened();
 
     await playsOn({ ...laptop, volumePercent: 30 });

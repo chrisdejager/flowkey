@@ -56,7 +56,7 @@ final class SyncContext implements Context
         Assert::assertIsString($id);
         $this->playlistId = $id;
         $this->reload();
-        Assert::assertContains($title, $this->shown, 'the page shows it before she removes it');
+        Assert::assertContains($title, $this->shown, 'the page shows it before the DJ removes it');
 
         $this->source->change(static function (FakeSourceState $state) use ($title): FakeSourceState {
             $set = $state->playlist(self::SET);

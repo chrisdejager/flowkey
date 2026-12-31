@@ -217,7 +217,7 @@ final class DoctrinePlaylistRepositoryTest extends DatabaseTestCase
     }
 
     #[Test]
-    public function get_finds_her_playlist_by_id_and_nobody_elses(): void
+    public function get_finds_the_djs_playlist_by_id_and_nobody_elses(): void
     {
         $this->connection()->insert('app_user', ['id' => self::OTHER_USER, 'display_name' => 'Other DJ']);
         $this->repository->save(self::playlist(self::ID, 'flowing_2025', user: self::OTHER_USER));

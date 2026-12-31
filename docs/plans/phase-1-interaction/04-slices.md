@@ -1,7 +1,7 @@
 # Slices: phase 1 — interaction (offline)
 
 Build order. Every slice ends in a working, testable state with `make quality` green and a feedback moment: a screen
-she or the maintainer can click through on the fixture sample (`fixtures/exportify-sample/`).
+the DJ or the maintainer can click through on the fixture sample (`fixtures/exportify-sample/`).
 
 1. **Tracer bullet** — the stack (compose, Makefile, php image, nginx, PostgreSQL, Angular), the quality gates
    (`make quality`, `make fe-quality`, `make docs-check`), request ids and command logging, `docs/debugging.md`.
@@ -43,17 +43,18 @@ she or the maintainer can click through on the fixture sample (`fixtures/exporti
     up the server and the repository variables; the first push to `main` after that deploys.
 11. **Spike** (guided, with the maintainer; outside autopilot) — `spike/` scripts with their Spotify app: insert at a position,
     insert and remove in a mixed playlist and which transitions survive, latency of play and seek. Proof:
-    `spike.md` with the findings. Added 2026-12-01: can the app read the tracks of a playlist she follows but does
+    `spike.md` with the findings. Added 2026-12-01: can the app read the tracks of a playlist the DJ follows but does
     not own (slice 12 counts them as suggestions)?
-12. **Real-shaped library** — added 2026-12-01 (after her real Exportify export: 1567 playlists, ~16k tracks,
-    Liked holds only 723 of the 5832 tracks in her sets). (a) Suggestions come from Liked songs **plus every track in
-    the playlists of her library** (her own and the ones she follows); spec, glossary and the SQL pre-filter change.
-    (b) `fixtures/library-sample/`: an anonymised subset of her export (158 playlists, 13 read-only, 3 of them followed),
-    seeded on the previews and by `make fixtures`; tests and `make e2e` keep the fictional `exportify-sample`.
-    (c) "Open a playlist" gets a centred search field (autofocus, case-insensitive substring, Enter opens the first
-    hit); without a query it shows the recently opened playlists. (d) Linking playlists to a label uses the same
-    search, with a checkbox per hit and "Select all / Deselect all" over the hits, linked in one action. Proof: Behat
-    for the pool, component tests for both search fields, the Playwright flow opens its playlist through the search.
+12. **Real-shaped library** — added 2026-12-01 (after the DJ's real Exportify export: 1567 playlists, ~16k tracks,
+    Liked holds only 723 of the 5832 tracks in their sets). (a) Suggestions come from Liked songs **plus every track in
+    the playlists of the DJ's library** (their own and the ones the DJ follows); spec, glossary and the SQL pre-filter
+    change. (b) `fixtures/library-sample/`: an anonymised subset of the DJ's export (158 playlists, 13 read-only, 3 of
+    them followed), seeded on the previews and by `make fixtures`; tests and `make e2e` keep the fictional
+    `exportify-sample`. (c) "Open a playlist" gets a centred search field (autofocus, case-insensitive substring, Enter
+    opens the first hit); without a query it shows the recently opened playlists. (d) Linking playlists to a label uses
+    the same search, with a checkbox per hit and "Select all / Deselect all" over the hits, linked in one action. Proof:
+    Behat for the pool, component tests for both search fields, the Playwright flow opens its playlist through the
+    search.
 13. **Feedback round 1** — added 2026-12-03 (after trying `main`; depends on: 12). (a) The player bar is
     always visible on the edit-playlist screen; with no track selected its controls are greyed out (disabled).
     (b) Hovering a track in the source playlist highlights the whole row, as in the playlist on the right. (c) The

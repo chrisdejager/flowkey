@@ -5,9 +5,9 @@
 around it before? I jump between my rhythm playlists, old sets and the Spotify search, and lose the flow of building."
 
 ## Success metric
-Time to build a two-hour Friday set, measured by her own stopwatch for one set before Flowkey and one with it (phase 1:
-on fixture data). Her estimate today: about 8 hours. Target: half, about 4 hours. Not measured before phase 1 — she
-is sure it saves her a lot of time, and that is enough to start.
+Time to build a two-hour Friday set, measured by the DJ's own stopwatch for one set before Flowkey and one with it
+(phase 1: on fixture data). The DJ's estimate today: about 8 hours. Target: half, about 4 hours. Not measured before
+phase 1 — the DJ is sure it saves the DJ a lot of time, and that is enough to start.
 
 ## Announcement — the blog post before the feature
 Flowkey is here. Open the set you are working on, click a track, and Flowkey shows which of your Liked songs and playlist tracks fit next
@@ -26,16 +26,16 @@ sources and fixtures, offline.
 **Out (later):** real Spotify login and changes (phase 2), real key/BPM (phase 3), drag and drop, more users.
 
 ## Behaviour rules
-- A new track goes exactly where she clicks: the slot above or the slot below the selected track.
+- A new track goes exactly where the DJ clicks: the slot above or the slot below the selected track.
 - After inserting, the inserted track is the selected track, and an opened playlist stays open around it.
 - Removing the selected track selects the track before it.
 - Suggestions never show tracks that are already in the set.
-- A track without a label still shows in the suggestions — unless she filters on labels.
-- A track keeps the year she first found it, also when she puts it in this year's playlist as a classic.
+- A track without a label still shows in the suggestions — unless the DJ filters on labels.
+- A track keeps the year the DJ first found it, also when the DJ puts it in this year's playlist as a classic.
 - Losing focus freezes the player; coming back resets it. The app never asks Spotify what is playing.
 
 ## Screens
 - `mockups/suggestions.html` — source playlist with insert slots, selected track, mode Suggestions with the label
   filter, the sort choice and the found and release years, player bar.
 - `mockups/playlists.html` — the same screen in mode Playlists, one playlist opened around the selected track.
-- `mockups/labels.html` — her labels, each with its linked playlists; linking, unlinking and creating a label.
+- `mockups/labels.html` — the DJ's labels, each with its linked playlists; linking, unlinking and creating a label.

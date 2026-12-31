@@ -5,14 +5,14 @@ import { ListedDevice } from '../api/types';
 import { DeviceMenuComponent } from './device-menu.component';
 import { PlayerStore } from './player.store';
 
-/** The device button and its menu with the real store: what she sees, and the one request each opening sends. */
+/** The device button and its menu with the real store: what the DJ sees, and the one request each opening sends. */
 describe('DeviceMenuComponent', () => {
   let fixture: ComponentFixture<DeviceMenuComponent>;
   let store: PlayerStore;
   let http: HttpTestingController;
 
-  const laptop: ListedDevice = { id: 'laptop-1', name: 'Her laptop', kind: 'computer', takesVolume: true, volumePercent: 70, active: true, takesCommands: true };
-  const phone: ListedDevice = { id: 'phone-2', name: 'Her phone', kind: 'phone', takesVolume: false, volumePercent: null, active: false, takesCommands: true };
+  const laptop: ListedDevice = { id: 'laptop-1', name: 'DJ laptop', kind: 'computer', takesVolume: true, volumePercent: 70, active: true, takesCommands: true };
+  const phone: ListedDevice = { id: 'phone-2', name: 'DJ phone', kind: 'phone', takesVolume: false, volumePercent: null, active: false, takesCommands: true };
   const tv: ListedDevice = { id: 'tv-3', name: 'Living room TV', kind: 'tv', takesVolume: false, volumePercent: null, active: false, takesCommands: false };
   const speaker: ListedDevice = { id: 'sp-4', name: 'Studio speaker', kind: 'speaker', takesVolume: true, volumePercent: 40, active: false, takesCommands: true };
 
@@ -84,15 +84,15 @@ describe('DeviceMenuComponent', () => {
 
     expect(menu()!.getAttribute('aria-label')).toBe('Play on');
     expect(popup()!.querySelector('[role=status]')).toBeNull();
-    expect(items().map((button) => text(button))).toEqual(['Her laptop✓', 'Her phone', 'Living room TV takes no commands']);
+    expect(items().map((button) => text(button))).toEqual(['DJ laptop✓', 'DJ phone', 'Living room TV takes no commands']);
   });
 
   it('checks the device it plays on and greys one that takes no commands, still reachable so it is announced; each shows its kind', async () => {
     await opened([laptop, phone, tv, speaker]);
 
     expect(items().map((button) => button.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false', 'false']);
-    expect(item('Her laptop').classList.contains('on')).toBe(true);
-    expect(item('Her phone').classList.contains('on')).toBe(false);
+    expect(item('DJ laptop').classList.contains('on')).toBe(true);
+    expect(item('DJ phone').classList.contains('on')).toBe(false);
     expect(items().map((button) => button.getAttribute('aria-disabled'))).toEqual([null, null, 'true', null]);
     expect(items().some((button) => button.disabled)).toBe(false);
     expect(items().map((button) => button.querySelector('svg')?.getAttribute('data-kind'))).toEqual(['computer', 'phone', 'tv', 'speaker']);
@@ -107,7 +107,7 @@ describe('DeviceMenuComponent', () => {
 
     await opened([phone]);
 
-    expect(items().map((button) => text(button))).toEqual(['Her phone']);
+    expect(items().map((button) => text(button))).toEqual(['DJ phone']);
   });
 
   it('says to open Spotify when no device is there', async () => {
@@ -117,7 +117,7 @@ describe('DeviceMenuComponent', () => {
     expect(menu()).toBeNull();
   });
 
-  it('says when her devices could not be asked', async () => {
+  it('says when their devices could not be asked', async () => {
     toggle().click();
     await settle();
     devicesQuestion().flush({ error: 'source_busy' }, { status: 503, statusText: 'Service Unavailable' });
@@ -127,10 +127,10 @@ describe('DeviceMenuComponent', () => {
     expect(menu()).toBeNull();
   });
 
-  it('moves what plays to the device she chooses, closes, and the button shows it', async () => {
+  it('moves what plays to the device the DJ chooses, closes, and the button shows it', async () => {
     await opened();
 
-    item('Her phone').click();
+    item('DJ phone').click();
     await settle();
     const request = http.expectOne({ method: 'POST', url: '/api/commands/play-on' });
     expect(request.request.body).toEqual({ deviceId: 'phone-2' });
@@ -139,14 +139,14 @@ describe('DeviceMenuComponent', () => {
 
     expect(popup()).toBeNull();
     expect(document.activeElement).toBe(toggle());
-    expect(toggle().getAttribute('aria-label')).toBe('Play on: Her phone');
+    expect(toggle().getAttribute('aria-label')).toBe('Play on: DJ phone');
     expect(toggle().querySelector('svg')?.getAttribute('data-kind')).toBe('phone');
   });
 
   it('sends nothing for the device it plays on already, and closes', async () => {
     await opened();
 
-    item('Her laptop').click();
+    item('DJ laptop').click();
     await settle();
 
     expect(popup()).toBeNull();
@@ -188,15 +188,15 @@ describe('DeviceMenuComponent', () => {
     await opened([laptop, tv, phone]);
 
     expect(await key('ArrowDown')).toBe(true);
-    expect(document.activeElement).toBe(item('Her laptop'));
+    expect(document.activeElement).toBe(item('DJ laptop'));
     await key('ArrowDown');
     expect(document.activeElement).toBe(item('Living room TV'));
     await key('ArrowDown');
-    expect(document.activeElement).toBe(item('Her phone'));
+    expect(document.activeElement).toBe(item('DJ phone'));
     await key('ArrowDown');
-    expect(document.activeElement).toBe(item('Her laptop'));
+    expect(document.activeElement).toBe(item('DJ laptop'));
     expect(await key('ArrowUp')).toBe(true);
-    expect(document.activeElement).toBe(item('Her phone'));
+    expect(document.activeElement).toBe(item('DJ phone'));
     await key('ArrowUp');
     expect(document.activeElement).toBe(item('Living room TV'));
     expect(await key('Enter')).toBe(false);

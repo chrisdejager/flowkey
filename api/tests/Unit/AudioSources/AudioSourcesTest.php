@@ -38,7 +38,7 @@ final class AudioSourcesTest extends TestCase
     #[Test]
     public function the_fake_source_is_left_out_on_a_real_music_source(): void
     {
-        self::assertNull(new AudioSources('fake', 'spotify', self::locator())->chain(), 'her real tracks are never marked not found by the fake');
+        self::assertNull(new AudioSources('fake', 'spotify', self::locator())->chain(), 'their real tracks are never marked not found by the fake');
 
         $chain = new AudioSources('fake,second', 'spotify', self::locator())->chain();
         self::assertInstanceOf(AudioFeatureChain::class, $chain);

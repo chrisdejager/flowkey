@@ -24,7 +24,7 @@ describe('FlowkeyApi', () => {
     expect((await asked).map((playlist) => playlist.id)).toEqual(['p-1', 'p-2']);
   });
 
-  it('searches her library for a playlist, the query as she typed it', async () => {
+  it('searches their library for a playlist, the query as the DJ typed it', async () => {
     const found = { tracks: [], total: 0 };
     const asked = api.libraryTracks('p 1', '100% nomad');
 

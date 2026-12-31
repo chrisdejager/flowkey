@@ -47,7 +47,7 @@ describe('RecentPlaylists', () => {
     expect(recent.known()).toBe(true);
   });
 
-  it('puts the playlist she opens first, keeps it, and reads all of them again, so the track counts are right', async () => {
+  it('puts the playlist the DJ opens first, keeps it, and reads all of them again, so the track counts are right', async () => {
     localStorage.setItem(KEY, '["b", "a"]');
     const recent = TestBed.inject(RecentPlaylists);
     ask('b', 'a').flush(page(playlist('b'), playlist('a')));
@@ -73,7 +73,7 @@ describe('RecentPlaylists', () => {
     expect(http.match(() => true)).toHaveLength(12);
   });
 
-  it('keeps what she opened in another tab meanwhile', () => {
+  it('keeps what the DJ opened in another tab meanwhile', () => {
     const recent = TestBed.inject(RecentPlaylists);
     localStorage.setItem(KEY, '["other-tab"]');
 

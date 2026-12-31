@@ -17,10 +17,11 @@ What changes:
   endpoint: audio bytes in, key and BPM out. It holds no state, writes nothing to disk and has no network access of its
   own: Flowkey fetches the preview and hands it over in memory, so no audio is ever stored (Deezer's terms, III.4).
   Only on instances that analyse (`main`); the demo and the previews run on the fake provider.
-- **Lookups leave the library read.** At about 0.7 s per track with Deezer's pause (her library: about 2 hours) they
-  cannot run inline in a read step of 60 s. A new message, `LookUpAudioFeatures`, on its own queue (`audio_lookups`, the same Doctrine
-  transport) does one batch per step and queues the next while recordings are missing, like `ReadLibrary` does. The one
-  worker consumes `library_reads` first, then `audio_lookups`, then the schedules: a read never waits behind lookups.
+- **Lookups leave the library read.** At about 0.7 s per track with Deezer's pause (the DJ's library: about 2 hours)
+  they cannot run inline in a read step of 60 s. A new message, `LookUpAudioFeatures`, on its own queue
+  (`audio_lookups`, the same Doctrine transport) does one batch per step and queues the next while recordings are
+  missing, like `ReadLibrary` does. The one worker consumes `library_reads` first, then `audio_lookups`, then the
+  schedules: a read never waits behind lookups.
 - **One lookup flow, a setting per source** (Gate 1). `AudioFeatureChain` implements the existing port: it asks
   the enabled sources in order, passes on only what is still missing (a key, a BPM, or both), and calls a recording
   "not found" only when every source said no. Each source has its settings: what it needs (ISRC, artist and title, or a
@@ -36,7 +37,7 @@ What changes:
 
 ```mermaid
 flowchart LR
-    dj([DJ in her browser]) --> web[web: Angular]
+    dj([DJ in their browser]) --> web[web: Angular]
     web --> api[php: Symfony API]
     api --> db[(PostgreSQL)]
     worker[worker<br/>messenger:consume library_reads audio_lookups scheduler_nightly scheduler_demo] --> db
@@ -75,7 +76,8 @@ flowchart LR
   for the header and the line under the match count.
 - `GET /api/playlists/{id}` and the other track lists — each track gains `keyBpmStatus`: `found | pending | not_found`,
   so the selected track's notice says which.
-- No new command: lookups are queued by the system (after a read, after a playlist reload, after a step), never by her.
+- No new command: lookups are queued by the system (after a read, after a playlist reload, after a step), never by the
+  DJ.
 
 ## Data
 
@@ -148,7 +150,7 @@ sequenceDiagram
 
 The nightly read: `NightlySchedule` sends `ReadNightly` at 03:00 Europe/Helsinki; its handler queues a `ReadLibrary`
 (trigger `nightly`) for every user with a `source_account`, skipping one whose read is on its way (`sync_run_active`).
-A read whose login Spotify refuses fails as now; she sees it when she comes back.
+A read whose login Spotify refuses fails as now; the DJ sees it when the DJ comes back.
 
 The demo and `make fixtures` read Test DJ's library in the foreground right after the seed (`TestDjRead`); the lookup
 step then runs in the foreground too, on the fake provider, so the demo opens with key and BPM.
@@ -187,7 +189,7 @@ Phase 3's, continuing the numbering of `docs/architecture.md`:
     preview URL is fetched right before use and not stored. Protects: Deezer's terms (III.4, *Local Storage*) as far as
     Flowkey can keep them, and a clean removal if the maintainer stops the source. Cheapest form: the design itself.
 13. **"Not found" only when every enabled source said no; a busy or failing source never counts.** Extends door 10:
-    a Deezer outage or an analyser crash must not mark her library "not found" for good. Cheapest form: the chain's
+    a Deezer outage or an analyser crash must not mark the DJ's library "not found" for good. Cheapest form: the chain's
     rule and a waiting state.
 
 ## Decisions
@@ -209,7 +211,7 @@ Phase 3's, continuing the numbering of `docs/architecture.md`:
    Amended 2026-12-30: the base title must match too (the title without " - …", "(…)" or "[…]"), so another
    track of about the same length by the same artist is refused.
 5. **The lookup's state is one row for the instance** (`audio_lookup`), not per user, as key and BPM are global; the
-   order uses every user's latest add, so for one DJ it is hers.
+   order uses every user's latest add, so for one DJ it is theirs.
 6. **The nightly read is a schedule in the worker** (AGENTS.md: symfony/scheduler, no cron), per instance by
    `FLOWKEY_NIGHTLY_READ`.
 7. **The analyser only on `main`**: a compose profile `analysis`, started on instances that set it (open below).

@@ -28,7 +28,7 @@ use Symfony\Component\HttpClient\Response\MockResponse;
 final class SpotifyApiTest extends TestCase
 {
     #[Test]
-    public function a_call_carries_her_access_token_and_the_query(): void
+    public function a_call_carries_the_djs_access_token_and_the_query(): void
     {
         $requests = [];
         $api = SpotifyTesting::api(static function (string $method, string $url, array $options) use (&$requests): MockResponse {
@@ -39,8 +39,8 @@ final class SpotifyApiTest extends TestCase
 
         $me = $api->get('me', ['market' => 'from_token']);
 
-        self::assertSame('her-spotify-id', $me['id']);
-        self::assertSame([['GET', 'https://api.spotify.com/v1/me?market=from_token', 'Authorization: Bearer '.SpotifyTesting::HER_TOKEN]], $requests);
+        self::assertSame('dj-spotify-id', $me['id']);
+        self::assertSame([['GET', 'https://api.spotify.com/v1/me?market=from_token', 'Authorization: Bearer '.SpotifyTesting::DJ_TOKEN]], $requests);
     }
 
     #[Test]
@@ -89,7 +89,7 @@ final class SpotifyApiTest extends TestCase
 
     #[Test]
     #[DataProvider('foreignNextLinks')]
-    public function a_next_link_off_the_web_api_is_refused_before_her_token_goes_there(string $next): void
+    public function a_next_link_off_the_web_api_is_refused_before_the_djs_token_goes_there(string $next): void
     {
         $urls = [];
         $api = SpotifyTesting::api(static function (string $method, string $url) use (&$urls, $next): MockResponse {
@@ -124,8 +124,8 @@ final class SpotifyApiTest extends TestCase
         $record = $log->getRecords()[0];
         self::assertSame('spotify.call', $record->message);
         self::assertSame(['method' => 'GET', 'path' => '/v1/me?limit=1', 'status' => 200, 'duration_ms' => 2500], $record->context);
-        self::assertStringNotContainsString(SpotifyTesting::HER_TOKEN, json_encode($record->toArray(), \JSON_THROW_ON_ERROR));
-        self::assertStringNotContainsString('Her', json_encode($record->context, \JSON_THROW_ON_ERROR));
+        self::assertStringNotContainsString(SpotifyTesting::DJ_TOKEN, json_encode($record->toArray(), \JSON_THROW_ON_ERROR));
+        self::assertStringNotContainsString('DJ', json_encode($record->context, \JSON_THROW_ON_ERROR));
     }
 
     /** @return iterable<string, array{int, array<string, string>, int, string|null}> */
@@ -221,7 +221,7 @@ final class SpotifyApiTest extends TestCase
         self::assertSame(['GET https://api.spotify.com/v1/me/playlists'], $sent);
 
         $clock->sleep(2400);
-        self::assertSame('her-spotify-id', $other->get('me')['id']);
+        self::assertSame('dj-spotify-id', $other->get('me')['id']);
     }
 
     #[Test]
@@ -236,7 +236,7 @@ final class SpotifyApiTest extends TestCase
             SpotifyTesting::json('me'),
             SpotifyTesting::json([], 429, ['retry-after' => '60']),
         ];
-        $api = SpotifyTesting::api($answers, clock: $clock, tokens: SpotifyTesting::accessTokens('fake-refresh:her'), budget: SpotifyTesting::budget($calls, $clock));
+        $api = SpotifyTesting::api($answers, clock: $clock, tokens: SpotifyTesting::accessTokens('fake-refresh:dj'), budget: SpotifyTesting::budget($calls, $clock));
 
         iterator_to_array($api->entries('me/tracks'));
         $api->get('me');
@@ -321,13 +321,13 @@ final class SpotifyApiTest extends TestCase
     }
 
     #[Test]
-    public function a_library_read_at_the_ceiling_does_not_refresh_her_expired_token(): void
+    public function a_library_read_at_the_ceiling_does_not_refresh_the_djs_expired_token(): void
     {
         $clock = new MockClock('2026-12-15T10:00:00+00:00');
         $calls = new InMemorySourceCalls();
         $calls->record($clock->now(), $clock->now()->modify('-1 day'));
         $accounts = new InMemorySourceAccounts();
-        $expired = SpotifyTesting::accessTokens('fake-refresh:her', $accounts, '2026-12-15T09:00:00+00:00');
+        $expired = SpotifyTesting::accessTokens('fake-refresh:dj', $accounts, '2026-12-15T09:00:00+00:00');
 
         try {
             SpotifyTesting::api([], clock: $clock, tokens: $expired, budget: SpotifyTesting::budget($calls, $clock, libraryRead: true, ceiling: 1))->get('me');
@@ -339,7 +339,7 @@ final class SpotifyApiTest extends TestCase
     }
 
     #[Test]
-    public function her_own_calls_go_at_and_above_the_ceiling(): void
+    public function the_djs_own_calls_go_at_and_above_the_ceiling(): void
     {
         $clock = new MockClock('2026-12-15T10:00:00+00:00');
         $calls = new InMemorySourceCalls();
@@ -445,7 +445,7 @@ final class SpotifyApiTest extends TestCase
         } catch (SourceBusy) {
         }
         $accounts = new InMemorySourceAccounts();
-        $expired = SpotifyTesting::accessTokens('fake-refresh:her', $accounts, '2026-12-15T09:00:00+00:00');
+        $expired = SpotifyTesting::accessTokens('fake-refresh:dj', $accounts, '2026-12-15T09:00:00+00:00');
 
         try {
             SpotifyTesting::api([], clock: $clock, tokens: $expired, blocks: $blocks)->get('me');
@@ -516,13 +516,13 @@ final class SpotifyApiTest extends TestCase
             $sent[] = [$method.' '.$url, SpotifyTesting::authorization($options), $options['body'] ?? null];
 
             return array_shift($answers) ?? throw new \LogicException('A third request.');
-        }, tokens: SpotifyTesting::accessTokens('fake-refresh:her', $accounts));
+        }, tokens: SpotifyTesting::accessTokens('fake-refresh:dj', $accounts));
 
         $call($api);
 
         [$method, $path] = explode(' ', $request);
         self::assertSame([$method.' https://api.spotify.com'.$path, $method.' https://api.spotify.com'.$path], array_column($sent, 0));
-        self::assertSame(['Authorization: Bearer '.SpotifyTesting::HER_TOKEN, 'Authorization: Bearer fake-access:her'], array_column($sent, 1));
+        self::assertSame(['Authorization: Bearer '.SpotifyTesting::DJ_TOKEN, 'Authorization: Bearer fake-access:dj'], array_column($sent, 1));
         self::assertSame($sent[0][2], $sent[1][2], 'the same body');
         self::assertSame(1, $accounts->locks, 'one refresh');
     }
@@ -530,7 +530,7 @@ final class SpotifyApiTest extends TestCase
     /** @param \Closure(SpotifyApi): mixed $call */
     #[Test]
     #[DataProvider('calls')]
-    public function a_401_whose_refresh_is_refused_means_spotify_no_longer_accepts_her_login(\Closure $call, string $request): void
+    public function a_401_whose_refresh_is_refused_means_spotify_no_longer_accepts_the_djs_login(\Closure $call, string $request): void
     {
         $sent = [];
         $api = SpotifyTesting::api(static function (string $method, string $url) use (&$sent): MockResponse {
@@ -541,7 +541,7 @@ final class SpotifyApiTest extends TestCase
 
         try {
             $call($api);
-            self::fail('A refused refresh should end her login.');
+            self::fail('A refused refresh should end their login.');
         } catch (LoginNoLongerAccepted $refused) {
             self::assertInstanceOf(LoginRefused::class, $refused->getPrevious());
         }
@@ -551,16 +551,16 @@ final class SpotifyApiTest extends TestCase
     /** @param \Closure(SpotifyApi): mixed $call */
     #[Test]
     #[DataProvider('calls')]
-    public function a_second_401_after_the_refresh_means_spotify_no_longer_accepts_her_login(\Closure $call, string $request): void
+    public function a_second_401_after_the_refresh_means_spotify_no_longer_accepts_the_djs_login(\Closure $call, string $request): void
     {
         $refusal = static fn (): MockResponse => SpotifyTesting::json(['error' => ['status' => 401, 'message' => 'Invalid access token']], 401);
-        $api = SpotifyTesting::api([$refusal(), $refusal()], tokens: SpotifyTesting::accessTokens('fake-refresh:her'));
+        $api = SpotifyTesting::api([$refusal(), $refusal()], tokens: SpotifyTesting::accessTokens('fake-refresh:dj'));
 
         try {
             $call($api);
-            self::fail('A second 401 should end her login.');
+            self::fail('A second 401 should end their login.');
         } catch (LoginNoLongerAccepted $notLoggedIn) {
-            self::assertSame('Spotify refused her access token again after its refresh: she has to log in again.', $notLoggedIn->getMessage());
+            self::assertSame('Spotify refused their access token again after its refresh: the DJ has to log in again.', $notLoggedIn->getMessage());
             $refused = $notLoggedIn->getPrevious();
             self::assertInstanceOf(SpotifyRefused::class, $refused);
             self::assertSame(\sprintf('Spotify refused %s with 401.', $request), $refused->getMessage());
@@ -674,7 +674,7 @@ final class SpotifyApiTest extends TestCase
         $api->put('me/player/play', ['device_id' => 'd1'], ['uris' => ['spotify:track:t1']]);
 
         self::assertSame([['PUT', 'https://api.spotify.com/v1/me/player/play?device_id=d1', '{"uris":["spotify:track:t1"]}',
-            'Authorization: Bearer '.SpotifyTesting::HER_TOKEN]], $requests);
+            'Authorization: Bearer '.SpotifyTesting::DJ_TOKEN]], $requests);
     }
 
     #[Test]

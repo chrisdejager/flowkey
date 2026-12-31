@@ -8,8 +8,8 @@ use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
 
 /**
- * When she last logged out: part of the remember-me signature (config/packages/security.yaml), so logging out makes
- * every remember-me cookie of hers worthless, also one copied before.
+ * When the DJ last logged out: part of the remember-me signature (config/packages/security.yaml), so logging out makes
+ * every remember-me cookie of the DJ's worthless, also one copied before.
  */
 final class Version20261215000003 extends AbstractMigration
 {

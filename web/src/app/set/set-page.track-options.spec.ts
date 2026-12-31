@@ -242,7 +242,7 @@ describe('SetPageComponent, track options', () => {
     expect([menu()?.style.top, menu()?.style.bottom]).toEqual(['', '179px']);
   });
 
-  it('offers the menu in a read-only playlist too: a correction is hers, not the playlist’s', async () => {
+  it('offers the menu in a read-only playlist too: a correction is theirs, not the playlist’s', async () => {
     await open(false);
 
     expect(sourceRows().map((row) => more(row) !== null)).toEqual([true, false, true]);

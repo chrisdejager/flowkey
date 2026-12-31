@@ -13,8 +13,8 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
- * Correct a recording's BPM for her: `{recordingId, factor}` with factor 0.5, 2 or 1 (no correction); 204, also for the
- * same factor again, or 400 invalid_command. A recording the index does not know is a client bug (500).
+ * Correct a recording's BPM for the DJ: `{recordingId, factor}` with factor 0.5, 2 or 1 (no correction); 204, also for
+ * the same factor again, or 400 invalid_command. A recording the index does not know is a client bug (500).
  */
 #[Route('/api/commands/correct-bpm', name: 'correct_bpm', methods: ['POST'])]
 final readonly class CorrectBpmController

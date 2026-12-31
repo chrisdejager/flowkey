@@ -7,8 +7,8 @@ import { LabelChipsComponent } from './label-chips.component';
 import { TrackOptionsComponent } from './track-options.component';
 
 /**
- * What a row shows of a track she may insert, in Suggestions and in Search: play, title and artists with the labels (one
- * button, which picks the track), key, BPM, the year she found it and ⋯. The list has the `<li class="track-row">`
+ * What a row shows of a track the DJ may insert, in Suggestions and in Search: play, title and artists with the labels (one
+ * button, which picks the track), key, BPM, the year the DJ found it and ⋯. The list has the `<li class="track-row">`
  * around it, and stands in a container (`container-type: inline-size`): a narrow one puts the labels under the title.
  */
 @Component({
@@ -75,8 +75,8 @@ export class MatchRowComponent {
   readonly bpmNote = input<string>();
   /** The source playlist holds it already: says so in place of the years. */
   readonly inSet = input(false);
-  /** She clicked the track. */
+  /** The DJ clicked the track. */
   readonly picked = output();
-  /** She pressed its play button, which plays it. */
+  /** The DJ pressed its play button, which plays it. */
   readonly played = output();
 }

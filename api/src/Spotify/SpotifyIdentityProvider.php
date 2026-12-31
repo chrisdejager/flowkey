@@ -18,7 +18,7 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
 /**
- * Her login at Spotify: Authorization Code with PKCE, so Flowkey holds no client secret (spike). The redirect URI
+ * The DJ's login at Spotify: Authorization Code with PKCE, so Flowkey holds no client secret (spike). The redirect URI
  * must be registered in the app's dashboard, and only the accounts on its tester list get a profile: Spotify answers
  * 403 for anyone else in Development Mode.
  */
@@ -26,7 +26,7 @@ final readonly class SpotifyIdentityProvider implements IdentityProvider
 {
     public const string SOURCE = 'spotify';
     private const string AUTHORIZE = 'https://accounts.spotify.com/authorize';
-    /** Read her library, change her playlists, play in her Spotify app (spike, Setup). */
+    /** Read the DJ's library, change their playlists, play in their Spotify app (spike, Setup). */
     private const array SCOPES = ['playlist-read-private', 'playlist-read-collaborative', 'playlist-modify-private', 'playlist-modify-public',
         'user-library-read', 'user-read-playback-state', 'user-modify-playback-state'];
 
@@ -73,7 +73,7 @@ final readonly class SpotifyIdentityProvider implements IdentityProvider
         }
     }
 
-    /** A busy or unreachable Spotify is SourceBusy here, not a refusal: she stays logged in, and the call is tried again. */
+    /** A busy or unreachable Spotify is SourceBusy here, not a refusal: the DJ stays logged in, and the call is tried again. */
     public function refresh(RefreshToken $token): Tokens
     {
         try {
@@ -100,7 +100,7 @@ final readonly class SpotifyIdentityProvider implements IdentityProvider
 
             return new Profile($id, SpotifyJson::optionalString($me, 'display_name') ?? $id);
         } catch (UnexpectedSpotifyAnswer|TransportExceptionInterface $e) {
-            throw new LoginRefused('Spotify could not hand out her profile now.', previous: $e);
+            throw new LoginRefused('Spotify could not hand out their profile now.', previous: $e);
         }
     }
 

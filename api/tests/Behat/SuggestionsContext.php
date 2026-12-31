@@ -33,7 +33,7 @@ final class SuggestionsContext implements Context
     private array $tracks = [];
     /** @var array<string, list<FakeItem>> by playlist name, the source playlist first */
     private array $playlists = [];
-    /** @var list<string> names of the playlists she follows but cannot edit */
+    /** @var list<string> names of the playlists the DJ follows but cannot edit */
     private array $followed = [];
     /** @var list<FakeItem> */
     private array $likedSongs = [];
@@ -222,7 +222,7 @@ final class SuggestionsContext implements Context
     }
 
     /**
-     * Reads the source the steps noted into her index, then asks the API about the source playlist.
+     * Reads the source the steps noted into the DJ's index, then asks the API about the source playlist.
      *
      * @return array<mixed>
      */

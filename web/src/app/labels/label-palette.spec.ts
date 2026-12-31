@@ -18,7 +18,7 @@ describe('LabelPalette', () => {
     expect(palette.labels()).toEqual([]);
   });
 
-  it('gives each label its place in her order once loaded', async () => {
+  it('gives each label its place in their order once loaded', async () => {
     const loading = palette.load();
     http.expectOne('/api/labels').flush([
       { id: 'l-1', name: 'Lyrisch', playlists: [] },

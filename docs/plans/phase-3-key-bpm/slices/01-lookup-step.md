@@ -67,8 +67,8 @@ In reading order: domain, application, infrastructure, UI, tests.
   yet (slice 4), and a silently skipped recording would be asked again in every step for ever.
 - **The fake key/BPM source counts only on the fake music source** (`AudioSources`, *Decisions (phase 3)* 3 in the
   architecture): `api/.env` holds `FLOWKEY_AUDIO_SOURCES=fake` for every instance, and on `main` (Spotify) the chain
-  would otherwise mark all her recordings not found for good (doors 10 and 13). So `main` looks up nothing, as before,
-  until its settings name a real source.
+  would otherwise mark all the DJ's recordings not found for good (doors 10 and 13). So `main` looks up nothing, as
+  before, until its settings name a real source.
 - **The whole `audio_lookup` table now** (Gate 2's shape, with `resumes_at`, `wait_reason` and the `waiting` state in
   its checks), so slice 4 needs no migration; the PHP enum and mapping hold only what this slice uses.
 - **Log lines**: `audio_lookup.step` (`batch`, `found`, `not_found`, `ms` for the whole step; per source comes with a

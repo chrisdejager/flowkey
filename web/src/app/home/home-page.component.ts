@@ -3,8 +3,8 @@ import { Router } from '@angular/router';
 import { RecentPlaylists } from '../playlists/recent-playlists';
 
 /**
- * Route /: goes on to the playlist she opened last in this browser. Without one (her first login, or none of them is
- * there any more) it says what to do: her playlists are in the sidebar.
+ * Route /: goes on to the playlist the DJ opened last in this browser. Without one (the DJ's first login, or none of
+ * them is there any more) it says what to do: the DJ's playlists are in the sidebar.
  */
 @Component({
   selector: 'app-home-page',

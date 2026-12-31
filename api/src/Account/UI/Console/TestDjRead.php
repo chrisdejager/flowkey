@@ -24,10 +24,10 @@ use Symfony\Component\Messenger\Transport\Receiver\ReceiverInterface;
 use Symfony\Component\Messenger\Worker;
 
 /**
- * The step right after the seed on the fake source (ReadForTestDjCommand): Test DJ's library is read before she logs
+ * The step right after the seed on the fake source (ReadForTestDjCommand): Test DJ's library is read before the DJ logs
  * in, so the demo login lands in a library that is ready. Account's UI, as the callback is: only UI layers compose the
- * contexts (the login, then Library's QueueLibraryRead). Nothing of it is a second way of reading: she logs in as the
- * callback logs her in (LogIn with the fake code), her first read is queued as the callback queues it
+ * contexts (the login, then Library's QueueLibraryRead). Nothing of it is a second way of reading: the DJ logs in as
+ * the callback logs the DJ in (LogIn with the fake code), their first read is queued as the callback queues it
  * (QueueLibraryRead, first_login), and its steps are handled by ReadLibraryHandler, taken from the library_reads queue
  * by Messenger's own Worker, as `messenger:consume` takes them, only in this process and in the foreground; so are the
  * steps of the key/BPM lookup the read queues (audio_lookups, LookUpAudioFeaturesHandler), so the demo opens with key
@@ -35,10 +35,10 @@ use Symfony\Component\Messenger\Worker;
  * php container (make fixtures, a preview's first start) the fake source is not paced (FAKE_SOURCE_CALL_INTERVAL_MS
  * 0), so it takes seconds; the demo's nightly reset runs it in the worker container (ResetDemoHandler), at the
  * worker's pace, which is 0 too unless the server's shared .env sets it (about 165 calls: 1000 ms would pass the time
- * limit, docs/deploy.md, *The demo*). The worker container may take a step meanwhile (it shares the queues); this one
+ * limit). The worker container may take a step meanwhile (it shares the queues); this one
  * then waits until the read is finished (GET /api/sync's view of it, the sidebar's) and the lookup is idle, at most
  * $timeLimitSeconds. The run is recorded as any read is, so the sidebar
- * says the library is ready and her demo login, a known account with a finished read, queues nothing
+ * says the library is ready and the DJ's demo login, a known account with a finished read, queues nothing
  * (QueueLibraryReadHandler::readAtLogin).
  */
 final readonly class TestDjRead
@@ -60,7 +60,7 @@ final readonly class TestDjRead
     ) {
     }
 
-    /** @return LibraryReadView her read: done, unless it failed or is still on its way at the time limit */
+    /** @return LibraryReadView the DJ's read: done, unless it failed or is still on its way at the time limit */
     public function __invoke(): LibraryReadView
     {
         $user = ($this->logIn)(FakeIdentityProvider::codeOf(FakeIdentityProvider::TEST_DJ), '');

@@ -1,10 +1,10 @@
 # Architecture
 
 The current state of Flowkey: phase 1 (interaction, offline) and phase 2 (Spotify) as built. Phase 2's slices 1–8 and
-the pcntl follow-up added the login with Spotify and the `Account` context, her library read in steps by a worker with
-progress, insert, remove and move in her Spotify playlists, playing in her Spotify app, the suggestions notice while nothing
-has key/BPM, expired and revoked access, and other entries as greyed rows. `main` runs on Spotify once its settings
-file is on the server (`docs/deploy.md`); everything else runs on fakes. Phase 3 (key and BPM,
+the pcntl follow-up added the login with Spotify and the `Account` context, the DJ's library read in steps by a worker
+with progress, insert, remove and move in their Spotify playlists, playing in their Spotify app, the suggestions notice
+while nothing has key/BPM, expired and revoked access, and other entries as greyed rows. `main` runs on Spotify once its
+settings file is on the server (`docs/external/README.md`); everything else runs on fakes. Phase 3 (key and BPM,
 `plans/phase-3-key-bpm/`) is being built: so far key/BPM lookups run as their own step on the worker's queue
 `audio_lookups`, behind one chain of key/BPM sources (`App\AudioSources`): the fake one, and `deezer_preview`, which
 has the `analyser` container analyse a track's Deezer preview (on `main` once its settings name it, `docs/deploy.md`).
@@ -15,15 +15,15 @@ updated by every slice. Phase 2 is designed in `plans/phase-2-spotify/02-archite
 
 ## Fit
 
-Five containers in docker compose: web, api, the worker that reads her library, looks up key and BPM and runs the
+Five containers in docker compose: web, api, the worker that reads the DJ's library, looks up key and BPM and runs the
 scheduled tasks, the analyser (the key and BPM of a preview's bytes; always on locally and in CI, on the VPS on `main`
-only: profile `analysis`), and the database. On the VPS, where she uses `main`, the public demo runs and a pull request gets a preview on
+only: profile `analysis`), and the database. On the VPS, where the DJ uses `main`, the public demo runs and a pull request gets a preview on
 request, the host nginx of compose-deploy sits in front (phase 1 decision 11). The API talks to four ports;
 `FLOWKEY_SOURCE` picks the adapters: `spotify` on `main`, `fake` everywhere else (previews, local stacks, tests).
 
 ```mermaid
 flowchart LR
-    dj([DJ in her browser])
+    dj([DJ in their browser])
     edge[host nginx on the VPS<br/>compose-deploy: HTTPS]
     subgraph compose[docker compose, on the VPS and locally]
         web[web<br/>Angular 22]
@@ -38,8 +38,8 @@ flowchart LR
         idp[FakeIdentityProvider<br/>logs in Test DJ]
     end
     subgraph spotifyAdapters[Spotify adapters, FLOWKEY_SOURCE=spotify on main]
-        spotifySource[SpotifyMusicSource<br/>reads her library, creates,<br/>inserts, removes and moves]
-        spotifyPlayer[SpotifyPlayer<br/>remote control of her app]
+        spotifySource[SpotifyMusicSource<br/>reads their library, creates,<br/>inserts, removes and moves]
+        spotifyPlayer[SpotifyPlayer<br/>remote control of their app]
         spotifyIdp[SpotifyIdentityProvider<br/>PKCE login, token refresh]
     end
     subgraph audioSources[key/BPM sources, FLOWKEY_AUDIO_SOURCES]
@@ -69,14 +69,14 @@ flowchart LR
     deezerSource -- "the preview's bytes, in memory" --> analyser
     api -- MusicSource, Player, IdentityProvider --> spotifyAdapters
     worker -- MusicSource --> spotifySource
-    spotifyAdapters -- HTTPS, her token --> spotify
+    spotifyAdapters -- HTTPS, the DJ's token --> spotify
     dj -. "login: to accounts.spotify.com and back" .-> spotify
     fixtures -- seed --> src
     sample -- seed --> src
     feat -- reads --> src
 ```
 
-- On the VPS, compose-deploy runs `main` as an **environment** at `https://flowkey.example.com` (what she uses,
+- On the VPS, compose-deploy runs `main` as an **environment** at `https://flowkey.example.com` (what the DJ uses,
   dumped before every deploy, never removed by cleanup), the public **demo** as a second environment with no git branch
   behind it (`demo`, served as `https://demo-flowkey.example.com`: on fakes, `FLOWKEY_DEMO=true`, reset every
   night, deployed by a release) and a pull request with the label `preview` as a **preview** at
@@ -87,8 +87,8 @@ flowchart LR
 - No basic auth (2026-12-21): `main`, the demo and the previews are public. The previews and the demo run on
   fakes, where the fake login lets anyone in as "Test DJ" on the made-up library; on `main` the Spotify login and
   Spotify's tester list are the way in. compose-deploy has one `htpasswd` per repo, so a password on the previews would
-  have covered the demo too (`docs/deploy.md`, *No basic auth*).
-- The demo (`docs/deploy.md`, *The demo*): `GET /api/me` answers `demo: true`, and the web shows the demo banner in
+  have covered the demo too.
+- The demo: `GET /api/me` answers `demo: true`, and the web shows the demo banner in
   place of the test-data one. The worker consumes the schedule `demo` (symfony/scheduler, the one way Flowkey runs
   scheduled tasks; transport `scheduler_demo`) next to its reads: on the demo only it sends `ResetDemo` every night at
   04:00 Finnish time (`DailyAt`, `Shared\Infrastructure\Scheduler`: a time of day on a zone's clock, through summer
@@ -106,26 +106,26 @@ flowchart LR
   already in GHCR, tags those images with the version as well (`flowkey-prod-php:v0.2.0`, a manifest copy), makes a
   GitHub release with generated notes and runs `compose-deploy deploy flowkey demo <sha>` inline (the reusable
   workflow would take the tag as the branch). Anyone else runs a release with plain `docker compose`, the same
-  `compose.deploy.yml` and those version tags (*Running your own* in `docs/deploy.md`). At start the
+  `compose.deploy.yml` and those version tags (`docs/deploy.md`). At start the
   php container migrates and, on fakes, the first time only, seeds the fake source with the made-up library and reads
   it for Test DJ in the foreground (`flowkey:fake-source:seed`, then `flowkey:fake-source:read-for-test-dj`), before
   php-fpm starts, so the demo login lands in a library that is ready. The worker runs the same image. The fake source's
-  state lives in a named volume, so it survives a redeploy; removing the preview resets it. `docs/deploy.md`.
-- The library read (all her playlists and Liked songs into the index) runs in the `worker` container: the first login
-  and "Refresh" queue a `ReadLibrary` message on Messenger's Doctrine transport (table `messenger_messages`, queue
+  state lives in a named volume, so it survives a redeploy; removing the preview resets it.
+- The library read (all the DJ's playlists and Liked songs into the index) runs in the `worker` container: the first
+  login and "Refresh" queue a `ReadLibrary` message on Messenger's Doctrine transport (table `messenger_messages`, queue
   `library_reads`), the worker consumes it (on fakes, Test DJ's read right after the seed is consumed in the foreground
   by `flowkey:fake-source:read-for-test-dj`, from the same queue). A read goes in steps of about a minute (`PlaylistIndexSync::readStep`).
-  It lists her playlists **once**, a page of 50 per call (`MusicSource::playlistPage`), over as many steps as that
+  It lists the DJ's playlists **once**, a page of 50 per call (`MusicSource::playlistPage`), over as many steps as that
   takes: each page is kept with the run (`sync_run_playlist`, through `LibraryReadListing`) together with the run's
   `listing_offset` (where the next page starts) and `playlists_listed`, in one transaction that reads the run afresh
   with its row locked (`LibraryReadRepository::getLocked`: a run a request took over meanwhile refuses the page); the
   last page sets
   `playlists_total`. Then the steps walk the kept listing from `playlists_done` on, past the playlists that are
   current, read the changed ones until the deadline, give every playlist of the listing its place in it, the
-  unchanged ones too (`playlist.source_position` through `LibraryOrderStore`: the sidebar's order, her library's; a
+  unchanged ones too (`playlist.source_position` through `LibraryOrderStore`: the sidebar's order, the DJ's library's; a
   playlist no longer listed keeps its last place), write the progress to the run after each playlist, and queue the
-  next `ReadLibrary` for the same run; the last step reads her Liked songs, queues the key/BPM lookup (below) and marks
-  the run done. A run that ends
+  next `ReadLibrary` for the same run; the last step reads their Liked songs, queues the key/BPM lookup (below) and
+  marks the run done. A run that ends
   (done, failed, or taken over as stalled) keeps no listing: `DoctrineLibraryReadRepository::save` deletes it in the
   run's own transaction, and the
   rows go with their run (`ON DELETE CASCADE`). What changes in Spotify during a read (a playlist added, removed or
@@ -148,7 +148,7 @@ flowchart LR
   meanwhile and a deploy loses nothing; that step runs it again (a step that comes earlier, handed out again after its
   worker died, ends at once: `library_read.early_step`). A waiting run is on its way ("Refresh" and a login
   queue nothing new) and stalls only 10 minutes after `resumes_at`. A read also waits for its **daily budget**: a step
-  acts for her as a library read (`ActingUser::actAsLibraryRead`), and at the reads' ceiling its call is not sent
+  acts for the DJ as a library read (`ActingUser::actAsLibraryRead`), and at the reads' ceiling its call is not sent
   (`ReadBudgetUsed`, a `SourceBusy`; see the Spotify adapter below); it waits in the queue as for a long `Retry-After`,
   with `wait_reason` `budget` instead of `source_busy`, never inside the step however soon the window has room, and a
   full budget never fails a read. No nightly read yet: phase 3 dispatches `ReadLibrary` from a schedule in the worker,
@@ -191,37 +191,37 @@ flowchart LR
   fakes it logs in the fake identity "Test DJ" without leaving the app. Who a request or a worker run is for is the
   *acting user* (`Shared\Application\ActingUser`), which `Library`'s `CurrentUser` and `Account`'s `AccessTokens` read.
 - Spotify on `main` (`App\Spotify`, the only code that knows a Spotify URL or JSON shape; an architecture test keeps it
-  out of the contexts): `SpotifyApi` calls the Web API with her access token from `AccessTokens` (refreshed under the
-  account's row lock when it has expired), follows the `next` links of a list (only ones under
-  `https://api.spotify.com/v1/`, so her token goes nowhere else), and turns a `429`, a `5xx` or a call that does not
+  out of the contexts): `SpotifyApi` calls the Web API with the DJ's access token from `AccessTokens` (refreshed under
+  the account's row lock when it has expired), follows the `next` links of a list (only ones under
+  `https://api.spotify.com/v1/`, so their token goes nowhere else), and turns a `429`, a `5xx` or a call that does not
   get through into `SourceBusy` (`Shared\Application`, `503 source_unavailable`) with Spotify's `Retry-After` (a `429`
   that names no wait: 30 s, Spotify's rolling window); with a wait, `SourceBusy::$retryAt` names the moment (rounded up
   to a whole second) and the 503 carries it as `retryAt` (ISO 8601, UTC). Spotify's rate limit is per app, so a `429` is
   a block for every user and process: `SpotifyBlock` keeps "blocked until" in the cache pool `spotify.block_cache`
   (Symfony's `doctrine_dbal` adapter, table `cache_items`, shared by `php` and `worker`), and until then `SpotifyApi`
-  sends no call at all, not even her token's refresh (`SourceBusy` with the seconds left and `retryAt`), so Flowkey's
-  own calls never make a block longer. Every request waits for the interval since the one before from the same process
-  (`CallPacer` in `Shared\Infrastructure`, `SPOTIFY_CALL_INTERVAL_MS`: 1000 ms on the `worker`, 0 in `php` so her actions stay quick), so a read
-  never sends its calls back to back (about one call a second: a first read of 10,000 playlists takes about three
-  hours); a call the block holds back waits for nothing, and a call that waited is checked against the block again
-  (php may have met a `429` meanwhile). Spotify's quota is also **per 24 hours**, per app (2026-12-19: about 850 calls,
-  then `429 QUOTA_EXCEEDED` until 24 hours after the window's first call), so every request `SpotifyApi` sends counts in
-  a rolling 24-hour window (`CallBudget` in `Shared\Infrastructure`, table `source_call`, shared by `php` and `worker`,
-  pruned as it goes; not a call the block holds back): a library read's call is not sent while the window holds
-  `SPOTIFY_READ_CEILING` (600) calls or more (`ReadBudgetUsed` with `retryAt` the moment the window has room for
-  `SPOTIFY_READ_RESUME_MARGIN` (50) calls again, so a read goes on for a while instead of waking for every call that
-  leaves), her own calls always are, so the rest of the quota stays free for her actions, the maintainer's login and a
-  playlist's refresh; they can take the window well past the ceiling. Of a paged list (items, Liked songs) only the
-  first page is checked: a list a read started finishes, as one refused part-way would start again from its first page
-  on every try. Which calls are a read's is said by the acting user (`ActingUser::actAsLibraryRead`, set by
-  `ReadLibraryHandler` and `flowkey:library:read` and forgotten after the step), not by a second set of adapters. A
-  read's own overshoot is small: at most the rest of one list, plus one call because count and send are not one
-  transaction. Counting is best effort: a count that fails logs `read_budget.count_failed` (warning) and the call goes
-  on, as Spotify may have applied her change by then.
+  sends no call at all, not even the DJ's token's refresh (`SourceBusy` with the seconds left and `retryAt`), so
+  Flowkey's own calls never make a block longer. Every request waits for the interval since the one before from the same
+  process (`CallPacer` in `Shared\Infrastructure`, `SPOTIFY_CALL_INTERVAL_MS`: 1000 ms on the `worker`, 0 in `php` so
+  the DJ's actions stay quick), so a read never sends its calls back to back (about one call a second: a first read of
+  10,000 playlists takes about three hours); a call the block holds back waits for nothing, and a call that waited is
+  checked against the block again (php may have met a `429` meanwhile). Spotify's quota is also **per 24 hours**, per
+  app (2026-12-19: about 850 calls, then `429 QUOTA_EXCEEDED` until 24 hours after the window's first call), so every
+  request `SpotifyApi` sends counts in a rolling 24-hour window (`CallBudget` in `Shared\Infrastructure`, table
+  `source_call`, shared by `php` and `worker`, pruned as it goes; not a call the block holds back): a library read's
+  call is not sent while the window holds `SPOTIFY_READ_CEILING` (600) calls or more (`ReadBudgetUsed` with `retryAt`
+  the moment the window has room for `SPOTIFY_READ_RESUME_MARGIN` (50) calls again, so a read goes on for a while
+  instead of waking for every call that leaves), the DJ's own calls always are, so the rest of the quota stays free for
+  their actions, the maintainer's login and a playlist's refresh; they can take the window well past the ceiling. Of a
+  paged list (items, Liked songs) only the first page is checked: a list a read started finishes, as one refused
+  part-way would start again from its first page on every try. Which calls are a read's is said by the acting user
+  (`ActingUser::actAsLibraryRead`, set by `ReadLibraryHandler` and `flowkey:library:read` and forgotten after the step),
+  not by a second set of adapters. A read's own overshoot is small: at most the rest of one list, plus one call because
+  count and send are not one transaction. Counting is best effort: a count that fails logs `read_budget.count_failed`
+  (warning) and the call goes on, as Spotify may have applied the DJ's change by then.
   The login's own calls (`SpotifyIdentityProvider`: the code exchange and the
   profile) do not go through `SpotifyApi` and are not held back. The web shows "Spotify is limiting Flowkey right now; try again after
-  HH:MM." with it. `SpotifyMusicSource` reads her playlists a page at a time (`GET me/playlists?limit=50&offset=`,
-  one call; editable when hers, told by her Spotify id as her login stored it (`AccessTokens::accountId`), or
+  HH:MM." with it. `SpotifyMusicSource` reads the DJ's playlists a page at a time (`GET me/playlists?limit=50&offset=`,
+  one call; editable when theirs, told by their Spotify id as their login stored it (`AccessTokens::accountId`), or
   collaborative), their items from `/playlists/{id}/items` only (a `403` is `ItemsNotReadable`: the playlist is indexed
   with its items not known), Liked songs and snapshot ids; `SpotifyTrackMapper` turns an entry into a `SourceTrack`
   (`item` in a playlist, `track` in Liked songs; local files, episodes, tracks Spotify took away and empty (`null`)
@@ -233,33 +233,33 @@ flowchart LR
   top-level position only: by uri Spotify removes every copy), keeping the snapshot id the write answers; a `400`,
   `403` or `404` on a write is `ChangeRefused`. `SpotifyPlayer` sends the player commands (`PUT /me/player/play`,
   `pause`, `seek`; `SpotifyApi::put` reads no answer): a track played in a playlist goes as that playlist's
-  `context_uri` with the track as `offset.uri`, so the playlist and her transitions go on after it; a suggestion goes by
-  its `uris`. On a refusal with Spotify's reason `NO_ACTIVE_DEVICE` (a `404`; also her Spotify app when it is open
-  but has not played since it started) play asks `GET /me/player/devices` once and retries on the first device that
-  is not restricted, with its `device_id`; none, or the same refusal again, is `NoActiveDevice` (`409
+  `context_uri` with the track as `offset.uri`, so the playlist and the DJ's transitions go on after it; a suggestion
+  goes by its `uris`. On a refusal with Spotify's reason `NO_ACTIVE_DEVICE` (a `404`; also the DJ's Spotify app when it
+  is open but has not played since it started) play asks `GET /me/player/devices` once and retries on the first device
+  that is not restricted, with its `device_id`; none, or the same refusal again, is `NoActiveDevice` (`409
   no_active_device`). Resume is `PUT /me/player/play` without a body, so Spotify goes on in its own context and queue
   (an album, a playlist Flowkey does not know). Pause, seek and resume do not retry. A `403` on pause means Spotify is
-  paused already (she paused it outside Flowkey), so pause counts as done. What plays is one `GET
+  paused already (the DJ paused it outside Flowkey), so pause counts as done. What plays is one `GET
   /me/player?additional_types=episode` (`now()`), asked only when the player bar asks (`GET /api/player`): a `204` (nothing plays, no active device) or no `item` (an
   ad, a private session) is nothing; a track goes by its id, an episode or a local file without a reference; a
-  `context` of type `playlist` is the `PlaylistContext`, any other none; its `device` is the `Device` it plays on. Her
-  devices are one `GET /me/player/devices` (`devices()`, also what play's wake-up reads), asked only when she opens the
-  device menu: Spotify's `type` folds into `DeviceKind` (`Computer`; `Smartphone`, `Tablet` → phone; `Speaker`, `AVR`,
-  `AudioDongle`, `CastAudio` → speaker; `TV`, `STB`, `CastVideo` → tv; anything else other), `is_restricted` is "takes
-  no commands", the volume only with `supports_volume`; a device without an id is left out. Play-on is `PUT /me/player
-  {device_ids: [id]}` without `play`, so Spotify keeps it playing or paused; a `404` for another reason than
-  `NO_ACTIVE_DEVICE` is `UnknownDevice` (`404 unknown_device`). The volume is `PUT /me/player/volume?volume_percent=`;
-  Spotify's `403` with the reason `VOLUME_CONTROL_DISALLOW` (a device that sets its own volume) is `VolumeNotAllowed`
-  (`409 volume_not_allowed`). `SpotifyApi::get` answers `[]` for an answer
-  without a body. A `401` on any call refreshes her token once (`AccessTokens::refreshedAfter`,
+  `context` of type `playlist` is the `PlaylistContext`, any other none; its `device` is the `Device` it plays on. The
+  DJ's devices are one `GET /me/player/devices` (`devices()`, also what play's wake-up reads), asked only when the DJ
+  opens the device menu: Spotify's `type` folds into `DeviceKind` (`Computer`; `Smartphone`, `Tablet` → phone;
+  `Speaker`, `AVR`, `AudioDongle`, `CastAudio` → speaker; `TV`, `STB`, `CastVideo` → tv; anything else other),
+  `is_restricted` is "takes no commands", the volume only with `supports_volume`; a device without an id is left out.
+  Play-on is `PUT /me/player {device_ids: [id]}` without `play`, so Spotify keeps it playing or paused; a `404` for
+  another reason than `NO_ACTIVE_DEVICE` is `UnknownDevice` (`404 unknown_device`). The volume is
+  `PUT /me/player/volume?volume_percent=`; Spotify's `403` with the reason `VOLUME_CONTROL_DISALLOW` (a device that sets
+  its own volume) is `VolumeNotAllowed` (`409 volume_not_allowed`). `SpotifyApi::get` answers `[]` for an answer
+  without a body. A `401` on any call refreshes the DJ's token once (`AccessTokens::refreshedAfter`,
   under the same lock and re-check) and sends the call again: Spotify can reject a token before it expires, and a
   `401` applied nothing. A refused refresh or a second `401` is `LoginNoLongerAccepted`, a `NotLoggedIn` (`401
-  not_logged_in`, in the worker `login_required`): Spotify no longer accepts her login, as when she removed Flowkey's
-  access in her account.
+  not_logged_in`, in the worker
+  `login_required`): Spotify no longer accepts the DJ's login, as when the DJ removed Flowkey's access in their account.
   Any other refusal is `SpotifyRefused` with its status and reason (`SpotifyJson::errorReason`, also in the call log). No call ever asks what plays. `main` has no key/BPM source yet (the fake one counts only on the fake music source), so its lookup is never queued (door 10).
 - Changes are checked against the source first: Spotify ignores the snapshot id on a write (spike 2), so right before
   an insert, a remove or a move `PlaylistIndexSync::ensureCurrent` reads the playlist's items and compares them, in order, with
-  the index. When they differ it can be her own last change that Spotify does not show yet (it can take about a second, so two quick moves would
+  the index. When they differ it can be the DJ's own last change that Spotify does not show yet (it can take about a second, so two quick moves would
   meet it): it waits one second (`Sleeper`) and reads them once more (`index.source_was_late` in the log when they are equal then). When they still
   differ it reloads the playlist and answers `409 playlist_changed`. The check and the write
   hold the playlist's lock (`PlaylistLock::holding`), so two changes to one playlist never pass the check together. Refresh on return
@@ -277,8 +277,8 @@ flowchart LR
 
 | Context | Kind | Holds |
 | --- | --- | --- |
-| `Library` | core | Recordings, key/BPM, her playlists and Liked songs as indexed, labels, found on, matching, playlist changes, the index sync |
-| `Playback` | supporting | The remote control: play at a position, pause, seek, resume, play on another device, set its volume; what plays and her devices, read only at her moments (focus back, the end of a track, the device menu opening) |
+| `Library` | core | Recordings, key/BPM, the DJ's playlists and Liked songs as indexed, labels, found on, matching, playlist changes, the index sync |
+| `Playback` | supporting | The remote control: play at a position, pause, seek, resume, play on another device, set its volume; what plays and the DJ's devices, read only at their moments (focus back, the end of a track, the device menu opening) |
 | `Account` | supporting | Users and their source account (source, external id, display name, tokens sealed at rest by `TokenCipher`), login (`LogIn`), a valid access token for the acting user (`AccessTokens`) and the security glue |
 | Source adapters | generic | One per music source behind `MusicSource`, `Player` and `IdentityProvider`, chosen by `FLOWKEY_SOURCE` (`SourceAdapters`): `Fake`, and `Spotify` (`App\Spotify`: music source, player and identity provider) |
 | Key/BPM sources | generic | `App\AudioSources` behind `AudioFeatureProvider`: `AudioFeatureChain` asks the sources `FLOWKEY_AUDIO_SOURCES` enables (`AudioSources`), in order, each with its `SourceSettings` (what it finds a recording by, `LookupField`, and its batch size): `FakeAudioSource`, which sits with the fake source in `Library\Infrastructure\Fake`, and `DeezerPreviewSource` (`deezer_preview/essentia-1`: `Deezer\DeezerPreviewFinder` finds the track through `Deezer\DeezerApi`, by ISRC or else by artist, title and duration, `DeezerApi` fetches its preview, `Analyser\AnalyserClient` has the analyser container analyse it). With no source enabled the lookup is never queued |
@@ -287,7 +287,7 @@ flowchart LR
 `Library` stays one context: matching needs recordings, Liked songs, labels and found on together, and splitting them
 now would only add translation between contexts we do not need yet. `Playback` knows nothing of `Library`; the UI hands
 it a source reference, and for a track played in a playlist that playlist's source reference too (`PlayController` looks
-it up with `PlaylistsQuery::reference`, her playlists only).
+it up with `PlaylistsQuery::reference`, the DJ's playlists only).
 
 ```mermaid
 flowchart TB
@@ -324,7 +324,7 @@ not depend on each other, only their UI layers compose (the architecture test ch
 user from the session on every request (`ActingUserSubscriber`); the worker sets it per run (`ReadLibraryHandler`).
 After a login, `CallbackAuthenticator` dispatches `Library`'s `QueueLibraryRead`: UI code may use any context's
 commands. On fakes `ReadForTestDjCommand` (`Account\UI\Console`, right after the seed) does the same for Test DJ, then
-handles her read's steps and then the key/BPM lookup's from the worker's queues in the foreground (`TestDjRead`,
+handles their read's steps and then the key/BPM lookup's from the worker's queues in the foreground (`TestDjRead`,
 Messenger's `Worker`), watching `Library`'s `LibraryReadQuery` until the read is finished and `AudioLookup` until the
 lookup is idle; the demo's reset (`DemoReset`, next to it) seeds the fake
 source first. That seed (`Library`'s `FakeSourceSeed`) is the one place a UI layer uses another context's
@@ -348,15 +348,15 @@ form cannot send JSON.
 | Verb + route | Purpose |
 | --- | --- |
 | `GET /api/auth/login` | Starts the login: a new `state` and PKCE verifier in the session, `302` to the source's authorize page (fake: straight to the callback with code `fake:fake-dj`) |
-| `GET /api/auth/callback?code&state` | `CallbackAuthenticator`: checks `state`, `LogIn` (exchange, profile, user and source account), logs in with remember-me, queues the first library read unless one is done (or, after that, a read again when her latest stopped with `login_required`), `302 /`. A refusal goes `302 /login?error=not_allowed` (not an allowed tester) or `?error=login_failed` |
-| `POST /api/auth/logout` | Ends the session and the remember-me cookie; `204`. Records `app_user.logged_out_at`, which is in the remember-me signature and in `SecurityUser::isEqualTo`, so every other cookie and session of hers from before ends too |
+| `GET /api/auth/callback?code&state` | `CallbackAuthenticator`: checks `state`, `LogIn` (exchange, profile, user and source account), logs in with remember-me, queues the first library read unless one is done (or, after that, a read again when the DJ's latest stopped with `login_required`), `302 /`. A refusal goes `302 /login?error=not_allowed` (not an allowed tester) or `?error=login_failed` |
+| `POST /api/auth/logout` | Ends the session and the remember-me cookie; `204`. Records `app_user.logged_out_at`, which is in the remember-me signature and in `SecurityUser::isEqualTo`, so every other cookie and session of the DJ's from before ends too |
 | `GET /api/me` | `{name, testData}`: who is logged in, whether this runs on fakes (the banner) |
 | `GET /api/about` | `{sourceUrl, commit}`, without a login: the repository (`FLOWKEY_SOURCE_URL`) and the commit that runs (`FLOWKEY_COMMIT`, a deploy's `DEPLOY_SHA`, else `local`), for "Source code" on every screen (in the sidebar, and under the login screen): `<sourceUrl>/tree/<commit>`, the repository itself for `local`. The AGPL's offer of the source to everyone who uses it over a network (`Shared\UI\Http\AboutController`: a fact about the running build, no context's model, so no domain) |
-| `GET /api/sync` | Her latest library read `{state: queued\|running\|waiting\|done\|failed, playlistsDone, playlistsTotal, playlistsListed, likedSongs, finishedAt, error, resumesAt, waitReason}` (`playlistsTotal` null until the listing of her playlists is whole, `playlistsListed` how many it holds so far; `error` `source_error`, `source_busy`, `stalled` or `login_required`; `resumesAt`, ISO 8601 in UTC, when a `waiting` read goes on, and `waitReason`, why: `source_busy` or `budget`); a read that has stalled shows as `failed` / `stalled`, so the sidebar offers "Try again". `404` before the first. The sidebar asks every 2 s while one is queued or running, and while it waits once a minute or at `resumesAt` when that is sooner (`readPollMs`); it says "Listing your playlists: N" while it lists, "Reading N of M playlists" after, and "Spotify asks Flowkey to wait; reading goes on at HH:MM." while it waits for Spotify, "Daily Spotify budget used; reading goes on at HH:MM." while it waits for its budget (the date too when not today) |
-| `GET /api/playlists?q=&offset=&limit=` | `{items, total}`: a page of her playlists (name, track count, editable), in her library's order (`source_position`, her place in the latest read's listing; playlists no read placed yet last, by name ignoring case, then name and id), those whose name holds `q` (case-insensitive, taken literally; none for all), from `offset` (default 0), `limit` 1–100 (default 20); `total` counts all that match. A `q` that is no UTF-8 or holds a NUL byte answers `400 invalid_query`. `?ids=a,b` (at most 20) gives those instead, in that order, leaving out what is not hers ("Recent" in the sidebar). A bad value answers `400 invalid_query`. Plain SQL (`DbalPlaylistsQuery`); the index holds a playlist only once it is read with its items. Serves the sidebar and a label's link choice |
-| `GET /api/playlists/{id}` | One playlist with its snapshot id, `editable` (Flowkey may insert, remove and move) and `holdsOtherEntries` (hers, but read-only for a local file, an episode or a track Spotify removed), `itemsKnown` (false for a followed playlist whose tracks Spotify keeps closed: no items, which does not mean that it is empty), every item (position, its `sourcePosition` in Spotify, title, artists, key, BPM, duration, labels, found year, source reference) and its `otherEntries` (`sourcePosition`, `kind` `local_file`/`episode`/`unavailable`, `name`, `by`), shown as greyed rows between the items. Serves the source playlist and an opened playlist in mode Playlists |
+| `GET /api/sync` | The DJ's latest library read `{state: queued\|running\|waiting\|done\|failed, playlistsDone, playlistsTotal, playlistsListed, likedSongs, finishedAt, error, resumesAt, waitReason}` (`playlistsTotal` null until the listing of their playlists is whole, `playlistsListed` how many it holds so far; `error` `source_error`, `source_busy`, `stalled` or `login_required`; `resumesAt`, ISO 8601 in UTC, when a `waiting` read goes on, and `waitReason`, why: `source_busy` or `budget`); a read that has stalled shows as `failed` / `stalled`, so the sidebar offers "Try again". `404` before the first. The sidebar asks every 2 s while one is queued or running, and while it waits once a minute or at `resumesAt` when that is sooner (`readPollMs`); it says "Listing your playlists: N" while it lists, "Reading N of M playlists" after, and "Spotify asks Flowkey to wait; reading goes on at HH:MM." while it waits for Spotify, "Daily Spotify budget used; reading goes on at HH:MM." while it waits for its budget (the date too when not today) |
+| `GET /api/playlists?q=&offset=&limit=` | `{items, total}`: a page of the DJ's playlists (name, track count, editable), in their library's order (`source_position`, their place in the latest read's listing; playlists no read placed yet last, by name ignoring case, then name and id), those whose name holds `q` (case-insensitive, taken literally; none for all), from `offset` (default 0), `limit` 1–100 (default 20); `total` counts all that match. A `q` that is no UTF-8 or holds a NUL byte answers `400 invalid_query`. `?ids=a,b` (at most 20) gives those instead, in that order, leaving out what is not the DJ's ("Recent" in the sidebar). A bad value answers `400 invalid_query`. Plain SQL (`DbalPlaylistsQuery`); the index holds a playlist only once it is read with its items. Serves the sidebar and a label's link choice |
+| `GET /api/playlists/{id}` | One playlist with its snapshot id, `editable` (Flowkey may insert, remove and move) and `holdsOtherEntries` (the DJ's, but read-only for a local file, an episode or a track Spotify removed), `itemsKnown` (false for a followed playlist whose tracks Spotify keeps closed: no items, which does not mean that it is empty), every item (position, its `sourcePosition` in Spotify, title, artists, key, BPM, duration, labels, found year, source reference) and its `otherEntries` (`sourcePosition`, `kind` `local_file`/`episode`/`unavailable`, `name`, `by`), shown as greyed rows between the items. Serves the source playlist and an opened playlist in mode Playlists |
 | `GET /api/playlists/{id}/items/{position}/suggestions?labels=…&sort=found\|release\|bpm` | Matches for the track at that position (Matching rules), each with its duration; a bad `labels` or `sort` answers `400 invalid_query` |
-| `GET /api/playlists/{id}/library-tracks?q=` | `{tracks, total}`: searching her whole library (the *Pool*) for a track to put in this playlist, whatever the key and BPM. The first 50 tracks whose title and artists hold every word of `q` (in any order, whatever the case and accents, ’ as '; punctuation around a word does not count, so "Artist - Title" and "Artist, Artist" as the app shows them find the track; for the rest literal, and at most 20 different words), newest found first, and how many there are in all; without `q` her newest finds. Each as a suggestion, but with a `key` and `bpm` that can be null, plus `inPlaylist`: this playlist holds the recording already, under any of its references. It hangs under a playlist because a playlist only holds tracks with a reference in its own source. A `q` that is no UTF-8 or holds a NUL byte answers `400 invalid_query` (`SearchText`, shared with `GET /api/playlists`). Plain SQL (`DbalLibrarySearchQuery`) |
+| `GET /api/playlists/{id}/library-tracks?q=` | `{tracks, total}`: searching the DJ's whole library (the *Pool*) for a track to put in this playlist, whatever the key and BPM. The first 50 tracks whose title and artists hold every word of `q` (in any order, whatever the case and accents, ’ as '; punctuation around a word does not count, so "Artist - Title" and "Artist, Artist" as the app shows them find the track; for the rest literal, and at most 20 different words), newest found first, and how many there are in all; without `q` the DJ's newest finds. Each as a suggestion, but with a `key` and `bpm` that can be null, plus `inPlaylist`: this playlist holds the recording already, under any of its references. It hangs under a playlist because a playlist only holds tracks with a reference in its own source. A `q` that is no UTF-8 or holds a NUL byte answers `400 invalid_query` (`SearchText`, shared with `GET /api/playlists`). Plain SQL (`DbalLibrarySearchQuery`) |
 | `GET /api/playlists/{id}/items/{position}/playlists` | The other playlists containing that track: name, first position (and its `sourcePosition`), track count, alphabetical |
 | `GET /api/labels` | Labels with their linked playlists |
 | `GET /api/index` | Index status for the sidebar: tracks with key/BPM of all tracks |
@@ -365,22 +365,22 @@ form cannot send JSON.
 | `POST /api/commands/remove-track` | `{playlistId, snapshotId, position, source, reference}`: remove the one item at that position (the track must be the one there), checked as for insert; `409 playlist_changed` / `playlist_not_editable` / `playlist_holds_other_entries` / `change_refused`, `503 source_unavailable`, `404 no_item_at_position` |
 | `POST /api/commands/move-track` | `{playlistId, snapshotId, from, to, source, reference}`: move the one item at `from` (the track must be the one there) so that it is at `to`, both 0-based positions of tracks, `to` counted after the move; checked as for insert. `from` equal to `to` is `204` without asking the source. `409 playlist_changed` / `playlist_not_editable` / `playlist_holds_other_entries` / `change_refused`, `503 source_unavailable`, `404 no_item_at_position`, `400 invalid_command` for a place outside the playlist |
 | `POST /api/commands/refresh-source-playlist` | `{playlistId}`: sync 2, reload when the snapshot id or the items differ from the index |
-| `POST /api/commands/refresh-index` | Queues a library read (sync 1 for all her playlists and Liked songs, by the worker) and answers `204` at once; none while one is queued, running or waiting |
+| `POST /api/commands/refresh-index` | Queues a library read (sync 1 for all the DJ's playlists and Liked songs, by the worker) and answers `204` at once; none while one is queued, running or waiting |
 | `POST /api/commands/create-label` | `{labelId, name}`, the id made by the client so a retry is a no-op |
 | `POST /api/commands/link-label-playlist` / `unlink-label-playlist` | `{labelId, playlistId}` |
-| `POST /api/commands/correct-bpm` | `{recordingId, factor}`: her BPM correction (slice 14, spec US10), factor 0.5 or 2, 1 takes it away; idempotent. Items and suggestions carry `recordingId` and `bpmFactor`, their `bpm` corrected |
-| `POST /api/commands/play` | `{source, reference, positionMs, playlistId?}`: with `playlistId` (one of her playlists, else `404 unknown_playlist`) the track plays as part of that playlist, so the playlist and her transitions go on after it; without, on its own (a suggestion). `409 no_active_device` when there is none |
+| `POST /api/commands/correct-bpm` | `{recordingId, factor}`: the DJ's BPM correction (slice 14, spec US10), factor 0.5 or 2, 1 takes it away; idempotent. Items and suggestions carry `recordingId` and `bpmFactor`, their `bpm` corrected |
+| `POST /api/commands/play` | `{source, reference, positionMs, playlistId?}`: with `playlistId` (one of the DJ's playlists, else `404 unknown_playlist`) the track plays as part of that playlist, so the playlist and their transitions go on after it; without, on its own (a suggestion). `409 no_active_device` when there is none |
 | `POST /api/commands/pause` / `seek` | `{}` / `{positionMs}` |
-| `GET /api/player/devices` | Her devices for the device menu: `[{id, name, kind, active, takesCommands, takesVolume, volumePercent}]` (`DeviceView`), empty when no Spotify app is open; `volumePercent` `null` and `takesVolume` false for a device that sets its own volume. Asked once each time she opens the menu (`GetDevicesController` → `GetDevicesHandler`); logs `player.devices` |
+| `GET /api/player/devices` | The DJ's devices for the device menu: `[{id, name, kind, active, takesCommands, takesVolume, volumePercent}]` (`DeviceView`), empty when no Spotify app is open; `volumePercent` `null` and `takesVolume` false for a device that sets its own volume. Asked once each time the DJ opens the menu (`GetDevicesController` → `GetDevicesHandler`); logs `player.devices` |
 | `POST /api/commands/play-on` | `{deviceId}` (an id from `GET /api/player/devices`): moves what plays to that device, playing or paused as it was; with nothing playing, the next play goes there. `404 unknown_device` when it went away (on the fake player also for one that takes no commands), `409 no_active_device`; logs `player.transferred` |
 | `POST /api/commands/set-volume` | `{percent}` (0 to 100; another number, a fraction or text is `400 invalid_command`, `VolumePercent` refuses above 100): the volume of the device it plays on (`SetVolumeController` → `SetVolume` → `SetVolumeHandler` → `Player::setVolume`). `409 volume_not_allowed` when that device sets its own volume, `409 no_active_device`; logs `player.volume` (`percent`) |
-| `POST /api/commands/resume` | `{}`: goes on where her player paused, in Spotify's own context and queue (play on a paused bar). `409 no_active_device` when there is none, without the wake-up play does |
-| `GET /api/player?reason=focus\|track_end` | What her player plays: `{state: playing\|paused\|nothing, positionMs, track, playlist, device}`. `track` as she sees it in her lists when it is in her library (`LibraryTrackQuery`: among her Liked songs or playlist items): `source`, `reference`, `title`, `artists`, `durationMs`, `inLibrary: true`, `recordingId`, `key`, `bpm` corrected, `bpmFactor` (`PlayerTrackView`); otherwise as Spotify names it, without recording, key or BPM: `source`, `reference`, `title`, `artists`, `durationMs`, `inLibrary: false` (`PlayerSourceTrackView`), `source` and `reference` `null` for an episode or a local file. A position at or past the shown track's duration is `nothing` (also a duration of 0, which Spotify never sends). `playlist` `{id, name}` when Spotify's context is a playlist in her index (`PlaylistsQuery::byReference`; also one of another Spotify user that she follows and Flowkey read), `null` for a playlist not in her index (another Flowkey user's, or one Flowkey has not read), Liked songs, an album or no context, asked only when something plays for the bar (also for a track not in her library, an episode or a local file); `device` `{id, name, kind: computer\|phone\|speaker\|tv\|other, takesVolume, volumePercent}` whenever Spotify names one (also with `nothing` at the end of a track; `PlayerDeviceView`), `null` when nothing plays on any device. `reason` only feeds the log line `player.synced`; another one answers `400 invalid_query`. Asked once when the window gets focus back and once when a track runs out on the bar's clock (plus at most one follow-up of that end, below), never on a timer (`GetPlayerController`, composing `Playback`'s `GetPlayerHandler` with `Library`'s `LibraryTrackQuery` and `PlaylistsQuery`) |
+| `POST /api/commands/resume` | `{}`: goes on where the DJ's player paused, in Spotify's own context and queue (play on a paused bar). `409 no_active_device` when there is none, without the wake-up play does |
+| `GET /api/player?reason=focus\|track_end` | What the DJ's player plays: `{state: playing\|paused\|nothing, positionMs, track, playlist, device}`. `track` as the DJ sees it in their lists when it is in their library (`LibraryTrackQuery`: among their Liked songs or playlist items): `source`, `reference`, `title`, `artists`, `durationMs`, `inLibrary: true`, `recordingId`, `key`, `bpm` corrected, `bpmFactor` (`PlayerTrackView`); otherwise as Spotify names it, without recording, key or BPM: `source`, `reference`, `title`, `artists`, `durationMs`, `inLibrary: false` (`PlayerSourceTrackView`), `source` and `reference` `null` for an episode or a local file. A position at or past the shown track's duration is `nothing` (also a duration of 0, which Spotify never sends). `playlist` `{id, name}` when Spotify's context is a playlist in the DJ's index (`PlaylistsQuery::byReference`; also one of another Spotify user that the DJ follows and Flowkey read), `null` for a playlist not in their index (another Flowkey user's, or one Flowkey has not read), Liked songs, an album or no context, asked only when something plays for the bar (also for a track not in their library, an episode or a local file); `device` `{id, name, kind: computer\|phone\|speaker\|tv\|other, takesVolume, volumePercent}` whenever Spotify names one (also with `nothing` at the end of a track; `PlayerDeviceView`), `null` when nothing plays on any device. `reason` only feeds the log line `player.synced`; another one answers `400 invalid_query`. Asked once when the window gets focus back and once when a track runs out on the bar's clock (plus at most one follow-up of that end, below), never on a timer (`GetPlayerController`, composing `Playback`'s `GetPlayerHandler` with `Library`'s `LibraryTrackQuery` and `PlaylistsQuery`) |
 
 Items are addressed by position, not by recording, because a playlist can hold the same track twice. That position is
 the index's (0, 1, 2, … over the tracks); behind an other entry Spotify's is higher, so every list that numbers its
 rows shows `sourcePosition` (`SourcePositions`: the tracks fill the positions the other entries leave free). The client
-windows an opened playlist (2 before, 2 after, "Show all") from the full item list; her largest playlists hold a
+windows an opened playlist (2 before, 2 after, "Show all") from the full item list; the DJ's largest playlists hold a
 few hundred items.
 
 ## Data
@@ -489,11 +489,11 @@ erDiagram
         text external_id
         text name
         text snapshot_id
-        bool editable "she owns or collaborates"
+        bool editable "the DJ owns or collaborates"
         bool items_known "false for followed playlists"
         int track_count "every entry in the source, other entries too"
         bool holds_other_entries "a local file, episode or removed track: not changed"
-        int source_position "place in her library (latest listing), null until a read places it"
+        int source_position "place in their library (latest listing), null until a read places it"
         int version "optimistic lock"
     }
     playlist_item {
@@ -550,34 +550,35 @@ out (migration `Version20261216000003`), so the next library read or refresh rea
 
 Query outlines:
 
-- **Her source account** (`DbalSourceAccountRepository`, plain SQL so the sealing is explicit): only her `user_id` by
-  `(source, external_id)` at the login, which seals new tokens and never opens the old ones; by `(user_id, source)` for
-  a call to Spotify, first without a lock, and only when the access token has expired (or expires within a minute)
-  again `FOR UPDATE` in a transaction of its own, re-checked, refreshed and saved: a web request and the worker never
-  refresh at the same time, as a second refresh with a rotated refresh token would be refused. The refresh commits on
-  its own, before the work that asked for the token: `AccessTokens` refuses to run inside an open transaction, so a
-  rollback of that work cannot take a rotated refresh token with it (the index sync reads a playlist's items from the
-  source before its transaction opens). Tokens are sealed by `TokenCipher` (XChaCha20-Poly1305, a random nonce per
-  value, the key id in front and authenticated) with keys from `TOKEN_ENCRYPTION_KEYS`, never stored in the database;
-  tokens no configured key opens are `TokensNotReadable`, which `AccessTokens` turns into `NotLoggedIn` (`401`): she
-  logs in again. A refresh the source refuses (`LoginRefused`: the refresh token is dead, or she removed Flowkey's
-  access) is `LoginNoLongerAccepted`, the `NotLoggedIn` of a refused login.
+- **The DJ's source account** (`DbalSourceAccountRepository`, plain SQL so the sealing is explicit): only their
+  `user_id` by `(source, external_id)` at the login, which seals new tokens and never opens the old ones; by
+  `(user_id, source)` for a call to Spotify, first without a lock, and only when the access token has expired (or
+  expires within a minute) again `FOR UPDATE` in a transaction of its own, re-checked, refreshed and saved: a web
+  request and the worker never refresh at the same time, as a second refresh with a rotated refresh token would be
+  refused. The refresh commits on its own, before the work that asked for the token: `AccessTokens` refuses to run
+  inside an open transaction, so a rollback of that work cannot take a rotated refresh token with it (the index sync
+  reads a playlist's items from the source before its transaction opens). Tokens are sealed by `TokenCipher`
+  (XChaCha20-Poly1305, a random nonce per value, the key id in front and authenticated) with keys from
+  `TOKEN_ENCRYPTION_KEYS`, never stored in the database; tokens no configured key opens are `TokensNotReadable`, which
+  `AccessTokens` turns into `NotLoggedIn` (`401`): the DJ logs in again. A refresh the source refuses (`LoginRefused`:
+  the refresh token is dead, or the DJ removed Flowkey's access) is `LoginNoLongerAccepted`, the `NotLoggedIn` of a
+  refused login.
 - **Suggestions**: `audio_features` with `status = found` and `camelot_key = ANY(:neighbours)` (the key part of index
-  `audio_features_key_bpm`) → `recording`, left joined to her `bpm_correction`, filtered on the corrected BPM
+  `audio_features_key_bpm`) → `recording`, left joined to the DJ's `bpm_correction`, filtered on the corrected BPM
   `af.bpm * coalesce(factor, 1) BETWEEN :low AND :high` (see *Corrected BPM*) → its `source_reference`s in the source
-  playlist's source → the pool per reference (`PoolReferences::placesOf`: her `liked_song` rows and the `playlist_item`s
-  of all her playlists, followed and read-only too); minus the recordings in the source playlist; left join `found_on`
-  and the labels (`label_playlist` → `playlist_item` → `source_reference`, aggregated per recording). A recording under
-  several references is picked once (`DISTINCT ON`): liked first, then the latest `added_at`, then the lowest external
-  id. The label filter and the sort with its tie-breaks run in PHP
+  playlist's source → the pool per reference (`PoolReferences::placesOf`: their `liked_song` rows and the
+  `playlist_item`s of all their playlists, followed and read-only too); minus the recordings in the source playlist;
+  left join `found_on` and the labels (`label_playlist` → `playlist_item` → `source_reference`, aggregated per
+  recording). A recording under several references is picked once (`DISTINCT ON`): liked first, then the latest
+  `added_at`, then the lowest external id. The label filter and the sort with its tie-breaks run in PHP
   (`Library\Domain`), on the candidates of one request (measured on the full library, 14.9k recordings: 750 for four keys and a 13 BPM window; the
   query takes 26 ms, it starts from `audio_features_key_bpm` and reaches the pool through the recording's references), so
   the matching rules are unit-tested.
-- **Search in her library**: the whole pool (`PoolReferences::SUBQUERY`) in the source playlist's source →
+- **Search in the DJ's library**: the whole pool (`PoolReferences::SUBQUERY`) in the source playlist's source →
   `source_reference` → `recording`, once each with the same reference rule → those whose title and artists hold every
   word (`position()`, so `%` and `_` are text; `SearchWords` says which words count). Both sides are folded in SQL first
   (`FoldedText`: lower case, NFD without its accents, ’ as '), the track's text once and not once per word → sorted by found on, title, id, the first 50, with the count of
-  all. Only those 50 are joined to key/BPM, her correction, the labels and the playlist, so a word that nearly every track
+  all. Only those 50 are joined to key/BPM, the DJ's correction, the labels and the playlist, so a word that nearly every track
   holds costs little more than a rare one. No search index: on a made-up library of 10,083 recordings and 19,500
   places it took 93 ms without a query, 94 ms for "e" (10,027 hits), 82 ms for two words and 98 ms for a pasted text,
   103 ms at most (2026-12-31).
@@ -586,10 +587,10 @@ Query outlines:
   ordered by name.
 - **Playlist with items**: `playlist_item` ordered by position, joined to recording, key/BPM, found year and labels;
   its `playlist_other_entry` rows by position, which also give each item its source position.
-- **Corrected BPM** (slice 14): the suggestions, the search and the playlist with items left join her `bpm_correction` and use `af.bpm * coalesce(factor, 1)`
+- **Corrected BPM** (slice 14): the suggestions, the search and the playlist with items left join the DJ's `bpm_correction` and use `af.bpm * coalesce(factor, 1)`
   (`CorrectedBpm`) for what they hand out and, in the suggestions, for the BPM window; the window is then a filter
   after the `camelot_key` part of `audio_features_key_bpm`, not part of the index range (a few thousand rows at most).
-- **Index status**: count of recordings in her playlists and Liked songs, and of those with `status = found`.
+- **Index status**: count of recordings in the DJ's playlists and Liked songs, and of those with `status = found`.
 - **Next batch to look up** (`DbalAudioFeatureStore::missing`): the recordings in anyone's pool (every user's Liked
   songs and playlist items) without an `audio_features` row, each once, by its latest `added_at` over all of them,
   newest first, one without a date last, then by recording id, `LIMIT 20`; its reference is the one of that latest add.
@@ -607,7 +608,7 @@ Indexes beyond the keys: `source_reference(recording_id)`, `recording(isrc)`, `p
 external_id)` unique, `playlist_item(source, external_id)`, `audio_features(camelot_key, bpm)`, `source_account(source,
 external_id)` unique, `sync_run(user_id) WHERE state IN ('queued', 'running', 'waiting')` unique (`sync_run_active`: a
 second queue is a no-op, `INSERT … ON CONFLICT DO NOTHING`), `sync_run(user_id, queued_at)` (`sync_run_user_queued`:
-her latest read). A queued or running read whose `updated_at` is more than 10 minutes old, or a waiting one whose
+the DJ's latest read). A queued or running read whose `updated_at` is more than 10 minutes old, or a waiting one whose
 `resumes_at` is, has stalled (its worker died and its message is gone: longer than a step and than the transport's 5-minute
 `redeliver_timeout`); the next request to queue one marks it `failed` with `error = stalled` and queues a new one in the
 same transaction.
@@ -677,9 +678,9 @@ playlist id, held by the connection) from loading the playlist to saving it, so 
 double click, another tab, a retry) waits, then checks against the playlist as the first left it: its expected snapshot
 id answers `409 playlist_changed` instead of changing Spotify twice. The lock is no transaction, because what the
 change writes meanwhile (a reload, refreshed tokens) must stay when it fails. The
-check before the write costs one read of the items (0.2–0.4 s on Spotify); a change she makes in Spotify between that
-read and the write is not seen, accepted for one DJ on her own set. A reload of one playlist (`syncOne`) reads its
-snapshot id and items only, not her whole list of playlists: its name and editable flag follow at the next library
+check before the write costs one read of the items (0.2–0.4 s on Spotify); a change the DJ makes in Spotify between that
+read and the write is not seen, accepted for one DJ on their own set. A reload of one playlist (`syncOne`) reads its
+snapshot id and items only, not the DJ's whole list of playlists: its name and editable flag follow at the next library
 read.
 
 **Creating a playlist** (`CreatePlaylistHandler`): the source first, then the index.
@@ -695,8 +696,8 @@ sequenceDiagram
 
     DJ->>Web: "New playlist", a name, "Create"
     Web->>Handler: POST /api/commands/create-playlist {playlistId made by the web app, name}
-    Handler->>DB: lock: one at a time adds a playlist to her index (PlaylistLock.adding)
-    alt her index has this playlistId already (a double submit, a retry after 204 got lost)
+    Handler->>DB: lock: one at a time adds a playlist to their index (PlaylistLock.adding)
+    alt their index has this playlistId already (a double submit, a retry after 204 got lost)
         Handler-->>Web: 204
     else
         Handler->>Handler: new PlaylistName(name)
@@ -709,20 +710,21 @@ sequenceDiagram
 ```
 
 A library read can list the new playlist before the index has it. So `PlaylistIndexSync` takes the same lock before it adds
-any playlist, and looks again: by then the playlist is there under the id her screen knows, and the read leaves it as it
-is. Without the lock one of the two would break on the unique reference: her create after Spotify had made the playlist, or the
-read. The lock is per user and held during one call to the source; the read holds it only to write. One id
-gives one playlist when the answer is lost between the browser and the API. It does not when it is lost between the API and
-Spotify (the 10 s timeout, a 5xx, an answer without `id` or `snapshot_id`) or when we crash before the index is saved: the
-playlist may be in Spotify then, the next library read adds it, and a retry makes a second one (accepted). So the dialog says to
-look in Spotify before she tries again, after a 5xx and without an answer. It does not after a 4xx or a `503` that names a
-`retryAt` (Spotify's rate limit): nothing was made then. The playlist has no `source_position` until the next read, so under "All playlists" it comes last. On Spotify it
-is public: Spotify ignores `public: false` (`docs/plans/ui-refresh/spike.md`), so the adapter sends the name only and the dialog says so.
+any playlist, and looks again: by then the playlist is there under the id the DJ's screen knows, and the read leaves it
+as it is. Without the lock one of the two would break on the unique reference: the DJ's create after Spotify had made
+the playlist, or the read. The lock is per user and held during one call to the source; the read holds it only to write.
+One id gives one playlist when the answer is lost between the browser and the API. It does not when it is lost between
+the API and Spotify (the 10 s timeout, a 5xx, an answer without `id` or `snapshot_id`) or when we crash before the index
+is saved: the playlist may be in Spotify then, the next library read adds it, and a retry makes a second one (accepted).
+So the dialog says to look in Spotify before the DJ tries again, after a 5xx and without an answer. It does not after a
+4xx or a `503` that names a `retryAt` (Spotify's rate limit): nothing was made then. The playlist has no
+`source_position` until the next read, so under "All playlists" it comes last. On Spotify it is public: Spotify ignores
+`public: false` (`docs/plans/ui-refresh/spike.md`), so the adapter sends the name only and the dialog says so.
 
 **The web app's shell** (`App`). Every screen after login is one frame as high as the window: the test-data banner, the
 sidebar beside the screen, the player bar. The page itself does not scroll: the sidebar's list does, the set screen's two
-columns each do, and any other screen scrolls in `main`. So a track far down a long playlist, its matches and her other
-playlists are in view together. The login screen is
+columns each do, and any other screen scrolls in `main`. So a track far down a long playlist, its matches and the DJ's
+other playlists are in view together. The login screen is
 `bare` (`app.routes.ts`): only itself and the links of `SourceFooterComponent`.
 
 ```mermaid
@@ -750,39 +752,39 @@ flowchart TB
     App --> Bar[PlayerBarComponent]
 ```
 
-`RecentPlaylists` holds the ten playlists she opened last: the ids in this browser's storage, their names and track
-counts read from the API (`?ids=`) whenever one is opened or changes, and when a library read ends. The sidebar shows the first four. `/` goes on to the first of them that is still hers;
+`RecentPlaylists` holds the ten playlists the DJ opened last: the ids in this browser's storage, their names and track
+counts read from the API (`?ids=`) whenever one is opened or changes, and when a library read ends. The sidebar shows the first four. `/` goes on to the first of them that is still the DJ's;
 without one it says to pick a playlist or make one. The track counts under "All playlists" can lag until that list loads again; the
 open playlist is under "Recent" too, where they are right.
 
 `NewPlaylistComponent` makes the id once each time its dialog opens. Its dialog is the browser's own (`<dialog>`,
-`showModal`): that keeps the focus inside, closes on Escape and gives the focus back. She can close it while the playlist is
-being made; then the playlist comes in her lists but does not open, and when it fails the sidebar says so under the button (`MissedPlaylistComponent`; above the player bar while the sidebar does not show all of it), and the dialog when it is open again. The page behind it takes no click until at least 600 ms after "Create", so a double-click
+`showModal`): that keeps the focus inside, closes on Escape and gives the focus back. The DJ can close it while the playlist is
+being made; then the playlist comes in their lists but does not open, and when it fails the sidebar says so under the button (`MissedPlaylistComponent`; above the player bar while the sidebar does not show all of it), and the dialog when it is open again. The page behind it takes no click until at least 600 ms after "Create", so a double-click
 ends on the dialog. After a create the sidebar reads its list again (`PlaylistNavComponent.playlistCreated`).
 
 **Collapsed, and narrow screens.** `Screen` says whether the window is under 1000px, by the same media query as the styles. The
 styles do the layout; the code only what they cannot: the focus, what is inert, and what to scroll to. `SidebarState` holds how the sidebar shows:
 
 - *Wide*: beside the page, whole or collapsed to its icons, which `localStorage` keeps (`flowkey.sidebar-collapsed`); a browser that stores nothing
-  has it until she leaves. Collapsed hides the rest with CSS, so her search in it stays.
+  has it until the DJ leaves. Collapsed hides the rest with CSS, so the DJ's search in it stays.
 - *Narrow*: closed, or open over the page. `App` has the menu button that opens it, on top of `main`. While it is open the banner, `main` and the player bar are
-  `inert`; the focus goes into the sidebar and back to that button. It closes when she opens a playlist or Labels, logs out, presses Escape (unless that was
+  `inert`; the focus goes into the sidebar and back to that button. It closes when the DJ opens a playlist or Labels, logs out, presses Escape (unless that was
   for something in it: `defaultPrevented`, or its dialog) or clicks beside it, and when the screen gets wide. Closed it is `visibility: hidden`, not `display: none`: a dialog that is
   open in it stays in sight when a tablet is turned.
 
 On a narrow screen `SetPageComponent.view` says which column shows. Both are always there, in the same place, and the one that does not show is
 `visibility: hidden`: it keeps its scroll position, its search and its opened playlist, also across a change of width.
 
-- *A pick* (`picked` of `SuggestionsComponent`, `PlaylistsModeComponent` and `LibrarySearchComponent`; not `played`) goes to the playlist, when she may change it. The insert slots scroll to
+- *A pick* (`picked` of `SuggestionsComponent`, `PlaylistsModeComponent` and `LibrarySearchComponent`; not `played`) goes to the playlist, when the DJ may change it. The insert slots scroll to
   the middle and the focus goes to the selected track. Found in Search without a selected track, a line above the playlist asks for one (`SetStore.needsPlace`).
 - *The second tap of a double-tap* would land on what took the place of the first: a slot, "×", play. So the shield of the first track (below) is over the columns for 600 ms after a pick,
-  and slots that come into view wait their 400 ms again, also when they were there since she played the track. The sidebar takes no click for its first 350 ms, and what is
+  and slots that come into view wait their 400 ms again, also when they were there since the DJ played the track. The sidebar takes no click for its first 350 ms, and what is
   behind it none for half a second after it closed.
-- *Enter that she holds* clicks again and again. `IgnoreHeldEnterDirective` ignores that on the rows of the source playlist, where it would drop the pick that brought her there, and on the
+- *Enter that the DJ holds* clicks again and again. `IgnoreHeldEnterDirective` ignores that on the rows of the source playlist, where it would drop the pick that brought the DJ there, and on the
   buttons that open, close and collapse the sidebar.
 - *What went wrong with the playlist* (`PlaylistAlertsComponent`) shows above the matches too, while those have the screen.
 
-**An empty playlist** (`SetStore.empty`: no items and no other entries, and its items are known). One she may change shows
+**An empty playlist** (`SetStore.empty`: no items and no other entries, and its items are known). One the DJ may change shows
 "Pick a first track" in place of the matches: `LibrarySearchComponent` again, but `SetPageComponent` sends a pick to
 `SetStore.insertFirst`, which inserts it at position 0, selects it and goes to mode Suggestions; playing a found track only
 plays it. A read-only one only says that it is empty. The found tracks give way to the matches at the same place, so while the first track is
@@ -790,28 +792,28 @@ on its way, and for 600 ms after the pick and after the answer, a shield over th
 double-click does nothing. The focus was on the found track; it goes on to the new row, or, on a narrow screen, where the matches show, to the switch. Removing the last track leads back here.
 
 **The modes of the set screen** (`SetStore.mode`). Suggestions and Playlists are about the selected track, so selecting
-another one loads them again and drops the candidate. Search (`LibrarySearchComponent`) is about her whole library: it works
-before she selects a track too, and there the candidate stays when she selects one, so she can find a track first and then
+another one loads them again and drops the candidate. Search (`LibrarySearchComponent`) is about the DJ's whole library: it works
+before the DJ selects a track too, and there the candidate stays when the DJ selects one, so the DJ can find a track first and then
 the place for it. So there a click on a row can put the insert slots under the pointer, as picking a candidate can in any
 mode; the second click of a double-click must not insert. `SourcePlaylistComponent` therefore lets slots that just came or
 moved take no click for 400 ms (`aria-disabled`, no other look), nor the second click of a slower double-click. After an insert or a removal other rows
 stand under the pointer, so the list takes no click for 600 ms from the moment it shows them; the keyboard does not wait. After an insert
-the candidate goes, unless she picked another one meanwhile. What it finds is `LibrarySearchStore`'s, one per search: it waits 200 ms after her last key, and only
+the candidate goes, unless the DJ picked another one meanwhile. What it finds is `LibrarySearchStore`'s, one per search: it waits 200 ms after the DJ's last key, and only
 the answer to the latest search counts. It searches again whenever the source playlist on screen is another
-version (`SetStore.version`: an insert, a removal, a refresh, a corrected BPM; not a move, which changes nothing about what is in it), so "in set" stays right. The component only reports what she picks; `SetPageComponent` makes it the
+version (`SetStore.version`: an insert, a removal, a refresh, a corrected BPM; not a move, which changes nothing about what is in it), so "in set" stays right. The component only reports what the DJ picks; `SetPageComponent` makes it the
 candidate, and the insert is the one of the other modes. Leaving the mode forgets the query.
 
-**Moving a track** (US13). She drags a row by its handle (Angular CDK, `@angular/cdk/drag-drop`) or shows the track at
-another place with the arrow keys on the handle and moves it with Enter. `SetStore` keeps two lists apart: the playlist as
-the API gave it, and what the page shows (`playlist`, `selected`: computed from it and the move, `withMove` in `moving.ts`). Positions
-the page hands to the store are the shown ones; the store turns them into the API's.
+**Moving a track** (US13). The DJ drags a row by its handle (Angular CDK, `@angular/cdk/drag-drop`) or shows the track
+at another place with the arrow keys on the handle and moves it with Enter. `SetStore` keeps two lists apart: the
+playlist as the API gave it, and what the page shows (`playlist`, `selected`: computed from it and the move, `withMove`
+in `moving.ts`). Positions the page hands to the store are the shown ones; the store turns them into the API's.
 
 - *Preview* (`previewMove`): on screen only. `cancelMove` (Escape, leaving the handle) puts the track back.
 - *Move* (`move`): the new order shows at once and every change waits (`changing`) for the answer; then the playlist is read
   again. The selected track, the candidate and the list on the right stay, and no matches load: it is the same track at
   another place. A refusal shows the source's order again with its message. A move to its own place sends nothing.
 - *A refresh or library read asked for or answered meanwhile* is held until the drag, preview or change is over (`held`), so the list never
-  changes under her finger; so it is during an insert and a remove. A refresh is dropped then when the change was made or refused
+  changes under the DJ's finger; so it is during an insert and a remove. A refresh is dropped then when the change was made or refused
   as `playlist_changed` or `change_refused`: the API compared the playlist with Spotify itself. A move waits for a read that is already on
   its way, and sends the snapshot id that one brings.
 - *A held read that found another list* makes the one on screen `outdated`: no change is sent on it, as the API would have the new list
@@ -821,9 +823,9 @@ the page hands to the store are the shown ones; the store turns them into the AP
 - *Rows* are tracked by a key that goes along with the item (`rowKeys` in `playlist-rows.ts`), not by position or reference (a track can be in the playlist
   twice): the moved row keeps its element, and its handle the focus.
 - *The insert slots* are inside the row of the selected track, so they go along with it and a drop position counts tracks only.
-- *A drop that counts for nothing* (`cancelMove`): a cancelled touch, a window that got another width since the drag started (she turned the screen: the CDK still counts with the old
+- *A drop that counts for nothing* (`cancelMove`): a cancelled touch, a window that got another width since the drag started (the DJ turned the screen: the CDK still counts with the old
   places of the rows), a list that went out of sight.
-- *At an edge of the list* she scrolls it while she drags (`edgeScroll` in `moving.ts`): within 40px inside it. The CDK's own does that within 5% of the list's height, some 12px on a phone on its side.
+- *At an edge of the list* the DJ scrolls it while the DJ drags (`edgeScroll` in `moving.ts`): within 40px inside it. The CDK's own does that within 5% of the list's height, some 12px on a phone on its side.
 
 **The look** (`docs/design.md`): tokens in `web/src/styles.css`; a key shows through `KeyComponent` everywhere, on the colour
 `keyColour` computes from its Camelot code (`web/src/app/key/`), nothing comes from the server for it. The font is a file of
@@ -839,20 +841,20 @@ The source playlist and an opened playlist show their items and other entries in
 `web/src/app/set/playlist-rows.ts`), numbered by `sourcePosition`; an opened playlist's window counts tracks and keeps
 the other entries between them (`playlistWindow`). `refresh-index` answers
 `204` once the read is queued; the sidebar asks `GET /api/sync` until it is done (every 2 s, rarely while it waits: `readPollMs`), showing the playlists listed
-so far while the read lists them, then the playlists read of all (`IndexStore.read`), or, while Spotify asks the read to wait, when it goes on (`waitingText`, her local
+so far while the read lists them, then the playlists read of all (`IndexStore.read`), or, while Spotify asks the read to wait, when it goes on (`waitingText`, the DJ's local
 time rounded up to the minute, with the date when not today), then reads `GET /api/index` (`{tracks, withKeyAndBpm}`).
-When the app loads, once she is known (`App`; never on the login screen), `IndexStore.load()` asks `GET /api/sync` too
-and follows a read that is queued, running or waiting the same way: her first read after her first login (she lands in
-Flowkey at once; there is no waiting screen), or her refresh after a reload. A read that failed, then or before she
-came, shows "Reading your library did not work." in the sidebar, and the Refresh button says "Try again" (it queues a
-read, which takes over a stalled one). While a read runs, the sidebar loads its first page again when `playlistsDone`
-has moved (`PlaylistPages`, at most every 10 s, not while she searches or has loaded more than the first page), so it
-fills as her playlists are read; once the read has ended it loads every page she had loaded again, and "Recent" too, as
-the sidebar never closes. A read that ends `failed` / `login_required`, or that had ended so
-when the app loads, sends her to the login screen (`waitsForLogin`), as a
-`401 not_logged_in` on any request does (`notLoggedInInterceptor`); her next login reads again. The login screen asks
-nothing itself, so it cannot send her there again. While that status says none of her tracks has a key and BPM
-(`withKeyAndBpm = 0`, her real library until phase 3 brings a key/BPM source), `IndexStore.noKeyOrBpm` is true: mode
+When the app loads, once the DJ is known (`App`; never on the login screen), `IndexStore.load()` asks `GET /api/sync`
+too and follows a read that is queued, running or waiting the same way: their first read after their first login (the DJ
+lands in Flowkey at once; there is no waiting screen), or their refresh after a reload. A read that failed, then or
+before the DJ came, shows "Reading your library did not work." in the sidebar, and the Refresh button says "Try again"
+(it queues a read, which takes over a stalled one). While a read runs, the sidebar loads its first page again when
+`playlistsDone` has moved (`PlaylistPages`, at most every 10 s, not while the DJ searches or has loaded more than the
+first page), so it fills as their playlists are read; once the read has ended it loads every page the DJ had loaded
+again, and "Recent" too, as the sidebar never closes. A read that ends `failed` / `login_required`, or that had ended so
+when the app loads, sends the DJ to the login screen (`waitsForLogin`), as a
+`401 not_logged_in` on any request does (`notLoggedInInterceptor`); their next login reads again. The login screen asks
+nothing itself, so it cannot send the DJ there again. While that status says none of the DJ's tracks has a key and BPM
+(`withKeyAndBpm = 0`, their real library until phase 3 brings a key/BPM source), `IndexStore.noKeyOrBpm` is true: mode
 Suggestions shows a notice instead of the selected track's matches and `SetStore` asks for no suggestions; once a refresh brings key and
 BPM, it selects the track again and loads them. A single track without key or BPM keeps its own message.
 
@@ -862,19 +864,19 @@ asks once. The answer applies: `playing` starts the bar's clock at `positionMs` 
 `paused` holds there ("Paused"), `nothing` or a failed request (not shown as an error) stops the bar at 0:00 with its
 track, and an ended bar stays ended. A focus change while the question is out drops its answer (the bar goes back to
 how focus left it). Only a change of focus asks: not the start of the app, never a timer. The synced track plays on in
-the playlist of hers Spotify plays it from (`playlist`: its `playlistId`, so play after the end plays in it again), and
-the bar shows "from <name>" under the artist line: a link to `/set/<id>?select=<source>:<reference>` (without `select`
-for an episode or a local file, which has no reference). The set page
+the playlist of the DJ's Spotify plays it from (`playlist`: its `playlistId`, so play after the end plays in it again),
+and the bar shows "from <name>" under the artist line: a link to `/set/<id>?select=<source>:<reference>` (without
+`select` for an episode or a local file, which has no reference). The set page
 (`SetStore.open(id, select)`, `selectReference`) selects the first position of that track once the playlist is there,
 then drops `select` from the URL; nothing opens on its own. Another playlist than the open one gets a new set screen
 (`ParamsRouteReuseStrategy`: Angular would keep the screen and only change its `playlistId`); on the open one the page
-stays and only selects. A track that is not in her library (`track.inLibrary: false`: `SourceTrack` in the web,
+stays and only selects. A track that is not in the DJ's library (`track.inLibrary: false`: `SourceTrack` in the web,
 `PlayTrack` a union on `inLibrary`) shows Spotify's title and artists and "Not in your library" in place of key and
 BPM; play, pause, ±10 and the progress work, a BPM correction does not touch it, and nothing in the set screen takes it
 as a candidate or for labels (the bar's track never feeds those). An episode or a local file has no reference: once
 stopped or ended its play button is disabled (`PlayerStore.canToggle`), and a `no_active_device` refusal comes without
 the "Open … in Spotify" link. An answer that names the device it plays on replaces the bar's (`PlayerStore.device`);
-one that names none (nothing plays, or a failed request) keeps it, as does an answer to a question asked before she
+one that names none (nothing plays, or a failed request) keeps it, as does an answer to a question asked before the DJ
 chose a device (the later news; its track still applies). The device button on the right of the bar
 (`DeviceMenuComponent`) shows its kind and is labelled "Play on: <name>". Opening its menu asks `GET
 /api/player/devices` once (`PlayerStore.loadDevices`; only the last opening's answer shows, and it corrects a stale
@@ -883,15 +885,15 @@ takes no commands is `aria-disabled`, still reachable by the arrows, and choosin
 device sends `play-on` (`PlayerStore.playOn`, one command at a time as the others, without dropping a question on its
 way: it does not change what plays), and the bar shows that device.
 The button is disabled, and an open menu closes, while the bar is frozen; pinned before anything was played it stays
-enabled, so she can choose where the first play goes. Next to it the volume button (`VolumePopupComponent`, labelled
-"Volume <n>%") opens a vertical slider at the device's volume; the number follows her hand while she drags, and
-`set-volume` goes when she lets go (the change event; `PlayerStore.setVolume`, without dropping a question on its way).
-The newest wins: while a volume or another command is on its way only the last volume she set waits, and goes once
-that one is answered (the arrows let go at every press); the thumb stays where she put it until then. Accepted, the
-bar's device (by id) holds the new volume; refused, the slider goes back to the device's volume, and a
+enabled, so the DJ can choose where the first play goes. Next to it the volume button (`VolumePopupComponent`, labelled
+"Volume <n>%") opens a vertical slider at the device's volume; the number follows the DJ's hand while the DJ drags, and
+`set-volume` goes when the DJ lets go (the change event; `PlayerStore.setVolume`, without dropping a question on its
+way). The newest wins: while a volume or another command is on its way only the last volume the DJ set waits, and goes
+once that one is answered (the arrows let go at every press); the thumb stays where the DJ put it until then. Accepted,
+the bar's device (by id) holds the new volume; refused, the slider goes back to the device's volume, and a
 `volume_not_allowed` marks the device as setting its own volume, so the button greys at once. When the slider closes
-by itself with the focus in it (the device came to set its own volume), the focus goes to the device button. A newer answer naming another volume moves the slider, not while she drags; an answer to a question
-asked before an accepted volume (or play-on) keeps the device as she set it. On a device that sets its own volume the
+by itself with the focus in it (the device came to set its own volume), the focus goes to the device button. A newer answer naming another volume moves the slider, not while the DJ drags; an answer to a question
+asked before an accepted volume (or play-on) keeps the device as the DJ set it. On a device that sets its own volume the
 button is greyed (titled "This device sets its own volume") but opens a note in place of the slider, "This device sets
 its own volume. Change it on the device.", as a phone shows no title. Disabled, and closed, while Spotify named no
 device and while the bar is frozen; closed when the device comes to take a volume or to set its own.
@@ -910,8 +912,8 @@ sequenceDiagram
     Spotify-->>Player: item, progress_ms, is_playing, context (or 204)
     Player-->>Api: NowPlaying in source terms, or null
     Api->>Lib: byReference(user, source, id) of the track and of the context's playlist
-    Lib-->>Api: her view of the track and her playlist's id and name, each null when not hers
-    Note over Api: a track not in her library: Spotify's title, artists, duration (inLibrary false)
+    Lib-->>Api: the DJ's view of the track and their playlist's id and name, each null when not theirs
+    Note over Api: a track not in their library: Spotify's title, artists, duration (inLibrary false)
     Api->>Api: log player.synced
     Api-->>Bar: state, positionMs, track, playlist, device
     Bar->>Bar: playing or paused at positionMs, the local clock counts on
@@ -920,10 +922,10 @@ sequenceDiagram
 **The end of a track** (follow-up player sync). When the bar's clock reaches the duration, the bar is `ended` ("Played
 to its end", the restart button) and `PlayerStore.sync('track_end')` asks once, with `reason=track_end`; the ended look
 stays meanwhile (no `checking`), so a track Spotify did not go on from does not flicker. An answer with another track,
-playing or paused (also one not in her library), applies as on focus and forgets an error about the track that ran out;
-`nothing` or a failed request leaves the bar ended (an earlier error stays). The bar's clock runs ahead of Spotify (it
-starts when the play is sent; Spotify starts after the round trip and its own start-up), so Spotify may still name the
-same track (same reference and title) a little before its end. Playing it with at most 5 s left, the bar stays ended
+playing or paused (also one not in the DJ's library), applies as on focus and forgets an error about the track that ran
+out; `nothing` or a failed request leaves the bar ended (an earlier error stays). The bar's clock runs ahead of Spotify
+(it starts when the play is sent; Spotify starts after the round trip and its own start-up), so Spotify may still name
+the same track (same reference and title) a little before its end. Playing it with at most 5 s left, the bar stays ended
 and asks once more when that time and 1 s have passed (`BEHIND_MS`, `AFTER_ITS_END_MS`): one follow-up per end, which
 belongs to the same end, not a timer; its answer applies by the same rules, except that the same track with at most
 5 s left again leaves the bar ended. The same track with more than 5 s left (repeat, a restart) plays on at Spotify's
@@ -938,18 +940,18 @@ position counts on with Symfony's clock, and `resume` plays on from where it pau
 entry of another version reads as nothing played. It names what plays
 as the fake source does: title, artists and duration from the fake source's catalog (`FakeCatalog`, handed to
 `FakePlayer` as a closure in `services.yaml`, so Playback names nothing of Library), also for a track that is not, or no
-longer, in her library (one she removed after she played it); a reference the catalog does not hold has no name and
-duration 0. For a track of hers the controller shows the library's view; at or past the shown track's duration the controller
-answers `nothing`, so the fake stops at the end of the track (Spotify would go on with the next) and the bar's question
-at the end leaves it ended. It has three fixed devices: "Fake laptop" (computer, takes a volume, where it plays until
-she chooses another), "Fake phone" (sets its own volume) and "Fake TV" (takes no commands: play-on refuses it as
-`UnknownDevice`); play-on moves the state to another device, also before anything was played, so the next play goes
-there. The laptop keeps the volume she sets (in the state, from 70); on the phone the volume is refused as
-`VolumeNotAllowed`, as Spotify refuses it. Without an active device (`FAKE_PLAYER_ACTIVE_DEVICE=false`) it lists none. The demo's reset
-clears the pool (`DemoReset`, `FakePlayer::forgetAll`).
+longer, in the DJ's library (one the DJ removed after the DJ played it); a reference the catalog does not hold has no
+name and duration 0. For a track of the DJ's the controller shows the library's view; at or past the shown track's
+duration the controller answers `nothing`, so the fake stops at the end of the track (Spotify would go on with the next)
+and the bar's question at the end leaves it ended. It has three fixed devices: "Fake laptop" (computer, takes a volume,
+where it plays until the DJ chooses another), "Fake phone" (sets its own volume) and "Fake TV" (takes no commands:
+play-on refuses it as `UnknownDevice`); play-on moves the state to another device, also before anything was played, so
+the next play goes there. The laptop keeps the volume the DJ sets (in the state, from 70); on the phone the volume is
+refused as `VolumeNotAllowed`, as Spotify refuses it. Without an active device (`FAKE_PLAYER_ACTIVE_DEVICE=false`) it
+lists none. The demo's reset clears the pool (`DemoReset`, `FakePlayer::forgetAll`).
 
-**Login and the first read** (on fakes; with Spotify `GET /api/auth/login` sends her to Spotify's authorize page,
-which sends her back to the callback with a code, and `LogIn` exchanges it and reads her profile there):
+**Login and the first read** (on fakes; with Spotify `GET /api/auth/login` sends the DJ to Spotify's authorize page,
+which sends the DJ back to the callback with a code, and `LogIn` exchanges it and reads their profile there):
 
 ```mermaid
 sequenceDiagram
@@ -975,10 +977,10 @@ sequenceDiagram
     Library->>DB: sync_run queued + ReadLibrary in messenger_messages (one transaction)
     Auth->>DJ: 302 / with session and remember-me cookie
     Web->>Auth: GET /api/me
-    Auth-->>Web: her name
+    Auth-->>Web: their name
     Web->>DJ: Flowkey at once, the sidebar says how far the read is
-    loop a step of about a minute, until her library is read
-        Worker->>DB: ReadLibrary(runId), acting user = hers, run running
+    loop a step of about a minute, until their library is read
+        Worker->>DB: ReadLibrary(runId), acting user = theirs, run running
         opt the listing is not whole yet
             Worker->>Worker: PlaylistIndexSync.readStep: playlistPage(listing_offset), a page per call, until the deadline
             Worker->>DB: each page into sync_run_playlist + listing_offset, playlists_listed (one transaction, the run locked), the last sets playlists_total
@@ -1006,7 +1008,7 @@ A read Spotify asks to wait longer than a minute is not failed: it waits (`waiti
 comes at that moment, logged as `library_read.waiting`; so does a read whose daily budget is used, until enough calls
 have left the 24-hour window (`wait_reason` `budget`). A failed read is marked `failed` with `error = source_busy`
 (the source stayed busy after three waits of at most a minute) or `source_error` and logged; the message is not retried (`max_retries: 0`), "Try again" or "Refresh" queues a new one,
-which skips the playlists already read. A read the source stops because it no longer accepts her login
+which skips the playlists already read. A read the source stops because it no longer accepts the DJ's login
 (`LoginNoLongerAccepted`) is marked `failed` with `error = login_required`, without an error for Messenger; any
 other `NotLoggedIn` (nobody acting) is a programming error and fails as `source_error`.
 
@@ -1060,7 +1062,7 @@ sequenceDiagram
 
 - Request id (`X-Request-Id`, taken from the request or generated) in every response, error body and log line.
 - Monolog JSON to stderr; a Messenger middleware logs each command: name, payload (a property marked `#[NotLogged]` as
-  "(not logged)": the name of a playlist she makes is her text), duration, outcome (`queued` when it went to the worker's transport). The worker logs `index.playlists_listed` per page of the listing (`offset`,
+  "(not logged)": the name of a playlist the DJ makes is their text), duration, outcome (`queued` when it went to the worker's transport). The worker logs `index.playlists_listed` per page of the listing (`offset`,
   `count`, `total` as the source says, `ms`), `library_read.step` per step (read id, user, playlists done of
   all, Liked songs), `library_read.done` (read id, user, trigger, playlists, seconds), `library_read.failed` or
   `library_read.login_required`, `library_read.waiting` (warning: read id, user, `resumes_at`, `reason`: `source_busy` when
@@ -1086,8 +1088,8 @@ sequenceDiagram
   Spotify would have received. Every `GET /api/player` logs `player.synced` with what Spotify played, whatever the bar
   is answered (`reason`; `state`: `playing`, `paused` or `nothing` as Spotify reports it; `in_library`: null when
   nothing plays; `context`: `playlist` when it plays from a playlist, `other` from another context such as an album or
-  her Liked songs, `none` on its own or when nothing plays; `device_kind`: the kind of device it plays on, null when
-  Spotify names none), one line per question: the success metric of the player sync counts them. Every `GET
+  the DJ's Liked songs, `none` on its own or when nothing plays; `device_kind`: the kind of device it plays on, null
+  when Spotify names none), one line per question: the success metric of the player sync counts them. Every `GET
   /api/player/devices` logs `player.devices` (`count`, `taking_commands`, `active_kind`), every accepted play-on
   `player.transferred` (`device`: the source's id of it), every accepted volume `player.volume` (`percent`). The Spotify adapter logs every call as `spotify.call` (method, path with ids and query,
   status, `duration_ms`, on a `429` or `5xx` Spotify's `retry_after` in seconds when it sends them); never a token, title
@@ -1098,14 +1100,14 @@ sequenceDiagram
 - Xdebug in trigger mode, on by default in dev; how to debug is in `docs/debugging.md`.
 - A problem is reproduced locally on the made-up library: `make fixtures` starts the fake source over with it (the same
   library from its fixed seed every time) and reads it for Test DJ. On
-  the VPS, `compose-deploy logs flowkey <branch>` (`main` for hers) with the request id from the error message finds
+  the VPS, `compose-deploy logs flowkey <branch>` (`main` for the DJ's) with the request id from the error message finds
   the request.
 
 ## External
 
 At runtime the host nginx of compose-deploy on the VPS, without basic auth. CI needs the
 repository variables `DEPLOY_SSH_HOST` and `DEPLOY_SSH_KNOWN_HOSTS` and the secret `DEPLOY_SSH_KEY` (a key that may
-only run `compose-deploy ssh`), `docs/deploy.md`. The Spotify app in Spotify's developer dashboard holds the redirect
+only run `compose-deploy ssh`), `docs/external/README.md`. The Spotify app in Spotify's developer dashboard holds the redirect
 URI of `main` and the tester list (Development Mode: at most 5), `docs/external/README.md`. At runtime Flowkey
 calls Deezer's public API (no key: `api.deezer.com` and the preview's CDN) wherever `FLOWKEY_AUDIO_SOURCES` names
 `deezer_preview` (meant for `main`), paced at a call per 200 ms (`DEEZER_CALL_INTERVAL_MS`), and otherwise no
@@ -1115,10 +1117,10 @@ the test container's HTTP transport refuses every request, so no test reaches th
 demo have their own settings file (the demo's `flowkey--demo.env`: `FLOWKEY_DEMO=true`, `FLOWKEY_COOKIE_SECURE=true`
 and a fixed `APP_SECRET`; `main`'s `flowkey--main.env`: `FLOWKEY_SOURCE`, `FLOWKEY_COOKIE_SECURE`, `APP_SECRET`, the key of the
 remember-me cookie, `SPOTIFY_CLIENT_ID`, `SPOTIFY_REDIRECT_URI`, and `TOKEN_ENCRYPTION_KEYS` with
-`TOKEN_ENCRYPTION_CURRENT_KEY_ID`, the keys that seal her tokens; off fakes the entrypoint refuses to start without
+`TOKEN_ENCRYPTION_CURRENT_KEY_ID`, the keys that seal the DJ's tokens; off fakes the entrypoint refuses to start without
 them; `FLOWKEY_AUDIO_SOURCES` is `fake` from `api/.env` everywhere, which counts only on fakes); previews run on fakes, where the entrypoint makes an `APP_SECRET` when there is none and `api/.env`'s fixed
 token key seals the fake tokens. Off fakes every start purges the fake source's data
-(`flowkey:fake-data:purge`). Her Exportify export stays outside the repo: `fixtures/` holds one made-up export,
+(`flowkey:fake-data:purge`). The DJ's Exportify export stays outside the repo: `fixtures/` holds one made-up export,
 `exportify-sample`, written by hand; the made-up library is made in PHP when the fake source is seeded
 (`App\Library\Infrastructure\Fake\Sample`).
 
@@ -1133,7 +1135,7 @@ The Spotify adapter for `Playback` (phase 2) maps Spotify's `404 NO_ACTIVE_DEVIC
 2. **Global versus per-user rows.** Recordings, source references and key/BPM are global; playlists, items, Liked
    songs, labels and found on carry `user_id`. Protects: more users later without a data migration. Cheapest form:
    one seeded user, no accounts (phase 2 slice 1: real users from the login, `app_user` and `source_account`).
-3. **Found on is stored and only moves earlier.** When she removes a track from every playlist, Spotify forgets its
+3. **Found on is stored and only moves earlier.** When the DJ removes a track from every playlist, Spotify forgets its
    `added_at`; recomputing found on from the current playlists would then make a classic look new. Protects: "a
    classic keeps the year it was found". Cheapest form: one table updated with `least()` on every sync.
 4. **Key/BPM stored with origin per value and a not-found status.** The first indexing takes days to weeks on free
@@ -1148,9 +1150,10 @@ The Spotify adapter for `Playback` (phase 2) maps Spotify's `404 NO_ACTIVE_DEVIC
 
 Phase 2's (Gate 2):
 
-7. **User identity.** A user has our own UUID (`app_user`); her Spotify user id lives only in `source_account (source,
-   external_id)`, as a recording's ids live in `source_reference`. Protects: other sources later, and a user who logs
-   in again after a disconnect getting the same labels. Cheapest form: one table, one row per user now.
+7. **User identity.** A user has our own UUID (`app_user`); the DJ's Spotify user id lives only in
+   `source_account (source, external_id)`, as a recording's ids live in `source_reference`. Protects: other sources
+   later, and a user who logs in again after a disconnect getting the same labels. Cheapest form: one table, one row per
+   user now.
 8. **Tokens sealed with a key id.** Every sealed token starts with the id of the key that sealed it
    (`TOKEN_ENCRYPTION_KEYS`, `TOKEN_ENCRYPTION_CURRENT_KEY_ID`), so a key can be rotated without losing logins.
    Protects: rotating a leaked key. Cheapest form: one key now.
@@ -1159,8 +1162,8 @@ Phase 2's (Gate 2):
    nightly read of phase 3 (the same queue, another trigger) and going on after a crash or a deploy mid-read.
 10. **No "not found" without a provider.** `audio_features` rows with `status = not_found` are never asked again (door
     4). With no key/BPM source enabled (`FLOWKEY_AUDIO_SOURCES` empty, or only `fake` on an instance on Spotify, which
-    `AudioSources` leaves out) the lookup is never queued, not run against an empty chain, which would store her whole
-    library as not found. Protects: phase 3 filling every recording.
+    `AudioSources` leaves out) the lookup is never queued, not run against an empty chain, which would store the DJ's
+    whole library as not found. Protects: phase 3 filling every recording.
 
 Phase 3's, continuing the numbering (`plans/phase-3-key-bpm/02-architecture.md`):
 
@@ -1175,7 +1178,7 @@ Phase 3's, continuing the numbering (`plans/phase-3-key-bpm/02-architecture.md`)
     recording not found only then, or when no enabled source can take it, and its origin names those sources (`none`);
     the recordings a busy or failing source did not answer stay without a status and are asked again after a wait. A
     source that leaves one unanswered without saying why fails the step, which stores nothing. Protects: a Deezer outage,
-    an analyser crash or a source's gap never marks her library not found for good.
+    an analyser crash or a source's gap never marks the DJ's library not found for good.
 
 Two-way doors, deliberately light: the HTTP API (only our own web client uses it), the Angular state, the fake
 adapters, the fixture format, the host nginx config and the deploy.
@@ -1186,7 +1189,7 @@ adapters, the fixture format, the host nginx config and the deploy.
    together; alternative: separate `Catalog` and `Collection` contexts, which would need a read model across both
    for every suggestion.
 2. Fakes are real adapters of the ports, not test doubles only. `FakeMusicSource` keeps its state in a JSON file
-   under `var/fake-source/`, seeded by `make fixtures`, so the app she tries survives restarts and inserts persist;
+   under `var/fake-source/`, seeded by `make fixtures`, so the app the DJ tries survives restarts and inserts persist;
    tests use the same class on an in-memory store. Its busy mode (`busyUntil` in that state, set by `bin/console
    flowkey:fake-source:busy <seconds>`) answers every call as busy until then, in every process, as Spotify's block:
    a preview shows a read that waits. On the worker it can pace a read's calls as `SpotifyApi` does
@@ -1200,8 +1203,8 @@ adapters, the fixture format, the host nginx config and the deploy.
    the sync that phase 2 runs against Spotify. Alternative: SQL fixtures straight into the index, which skips that
    code.
 4. Matching filters run in SQL as a pre-filter, the rules (label filter, sort, tie-breaks) in plain PHP — fast on
-   a pool of 15,000 recordings (her real library: Liked songs plus every playlist; about 750 candidates at most, 26 ms
-   for the query) and still unit-testable. Alternative: everything in SQL, rules only covered by slower API tests.
+   a pool of 15,000 recordings (the DJ's real library: Liked songs plus every playlist; about 750 candidates at most, 26
+   ms for the query) and still unit-testable. Alternative: everything in SQL, rules only covered by slower API tests.
 5. Changes go to the source first, then the index; a refused change reloads the playlist from the source, so the app
    equals Spotify again (US8). Alternative: index first with a rollback, which can leave the two apart.
 6. Index refresh is a synchronous command in phase 1 (the fake answers in milliseconds). Phase 2 decides between the
@@ -1218,57 +1221,57 @@ adapters, the fixture format, the host nginx config and the deploy.
    `Version20261215000001`).
 9. The spike lived in `spike/`, outside `make quality`; `plans/phase-1-interaction/spike.md` is the record.
    Removed at the end of phase 2 (2026-12-16), later than planned.
-10. Opening a source playlist: a plain list of her editable playlists (`GET /api/playlists`), not mocked at Gate 1 —
-    the smallest screen that lets her pick one. Changed in the phase 2 follow-up (F4, 2026-12-19): paged and
+10. Opening a source playlist: a plain list of the DJ's editable playlists (`GET /api/playlists`), not mocked at Gate 1
+    — the smallest screen that lets the DJ pick one. Changed in the phase 2 follow-up (F4, 2026-12-19): paged and
     searched by the server, the first 20 and "More", also while searching (libraries of 10,000 playlists). Changed by the
-    UI refresh (2026-12-31): the list is in the sidebar of every screen, and `/` goes on to the playlist she opened last.
-11. She tries phase 1 on the VPS behind basic auth (2026-11-23), so a minimal deploy moves forward from phase 3:
+    UI refresh (2026-12-31): the list is in the sidebar of every screen, and `/` goes on to the playlist the DJ opened last.
+11. The DJ tries phase 1 on the VPS behind basic auth (2026-11-23), so a minimal deploy moves forward from phase 3:
     the nginx already on the VPS does HTTPS and basic auth, `make deploy` by hand. Alternative: an own
     proxy container (Caddy), which would compete with the host nginx for ports 80 and 443. Phase 2's Spotify login
     replaces basic auth as the way in, but basic auth may stay as an outer gate while the app is in Spotify's
     development mode.
     Changed in slice 10 (2026-11-28): instead of `compose.vps.yaml`, a host server block and `make deploy` by
     hand, every branch is a preview made by the branch-previews tool, from images CI builds per commit. The host nginx
-    still does HTTPS and basic auth; a push to `main` deploys what she tries.
+    still does HTTPS and basic auth; a push to `main` deploys what the DJ tries.
     Changed since (2026-12-03 and 2026-12-08): only pull requests get a preview, to save Actions minutes; `main` is an
     environment at `flowkey.example.com`, dumped before every deploy; branch-previews became compose-deploy, with
-    `compose.deploy.yml` (`docs/deploy.md`). Basic auth (2026-12-16): off on `main`, where the Spotify login and
+    `compose.deploy.yml`. Basic auth (2026-12-16): off on `main`, where the Spotify login and
     Spotify's tester list are the way in; on every preview, which runs on fakes with no login gate. compose-deploy
     sets it per repo only, so until it can do so per environment the htpasswd covers `main` too.
     Changed in phase 2 F8 (2026-12-21): no basic auth anywhere. The public demo (`demo-flowkey`) is an
     environment of the same repo, so the repo's one htpasswd would have asked its visitors for the previews' password.
     Changed since (2026-12-27): a pull request gets a preview only with the label `preview`, because too many
-    previews at once ran the VPS out of memory (`docs/deploy.md`, *A preview on request*).
+    previews at once ran the VPS out of memory.
 
 ## Decisions (phase 2)
 
 From `plans/phase-2-spotify/02-architecture.md`, `03-program-design.md` and its `00-status.md`, *Decisions*.
 
 1. **The backend does the OAuth exchange and keeps the tokens** (Authorization Code with PKCE, no client secret); the
-   browser only has our session cookie. The background read needs her tokens, and tokens in local storage are
+   browser only has our session cookie. The background read needs the DJ's tokens, and tokens in local storage are
    readable by any script on the page.
 2. **Previews and local stacks stay on fakes**, with the test-data banner; only `main` runs on Spotify. Spotify sends a
    login back only to a registered redirect URI, and preview hosts change per branch. Alternative: a login relay on
    `main`, more to build and secure.
 3. **Symfony Security**: one firewall over `/api`, a custom authenticator for the callback, remember-me for a year
-   (a signed cookie, so a deploy does not log her out), logout on `POST`. Against cross-site requests the session
+   (a signed cookie, so a deploy does not log the DJ out), logout on `POST`. Against cross-site requests the session
    cookie is `SameSite=Lax` and every `POST` must be JSON. Alternative: our own cookie and middleware, the same code
    without the framework's tests.
 4. **Messenger async for `ReadLibrary` only** (2026-12-15): a Doctrine transport and a `worker` container;
-   every other command stays synchronous, as she checks the result in Spotify right away. Reads start within seconds
-   of her asking, and `messenger:consume` brings the loop, signals and restarts. No Messenger retries: a failed run
+   every other command stays synchronous, as the DJ checks the result in Spotify right away. Reads start within seconds
+   of the DJ's asking, and `messenger:consume` brings the loop, signals and restarts. No Messenger retries: a failed run
    is marked, and "Refresh" goes on from the index. Alternatives: an own worker, cron, a process started from PHP-FPM.
 5. **The check before every change**: right before an insert, a remove or a move the playlist's items are read and compared
    with the index, as Spotify ignores the snapshot id (spike 2). One read (0.2–0.4 s) per change, a second one after a
    second only when they differ; trusting the index
-   could remove or move the wrong track after a change she made in Spotify.
-6. **Play in the playlist's context** (`context_uri` + `offset.uri`) for a track played from a playlist, so her
+   could remove or move the wrong track after a change the DJ made in Spotify.
+6. **Play in the playlist's context** (`context_uri` + `offset.uri`) for a track played from a playlist, so the DJ's
    transitions play and the playlist goes on (spike 4); a suggestion plays as a bare track.
-7. **The device retry**: on `404 NO_ACTIVE_DEVICE` play asks for her devices once and retries on the first one that
+7. **The device retry**: on `404 NO_ACTIVE_DEVICE` play asks for the DJ's devices once and retries on the first one that
    is not restricted; else `409 no_active_device`. An open but idle Spotify app is the common case; one extra call,
    only after a refusal, is no polling.
 8. **Logout keeps the tokens and data**: deleting them is the "disconnect with deletion" of a later phase. Logout
-   ends every session and remember-me cookie of hers (`app_user.logged_out_at`).
+   ends every session and remember-me cookie of the DJ's (`app_user.logged_out_at`).
 9. **One worker**, one message at a time: a step can outlast the transport's `redeliver_timeout` (waits for a busy
    Spotify), and a second worker would read the same run twice; two users never read at once, which keeps under the
    app-wide rate limit. More workers need a longer `redeliver_timeout` or a lock per run.
@@ -1298,9 +1301,9 @@ From `plans/phase-3-key-bpm/02-architecture.md` and `03-program-design.md`; what
 2. **One flow for every key/BPM source** (`AudioFeatureChain`): the enabled sources in order, each given only what it
    can take and what is still missing, never overwriting an earlier value; each value keeps its own origin.
 3. **The fake key/BPM source counts only on the fake music source** (`AudioSources`): `FLOWKEY_AUDIO_SOURCES=fake` is the
-   default of `api/.env`, which every instance shares; on Spotify the fake knows none of her tracks, so the chain would
-   mark them all not found for good (doors 10 and 13). Leaving it out there keeps `main` as it was, with no lookups,
-   until its settings name a real source.
+   default of `api/.env`, which every instance shares; on Spotify the fake knows none of the DJ's tracks, so the chain
+   would mark them all not found for good (doors 10 and 13). Leaving it out there keeps `main` as it was, with no
+   lookups, until its settings name a real source.
 4. **Own analysis of the Deezer preview is the main key/BPM source** (2026-12-29, at the maintainer's own risk: Deezer's terms
    do not clear it, `plans/phase-3-key-bpm/spike.md`); turning it off is one setting (`FLOWKEY_AUDIO_SOURCES`). Deezer
    is asked at half its limit (25 requests per 5 s) and a refusal is logged whole. A track not on Deezer by ISRC is

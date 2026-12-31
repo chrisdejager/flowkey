@@ -62,14 +62,14 @@ A private test playlist "Flowkey spike: insert" in the maintainer's account, tra
   after a write.
 - **The snapshot id is no guard.** Spotify ignores it on insert and on removal by position, and accepts an invented
   one. So "targeted changes with the snapshot id" (spec, *Constraints*) cannot lean on Spotify to refuse a stale
-  change: Flowkey has to check itself, right before the write, that the playlist is still the one she sees
+  change: Flowkey has to check itself, right before the write, that the playlist is still the one the DJ sees
   (re-read the items; compare the order or the track at the position), and refuse as stale otherwise. A small race
-  remains between that read and the write; acceptable for one DJ editing her own set.
+  remains between that read and the write; acceptable for one DJ editing their own set.
 - Removing one track of a set where it appears once: `{positions: [i]}` after that check. A track in the set twice
   needs positions too; removal by uri would take out both.
 - A Spotify 400 on an insert past the end is the "position out of range" refusal the fake source already models.
 - The spec compares a playlist's snapshot id on focus return, on refresh and in the sync (spec, *Sync*). With the
-  snapshot cached for up to a minute, a change she made in Spotify just before switching back can be missed until
+  snapshot cached for up to a minute, a change the DJ made in Spotify just before switching back can be missed until
   the next check, and right after Flowkey's own write the read-back snapshot is the old one. So after its own write
   Flowkey stores the snapshot id the write returned, and on focus return a changed snapshot or a changed item order
   both count as changed (phase 2 adapter).
@@ -113,7 +113,7 @@ they heard.
 
 - **The player bar as a one-way remote control works**: every command answers within half a second and is heard
   at once. No need to read player state back; the bar counts the progress itself, as the spec says.
-- Playing a track **in its playlist** (`context_uri` plus `offset.uri`, not a bare track uri) keeps her mix: the
+- Playing a track **in its playlist** (`context_uri` plus `offset.uri`, not a bare track uri) keeps the DJ's mix: the
   custom transition into the next track plays. So the player bar starts tracks of a set in the context of that set's
   playlist; for a suggestion that is not in the set yet, a bare track uri.
 - The commands take `device_id`; the spike used the active device. `404 NO_ACTIVE_DEVICE` (no Spotify open) was not
@@ -123,7 +123,7 @@ they heard.
 
 The three questions of the roadmap and the one added on 2026-12-01 are answered; nothing blocks phase 2.
 
-1. **Insert at a position** in her own playlist works exactly (`POST /playlists/{id}/items` with `position`).
+1. **Insert at a position** in the DJ's own playlist works exactly (`POST /playlists/{id}/items` with `position`).
 2. **Mix transitions survive** targeted inserts and removes, except the pair a change touches; Spotify remembers a
    custom transition per pair of tracks, so undoing a try restores it.
 3. **Player latency** is about half a second per command, heard at once; playing in the playlist's context keeps

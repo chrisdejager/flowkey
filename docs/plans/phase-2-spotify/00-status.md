@@ -11,17 +11,17 @@ needs the maintainer's go-ahead in a cloud session).
 ## Resume here
 Phase 2 is on `main`: slices 1–8 (PR 30), follow-up F1 (PR 31) and F2–F5 (PR 32, merged and deployed 2026-12-19):
 large libraries read in steps from one listing, pacing, reads that wait in the queue, a daily call budget for reads
-(600 in 24 hours, her own use never held back), and the app usable during a read with a paged picker in her
+(600 in 24 hours, the DJ's own use never held back), and the app usable during a read with a paged picker in their
 library's order. Logs per slice in `slices/`.
 
 Left, in the maintainer's order (2026-12-19):
 1. **After the deploy** (on `main`): read `calls_in_window` of the next `spotify.blocked` (the real quota;
-   tune `SPOTIFY_READ_CEILING` in the server's shared `.env`) and check that `me/playlists` comes in her library's
+   tune `SPOTIFY_READ_CEILING` in the server's shared `.env`) and check that `me/playlists` comes in the DJ's library's
    order, newest first (`docs/debugging.md`, *The daily budget*). 2026-12-23: no `spotify.blocked` since the deploy
    (`compose-deploy logs flowkey main | grep spotify.blocked` is empty), so nothing to tune yet.
 2. **Made-up sample library**: done in F6–F7, made in PHP at seed time (`App\Library\Infrastructure\Fake\Sample`,
    fixed seed) and read for Test DJ by `make fixtures`, the first `make setup` and a preview's first start; the fake
-   login is the demo login. Her real export is still in the history (4).
+   login is the demo login. The DJ's real export is still in the history (4).
 3. **Demo**: done. Plan F8–F9 [09-followup-demo.md](09-followup-demo.md), built in autopilot
    ([F8](slices/f8-demo-reset.md), [F9](slices/f9-release.md)): with `FLOWKEY_DEMO=true` the demo banner and a reset
    every night at 04:00 Finnish time (the schedule `demo` in the worker; by hand `flowkey:demo:reset`); a pushed tag
@@ -32,8 +32,8 @@ Left, in the maintainer's order (2026-12-19):
    [O1](slices/o1-licence.md) licence (AGPL-3.0-only) and the source link in every screen's footer,
    [O2](slices/o2-releases.md) version tags on the release images and *Run your own*, [O3](slices/o3-checks.md) the
    checks and `tools/clean-history.sh`, [O4](slices/o4-ci.md) `quality.yml` on every pull request again. The maintainer moved
-   to the clean history on 2026-12-22 (the old repository is `flowkey-archive`, with her export and `v0.1.0`) and made
-   the repository public on 2026-12-23. **Open**: make the three GHCR packages public if not done yet
+   to the clean history on 2026-12-22 (the old repository is `flowkey-archive`, with the DJ's export and `v0.1.0`) and
+   made the repository public on 2026-12-23. **Open**: make the three GHCR packages public if not done yet
    (`docs/deploy.md`, *A clean history for the public repository*, step 8) and check it on a laptop
    (`docker logout ghcr.io && docker pull ghcr.io/chrisdejager/flowkey-prod-nginx:v0.2.0`); see the first `quality`
    run on a pull request.
@@ -55,10 +55,10 @@ answers `426` through the proxy: the workaround is in the [follow-up log](slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 
 - [x] 1. Login and first read on fakes — [log](slices/01-login-and-first-read.md)
-- [x] 2. Spotify login and reading her library — [log](slices/02-spotify-login-and-reading.md)
+- [x] 2. Spotify login and reading the DJ's library — [log](slices/02-spotify-login-and-reading.md)
 - [x] 3. Reading in steps, with progress — [log](slices/03-reading-in-steps.md)
-- [x] 4. Insert and remove in her Spotify playlists — [log](slices/04-insert-and-remove.md)
-- [x] 5. Playing in her Spotify app — [log](slices/05-playing.md)
+- [x] 4. Insert and remove in the DJ's Spotify playlists — [log](slices/04-insert-and-remove.md)
+- [x] 5. Playing in the DJ's Spotify app — [log](slices/05-playing.md)
 - [x] 6. Suggestions notice — [log](slices/06-suggestions-notice.md)
 - [x] 7. Expired and revoked access — [log](slices/07-expired-access.md)
 - [x] 8. Other entries as greyed rows (added 2026-12-16) — [log](slices/08-other-entries.md)
@@ -95,20 +95,20 @@ Plan [11-followup-player-sync.md](11-followup-player-sync.md), approved 2026-12-
 - [x] P1. Back in Flowkey, the bar shows what plays — [log](slices/p1-back-in-flowkey.md)
 - [x] P2. Play goes on where Spotify paused — [log](slices/p2-resume.md)
 - [x] P3. The playlist it plays from — [log](slices/p3-playlist-context.md)
-- [x] P4. A track not in her library — [log](slices/p4-not-in-library.md)
+- [x] P4. A track not in the DJ's library — [log](slices/p4-not-in-library.md)
 - [x] P5. The end of a track — [log](slices/p5-track-end.md)
 - [x] P6. The device it plays on — [log](slices/p6-devices.md)
 - [x] P7. Volume — [log](slices/p7-volume.md)
 
 ## Gate 1 inputs (2026-12-10)
-1. Two users log in, each with their own Spotify account: the maintainer and her, on the `main` environment
+1. Two users log in, each with their own Spotify account: the maintainer and the DJ, on the `main` environment
    (`flowkey.example.com`). Development Mode allows at most 5.
 2. Suggestions mode stays visible on real data, with a notice that key and BPM come later (phase 3).
-3. The first index sync (about 1,500 playlists) shows a waiting screen with progress; she does not work during it.
+3. The first index sync (about 1,500 playlists) shows a waiting screen with progress; the DJ does not work during it.
 4. Privacy policy and end user terms, and disconnect with deletion within 5 days: a later phase. Tokens
    encrypted at rest: phase 2, sketch in *Decisions*. MFA on the developer account: the maintainer, outside the code.
-5. Success metric: her estimate of the hours per Friday set after the first real set she builds with Flowkey, against
-   the baseline of about 8 hours (phase 1 decision, 2026-11-23).
+5. Success metric: the DJ's estimate of the hours per Friday set after the first real set the DJ builds with Flowkey,
+   against the baseline of about 8 hours (phase 1 decision, 2026-11-23).
 
 ## Decisions
 - 2026-12-10: Spotify tokens (refresh and access) are encrypted at rest in phase 2. Sketch for Gate 2:
@@ -118,9 +118,9 @@ Plan [11-followup-player-sync.md](11-followup-player-sync.md), approved 2026-12-
   rotated. Not pgcrypto: the key would travel to the database with every query.
 
 - 2026-12-14 (Gate 1): the test data on `main` (fixture library and the labels made on it) goes when phase 2
-  deploys, she starts clean; she stays logged in on her laptop until she logs out; the header shows "Signed in as
-  <name>" and a plain "Log out" button, no account menu; "Refresh" in the header reads the library again in the
-  background, unchanged playlists skipped, while she keeps working; the header index status stays as it is until
+  deploys, the DJ starts clean; the DJ stays logged in on their laptop until the DJ logs out; the header shows "Signed
+  in as <name>" and a plain "Log out" button, no account menu; "Refresh" in the header reads the library again in the
+  background, unchanged playlists skipped, while the DJ keeps working; the header index status stays as it is until
   phase 3 fills it; a login refused because the account is not an allowed tester says so and names the maintainer.
 - 2026-12-15 (Gate 2): library reads (first read, "Refresh", later the nightly one) go through Messenger async
   on a Doctrine transport with a `worker` container, not cron and not an own worker; every other command stays
@@ -131,7 +131,7 @@ Plan [11-followup-player-sync.md](11-followup-player-sync.md), approved 2026-12-
   command (it returns the user id); every step of a library read lists the playlists again (about 15% extra on the
   first read only, and it sees changes made meanwhile).
 - 2026-12-15 (review of slice 1): (1) every start with `FLOWKEY_SOURCE` other than `fake` purges the data of
-  source `fake` (idempotent), so the fixtures can never mix with her library, whenever slices reach `main`;
+  source `fake` (idempotent), so the fixtures can never mix with the DJ's library, whenever slices reach `main`;
   (2) `FLOWKEY_COOKIE_SECURE=true` on `main` makes the session and remember-me cookies `Secure`; (3) logging out
   invalidates every remember-me cookie of that user (`app_user.logged_out_at` in the signature); (4) a read stuck in
   `running` is taken over by a new request in slice 3, which adds `updated_at` with the progress; until then a known
@@ -151,10 +151,10 @@ Plan [11-followup-player-sync.md](11-followup-player-sync.md), approved 2026-12-
   remove for now (mapping its positions to Spotify's is out of scope); it still reads and shows as before.
 - 2026-12-16 (slice 4): a playlist with an entry Spotify returns empty (a track it removed entirely) is
   read-only too, like local files and episodes. New slice 8: in such a read-only playlist every other entry (local
-  file, episode, removed track) shows as a greyed, inert row at its position; she can copy the playlist in Spotify to
+  file, episode, removed track) shows as a greyed, inert row at its position; the DJ can copy the playlist in Spotify to
   work on it.
 - 2026-12-16 (slice 5): at the end of a track the app does not know what Spotify plays (a track from a playlist
-  goes on to her next one), so the bar greys out, keeps the track, says neither playing nor stopped, and its button
+  goes on to the DJ's next one), so the bar greys out, keeps the track, says neither playing nor stopped, and its button
   visibly plays that track again from the start (restart icon, "Play again from the start").
 - 2026-12-16: pcntl in the php image (both stages), so a deploy stops the worker after the step it is on
   instead of killing it, and the read goes on with the next step at once. With it `SystemSleeper` waits out a busy
@@ -169,12 +169,12 @@ Plan [11-followup-player-sync.md](11-followup-player-sync.md), approved 2026-12-
 
 - 2026-12-16 (closing review): basic auth off on `main` (the Spotify login and the tester list are the way
   in), still on every preview (fakes, no login gate); the test-data banner says it is a sample library and that
-  `flowkey.example.com` runs on her Spotify; `spike/` is removed (findings stay in `spike.md`); the source
+  `flowkey.example.com` runs on the DJ's Spotify; `spike/` is removed (findings stay in `spike.md`); the source
   playlist's card head keeps "N tracks" counting every entry, the number Spotify shows.
 - 2026-12-19: follow-up slices F2–F4 go together on branch `phase-2-spotify/large-libraries`, one pull request
   to `main` after F4; PR 31 (F1) stays on its own.
-- 2026-12-19 (F4 review): the picker (its list and its search hits) follows her library's order, Spotify's
-  listing, as she works most with her recent sets; each read keeps every listed playlist's place
+- 2026-12-19 (F4 review): the picker (its list and its search hits) follows the DJ's library's order, Spotify's
+  listing, as the DJ works most with their recent sets; each read keeps every listed playlist's place
   (`playlist.source_position`), a playlist no longer listed keeps its last place.
 
 - 2026-12-20 (F6 review): an accidental match with a real artist name in the made-up sample does not matter; no
@@ -195,11 +195,11 @@ Plan [11-followup-player-sync.md](11-followup-player-sync.md), approved 2026-12-
   separate commercial licence: dual licensing). So the copyright must stay theirs: no outside contributions for now; a CLA
   first if that changes. Considered: MIT (anyone may make a closed service of it), GPL-3.0 (no network clause, so no protection for a
   web app).
-- 2026-12-21 (O1–O4 plan): her data in the history goes: a clean history in a new repository (plan, *Open for
-  the maintainer* 1, way (b)), not her consent.
+- 2026-12-21 (O1–O4 plan): the DJ's data in the history goes: a clean history in a new repository (plan, *Open for
+  the maintainer* 1, way (b)), not their consent.
 - 2026-12-21 (O1–O4 plan approved): SPDX `AGPL-3.0-only` (the maintainer decides whether a later AGPL applies); CI back
   on pull requests once the repository is public (O4).
-- 2026-12-27 (after P7): on her Android phone Spotify says the device sets its own volume, so the volume button
+- 2026-12-27 (after P7): on the DJ's Android phone Spotify says the device sets its own volume, so the volume button
   was greyed and a tap did nothing: a phone shows no title. The button stays greyed but answers a tap with a note in
   its popup, "This device sets its own volume. Change it on the device." (option A; not a fixed text next to it). The
   bar's alert after a refused volume says the same.

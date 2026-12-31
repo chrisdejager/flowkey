@@ -6,8 +6,8 @@ themselves; no outside contributions for now). Short plan, then autopilot; built
 
 ## What is in the way today
 
-- **Her real export is in the history.** `fixtures/library-sample/` (added in phase 1 slice 12, `e5e8f8f`, and
-  removed in F7) holds a subset of her Exportify export: real titles, artists and albums, and her own playlist names
+- **The DJ's real export is in the history.** `fixtures/library-sample/` (added in phase 1 slice 12, `e5e8f8f`, and
+  removed in F7) holds a subset of their Exportify export: real titles, artists and albums, and their own playlist names
   (user ids anonymised). The current tree no longer has it. `fixtures/exportify-sample` is made up (its README), and
   so is everything from F6 onwards.
 - **No licence.** There is no `LICENSE` file, `api/composer.json` says `"license": "proprietary"`, and the README
@@ -70,19 +70,20 @@ themselves; no outside contributions for now). Short plan, then autopilot; built
   - **Licences of the dependencies**: every Composer and npm package (production and dev) must have a licence
     compatible with AGPL-3.0. `composer licenses` covers Composer; npm gets `npx license-checker-rseidelsohn --summary`,
     or a short script over `package-lock.json` if that would be a new dependency.
-  - **Her data elsewhere**: the titles and her playlist names from the old `library-sample` are matched against the
-    current tree and every other path in the history (docs, mockups, screenshots, commit messages). The result says
-    exactly where her data is.
-- **Her data in the history** (*Open for the maintainer* 1). Two ways:
-  - **(a) Her consent:** the history stays as it is. Her playlist names and the music in her library become public.
-  - **(b) A clean history in a new repository**, recommended without her consent. Rewriting this repository is not
-    enough: GitHub keeps every closed pull request's commits (`refs/pull/*/head`) and serves them by sha, so her
+  - **The DJ's data elsewhere**: the titles and their playlist names from the old `library-sample` are matched against
+    the current tree and every other path in the history (docs, mockups, screenshots, commit messages). The result says
+    exactly where the DJ's data is.
+- **The DJ's data in the history** (*Open for the maintainer* 1). Two ways:
+  - **(a) The DJ's consent:** the history stays as it is. The DJ's playlist names and the music in their library become
+    public.
+  - **(b) A clean history in a new repository**, recommended without the DJ's consent. Rewriting this repository is not
+    enough: GitHub keeps every closed pull request's commits (`refs/pull/*/head`) and serves them by sha, so the DJ's
     export stays reachable. Instead:
     1. `git filter-repo --invert-paths --path fixtures/library-sample` (plus whatever the scan above finds) on a fresh
        clone.
     2. The maintainer renames this repository to `flowkey-archive` (it stays private, with its pull requests).
     3. The maintainer creates a new private `flowkey` and pushes the rewritten history to it. The name stays `flowkey`, so
-       compose-deploy's instances (`flowkey--main`, the demo, the volumes with her labels) and the image names stay
+       compose-deploy's instances (`flowkey--main`, the demo, the volumes with the DJ's labels) and the image names stay
        the same.
     4. The maintainer sets the repository variables and secret again (`PREVIEW_SSH_*`) and grants the new repository access to the
        GHCR packages.
@@ -101,7 +102,7 @@ themselves; no outside contributions for now). Short plan, then autopilot; built
   URL for `local`. Stryker covers the URL rule.
 - **`make e2e`**: unchanged (the link adds no flow).
 - **`release.yml`**: actionlint. Its version tags are proven by the next release, `v0.2.0`.
-- **The checks** (secrets, licences, her data) are one-off runs with their output in the log. They are not gates.
+- **The checks** (secrets, licences, the DJ's data) are one-off runs with their output in the log. They are not gates.
 - **By hand**: the README's local steps from a fresh clone.
 
 ## Slices
@@ -111,13 +112,14 @@ themselves; no outside contributions for now). Short plan, then autopilot; built
 - **O2. Releases for others** (depends on: O1). Version tags on the images in `release.yml`; the README for others;
   *Running your own* in `deploy.md`.
 - **O3. Checks before going public** (depends on: none). The secrets scan, the dependency licences and the search for
-  her data, with their findings. If (b) is chosen: a script `tools/clean-history.sh` that does the rewrite on a fresh
-  clone and checks that no path of her export is left. The maintainer runs it; it never touches this repository's remote.
+  the DJ's data, with their findings. If (b) is chosen: a script `tools/clean-history.sh` that does the rewrite on a
+  fresh clone and checks that no path of the DJ's export is left. The maintainer runs it; it never touches this
+  repository's remote.
 - **O4. CI on pull requests** (depends on: the repository is public). `quality.yml` on `pull_request`; AGENTS.md and
   `docs/dev-image.md`.
 - **Then the maintainer, once**:
-  1. (a) her consent, or (b) the rename, the new repository, the push of the rewritten history, the variables, secret
-     and package access.
+  1. (a) the DJ's consent, or (b) the rename, the new repository, the push of the rewritten history, the variables,
+     secret and package access.
   2. The GHCR packages public.
   3. The repository public.
   4. Tag `v0.2.0`.
@@ -127,15 +129,15 @@ themselves; no outside contributions for now). Short plan, then autopilot; built
 1. GitHub's pull-request refs: that a rewritten history in the same repository still exposes the old commits. I'm sure
    GitHub keeps `refs/pull/*/head` of closed pull requests. GitHub Support can remove cached views and refs on
    request, which would be the alternative to a new repository; I have not used that.
-2. The search for her data relies on matching titles and playlist names from the old sample. Something she made by
-   hand, like a screenshot of her real library, would not match. Only a few files in the history are images, so they
-   can be checked by eye.
+2. The search for the DJ's data relies on matching titles and playlist names from the old sample. Something the DJ made
+   by hand, like a screenshot of their real library, would not match. Only a few files in the history are images, so
+   they can be checked by eye.
 3. The footer is new UI. It isn't in `docs/design.md` yet, so O1 adds a small footer to it: muted text, one link.
 
 ## Open for the maintainer
 
-1. **Her data in the history**: (a) her consent, or (b) a clean history in a new repository (recommended without her
-   consent).
+1. **The DJ's data in the history**: (a) their consent, or (b) a clean history in a new repository (recommended without
+   their consent).
 2. **`AGPL-3.0-only` or `AGPL-3.0-or-later`.** Recommended: `-only`. Then you decide whether a future AGPL version
    applies, not the FSF. For dual licensing both work, since you are the only author.
 3. **CI on pull requests** again once the repository is public (O4): yes or no.

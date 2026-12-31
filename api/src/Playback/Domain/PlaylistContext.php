@@ -6,7 +6,8 @@ namespace App\Playback\Domain;
 
 /**
  * The playlist to play a track in, as its source knows it: played there, the track is followed by the rest of that
- * playlist with her transitions, not by whatever the source picks. Like TrackReference, the source is a plain name.
+ * playlist with the DJ's transitions, not by whatever the source picks. Like TrackReference, the source is a plain
+ * name.
  */
 final readonly class PlaylistContext
 {

@@ -126,7 +126,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
     }
 
     #[Test]
-    public function every_read_keeps_each_playlist_s_place_in_her_library_also_of_the_unchanged_ones(): void
+    public function every_read_keeps_each_playlist_s_place_in_the_djs_library_also_of_the_unchanged_ones(): void
     {
         $this->source->save(new FakeSourceState([
             new FakePlaylist('b', 'B', true, 's1', []),
@@ -139,7 +139,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
         $this->source->save(new FakeSourceState([new FakePlaylist('c', 'C', true, 's1', []), new FakePlaylist('a', 'A', true, 's2', [])]));
         $this->sync->syncAll($this->user);
 
-        // b left her library: it keeps its last place.
+        // b left the DJ's library: it keeps its last place.
         self::assertSame([['c', 0], ['b', 0], ['a', 1]], $this->places());
     }
 
@@ -197,7 +197,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
         $this->sync->syncAll($this->user);
         self::assertSame(['2023-04-10 10:00:00+00', '2026-10-12 10:00:00+00'], $this->foundOn());
 
-        // She removes the classic from Flowing 2023: the source forgets the early date, the index does not.
+        // The DJ removes the classic from Flowing 2023: the source forgets the early date, the index does not.
         $this->source->save(new FakeSourceState(
             [
                 new FakePlaylist('flowing_2023', 'Flowing 2023', true, 's3', []),
@@ -459,7 +459,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
     }
 
     #[Test]
-    public function ensure_current_reads_once_more_a_second_later_as_spotify_can_show_her_last_change_late(): void
+    public function ensure_current_reads_once_more_a_second_later_as_spotify_can_show_the_djs_last_change_late(): void
     {
         $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1', FakeSource::items(['a', 'b']))], [FakeSource::track('a'), FakeSource::track('b')]));
         $this->sync->syncAll($this->user);
@@ -531,7 +531,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
     }
 
     #[Test]
-    public function a_playlist_she_makes_while_the_read_is_on_it_keeps_the_id_her_screen_knows(): void
+    public function a_playlist_the_dj_makes_while_the_read_is_on_it_keeps_the_id_the_djs_screen_knows(): void
     {
         $this->source->save(new FakeSourceState([new FakePlaylist('made', 'Friday', true, 's0', []), new FakePlaylist('other', 'Other', true, 's1', [])]));
         $id = PlaylistId::fromString('0193a0f0-0000-7000-8000-00000000a009');
@@ -549,7 +549,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
 
         self::assertEquals(new SyncReport(added: 1, changed: 0, unchanged: 1, likedSongs: 0), $report);
         self::assertSame($id->toString(), $this->indexed('made')->id()->toString());
-        self::assertSame([['made', 0], ['other', 1]], $this->places(), 'it has its place in her library');
+        self::assertSame([['made', 0], ['other', 1]], $this->places(), 'it has its place in their library');
     }
 
     #[Test]
@@ -568,7 +568,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
             array_map(static fn ($record): array => [$record->context['playlist'], $record->context['n'], $record->context['total'], $record->context['outcome']], $synced),
         );
         self::assertStringNotContainsString('First', json_encode(array_map(static fn ($record): array => $record->context, $synced), \JSON_THROW_ON_ERROR),
-            'her playlist titles stay out of the logs');
+            'their playlist titles stay out of the logs');
         self::assertIsInt($synced[0]->context['ms']);
     }
 
@@ -686,7 +686,8 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
     #[Test]
     public function the_source_is_read_before_the_playlists_transaction_opens(): void
     {
-        // A call to Spotify may refresh her token, which must commit on its own (AccessTokens), never with a playlist.
+        // A call to Spotify may refresh the DJ's token, which must commit on its own (AccessTokens), never with a
+        // playlist.
         $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1', FakeSource::items(['a']))], [FakeSource::track('a')]));
         $inTransaction = [];
         $source = $this->sourceWithItems(function (Reference $playlist, MusicSource $fake) use (&$inTransaction): SourceItems {

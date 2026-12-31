@@ -8,7 +8,7 @@ import { PlayerStore } from './player/player.store';
 import { modalDialogs } from './sidebar/dialog.testing';
 
 const TEST_DJ: Me = { name: 'Test DJ', testData: true, demo: false };
-/** The sidebar's first page: the first 20 of all her playlists. */
+/** The sidebar's first page: the first 20 of all the DJ's playlists. */
 const FIRST_PAGE = '/api/playlists?q=&offset=0&limit=20';
 
 describe('App', () => {
@@ -17,7 +17,7 @@ describe('App', () => {
     TestBed.configureTestingModule({ providers: [...appConfig.providers, provideHttpClientTesting()] });
   });
 
-  /** Creates the app and navigates to a guarded screen, answering the guard's GET /api/me with her. */
+  /** Creates the app and navigates to a guarded screen, answering the guard's GET /api/me with the DJ. */
   async function openAs(url: string, me: Me = TEST_DJ): Promise<ComponentFixture<App>> {
     const fixture = TestBed.createComponent(App);
     const navigation = TestBed.inject(Router).navigateByUrl(url);
@@ -124,7 +124,7 @@ describe('App', () => {
     expect(root.querySelectorAll('[role="note"]')).toHaveLength(1);
   });
 
-  it('shows no banner on her real library', async () => {
+  it('shows no banner on their real library', async () => {
     const root = (await openAs('/', { ...TEST_DJ, testData: false, demo: false })).nativeElement as HTMLElement;
 
     expect(root.querySelector('.test-data')).toBeNull();
@@ -153,7 +153,7 @@ describe('App', () => {
     http.expectNone('/api/index');
   });
 
-  it('sends her to the login screen when nobody is logged in', async () => {
+  it('sends the DJ to the login screen when nobody is logged in', async () => {
     const fixture = TestBed.createComponent(App);
     const navigation = TestBed.inject(Router).navigateByUrl('/labels');
     await new Promise((resolve) => setTimeout(resolve));
@@ -165,7 +165,7 @@ describe('App', () => {
     expect((fixture.nativeElement as HTMLElement).querySelector('aside')).toBeNull();
   });
 
-  it('while her first read runs lets her in at once, and the sidebar follows the read', async () => {
+  it('while their first read runs lets the DJ in at once, and the sidebar follows the read', async () => {
     const fixture = await openAs('/');
     const http = TestBed.inject(HttpTestingController);
     http.expectOne(FIRST_PAGE).flush({ items: [], total: 0 });
@@ -201,7 +201,7 @@ describe('App', () => {
     expect(document.title).toBe('Flowkey');
   });
 
-  it('sends her to the login screen when her latest read waits for her login, and asks nothing more there', async () => {
+  it('sends the DJ to the login screen when their latest read waits for their login, and asks nothing more there', async () => {
     const fixture = await openAs('/');
     const http = TestBed.inject(HttpTestingController);
     http.expectOne(FIRST_PAGE).flush({ items: [], total: 0 });
@@ -255,7 +255,7 @@ describe('App', () => {
     expect(root.querySelector('main app-labels-page nav a')?.getAttribute('href')).toBe('/set/p-1');
   });
 
-  it('a playlist she makes in the sidebar opens, and is in her lists, also when it is her first', async () => {
+  it('a playlist the DJ makes in the sidebar opens, and is in their lists, also when it is their first', async () => {
     modalDialogs();
     const fixture = await openAs('/');
     const http = TestBed.inject(HttpTestingController);

@@ -14,8 +14,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
  * Plays Spotify blocking Flowkey: the fake source answers every call as busy for the next $seconds, in every process
- * (its busy mode, FakeMusicSource), so a preview shows a read that waits and her actions refused meanwhile; 0 ends it
- * (docs/debugging.md, *A read that waits*).
+ * (its busy mode, FakeMusicSource), so a preview shows a read that waits and the DJ's actions refused meanwhile; 0 ends
+ * it (docs/debugging.md, *A read that waits*).
  */
 #[AsCommand('flowkey:fake-source:busy', 'Make the fake source busy for some seconds, as Spotify blocking Flowkey (0 ends it)')]
 final readonly class FakeSourceBusyCommand

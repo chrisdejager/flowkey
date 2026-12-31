@@ -121,7 +121,8 @@ final class CallBudgetTest extends TestCase
     public function above_the_ceiling_a_read_waits_until_the_window_holds_fewer_calls_than_the_ceiling(): void
     {
         $budget = $this->budget(2);
-        // Her own actions went on above the ceiling: the read waits until three calls have left, not only the oldest.
+        // The DJ's own actions went on above the ceiling: the read waits until three calls have left, not only the
+        // oldest.
         $this->calledAt('2026-12-19T13:00:00+00:00', '2026-12-19T14:00:00+00:00', '2026-12-19T15:00:00+00:00', '2026-12-20T11:00:00+00:00');
 
         try {
@@ -145,7 +146,7 @@ final class CallBudgetTest extends TestCase
     }
 
     #[Test]
-    public function her_own_calls_are_never_held_back_by_the_ceiling(): void
+    public function the_djs_own_calls_are_never_held_back_by_the_ceiling(): void
     {
         $budget = $this->budget(1);
         $this->calledAt('2026-12-20T11:00:00+00:00', '2026-12-20T11:30:00+00:00');
@@ -182,13 +183,13 @@ final class CallBudgetTest extends TestCase
         $this->calls->broken = true; // so a call it would record fails here
 
         self::assertSame(0, $this->budget(2)->fill(120));
-        self::assertSame(0, $this->budget(1)->fill(120), 'her own calls went past the ceiling');
+        self::assertSame(0, $this->budget(1)->fill(120), 'their own calls went past the ceiling');
     }
 
     #[Test]
     public function a_call_that_cannot_be_counted_is_logged_and_goes_on(): void
     {
-        // Spotify has applied her change by then: a failed count must not fail it (she would make it again).
+        // Spotify has applied the DJ's change by then: a failed count must not fail it (the DJ would make it again).
         $this->calls->broken = true;
 
         $this->budget(3)->called();

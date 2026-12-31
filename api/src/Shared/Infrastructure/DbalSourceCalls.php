@@ -19,8 +19,8 @@ final readonly class DbalSourceCalls implements SourceCalls
 
     public function record(\DateTimeImmutable $at, \DateTimeImmutable $forgetBefore, int $calls = 1): void
     {
-        // Its own transaction, a savepoint inside her command's: a record that fails (CallBudget logs it and goes on)
-        // then leaves that transaction usable instead of aborted.
+        // Its own transaction, a savepoint inside the DJ's command's: a record that fails (CallBudget logs it and goes
+        // on) then leaves that transaction usable instead of aborted.
         $this->connection->transactional(function () use ($at, $forgetBefore, $calls): void {
             $this->connection->executeStatement('DELETE FROM source_call WHERE called_at <= :before::timestamptz', ['before' => self::moment($forgetBefore)]);
             $this->connection->executeStatement('INSERT INTO source_call (called_at) SELECT :at::timestamptz FROM generate_series(1, :calls)',

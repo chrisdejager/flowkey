@@ -14,7 +14,7 @@ use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 
 /**
- * Queues a read of her library and its first step for the worker. A login (trigger first_login) reads only what
+ * Queues a read of the DJ's library and its first step for the worker. A login (trigger first_login) reads only what
  * readAtLogin says; with nothing to read it is a no-op.
  *
  * While a read is queued, running or waiting it is a no-op too, except when that read has stalled
@@ -59,9 +59,9 @@ final readonly class QueueLibraryReadHandler
     }
 
     /**
-     * What a login reads: her library until it has been read once; after that only a read the source stopped because
-     * it no longer accepted her login, again with what started it (her "Refresh"), so it goes on where the index
-     * stopped.
+     * What a login reads: the DJ's library until it has been read once; after that only a read the source stopped
+     * because it no longer accepted the DJ's login, again with what started it (their "Refresh"), so it goes on where
+     * the index stopped.
      */
     private function readAtLogin(UserId $user): ?ReadTrigger
     {

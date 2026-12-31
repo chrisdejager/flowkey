@@ -71,7 +71,7 @@ final class CorrectBpmTest extends ApiTestCase
     }
 
     #[Test]
-    public function the_original_of_a_bpm_she_never_corrected_changes_nothing(): void
+    public function the_original_of_a_bpm_the_dj_never_corrected_changes_nothing(): void
     {
         $this->correct($this->recordingId('Copper Wire'), 1);
 

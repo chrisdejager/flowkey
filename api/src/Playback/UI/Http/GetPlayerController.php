@@ -16,11 +16,11 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
- * What her player plays (PlayerView), asked at her moment: `reason` is focus or track_end, anything else answers 400
- * invalid_query. Playback answers in source terms; her view of the track (when it is in her library) and the playlist
- * of hers it plays in (asked only when something plays for the bar) come from Library here, as PlayController looks up
- * a playlist. One `player.synced` line per question, for the success metric: how often the bar asks and what
- * Spotify played (its state and context as Spotify reports them, whatever the bar is answered).
+ * What the DJ's player plays (PlayerView), asked at their moment: `reason` is focus or track_end, anything else answers
+ * 400 invalid_query. Playback answers in source terms; the DJ's view of the track (when it is in their library) and the
+ * playlist of the DJ's it plays in (asked only when something plays for the bar) come from Library here, as
+ * PlayController looks up a playlist. One `player.synced` line per question, for the success metric: how often the bar
+ * asks and what Spotify played (its state and context as Spotify reports them, whatever the bar is answered).
  */
 #[Route('/api/player', name: 'player', methods: ['GET'])]
 final readonly class GetPlayerController
@@ -54,7 +54,7 @@ final readonly class GetPlayerController
         return new JsonResponse(null === $in || !$view->plays() ? $view : $view->from($this->playlists->byReference($this->user->id(), $in->source, $in->externalId)));
     }
 
-    /** Where Spotify plays it from, for the log: a playlist, another context (an album, her Liked songs), or none. */
+    /** Where Spotify plays it from, for the log: a playlist, another context (an album, the DJ's Liked songs), or none. */
     private static function context(?NowPlaying $now): string
     {
         if (null === $now || (null === $now->in && !$now->inAnotherContext)) {

@@ -18,9 +18,11 @@ const NO_NAME = 'A playlist name has 1 to 100 characters.';
  * id is made once per opened dialog, so a second try is the same command: it makes no second playlist when the first one
  * is in Flowkey's index, also when its answer never came here. When Spotify's answer never came to Flowkey the index does not have it, and
  * a second try can make a second one: then the dialog says to look in Spotify first. The browser's own dialog keeps the focus
- * inside, closes on Escape and gives the focus back. She can close it while the playlist is being made: that cannot be
- * stopped, so it comes in her list, but does not open. When it then fails, the sidebar says so under the button, with its name, until she
- * dismisses it or opens the dialog again (`MissedPlaylistComponent`; App says it while the sidebar is collapsed or closed); a dialog that is open by then says it too, as nothing behind it is announced.
+ * inside, closes on Escape and gives the focus back. The DJ can close it while the playlist is being made: that cannot
+ * be stopped, so it comes in the DJ's list, but does not open. When it then fails, the sidebar says so under the
+ * button, with its name, until the DJ dismisses it or opens the dialog again (`MissedPlaylistComponent`; App says it
+ * while the sidebar is collapsed or closed); a dialog that is open by then says it too, as nothing behind it is
+ * announced.
  */
 @Component({
   selector: 'app-new-playlist',
@@ -88,7 +90,7 @@ export class NewPlaylistComponent {
 
   /** The button shows its icon only (the collapsed sidebar). */
   readonly iconOnly = input(false);
-  /** Spotify has a new playlist of hers, also when she closed the dialog meanwhile. */
+  /** Spotify has a new playlist of the DJ's, also when the DJ closed the dialog meanwhile. */
   readonly created = output();
   /** The new playlist opens. */
   readonly opened = output();

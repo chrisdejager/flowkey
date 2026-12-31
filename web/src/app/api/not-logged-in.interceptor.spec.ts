@@ -21,7 +21,7 @@ describe('notLoggedInInterceptor', () => {
 
   const call = (): Promise<unknown> => firstValueFrom(TestBed.inject(HttpClient).get('/api/playlists'));
 
-  it('sends her to /login on a 401 not_logged_in, and the caller still gets the failure', async () => {
+  it('sends the DJ to /login on a 401 not_logged_in, and the caller still gets the failure', async () => {
     const answer = call();
     http.expectOne('/api/playlists').flush({ error: 'not_logged_in', requestId: 'r-1' }, { status: 401, statusText: 'Unauthorized' });
 

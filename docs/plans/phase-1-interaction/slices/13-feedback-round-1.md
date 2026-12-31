@@ -25,7 +25,7 @@ items 1–4 (`../00-status.md`). Frontend only.
 - [x] 13e. `docs/design.md`: player bar (pinned, idle), rows (full-row hover, column headers), layout (the Back nav).
 
 Decisions and assumptions (also in `../00-status.md`, assumptions 11–13):
-1. "No track selected" means nothing played yet: the bar plays what she pressed play on, not the selected row.
+1. "No track selected" means nothing played yet: the bar plays what the DJ pressed play on, not the selected row.
    Confirmed by the maintainer, 2026-12-03: "grey until something plays".
 2. The source playlist stays a list of row buttons with a header row on the same grid, not a `<table>`: a table would
    rewrite the row, slot and remove markup and many tests for the same look. Confirmed by the maintainer, 2026-12-03.

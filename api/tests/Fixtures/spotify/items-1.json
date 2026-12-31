@@ -8,7 +8,7 @@
   "items": [
     {
       "added_at": "2026-11-20T19:02:11Z",
-      "added_by": {"id": "her-spotify-id", "type": "user"},
+      "added_by": {"id": "dj-spotify-id", "type": "user"},
       "is_local": false,
       "item": {
         "type": "track",
@@ -24,7 +24,7 @@
     },
     {
       "added_at": "2026-11-20T19:03:40Z",
-      "added_by": {"id": "her-spotify-id", "type": "user"},
+      "added_by": {"id": "dj-spotify-id", "type": "user"},
       "is_local": true,
       "item": {
         "type": "track",

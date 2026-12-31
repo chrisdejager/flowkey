@@ -2,8 +2,9 @@
 
 declare(strict_types=1);
 
-// Behat: the few scenarios she reads and confirms (AGENTS.md, Stack: Tests), in the spec's wording. One suite, through
-// the Symfony kernel in-process (FriendsOfBehat SymfonyExtension), on the test database and the in-memory fake source.
+// Behat: the few scenarios the DJ reads and confirms (AGENTS.md, Stack: Tests), in the spec's wording. One suite,
+// through the Symfony kernel in-process (FriendsOfBehat SymfonyExtension), on the test database and the in-memory fake
+// source.
 
 use App\Tests\Behat\InsertContext;
 use App\Tests\Behat\LabelFilterContext;

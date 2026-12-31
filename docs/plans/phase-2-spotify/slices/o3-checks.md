@@ -2,17 +2,17 @@
 
 Log of slice O3, the plan [10-followup-open-source.md](../10-followup-open-source.md) (approved by the maintainer on
 2026-12-21, built in autopilot). Why: before the repository goes public, no secret, no dependency whose licence
-clashes with AGPL-3.0-only, and none of her real data in what gets published. The maintainer chose a clean history in a new
+clashes with AGPL-3.0-only, and none of the DJ's real data in what gets published. The maintainer chose a clean history in a new
 repository (*Decisions*, 2026-12-21, way (b)). Built in the git worktree `../flowkey-o3` on `slice/o3-checks`, from
 `eefa5a4`. No app code changes.
 
 ## What changed
 
 - **`tools/clean-history.sh <source> <new-directory>`**: a fresh clone of its own (it refuses a directory that exists
-  or lies inside a git checkout, and a source without commit `8dbcd1b`), her data read from the old versions of
+  or lies inside a git checkout, and a source without commit `8dbcd1b`), the DJ's data read from the old versions of
   `fixtures/library-sample` into a temporary directory outside the clone, `git filter-repo --invert-paths --path
   fixtures/library-sample` (git-filter-repo 2.47.0 from PyPI in a throwaway venv), then the checks: no remote left, no
-  object under the path, and none of her Spotify ids, album-art hashes or playlist names in any object of any ref
+  object under the path, and none of their Spotify ids, album-art hashes or playlist names in any object of any ref
   (file contents, file names, commit messages, tags). It never pushes and prints the next steps.
 - **`docs/deploy.md`**, *A clean history for the public repository*: the maintainer's steps, from merging to the public
   repository.
@@ -68,18 +68,18 @@ Not plainly permissive, each judged:
 The npm list comes from a short script over the lock files' `license` fields (in `docs/dependencies.md`), not from a
 checker package: nothing added, nothing fetched but the `node:24-alpine` image.
 
-## 3. Her data elsewhere
+## 3. The DJ's data elsewhere
 
-Her real export was in `fixtures/library-sample` in 4 commits only: `e5e8f8f` (slice 12, added), `799a177`, `e4043ea`
-and `2f8a0d0`. F6 (`8dbcd1b`, then `35335c1`, `857259b`) replaced it with the made-up library under the same path,
-and F7 (`20d3a7a`) removed the path. So her data was read from those 4 versions, not from `20d3a7a^`, which is the
-made-up one: 7,247 Spotify ids (tracks, albums, artists) and album-art hashes, 318 playlist names (file names and the
-names in `playlists.csv`), 1,873 track titles, 3,504 artist and album names. Searched, outside that path: all 2,343
+The DJ's real export was in `fixtures/library-sample` in 4 commits only: `e5e8f8f` (slice 12, added), `799a177`,
+`e4043ea` and `2f8a0d0`. F6 (`8dbcd1b`, then `35335c1`, `857259b`) replaced it with the made-up library under the same
+path, and F7 (`20d3a7a`) removed the path. So the DJ's data was read from those 4 versions, not from `20d3a7a^`, which
+is the made-up one: 7,247 Spotify ids (tracks, albums, artists) and album-art hashes, 318 playlist names (file names and
+the names in `playlists.csv`), 1,873 track titles, 3,504 artist and album names. Searched, outside that path: all 2,343
 blobs of all 301 commits of every ref (current tree, docs, mockups, specs, tests, tools, the spike), commit messages,
 branch and tag names.
 
-**Her data is nowhere else.** No Spotify id of her library in any other file or commit message; no title, artist or
-album of hers except as below; no playlist name of hers except as below. Way (b) removes it by that one path.
+**The DJ's data is nowhere else.** No Spotify id of their library in any other file or commit message; no title, artist
+or album of theirs except as below; no playlist name of theirs except as below. Way (b) removes it by that one path.
 
 What matched, and why it stays:
 
@@ -88,17 +88,17 @@ What matched, and why it stays:
   screenshots and a few commit messages.
 - **`Perjantaitanssit 26.9.2025`**: the made-up greyed-rows set of `extra-playlists.json` (slice 8), with its made-up
   local file and episode ("Arriving in the body…").
-- **"Warming up (1)"**: one of her playlist names, as the example in a code comment of how a file name becomes a
+- **"Warming up (1)"**: one of the DJ's playlist names, as the example in a code comment of how a file name becomes a
   playlist name (`api/src/Library/Infrastructure/Fake/Sample/PlaylistNames.php`, before that
   `tools/library-sample/names.mjs`). Plain words; the clean-history check leaves it out.
 - **Single words and short names** that are also plain words or code: `flow`, `sleep`, `Free`, `Latin`, `Staccato`,
   `devotion`; titles like `Integration`, `Afterglow`, `Open`, `Release`; `20 11` (a time in a test).
 - **Real artist names**: `tools/library-sample/sample.test.mjs` in `35335c1` held `REAL_ACTS`, about 70 well-known acts
   of the scene for a denylist test (F6 review), and that version of `f6-sample-library.md` named 12 of them; `857259b`
-  removed the list (real names by accident don't matter). About 30 of them are also in her library, as any
-  list of the genre's best-known acts would be: public names, not her export. They stay.
-- **`api/tests/Fixtures/spotify/*.json`**: made-up API responses ("Her", "A Friend", "Friday Flow 2026-12"); the
-  playlist id `3cEYpjA9oz9GiPac4AsH4n` is the example id of Spotify's own Web API docs. No id of her library.
+  removed the list (real names by accident don't matter). About 30 of them are also in the DJ's library, as any
+  list of the genre's best-known acts would be: public names, not their export. They stay.
+- **`api/tests/Fixtures/spotify/*.json`**: made-up API responses ("The DJ", "A Friend", "Friday Flow 2026-12"); the
+  playlist id `3cEYpjA9oz9GiPac4AsH4n` is the example id of Spotify's own Web API docs. No id of the DJ's library.
 - **The 5 PNGs** (`docs/plans/phase-2-spotify/slices/f8-demo-reset/`), checked by eye: the demo on the made-up
   library, signed in as Test DJ, and the login screen.
 - **Other paths that held CSVs or exports**: `fixtures/exportify-sample` (made up, its README), `tools/library-sample`
@@ -113,8 +113,8 @@ Commit messages need no scrubbing, so the script has no `--replace-message`.
 
 | Source | Before | After | Check |
 | --- | --- | --- | --- |
-| `/home/user/flowkey` (8 local branches) | 303 commits, 3.51 MiB | 303 commits, 2.48 MiB | no path left, none of her ids or names |
-| `https://github.com/chrisdejager/flowkey` (4 branches, `v0.1.0`) | 301 commits, 3.87 MiB | 301 commits, 2.84 MiB | no path left, none of her ids or names |
+| `/home/user/flowkey` (8 local branches) | 303 commits, 3.51 MiB | 303 commits, 2.48 MiB | no path left, none of the DJ's ids or names |
+| `https://github.com/chrisdejager/flowkey` (4 branches, `v0.1.0`) | 301 commits, 3.87 MiB | 301 commits, 2.84 MiB | no path left, none of the DJ's ids or names |
 
 No commit becomes empty (every commit that touched the path changed other files too), so the count stays. `main`'s
 tree after the rewrite is the same tree object as before (`c166ede`): only shas change, not a file. The refusals
@@ -125,9 +125,9 @@ Steps 1–4 took about 5 s (the venv's pip install most of it).
 
 ## Decisions
 
-- **Her data from the 4 real versions, not `20d3a7a^`.** F6 replaced her export with the made-up library under the
-  same path, so the last version before F7 is the made-up one; matching against it would have found the made-up
-  library everywhere and her data nowhere.
+- **The DJ's data from the 4 real versions, not `20d3a7a^`.** F6 replaced their export with the made-up library under
+  the same path, so the last version before F7 is the made-up one; matching against it would have found the made-up
+  library everywhere and their data nowhere.
 - **The script clones itself, from GitHub or a path.** the maintainer runs it with the GitHub URL, so every branch and tag on
   GitHub comes along (a local checkout lacks branches it never checked out). The safety is that it works only in a
   new directory outside any checkout and that filter-repo removes `origin`; the script checks that no remote is left.
@@ -138,9 +138,9 @@ Steps 1–4 took about 5 s (the venv's pip install most of it).
   pushes images and deploys `main`.
 - **git-filter-repo in a throwaway venv**, not in docker: a container would need the proxy's CA here, and filter-repo
   needs only git and python3, which a laptop has.
-- **The check matches whole words, case-insensitive**, her ids and her playlist names with a date or more than one
-  word, at least 8 characters, less the names the made-up library keeps and "Warming up (1)". Single words would match
-  plain English and code.
+- **The check matches whole words, case-insensitive**, the DJ's ids and their playlist names with a date or more than
+  one word, at least 8 characters, less the names the made-up library keeps and "Warming up (1)". Single words would
+  match plain English and code.
 
 ## Proof
 

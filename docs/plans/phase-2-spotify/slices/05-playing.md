@@ -1,4 +1,4 @@
-# Slice 5 — Playing in her Spotify app
+# Slice 5 — Playing in the DJ's Spotify app
 
 Log of the steps, decisions and proofs. The checklist lives in `../00-status.md`; plan in `../04-slices.md`, entry 5.
 Spec: US7 (control Spotify from the app) on Spotify, with the transitions of the playlist a track is played from
@@ -10,15 +10,15 @@ commands) are in the login's scopes since slice 2 (`SpotifyIdentityProvider::SCO
 
 - [x] 5a. Playing in a playlist. `POST /api/commands/play` takes an optional `playlistId` (`CommandBody::optionalUuid`:
   left out or `null` is none, anything else must be a UUID). `PlayController` looks the playlist up with the new
-  `PlaylistsQuery::reference(user, id)` (`DbalPlaylistsQuery`: her playlists only, else `UnknownPlaylist`, `404
+  `PlaylistsQuery::reference(user, id)` (`DbalPlaylistsQuery`: the DJ's playlists only, else `UnknownPlaylist`, `404
   unknown_playlist`) and hands its source and external id to `Play` (`contextSource`, `contextReference`).
   `PlayHandler` makes them a `PlaylistContext` (new in `Playback\Domain`: source and id, neither empty) and
   `Player::play(track, at, ?in)` gets it. `FakePlayer` logs it (`fake_player.play` with `playlist`) and keeps it for
   tests (`playedIn()`). The architecture test now lets Playback's UI layer read Library, as Gate 3's
   `PlayController` does; Playback's domain, application and infrastructure still know nothing of Library. Tests:
-  `PlayTest` (the context of a sample playlist, `404` for an id not in her index, `400` for a `playlistId` that is
+  `PlayTest` (the context of a sample playlist, `404` for an id not in the DJ's index, `400` for a `playlistId` that is
   no UUID, none without one), `UserSeparationTest` (the other user's playlist id: `404`), `DbalPlaylistsQueryTest`
-  (her playlist's reference; another user's is unknown), `FakePlayerTest`, `PositionMsTest` (the context's
+  (their playlist's reference; another user's is unknown), `FakePlayerTest`, `PositionMsTest` (the context's
   invariants), `DomainIsPlainPhpTest`, the Behat scenario "Play a track from the source playlist" (now also "it plays
   as part of the source playlist, so my transitions follow").
 - [x] 5b. `SpotifyPlayer`. `play` sends `PUT /me/player/play` with `{context_uri: "spotify:playlist:<id>", offset:
@@ -48,7 +48,7 @@ commands) are in the login's scopes since slice 2 (`SpotifyIdentityProvider::SCO
   (`fake_player.play` with its playlist, a player `404`, the three log lines of a woken app), `docs/deploy.md` (`main`
   plays now).
 - [x] 5e. Review fixes.
-  - A `403` on pause is done: Spotify is paused already (she paused it outside Flowkey while the bar played), and
+  - A `403` on pause is done: Spotify is paused already (the DJ paused it outside Flowkey while the bar played), and
     before, every pause click answered `500` with the bar stuck on "playing". It cannot be a missing Premium, since
     play would have been refused first. A `403` on play or seek stays a refusal. Test: `SpotifyPlayerTest`.
   - Spotify's reason is read: `SpotifyRefused::$reason` from the body's `error.reason` (`SpotifyJson::errorReason`,
@@ -89,9 +89,9 @@ commands) are in the login's scopes since slice 2 (`SpotifyIdentityProvider::SCO
   neither.
 
 - **The bar at the end of a track** (2026-12-16): after the end the app does not know what Spotify plays (a
-  track played in a playlist goes on with her next track, one on its own stops), so the bar is greyed with the track
-  still shown, never claims playing or stopped, and its play button plays the track again from the start, in the same
-  playlist. The same for every end of a track, playlist or suggestion. Focus back does not turn an ended bar into
+  track played in a playlist goes on with the DJ's next track, one on its own stops), so the bar is greyed with the
+  track still shown, never claims playing or stopped, and its play button plays the track again from the start, in the
+  same playlist. The same for every end of a track, playlist or suggestion. Focus back does not turn an ended bar into
   "Stopped": it would claim what the app does not know.
 
 ## Deviations from Gate 3
@@ -115,14 +115,14 @@ commands) are in the login's scopes since slice 2 (`SpotifyIdentityProvider::SCO
 
 ## Known gaps
 
-- **Device order.** Which device wakes is Spotify's order of her devices: with Spotify open but idle on her laptop and
-  her phone, the track can start on the phone. Decision 8 says the first device. The playback spike preferred an
-  active device, then a `Computer`; that would be a small later change if it matters to her.
+- **Device order.** Which device wakes is Spotify's order of the DJ's devices: with Spotify open but idle on their
+  laptop and their phone, the track can start on the phone. Decision 8 says the first device. The playback spike
+  preferred an active device, then a `Computer`; that would be a small later change if it matters to the DJ.
 - **Duplicate tracks (`offset.uri`).** A track played from a playlist that holds it twice starts at its first copy,
   so the transitions after the first copy play. A later option: send `offset.position` for a playlist without other
   entries (there the index's positions are Spotify's; with other entries they differ, slice 4), keeping `offset.uri`
   for the rest.
-- **A track no longer in the Spotify playlist** (she removed it there, the index has not seen it yet): Spotify's
+- **A track no longer in the Spotify playlist** (the DJ removed it there, the index has not seen it yet): Spotify's
   answer to an `offset.uri` outside the context is not known from the spikes; unless its reason is
   `NO_ACTIVE_DEVICE`, it is a `500` with the reason in the log. Refresh on return makes this rare.
 - **A `403` on play** (no Premium, `PREMIUM_REQUIRED`) or on seek is `SpotifyRefused`: `500`, the player bar's

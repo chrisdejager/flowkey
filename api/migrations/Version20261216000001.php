@@ -9,8 +9,8 @@ use Doctrine\Migrations\AbstractMigration;
 
 /**
  * A library read keeps its progress, which the reading screen and "Refresh" show: playlists read of all (the total is
- * known once the first step listed them), whether her Liked songs are read, and when the read last moved, so a read
- * whose worker died is taken over by the next request (LibraryRead::hasStalled). A read made before this migration
+ * known once the first step listed them), whether the DJ's Liked songs are read, and when the read last moved, so a
+ * read whose worker died is taken over by the next request (LibraryRead::hasStalled). A read made before this migration
  * counts as moved when it last changed state.
  */
 final class Version20261216000001 extends AbstractMigration

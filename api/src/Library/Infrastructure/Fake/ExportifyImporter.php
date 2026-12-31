@@ -9,7 +9,7 @@ use App\Library\Domain\ReleaseDate;
 /**
  * Reads an Exportify "Export all" (one CSV per playlist, rows in playlist order) plus our playlists.csv manifest
  * (File, Name, Editable: Exportify's file names lose the real name and the export has no editable flag) into the
- * fake source's state. liked_songs.csv is her Liked songs, not a playlist. Every value is parsed here, once.
+ * fake source's state. liked_songs.csv is the DJ's Liked songs, not a playlist. Every value is parsed here, once.
  *
  * The export has no playlist id or snapshot id, so the file name (without .csv) is the playlist's id in the fake
  * source, and the snapshot is a hash of its track ids: the same export always gives the same state. A track's details

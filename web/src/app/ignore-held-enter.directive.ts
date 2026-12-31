@@ -1,7 +1,7 @@
 import { Directive } from '@angular/core';
 
 /**
- * On a button that brings the focus to another button, or that turns something on and off: a browser clicks again and again while she holds
+ * On a button that brings the focus to another button, or that turns something on and off: a browser clicks again and again while the DJ holds
  * Enter, which would undo what the first click did.
  */
 @Directive({

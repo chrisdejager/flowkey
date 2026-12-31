@@ -10,7 +10,7 @@ import { Move, moved, positionAfter, positionBefore, withMove } from './moving';
 import { RowKey, rowKeys, trackOf } from './playlist-rows';
 import { BpmFactor, Candidate, PlaylistDetail, PlaylistItem, PlaylistOfTrack, SuggestionSort, Suggestions } from '../api/types';
 
-/** A failed load, with the request id she can pass on (docs/debugging.md). */
+/** A failed load, with the request id the DJ can pass on (docs/debugging.md). */
 export interface Failure {
   readonly requestId: string | null;
 }
@@ -25,7 +25,7 @@ export interface ChangeFailure extends SourceFailure {
   readonly code: string | null;
 }
 
-/** Which results are loaded or shown, by the track's place before a move she is making. */
+/** Which results are loaded or shown, by the track's place before a move the DJ is making. */
 interface Load {
   readonly playlistId: string;
   readonly position: number;
@@ -45,11 +45,11 @@ export type Mode = 'suggestions' | 'playlists' | 'search';
 /**
  * The state of the set page (program design, least confident decision 8): the source playlist, the selected
  * position, the candidate and the active mode's results: the suggestions, or the playlists of the track with the one
- * she opened. What mode Search finds is LibrarySearchStore's. It keeps the source playlist as Spotify has it: on the way back to the app, on the list's refresh button and
+ * the DJ opened. What mode Search finds is LibrarySearchStore's. It keeps the source playlist as Spotify has it: on the way back to the app, on the list's refresh button and
  * after the sidebar's index refresh (US9).
  *
- * A track she moves shows at its new place before Spotify has it. So there are two lists: the one Spotify has
- * (`playlistState`), which every position in here is about, and the one she sees (`playlist`, `selected`), with the move
+ * A track the DJ moves shows at its new place before Spotify has it. So there are two lists: the one Spotify has
+ * (`playlistState`), which every position in here is about, and the one the DJ sees (`playlist`, `selected`), with the move
  * applied; a position that comes from the screen is of the second one.
  */
 @Injectable()
@@ -65,7 +65,7 @@ export class SetStore {
   private readonly keysState = signal<readonly RowKey[]>([]);
   private readonly versionState = signal(0);
   private readonly selectedState = signal<number | null>(null);
-  /** The move she previews, or the one on its way to Spotify (then `changingState` too). */
+  /** The move the DJ previews, or the one on its way to Spotify (then `changingState` too). */
   private readonly moveState = signal<Move | null>(null);
   private readonly suggestionsState = signal<Suggestions | null>(null);
   private readonly playlistFailure = signal<Failure | null>(null);
@@ -90,7 +90,7 @@ export class SetStore {
   private target: Load | null = null;
   /** The same for the playlists of the selected track. */
   private playlistsTarget: Load | null = null;
-  /** She is dragging a track. */
+  /** The DJ is dragging a track. */
   private dragging = false;
   /** The list on screen when a read found another one that could not take its place yet: no change is sent on it (`tried`). */
   private outdated: PlaylistDetail | null = null;
@@ -101,7 +101,7 @@ export class SetStore {
   /** The selected track in the playlist it was selected in; null before a selection and after the last track is removed. */
   private current: { readonly playlistId: string; readonly position: number } | null = null;
 
-  /** As she sees it: with the move she is making. Null while loading. */
+  /** As the DJ sees it: with the move the DJ is making. Null while loading. */
   readonly playlist = computed(() => {
     const playlist = this.playlistState();
     const move = this.moveState();
@@ -114,19 +114,19 @@ export class SetStore {
   });
   /** Another number each time the source playlist was read as another version; a move is none, as it holds the same tracks. */
   readonly version = this.versionState.asReadonly();
-  /** The position of the selected track in `playlist`; null before she selects one. */
+  /** The position of the selected track in `playlist`; null before the DJ selects one. */
   readonly selected = computed(() => {
     const position = this.selectedState();
     const move = this.moveState();
     return move && position !== null ? positionAfter(position, move) : position;
   });
-  /** The move she is making, in positions of before it; null when there is none. */
+  /** The move the DJ is making, in positions of before it; null when there is none. */
   readonly moving = this.moveState.asReadonly();
   /** For the selected track; null while loading. */
   readonly suggestions = this.suggestionsState.asReadonly();
   readonly failure = this.playlistFailure.asReadonly();
   readonly suggestionsError = this.suggestionsFailure.asReadonly();
-  /** The track she would insert: at most one, made by a click in the list of the active mode; the insert slots show only with one. */
+  /** The track the DJ would insert: at most one, made by a click in the list of the active mode; the insert slots show only with one. */
   readonly candidate = this.candidateState.asReadonly();
   /** True while an insert, a removal or a move is on its way: the slots, handles and remove buttons wait, so a second click changes nothing. */
   readonly changing = this.changingState.asReadonly();
@@ -147,11 +147,11 @@ export class SetStore {
    */
   readonly correctionWaits = computed(() => this.correctingState() || this.refreshingState() || this.changingState());
   readonly correctionError = this.correctionFailure.asReadonly();
-  /** The ids of the labels she filters on, in the order she picked them; none: no filter. Stays when she selects another track. */
+  /** The ids of the labels the DJ filters on, in the order the DJ picked them; none: no filter. Stays when the DJ selects another track. */
   readonly labelFilter = this.labelFilterState.asReadonly();
   readonly sort = this.sortState.asReadonly();
   private readonly sourceTracks = computed(() => new Set(this.playlistState()?.items.map(trackOf)));
-  /** She picked a candidate (in mode Search) and could insert it, but the insert slots only show at a selected track. */
+  /** The DJ picked a candidate (in mode Search) and could insert it, but the insert slots only show at a selected track. */
   readonly needsPlace = computed(() => this.candidateState() !== null && this.selectedState() === null && this.playlistState()?.editable === true);
   readonly mode = this.modeState.asReadonly();
   /** How many matches the active mode has for the selected track; null while loading, before a selection and in mode Search, which has none. */
@@ -168,7 +168,7 @@ export class SetStore {
   /** The other playlists that hold the selected track, alphabetically; null while loading or before a selection. */
   readonly playlistsOfTrack = this.playlistsState.asReadonly();
   readonly playlistsError = this.playlistsFailure.asReadonly();
-  /** The playlist she opened in mode Playlists, at most one; it shows from the moment she clicks, its items when they are there. */
+  /** The playlist the DJ opened in mode Playlists, at most one; it shows from the moment the DJ clicks, its items when they are there. */
   readonly openedId = this.openedIdState.asReadonly();
   /** The opened playlist with every item; null while loading. */
   readonly opened = this.openedState.asReadonly();
@@ -288,7 +288,7 @@ export class SetStore {
           reference: candidate.reference,
         }),
       () => {
-        // One she picked meanwhile is for the next insert.
+        // One the DJ picked meanwhile is for the next insert.
         if (this.candidateState() === candidate) {
           this.candidateState.set(null);
         }
@@ -347,7 +347,7 @@ export class SetStore {
     );
   }
 
-  /** She drags a track: the list stays as it is until `move` or `cancelMove`. */
+  /** The DJ drags a track: the list stays as it is until `move` or `cancelMove`. */
   startDrag(): void {
     this.dragging = true;
   }
@@ -409,7 +409,7 @@ export class SetStore {
     this.playlistsTarget &&= { ...this.playlistsTarget, position, answered: answered ?? this.playlistsTarget.answered };
   }
 
-  /** Where Spotify has the track she sees at a position. */
+  /** Where Spotify has the track the DJ sees at a position. */
   private placeOf(shownAt: number): number {
     const move = this.moveState();
     return move === null ? shownAt : positionBefore(shownAt, move);
@@ -421,11 +421,12 @@ export class SetStore {
   }
 
   /**
-   * Her BPM correction of a recording: ×2, ½, or 1 for the provider's BPM again. The corrected BPM shows everywhere and
-   * changes the matches, so the source playlist, the suggestions (or, in mode Playlists, the opened playlist) are read
-   * again, and the bar shows it at once. The selection, the candidate and an opened playlist stay. Nothing is sent
-   * while a correction, a refresh or a change is on its way (`correctionWaits`); a refresh asked for meanwhile runs after.
-   * A refused correction shows its request id; a list that cannot be read again says so as its refresh or load would.
+   * The DJ's BPM correction of a recording: ×2, ½, or 1 for the provider's BPM again. The corrected BPM shows
+   * everywhere and changes the matches, so the source playlist, the suggestions (or, in mode Playlists, the opened
+   * playlist) are read again, and the bar shows it at once. The selection, the candidate and an opened playlist stay.
+   * Nothing is sent while a correction, a refresh or a change is on its way (`correctionWaits`); a refresh asked for
+   * meanwhile runs after. A refused correction shows its request id; a list that cannot be read again says so as its
+   * refresh or load would.
    */
   async correctBpm(recordingId: string, factor: BpmFactor): Promise<void> {
     if (this.correctionWaits()) {
@@ -455,7 +456,7 @@ export class SetStore {
     const shown = this.playlistState();
     const openedId = this.openedIdState();
     if (this.modeState() !== 'suggestions') {
-      // Hidden now: mode Suggestions loads them fresh when she goes back.
+      // Hidden now: mode Suggestions loads them fresh when the DJ goes back.
       this.target = null;
       this.suggestionsState.set(null);
     }
@@ -578,7 +579,7 @@ export class SetStore {
         return;
       }
       if (this.modeState() !== 'search') {
-        this.candidateState.set(null); // it matched in the list she had
+        this.candidateState.set(null); // it matched in the list the DJ had
       }
     }
     await this.reselect(before, fresh);
@@ -675,7 +676,7 @@ export class SetStore {
     await this.loadUnanswered();
   }
 
-  /** Loads what has no answer for the place the selected track has now. In a mode she does not see, it loads when she goes there. */
+  /** Loads what has no answer for the place the selected track has now. In a mode the DJ does not see, it loads when the DJ goes there. */
   private async loadUnanswered(): Promise<void> {
     const load = { suggestions: this.target, playlists: this.playlistsTarget, search: null }[this.modeState()];
     this.target = this.target?.answered === true ? this.target : null;
@@ -721,7 +722,7 @@ export class SetStore {
     }
   }
 
-  /** For "Recent" in the sidebar. An answer that comes after she went on to another playlist does not put this one first again. */
+  /** For "Recent" in the sidebar. An answer that comes after the DJ went on to another playlist does not put this one first again. */
   private remember(playlistId: string): void {
     if (this.destroyRef.destroyed) {
       void this.recent.load();
@@ -742,7 +743,7 @@ export class SetStore {
     }
   }
 
-  /** Selects the track she sees at a position (`selectAt`). A preview of a move ends; a move on its way goes on. */
+  /** Selects the track the DJ sees at a position (`selectAt`). A preview of a move ends; a move on its way goes on. */
   async select(shownAt: number): Promise<void> {
     const position = this.placeOf(shownAt);
     this.cancelMove();
@@ -752,7 +753,7 @@ export class SetStore {
   /**
    * Selects the track at a position and loads the active mode's results; an answer for an earlier load is dropped. The
    * candidate came from the results for the earlier track, so it goes; not in mode Search, whose results do not depend on
-   * the selected track: there she can find a track first and then select the one it goes next to. An
+   * the selected track: there the DJ can find a track first and then select the one it goes next to. An
    * opened playlist closes, unless `keepOpened` (after an insert) and it holds the track too.
    */
   private async selectAt(position: number, keepOpened = false): Promise<void> {
@@ -775,7 +776,7 @@ export class SetStore {
     await this.loadMode(playlist.id, position);
   }
 
-  /** The active mode's results for the track at a position. Mode Search has none: it is about her whole library. */
+  /** The active mode's results for the track at a position. Mode Search has none: it is about the DJ's whole library. */
   private async loadMode(playlistId: string, position: number): Promise<void> {
     const mode = this.modeState();
     if (mode === 'suggestions') {
@@ -862,7 +863,7 @@ export class SetStore {
     return this.sourceTracks().has(trackOf(track));
   }
 
-  /** The selected item as she sees it, or null. */
+  /** The selected item as the DJ sees it, or null. */
   selectedItem(): PlaylistItem | null {
     const position = this.selected();
     return this.playlist()?.items.find((item) => item.position === position) ?? null;
@@ -870,14 +871,14 @@ export class SetStore {
 }
 
 /**
- * The same version of a playlist as far as a refresh goes: its snapshot id, its tracks in order and whether she may change it. The snapshot id
+ * The same version of a playlist as far as a refresh goes: its snapshot id, its tracks in order and whether the DJ may change it. The snapshot id
  * alone does not tell: Spotify hands out a cached one for up to a minute after a change.
  */
 function sameVersion(a: PlaylistDetail, b: PlaylistDetail): boolean {
   return a.snapshotId === b.snapshotId && sameList(a, b);
 }
 
-/** The same rows, which she may change or not as before. */
+/** The same rows, which the DJ may change or not as before. */
 function sameList(a: PlaylistDetail, b: PlaylistDetail): boolean {
   return (
     a.editable === b.editable &&

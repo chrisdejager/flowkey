@@ -26,7 +26,7 @@ final class PlaylistNameTest extends TestCase
 
     #[Test]
     #[DataProvider('names')]
-    public function is_what_she_typed_trimmed(string $typed, string $name): void
+    public function is_what_the_dj_typed_trimmed(string $typed, string $name): void
     {
         self::assertSame($name, new PlaylistName($typed)->value);
     }

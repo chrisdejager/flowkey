@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Account\Infrastructure;
 
 /**
- * Seals her tokens before they reach the database (2026-12-10): libsodium XChaCha20-Poly1305, a random nonce
+ * Seals the DJ's tokens before they reach the database (2026-12-10): libsodium XChaCha20-Poly1305, a random nonce
  * per value, and the id of the key in front, so a key can be rotated (one-way door 2): a new current key seals from
  * then on, the older keys still open what they sealed. The key id is authenticated with the ciphertext.
  *

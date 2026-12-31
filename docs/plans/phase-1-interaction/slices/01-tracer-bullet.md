@@ -62,7 +62,7 @@ Decisions for slice 1:
 7. **The fake source's ids**: a playlist's id is its CSV file name without `.csv`; a track's id is its Spotify URI
    without `spotify:track:`; the snapshot is the first 16 hex characters of a SHA-256 over the track ids, so the
    same export always gives the same state and a changed playlist gets a new snapshot.
-8. **The picker lists all her playlists**, the read-only ones marked, because the API carries `editable`; slice 2
+8. **The picker lists all the DJ's playlists**, the read-only ones marked, because the API carries `editable`; slice 2
    decides whether a read-only playlist can be opened as source playlist. Sorted by name, case-insensitive.
 9. **Dev logs at info without the `event`, `doctrine`, `messenger` and `deprecation` channels** (`docs/debugging.md`
    says how to get the SQL back). The vendor deprecation that would show (`Type::hasType`, from doctrine-bundle 3.3.2

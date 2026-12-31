@@ -75,7 +75,7 @@ final class FakeMusicSourceTest extends TestCase
     }
 
     #[Test]
-    public function paces_the_calls_of_a_read_when_given_a_pacer_but_not_her_changes(): void
+    public function paces_the_calls_of_a_read_when_given_a_pacer_but_not_the_djs_changes(): void
     {
         $clock = new SleepingClock('2026-12-19T12:00:00+00:00');
         $source = new FakeMusicSource($this->store, new Logger('test', [$this->log]), $clock, pacer: new CallPacer($clock, 1500));
@@ -101,7 +101,7 @@ final class FakeMusicSourceTest extends TestCase
 
         $call($source);
 
-        self::assertEquals([new \DateTimeImmutable('2026-12-19T09:00:00+00:00'), $this->clock->now()], $calls->calls, 'her own call goes above the ceiling');
+        self::assertEquals([new \DateTimeImmutable('2026-12-19T09:00:00+00:00'), $this->clock->now()], $calls->calls, 'their own call goes above the ceiling');
     }
 
     /** @return iterable<array{string, \Closure(FakeMusicSource): mixed}> the call as the log names it */
@@ -150,7 +150,7 @@ final class FakeMusicSourceTest extends TestCase
         $this->assertLogged('fake_source.playlists', ['offset' => 2, 'count' => 2, 'total' => 5]);
 
         $this->store->save(new FakeSourceState(\array_slice($playlists, 0, 4), [], []));
-        self::assertNull($source->playlistPage(2)->nextOffset, 'a full page that ends with her last playlist is the last');
+        self::assertNull($source->playlistPage(2)->nextOffset, 'a full page that ends with their last playlist is the last');
     }
 
     #[Test]
@@ -246,7 +246,7 @@ final class FakeMusicSourceTest extends TestCase
     }
 
     #[Test]
-    public function create_makes_an_empty_playlist_on_top_that_she_may_change(): void
+    public function create_makes_an_empty_playlist_on_top_that_the_dj_may_change(): void
     {
         $this->store->change(static fn (FakeSourceState $state): FakeSourceState => $state->withBusyUntil(new \DateTimeImmutable('2026-12-19T11:00:00+00:00')));
         $before = $this->store->load();
@@ -346,7 +346,7 @@ final class FakeMusicSourceTest extends TestCase
     /** @return iterable<string, array{string, int, string, string}> */
     public static function changesSpotifyRefuses(): iterable
     {
-        yield 'a playlist she cannot edit' => ['afterglow', 0, 't1', 'Playlist afterglow is not hers to change.'];
+        yield 'a playlist the DJ cannot edit' => ['afterglow', 0, 't1', 'Playlist afterglow is not theirs to change.'];
         yield 'a position past the end' => ['flowing_2025', 4, 't1', 'Playlist flowing_2025 has 3 items, no position 4.'];
         yield 'a track it does not know' => ['flowing_2025', 0, 't7', 'The fake source has no track "t7".'];
     }
@@ -393,7 +393,7 @@ final class FakeMusicSourceTest extends TestCase
     /** @return iterable<string, array{string, int, string, string, string}> */
     public static function removalsSpotifyRefuses(): iterable
     {
-        yield 'a playlist she cannot edit' => ['afterglow', 0, 't1', 's2', 'Playlist afterglow is not hers to change.'];
+        yield 'a playlist the DJ cannot edit' => ['afterglow', 0, 't1', 's2', 'Playlist afterglow is not theirs to change.'];
         yield 'a position past the end' => ['flowing_2025', 3, 't1', 's1', 'Playlist flowing_2025 has 3 items, no item at position 3.'];
         yield 'another track at that position' => ['flowing_2025', 1, 't1', 's1', 'Playlist flowing_2025 holds t2 at position 1, not t1.'];
         yield 'another snapshot' => ['flowing_2025', 0, 't1', 's0', 'Playlist flowing_2025 is at snapshot s1, not s0.'];
@@ -471,7 +471,7 @@ final class FakeMusicSourceTest extends TestCase
     /** @return iterable<string, array{string, int, int, string}> */
     public static function movesSpotifyRefuses(): iterable
     {
-        yield 'a playlist she cannot edit' => ['afterglow', 0, 0, 'Playlist afterglow is not hers to change.'];
+        yield 'a playlist the DJ cannot edit' => ['afterglow', 0, 0, 'Playlist afterglow is not theirs to change.'];
         yield 'from past the end' => ['flowing_2025', 3, 0, 'Playlist flowing_2025 has 3 items, no move from 3 to 0.'];
         yield 'to past the end' => ['flowing_2025', 0, 3, 'Playlist flowing_2025 has 3 items, no move from 0 to 3.'];
     }
@@ -583,16 +583,16 @@ final class FakeMusicSourceTest extends TestCase
     /** @param \Closure(FakeMusicSource): mixed $call */
     #[Test]
     #[\PHPUnit\Framework\Attributes\DataProvider('calls')]
-    public function refuses_her_login_for_one_call_when_asked(\Closure $call): void
+    public function refuses_the_djs_login_for_one_call_when_asked(\Closure $call): void
     {
         $state = $this->store->load();
         $this->source->refuseLoginNext();
 
         try {
             $call($this->source);
-            self::fail('The call should refuse her login.');
+            self::fail('The call should refuse their login.');
         } catch (LoginNoLongerAccepted $refused) {
-            self::assertSame('The fake source no longer accepts her login, as asked (refuseLoginNext).', $refused->getMessage());
+            self::assertSame('The fake source no longer accepts their login, as asked (refuseLoginNext).', $refused->getMessage());
         }
         self::assertSame($state, $this->store->load());
         $this->assertLogged('fake_source.login_refused', []);

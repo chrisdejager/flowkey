@@ -40,8 +40,8 @@ services:
     App\Account\Application\Port\IdentityProvider:
         factory: ['@App\Shared\Infrastructure\SourceAdapters', 'identityProvider']
 
-    # Her tokens are sealed with these keys (TokenCipher): key id → 32 bytes in base64, as JSON, and the id that seals.
-    # api/.env holds a fixed key for the fake source; main has its own in its settings file (docs/deploy.md).
+    # The DJ's tokens are sealed with these keys (TokenCipher): key id → 32 bytes in base64, as JSON, and the id that
+    # seals. api/.env holds a fixed key for the fake source; main has its own in its settings file (docs/deploy.md).
     App\Account\Infrastructure\TokenCipher:
         arguments:
             $keys: '%env(json:TOKEN_ENCRYPTION_KEYS)%'
@@ -54,16 +54,16 @@ services:
             $redirectUri: '%env(SPOTIFY_REDIRECT_URI)%'
 
     # The least time between two calls to Spotify from one process: 1000 ms on the worker (compose.yaml,
-    # compose.deploy.yml), so a library read never sends its calls back to back; 0 elsewhere (api/.env), so her actions
-    # stay quick.
+    # compose.deploy.yml), so a library read never sends its calls back to back; 0 elsewhere (api/.env), so the DJ's
+    # actions stay quick.
     App\Shared\Infrastructure\CallPacer:
         arguments:
             $intervalMs: '%env(int:SPOTIFY_CALL_INTERVAL_MS)%'
 
     # Every call to the music source counts for 24 hours (table source_call, shared by php and the worker); a library
     # read's call waits while the window holds SPOTIFY_READ_CEILING calls (600, api/.env; compose.deploy.yml takes it
-    # from the server's .env), so the rest of the daily quota stays free for her own actions, and goes on once there is
-    # room for SPOTIFY_READ_RESUME_MARGIN calls (50) again. The fake music source counts the same way.
+    # from the server's .env), so the rest of the daily quota stays free for the DJ's own actions, and goes on once
+    # there is room for SPOTIFY_READ_RESUME_MARGIN calls (50) again. The fake music source counts the same way.
     App\Shared\Infrastructure\SourceCalls: '@App\Shared\Infrastructure\DbalSourceCalls'
     App\Shared\Infrastructure\CallBudget:
         arguments:

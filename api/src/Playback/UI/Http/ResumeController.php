@@ -9,7 +9,7 @@ use App\Shared\Application\CommandBus;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
-/** Go on where her player paused: 204, or 409 no_active_device. The body is empty (`{}`) and not read. */
+/** Go on where the DJ's player paused: 204, or 409 no_active_device. The body is empty (`{}`) and not read. */
 #[Route('/api/commands/resume', name: 'resume', methods: ['POST'])]
 final readonly class ResumeController
 {

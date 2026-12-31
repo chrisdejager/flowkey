@@ -6,7 +6,7 @@ namespace App\Shared\Application;
 
 /**
  * Nobody is logged in for this request or worker run: the API answers 401 not_logged_in (SharedErrorCodes). Its
- * subclass LoginNoLongerAccepted is the case where the music source refused her login.
+ * subclass LoginNoLongerAccepted is the case where the music source refused the DJ's login.
  */
 class NotLoggedIn extends \RuntimeException
 {

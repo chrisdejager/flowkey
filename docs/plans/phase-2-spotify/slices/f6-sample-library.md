@@ -2,7 +2,7 @@
 
 Log of slice F6, the plan [07-followup-sample-library.md](../07-followup-sample-library.md) (approved by the maintainer on
 2026-12-20, built in autopilot). Why: `fixtures/library-sample` was a subset of the DJ's real Exportify export (real
-titles, artists, albums, album art, her playlist names); the demo and the open-source release need a library that is
+titles, artists, albums, album art, their playlist names); the demo and the open-source release need a library that is
 nobody's. Built in the git worktree `../flowkey-slice` on `slice/f6-sample-library`, from `6432ac6`.
 
 ## What changed
@@ -26,7 +26,7 @@ nobody's. Built in the git worktree `../flowkey-slice` on `slice/f6-sample-libra
     then the seven sets: each a wave of Flowing 22%, Staccato 20%, Chaos 20%, Lyrical 18%, Stillness 20%, three
     quarters of each segment from that rhythm's playlists (favourites five times as likely), energy rising to the
     peak and sinking after it. Then the followed playlists, the 138 others (10 read-only, rows by `curator4`…`9`) and
-    the Liked songs (evenly over 2014–2026, 40% tracks she already has, if released by then).
+    the Liked songs (evenly over 2014–2026, 40% tracks the DJ already has, if released by then).
   - `files.mjs`: the CSVs in Exportify's exact header and quoting, `playlists.csv`, `extra-playlists.json` (the
     greyed-rows set, its texts as before) and `README.md`, whose counts and case names come from the model.
   - `disk.mjs` (`writeFiles` removes files it no longer writes; `differences` names changed, missing and not
@@ -65,7 +65,7 @@ their own RFC 4180 reader (`parse-csv.mjs`), not the writer:
 - every CSV has Exportify's header and 31 columns per row; every value parses as `ExportifyImporter` reads it
   (URIs, duration, release date, Added At, ISRC, key, mode, tempo 88–130, artist names line up with their URIs);
   album image and preview URL empty; a track has the same details in every row;
-- her playlists hold rows she added, the read-only ones only rows of `curatorN`;
+- the DJ's playlists hold rows the DJ added, the read-only ones only rows of `curatorN`;
 - the cases above; recurrence (30+ tracks in more than one set, over half the set rows from rhythm playlists, the top
   8 artists over four times the average); the arc (the middle fifth of each set has more energy than the first, the
   last fifth less than the first);
@@ -99,8 +99,8 @@ plan allows.
 
 ## Decisions
 
-- **The plan's ranges, not the old sizes.** The old sets had 1–90 tracks and the rhythm playlists 2–167 (cut from her
-  real ones); the plan says 30–75 and 40–170, and the generator keeps to it (sets 32–72 before the rounding of the
+- **The plan's ranges, not the old sizes.** The old sets had 1–90 tracks and the rhythm playlists 2–167 (cut from the
+  DJ's real ones); the plan says 30–75 and 40–170, and the generator keeps to it (sets 32–72 before the rounding of the
   segments and the duplicate; this seed: 50–70 and 60–156).
 - **`check.mjs` compares in memory** with what the generator would write, rather than writing a temporary directory
   and diffing it: the same check, no temp files to clean up, and it names each file that differs.
@@ -138,7 +138,7 @@ The independent review approved F6 with three findings:
 
 ## Known gaps
 
-- **The git history** still holds her real export (plan, *Not in this slice*).
+- **The git history** still holds the DJ's real export (plan, *Not in this slice*).
 - **A dev index that read an earlier generation** keeps that generation's details for track ids that come back with
   other details (the seed's first ids stay the same when the generator changes later on): on this slice's stack the
   index kept an earlier generation's BPM and artists for such an id after `make fixtures` and a read. After changing the generator, reset the dev database

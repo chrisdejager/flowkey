@@ -17,8 +17,8 @@ use Symfony\Component\HttpFoundation\Session\SessionFactoryInterface;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 
 /**
- * The API as the logged-in test user's browser reaches it: every request carries her session cookie, as
- * KernelBrowser::loginUser() makes it for the PHPUnit API tests. And her library read in the foreground, as the
+ * The API as the logged-in test user's browser reaches it: every request carries the DJ's session cookie, as
+ * KernelBrowser::loginUser() makes it for the PHPUnit API tests. And the DJ's library read in the foreground, as the
  * worker would read it after a "Refresh".
  */
 final class TestApi
@@ -43,7 +43,7 @@ final class TestApi
         return $this->kernel->handle($request);
     }
 
-    /** Reads the fake source into her index, as a library read does, and looks up key and BPM after it. */
+    /** Reads the fake source into the DJ's index, as a library read does, and looks up key and BPM after it. */
     public function readLibrary(): void
     {
         $this->sync->syncAll(TestUser::id());

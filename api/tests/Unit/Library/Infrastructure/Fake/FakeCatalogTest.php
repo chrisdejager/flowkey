@@ -11,7 +11,7 @@ use App\Library\Infrastructure\Fake\InMemoryFakeSourceStore;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-/** What the fake source says about one of its tracks, in her library or not: what the fake player names it. */
+/** What the fake source says about one of its tracks, in the DJ's library or not: what the fake player names it. */
 final class FakeCatalogTest extends TestCase
 {
     #[Test]

@@ -5,12 +5,12 @@ import { PlayerStore } from './player.store';
 
 /**
  * The device button on the right of the player bar (design option B): the kind of device it plays on, labelled and
- * titled "Play on: <name>". It opens a menu above it that asks Spotify once for her devices ("Play on", kind and name
- * per device, the one it plays on checked, a device that takes no commands greyed "takes no commands" (aria-disabled,
- * still reachable by the arrows); while there is no list, a status instead: asking, failed, or no device: "No Spotify
- * app is open. …"). Choosing another one moves what plays there; with nothing playing, the next play goes
- * there. Disabled, and closed, with the rest of the bar while it is frozen. Escape, a click outside, Tab or a choice
- * closes it; Escape and a choice give the focus back to the button.
+ * titled "Play on: <name>". It opens a menu above it that asks Spotify once for the DJ's devices ("Play on", kind and
+ * name per device, the one it plays on checked, a device that takes no commands greyed "takes no commands"
+ * (aria-disabled, still reachable by the arrows); while there is no list, a status instead: asking, failed, or no
+ * device: "No Spotify app is open. …"). Choosing another one moves what plays there; with nothing playing, the next
+ * play goes there. Disabled, and closed, with the rest of the bar while it is frozen. Escape, a click outside, Tab or a
+ * choice closes it; Escape and a choice give the focus back to the button.
  */
 @Component({
   selector: 'app-device-menu',
@@ -102,7 +102,7 @@ export class DeviceMenuComponent {
     this.toggle().nativeElement.focus();
   }
 
-  /** Opening asks Spotify for her devices, once per opening; the focus goes into the menu. */
+  /** Opening asks Spotify for the DJ's devices, once per opening; the focus goes into the menu. */
   protected toggleMenu(): void {
     if (this.open()) {
       this.close(true);

@@ -52,7 +52,7 @@ Spec: US1 (first login). Everything runs on fakes: no tokens, nothing of Spotify
   `/login`), `LoginPageComponent` (`/login`, the closed-test text naming the maintainer), `ReadingPageComponent` (`/reading`,
   a spinner, asks `GET /api/sync` every 2 s, then loads the session and opens the picker; a failure shows "Try
   again"). `App`: login and reading are bare screens (route data `bare`); the banner only with `testData`; "Signed
-  in as <name>" and "Log out"; the index status loads once she is known with a ready library. `IndexStore.refresh`
+  in as <name>" and "Log out"; the index status loads once the DJ is known with a ready library. `IndexStore.refresh`
   queues, follows `/api/sync` until done, then reads the status. e2e: `web/e2e/login.ts`, used by both flows.
   Tests: `session.store.spec.ts`, `session.guard.spec.ts`, `not-logged-in.interceptor.spec.ts`,
   `login-page.component.spec.ts`, `reading-page.component.spec.ts`, `app.spec.ts`, `index.store.spec.ts`,
@@ -113,7 +113,7 @@ With the Doctrine transport:
   `415 unsupported_media_type` (`SharedErrorCodes`). Before, `CommandBody::of` decoded any body, and refresh-index and
   logout read none. The web sends `application/json` on every POST (`HttpClient` with an object body); two tests
   that posted without a Content-Type now send it (`PlayTest`, Behat `PlayerContext`). Tests: `JsonOnlyTest` (text,
-  form, multipart and no type → 415 and no label made; JSON with a charset → 204; a form logout → 415 and she stays
+  form, multipart and no type → 415 and no label made; JSON with a charset → 204; a form logout → 415 and the DJ stays
   logged in; a GET needs no JSON), `JsonOnlySubscriberTest`, `SharedErrorCodesTest`. The comment in `security.yaml`
   names the subscriber; `docs/architecture.md` (endpoints, decision 7) has the rule.
 - `README.md`: `make fixtures` only seeds the fake source; the first login (or Refresh) reads it.
@@ -137,10 +137,11 @@ Second round (the maintainer's decisions of 2026-12-15, `../00-status.md`):
 - Logout ends remember-me: migration `Version20261215000003` adds `app_user.logged_out_at`; `LogoutSubscriber`
   records it (`UserSessions` port, `DbalUserSessions`); `UserQuery::user()` returns a `UserView` (name and last
   logout) instead of `displayName()`; `SecurityUser::getLoggedOutAt()` is in `signature_properties`. Also
-  `SecurityUser` is an `EquatableInterface` on id and last logout, so a session of hers on another device ends at
+  `SecurityUser` is an `EquatableInterface` on id and last logout, so a session of the DJ's on another device ends at
   the logout too (one line; without it only the cookies would). Tests in `LoginTest`: a remember-me cookie copied
   before the logout gets 401 after it (red with the old signature), a session on another device ends, another user
-  stays logged in; `DbalSourceAccountRepositoryTest` (the logout is recorded for her only), `AccountUserProviderTest`.
+  stays logged in; `DbalSourceAccountRepositoryTest` (the logout is recorded for the DJ only),
+  `AccountUserProviderTest`.
 - Known gap: a read stuck in `running` (the worker died, or marking it failed failed) blocks the next one, as
   `sync_run_active` allows one queued or running read per user. Slice 3 adds `updated_at` with the progress and lets a
   new request take over a stale run; until then it needs `UPDATE sync_run SET state = 'failed', ...` by hand.

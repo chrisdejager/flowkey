@@ -6,7 +6,7 @@ namespace App\Library\Domain\Playlist;
 
 use App\Library\Domain\PlaylistId;
 
-/** No playlist with this id in her index (404 unknown_playlist). */
+/** No playlist with this id in the DJ's index (404 unknown_playlist). */
 final class UnknownPlaylist extends \DomainException
 {
     public function __construct(PlaylistId $id)

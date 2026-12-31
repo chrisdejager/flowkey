@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace App\Library\Infrastructure\Fake\Sample;
 
 /**
- * Names of her small playlists, as messy as a real DJ's: dates in every format, "(1)" copies, warm-ups, backup lists,
- * Finnish and English words, Camelot notes. A playlist's id in the fake source is its name as Exportify names the file
- * (spaces and dots become underscores), and its name is read back from that id, as ExportifyImporter's manifest had it.
+ * Names of the DJ's small playlists, as messy as a real DJ's: dates in every format, "(1)" copies, warm-ups, backup
+ * lists, Finnish and English words, Camelot notes. A playlist's id in the fake source is its name as Exportify names
+ * the file (spaces and dots become underscores), and its name is read back from that id, as ExportifyImporter's
+ * manifest had it.
  */
 final readonly class PlaylistNames
 {
@@ -23,7 +24,7 @@ final readonly class PlaylistNames
         return 1 === preg_match('/^\d{1,2}_\d{1,2}_\d{4}$/D', $id) ? str_replace('_', '.', $id) : ucfirst(trim(str_replace('_', ' ', $id)));
     }
 
-    /** The id of a name as she typed it: "warming up 3.4" → "warming_up_3_4". */
+    /** The id of a name as the DJ typed it: "warming up 3.4" → "warming_up_3_4". */
     public static function idOf(string $typed): string
     {
         return str_replace([' ', '.'], '_', $typed);

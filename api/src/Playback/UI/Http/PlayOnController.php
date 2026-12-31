@@ -13,8 +13,8 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
- * Move what plays to one of her devices (`deviceId`, as GET /api/player/devices gave it): 204, 404 unknown_device when
- * it went away, or 409 no_active_device. One `player.transferred` line when it moved.
+ * Move what plays to one of the DJ's devices (`deviceId`, as GET /api/player/devices gave it): 204, 404 unknown_device
+ * when it went away, or 409 no_active_device. One `player.transferred` line when it moved.
  */
 #[Route('/api/commands/play-on', name: 'play_on', methods: ['POST'])]
 final readonly class PlayOnController

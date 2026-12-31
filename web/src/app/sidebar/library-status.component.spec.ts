@@ -44,7 +44,7 @@ describe('LibraryStatusComponent', () => {
   });
   const done = read({ state: 'done', playlistsDone: 1, playlistsTotal: 1, playlistsListed: 1, likedSongs: true, finishedAt: '2026-12-15T10:00:00Z' });
 
-  /** As App does once she is known: the index status, then how her latest read is. */
+  /** As App does once the DJ is known: the index status, then how their latest read is. */
   async function load(latest: LibraryReadStatus, status = STATUS): Promise<void> {
     void TestBed.inject(IndexStore).load();
     http.expectOne('/api/index').flush(status);
@@ -71,7 +71,7 @@ describe('LibraryStatusComponent', () => {
     expect(button().textContent.trim()).toBe('Refresh');
   });
 
-  it('says how many tracks have a key and BPM, and Refresh reads her library and the count again', async () => {
+  it('says how many tracks have a key and BPM, and Refresh reads their library and the count again', async () => {
     await load(done);
     expect(text('.count')).toBe('7,412 of 10,083 tracks with key and BPM');
     expect(button().disabled).toBe(false);
@@ -84,7 +84,7 @@ describe('LibraryStatusComponent', () => {
     expect(button().disabled).toBe(false);
   });
 
-  it('shows how far a refresh is while she keeps working', async () => {
+  it('shows how far a refresh is while the DJ keeps working', async () => {
     await load(done);
     button().click();
     await render();
@@ -113,7 +113,7 @@ describe('LibraryStatusComponent', () => {
 
   it.each([
     ['still queued', read({ state: 'queued' }), 'Reading your library…', undefined],
-    ['listing her playlists', read({ playlistsListed: 2350 }), 'Listing your playlists: 2,350', undefined],
+    ['listing their playlists', read({ playlistsListed: 2350 }), 'Listing your playlists: 2,350', undefined],
     ['on its way', read({ playlistsDone: 612, playlistsTotal: 1503 }), 'Reading 612 of 1,503 playlists', 612],
     ['waiting for Spotify', read({ state: 'waiting', playlistsDone: 120, playlistsTotal: 10000 }), 'Spotify asks Flowkey to wait; reading goes on at 23:59.', 120],
     ['out of its daily budget', read({ state: 'waiting', playlistsDone: 550, playlistsTotal: 1540, waitReason: 'budget' }), 'Daily Spotify budget used; reading goes on at 23:59.', 550],
@@ -127,7 +127,7 @@ describe('LibraryStatusComponent', () => {
     expect(button().disabled).toBe(true);
   });
 
-  it('shows a read that failed, and Try again reads her library again', async () => {
+  it('shows a read that failed, and Try again reads their library again', async () => {
     await load(read({ state: 'failed', finishedAt: '2026-12-19T12:16:01Z', error: 'source_busy' }));
     expect(text('[role=alert]')).toBe('Reading your library did not work.');
     expect(button().textContent.trim()).toBe('Try again');

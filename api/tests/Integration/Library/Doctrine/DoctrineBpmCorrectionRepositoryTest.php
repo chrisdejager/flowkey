@@ -32,7 +32,7 @@ final class DoctrineBpmCorrectionRepositoryTest extends DatabaseTestCase
     }
 
     #[Test]
-    public function a_saved_correction_is_found_for_her_and_that_recording_only(): void
+    public function a_saved_correction_is_found_for_the_dj_and_that_recording_only(): void
     {
         $this->repository->save(self::correction(TestUser::ID, self::RECORDING, BpmFactor::Double));
         $this->entityManager()->clear();

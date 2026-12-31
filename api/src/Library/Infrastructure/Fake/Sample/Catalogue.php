@@ -55,8 +55,8 @@ final class Catalogue
     }
 
     /**
-     * A new track of the rhythm, first added to her library at $latest (seconds), so released before that. A case the
-     * previews show passes its title or artists, and $withFeatures when it must have a key.
+     * A new track of the rhythm, first added to the DJ's library at $latest (seconds), so released before that. A case
+     * the previews show passes its title or artists, and $withFeatures when it must have a key.
      *
      * @param non-empty-list<SampleArtist>|null $artists
      */

@@ -11,7 +11,7 @@ framework:
         cookie_httponly: true
 
     # Spotify, for its adapter only (App\Spotify): autowired by name as $spotifyApi and $spotifyAccounts. No HTTP cache:
-    # every answer is hers and current. Tests replace the clients by MockHttpClient and never call Spotify.
+    # every answer is the DJ's and current. Tests replace the clients by MockHttpClient and never call Spotify.
     http_client:
         scoped_clients:
             spotify.api:

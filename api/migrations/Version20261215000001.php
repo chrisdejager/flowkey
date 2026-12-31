@@ -8,7 +8,7 @@ use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
 
 /**
- * Phase 2, slice 1: users log in (app_user gets a name, source_account links a user to the account she logs in with)
+ * Phase 2, slice 1: users log in (app_user gets a name, source_account links a user to the account the DJ logs in with)
  * and library reads become runs (sync_run). The test data of phase 1 goes (Gate 1): the seeded user with everything
  * hanging on it, every row of the fake source, and the recordings left without a reference. Previews and local stacks
  * seed the fake source again at start. Data model: docs/plans/phase-2-spotify/02-architecture.md, Data.
@@ -40,12 +40,12 @@ final class Version20261215000001 extends AbstractMigration
         $this->addSql("DELETE FROM bpm_correction WHERE {$orphan}");
         $this->addSql('DELETE FROM recording WHERE id NOT IN (SELECT recording_id FROM source_reference)');
 
-        // The default only fills rows that exist already; a new user always gets the name of her source profile.
+        // The default only fills rows that exist already; a new user always gets the name of the DJ's source profile.
         $this->addSql("ALTER TABLE app_user ADD display_name text NOT NULL DEFAULT ''");
         $this->addSql('ALTER TABLE app_user ALTER display_name DROP DEFAULT');
         $this->addSql('ALTER TABLE app_user ADD created_at timestamptz NOT NULL DEFAULT now()');
 
-        // One-way door 1: our own user id; the source's id of her account lives only here.
+        // One-way door 1: our own user id; the source's id of the DJ's account lives only here.
         $this->addSql(<<<'SQL'
             CREATE TABLE source_account (
                 user_id uuid NOT NULL REFERENCES app_user (id),

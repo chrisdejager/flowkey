@@ -24,7 +24,7 @@ use Symfony\Component\Clock\MockClock;
 
 final class AccessTokensTest extends TestCase
 {
-    private const string HER = '019ab0c0-1111-7000-8000-0000000000aa';
+    private const string DJ = '019ab0c0-1111-7000-8000-0000000000aa';
 
     private InMemorySourceAccounts $accounts;
     private ActingUser $acting;
@@ -34,14 +34,14 @@ final class AccessTokensTest extends TestCase
     {
         $this->accounts = new InMemorySourceAccounts();
         $this->acting = new ActingUser();
-        $this->acting->actAs(UserId::fromString(self::HER));
+        $this->acting->actAs(UserId::fromString(self::DJ));
         $this->transaction = new InlineTransaction();
     }
 
     #[Test]
-    public function a_valid_token_comes_from_her_account_without_a_refresh_or_a_lock(): void
+    public function a_valid_token_comes_from_the_djs_account_without_a_refresh_or_a_lock(): void
     {
-        $this->hers('fake-refresh:her', '2026-12-15T11:00:00+00:00');
+        $this->own('fake-refresh:dj', '2026-12-15T11:00:00+00:00');
 
         self::assertSame('stored', $this->tokens('2026-12-15T10:30:00+00:00')->current()->value);
         self::assertSame(0, $this->accounts->locks);
@@ -51,20 +51,20 @@ final class AccessTokensTest extends TestCase
     #[Test]
     public function an_expired_token_is_refreshed_under_the_lock_and_saved(): void
     {
-        $this->hers('fake-refresh:her', '2026-12-15T10:00:00+00:00');
+        $this->own('fake-refresh:dj', '2026-12-15T10:00:00+00:00');
 
         $token = $this->tokens('2026-12-15T10:30:00+00:00')->current();
 
-        self::assertSame('fake-access:her', $token->value);
+        self::assertSame('fake-access:dj', $token->value);
         self::assertSame(1, $this->accounts->locks);
         self::assertSame(1, $this->transaction->runs);
-        self::assertSame('fake-access:her', $this->accounts->saved['fake/her']->tokens()->access->value);
+        self::assertSame('fake-access:dj', $this->accounts->saved['fake/dj']->tokens()->access->value);
     }
 
     #[Test]
     public function a_token_refreshed_meanwhile_by_another_process_is_used_without_a_second_refresh(): void
     {
-        $this->hers('fake-refresh:her', '2026-12-15T10:00:00+00:00');
+        $this->own('fake-refresh:dj', '2026-12-15T10:00:00+00:00');
         $accounts = new class($this->accounts) extends InMemorySourceAccounts {
             public function __construct(private readonly InMemorySourceAccounts $inner)
             {
@@ -80,7 +80,7 @@ final class AccessTokensTest extends TestCase
             {
                 // The worker refreshed it while this request waited for the lock.
                 $account = $this->inner->forUser($user, $source);
-                $account?->refreshed(new Tokens(new AccessToken('by-the-worker'), new RefreshToken('fake-refresh:her'), new \DateTimeImmutable('2026-12-15T11:30:00+00:00')));
+                $account?->refreshed(new Tokens(new AccessToken('by-the-worker'), new RefreshToken('fake-refresh:dj'), new \DateTimeImmutable('2026-12-15T11:30:00+00:00')));
 
                 return $account;
             }
@@ -97,62 +97,62 @@ final class AccessTokensTest extends TestCase
     }
 
     #[Test]
-    public function a_refused_refresh_means_she_is_not_logged_in_and_nothing_changes(): void
+    public function a_refused_refresh_means_the_dj_is_not_logged_in_and_nothing_changes(): void
     {
-        $this->hers('revoked', '2026-12-15T10:00:00+00:00');
+        $this->own('revoked', '2026-12-15T10:00:00+00:00');
 
         try {
             $this->tokens('2026-12-15T10:30:00+00:00')->current();
-            self::fail('A refused refresh should end her login.');
+            self::fail('A refused refresh should end their login.');
         } catch (LoginNoLongerAccepted $e) {
             self::assertStringContainsString('refresh', $e->getMessage());
-            self::assertSame('stored', $this->accounts->saved['fake/her']->tokens()->access->value);
+            self::assertSame('stored', $this->accounts->saved['fake/dj']->tokens()->access->value);
         }
     }
 
     #[Test]
     public function a_token_the_source_refused_before_its_expiry_is_refreshed_under_the_lock_and_saved(): void
     {
-        $this->hers('fake-refresh:her', '2026-12-15T11:00:00+00:00');
+        $this->own('fake-refresh:dj', '2026-12-15T11:00:00+00:00');
 
         $token = $this->tokens('2026-12-15T10:30:00+00:00')->refreshedAfter(new AccessToken('stored'));
 
-        self::assertSame('fake-access:her', $token->value);
+        self::assertSame('fake-access:dj', $token->value);
         self::assertSame(1, $this->accounts->locks);
         self::assertSame(1, $this->transaction->runs);
-        self::assertSame('fake-access:her', $this->accounts->saved['fake/her']->tokens()->access->value);
+        self::assertSame('fake-access:dj', $this->accounts->saved['fake/dj']->tokens()->access->value);
     }
 
     #[Test]
     public function a_refused_token_another_process_replaced_meanwhile_is_not_refreshed_again(): void
     {
-        $this->hers('fake-refresh:her', '2026-12-15T11:00:00+00:00');
+        $this->own('fake-refresh:dj', '2026-12-15T11:00:00+00:00');
 
         $token = $this->tokens('2026-12-15T10:30:00+00:00')->refreshedAfter(new AccessToken('an-older-one'));
 
         self::assertSame('stored', $token->value);
         self::assertSame(1, $this->accounts->locks);
-        self::assertSame('fake-refresh:her', $this->accounts->saved['fake/her']->refreshToken()->value, 'not refreshed');
+        self::assertSame('fake-refresh:dj', $this->accounts->saved['fake/dj']->refreshToken()->value, 'not refreshed');
     }
 
     #[Test]
-    public function a_refused_refresh_after_a_refused_token_means_the_source_no_longer_accepts_her_login(): void
+    public function a_refused_refresh_after_a_refused_token_means_the_source_no_longer_accepts_the_djs_login(): void
     {
-        $this->hers('revoked', '2026-12-15T11:00:00+00:00');
+        $this->own('revoked', '2026-12-15T11:00:00+00:00');
 
         try {
             $this->tokens('2026-12-15T10:30:00+00:00')->refreshedAfter(new AccessToken('stored'));
-            self::fail('A refused refresh should end her login.');
+            self::fail('A refused refresh should end their login.');
         } catch (LoginNoLongerAccepted $e) {
             self::assertInstanceOf(LoginRefused::class, $e->getPrevious());
-            self::assertSame('stored', $this->accounts->saved['fake/her']->tokens()->access->value);
+            self::assertSame('stored', $this->accounts->saved['fake/dj']->tokens()->access->value);
         }
     }
 
     #[Test]
     public function a_refresh_after_a_refused_token_is_refused_inside_an_open_transaction_too(): void
     {
-        $this->hers('fake-refresh:her', '2026-12-15T11:00:00+00:00');
+        $this->own('fake-refresh:dj', '2026-12-15T11:00:00+00:00');
         $this->transaction->open = true;
 
         $this->expectException(\LogicException::class);
@@ -172,7 +172,7 @@ final class AccessTokensTest extends TestCase
     }
 
     #[Test]
-    public function tokens_that_cannot_be_opened_at_a_refresh_after_a_refused_token_mean_she_is_not_logged_in(): void
+    public function tokens_that_cannot_be_opened_at_a_refresh_after_a_refused_token_mean_the_dj_is_not_logged_in(): void
     {
         $accounts = new class extends InMemorySourceAccounts {
             public function lockedFor(UserId $user, string $source): ?SourceAccount
@@ -184,7 +184,7 @@ final class AccessTokensTest extends TestCase
         try {
             new AccessTokens($this->acting, $accounts, new FakeIdentityProvider(), $this->transaction, new MockClock('2026-12-15T10:30:00+00:00'))
                 ->refreshedAfter(new AccessToken('stored'));
-            self::fail('Tokens that cannot be opened should end her login.');
+            self::fail('Tokens that cannot be opened should end their login.');
         } catch (NotLoggedIn $e) {
             self::assertInstanceOf(TokensNotReadable::class, $e->getPrevious());
         }
@@ -193,7 +193,7 @@ final class AccessTokensTest extends TestCase
     #[Test]
     public function inside_an_open_transaction_it_refuses_before_it_reads_or_refreshes(): void
     {
-        $this->hers('fake-refresh:her', '2026-12-15T10:00:00+00:00');
+        $this->own('fake-refresh:dj', '2026-12-15T10:00:00+00:00');
         $this->transaction->open = true;
 
         try {
@@ -202,14 +202,14 @@ final class AccessTokensTest extends TestCase
         } catch (\LogicException $e) {
             self::assertStringContainsString('outside a transaction', $e->getMessage());
             self::assertSame(0, $this->accounts->locks);
-            self::assertSame('stored', $this->accounts->saved['fake/her']->tokens()->access->value);
+            self::assertSame('stored', $this->accounts->saved['fake/dj']->tokens()->access->value);
         }
     }
 
     #[Test]
-    public function tokens_that_cannot_be_opened_mean_she_is_not_logged_in(): void
+    public function tokens_that_cannot_be_opened_mean_the_dj_is_not_logged_in(): void
     {
-        $this->hers('fake-refresh:her', '2026-12-15T11:00:00+00:00');
+        $this->own('fake-refresh:dj', '2026-12-15T11:00:00+00:00');
         $accounts = new class extends InMemorySourceAccounts {
             public function forUser(UserId $user, string $source): ?SourceAccount
             {
@@ -219,23 +219,23 @@ final class AccessTokensTest extends TestCase
 
         try {
             new AccessTokens($this->acting, $accounts, new FakeIdentityProvider(), $this->transaction, new MockClock('2026-12-15T10:30:00+00:00'))->current();
-            self::fail('Tokens that cannot be opened should end her login.');
+            self::fail('Tokens that cannot be opened should end their login.');
         } catch (NotLoggedIn $e) {
             self::assertInstanceOf(TokensNotReadable::class, $e->getPrevious());
         }
     }
 
     #[Test]
-    public function her_id_at_the_source_comes_from_her_account_without_a_refresh_or_a_lock(): void
+    public function the_djs_id_at_the_source_comes_from_the_djs_account_without_a_refresh_or_a_lock(): void
     {
-        $this->hers('fake-refresh:her', '2026-12-15T10:00:00+00:00');
+        $this->own('fake-refresh:dj', '2026-12-15T10:00:00+00:00');
 
-        self::assertSame('her', $this->tokens('2026-12-15T10:30:00+00:00')->accountId());
+        self::assertSame('dj', $this->tokens('2026-12-15T10:30:00+00:00')->accountId());
         self::assertSame([0, 0], [$this->accounts->locks, $this->transaction->runs]);
     }
 
     #[Test]
-    public function her_id_at_the_source_without_an_account_there_is_not_logged_in(): void
+    public function the_djs_id_at_the_source_without_an_account_there_is_not_logged_in(): void
     {
         $this->expectException(NotLoggedIn::class);
 
@@ -245,7 +245,7 @@ final class AccessTokensTest extends TestCase
     #[Test]
     public function nobody_acting_is_not_logged_in(): void
     {
-        $this->hers('fake-refresh:her', '2026-12-15T11:00:00+00:00');
+        $this->own('fake-refresh:dj', '2026-12-15T11:00:00+00:00');
         $this->acting->forget();
 
         $this->expectException(NotLoggedIn::class);
@@ -264,7 +264,7 @@ final class AccessTokensTest extends TestCase
     #[Test]
     public function an_account_gone_before_the_lock_is_not_logged_in(): void
     {
-        $this->hers('fake-refresh:her', '2026-12-15T10:00:00+00:00');
+        $this->own('fake-refresh:dj', '2026-12-15T10:00:00+00:00');
         $accounts = new class($this->accounts) extends InMemorySourceAccounts {
             public function __construct(private readonly InMemorySourceAccounts $inner)
             {
@@ -287,9 +287,9 @@ final class AccessTokensTest extends TestCase
         new AccessTokens($this->acting, $accounts, new FakeIdentityProvider(), $this->transaction, new MockClock('2026-12-15T10:30:00+00:00'))->current();
     }
 
-    private function hers(string $refresh, string $expiresAt): void
+    private function own(string $refresh, string $expiresAt): void
     {
-        $this->accounts->save(SourceAccount::opened(UserId::fromString(self::HER), 'fake', 'her', 'Her',
+        $this->accounts->save(SourceAccount::opened(UserId::fromString(self::DJ), 'fake', 'dj', 'DJ',
             new Tokens(new AccessToken('stored'), new RefreshToken($refresh), new \DateTimeImmutable($expiresAt))));
     }
 

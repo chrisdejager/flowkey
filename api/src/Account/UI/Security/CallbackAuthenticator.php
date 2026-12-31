@@ -24,9 +24,9 @@ use Symfony\Component\Security\Http\Authenticator\Passport\Passport;
 use Symfony\Component\Security\Http\Authenticator\Passport\SelfValidatingPassport;
 
 /**
- * GET /api/auth/callback?code&state: where the source sends her back after the login it started (LoginController).
- * The state must be the one in her session (one use), then LogIn makes or finds her user; she stays logged in with a
- * remember-me cookie until she logs out, and her first login queues the read of her library.
+ * GET /api/auth/callback?code&state: where the source sends the DJ back after the login it started (LoginController).
+ * The state must be the one in the DJ's session (one use), then LogIn makes or finds their user; the DJ stays logged in
+ * with a remember-me cookie until the DJ logs out, and their first login queues the read of their library.
  */
 final class CallbackAuthenticator extends AbstractAuthenticator
 {

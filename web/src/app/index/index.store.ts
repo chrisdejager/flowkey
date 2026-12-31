@@ -10,17 +10,17 @@ export const READ_POLL_MS = 2000;
 /** How often a read that waits for Spotify is asked after, at most: such a wait can last hours. */
 export const WAITING_POLL_MS = 60_000;
 
-/** What the sidebar says went wrong: her library read failed (in the worker), or a request of hers did. */
+/** What the sidebar says went wrong: the DJ's library read failed (in the worker), or a request of theirs did. */
 export type IndexFailure = { readonly kind: 'read' } | { readonly kind: 'request'; readonly requestId: string | null };
 
 /**
- * The sidebar's index: how many of her tracks have a key and BPM, and the Refresh button (a read of her whole library,
- * all her playlists and Liked songs, by the worker). While a refresh follows its read, `read` is the latest answer, so
- * the sidebar shows how far it is; a read already on its way when the app loads (her first read after her first login,
- * or a refresh she started before she reloaded) is followed the same way, and one that failed shows as failed, so she
- * can try again. `refreshes` counts the finished reads it followed, so the set page and the sidebar can read again
- * what they show. A read stopped because Spotify no longer accepts her login sends her to the login screen, as any
- * other screen goes there then.
+ * The sidebar's index: how many of the DJ's tracks have a key and BPM, and the Refresh button (a read of their whole
+ * library, all the DJ's playlists and Liked songs, by the worker). While a refresh follows its read, `read` is the
+ * latest answer, so the sidebar shows how far it is; a read already on its way when the app loads (the DJ's first read
+ * after their first login, or a refresh the DJ started before the DJ reloaded) is followed the same way, and one that
+ * failed shows as failed, so the DJ can try again. `refreshes` counts the finished reads it followed, so the set page
+ * and the sidebar can read again what they show. A read stopped because Spotify no longer accepts the DJ's login sends
+ * the DJ to the login screen, as any other screen goes there then.
  */
 @Injectable({ providedIn: 'root' })
 export class IndexStore {
@@ -35,9 +35,9 @@ export class IndexStore {
   /** Null until the first answer; the sidebar shows nothing for it then. */
   readonly status = this.statusState.asReadonly();
   /**
-   * True once the status says none of her tracks has a key and BPM (her real library until phase 3 adds a provider):
-   * nothing can match, so mode Suggestions shows a notice instead (`SuggestionsComponent`, `SetStore`). A single
-   * track without them, or a status not loaded yet, keeps the suggestions as they are.
+   * True once the status says none of the DJ's tracks has a key and BPM (their real library until phase 3 adds a
+   * provider): nothing can match, so mode Suggestions shows a notice instead (`SuggestionsComponent`, `SetStore`). A
+   * single track without them, or a status not loaded yet, keeps the suggestions as they are.
    */
   readonly noKeyOrBpm = computed(() => this.statusState()?.withKeyAndBpm === 0);
   readonly refreshing = this.refreshingState.asReadonly();
@@ -47,9 +47,9 @@ export class IndexStore {
   readonly read = this.readState.asReadonly();
 
   /**
-   * Loads the status, then asks how her latest read is: one that is on its way is followed as a refresh is, so the
-   * sidebar shows how far it is; one that failed shows as failed ("Try again"); one that waits for her login sends her
-   * to the login screen. App calls this once she is known, never on the login screen.
+   * Loads the status, then asks how the DJ's latest read is: one that is on its way is followed as a refresh is, so the
+   * sidebar shows how far it is; one that failed shows as failed ("Try again"); one that waits for the DJ's login sends
+   * the DJ to the login screen. App calls this once the DJ is known, never on the login screen.
    */
   async load(): Promise<void> {
     await this.loadStatus();
@@ -57,11 +57,11 @@ export class IndexStore {
     try {
       latest = await this.api.libraryRead();
     } catch {
-      // None before her first read (404); either way information only.
+      // None before the DJ's first read (404); either way information only.
       return;
     }
     if (waitsForLogin(latest)) {
-      // Her Refresh stopped for her login while the app was closed: as when it stops while she watches.
+      // The DJ's Refresh stopped for their login while the app was closed: as when it stops while the DJ watches.
       void this.router.navigateByUrl('/login');
       return;
     }
@@ -108,7 +108,7 @@ export class IndexStore {
         return;
       }
       if (read.state !== 'done') {
-        // The read failed in the worker: no request of hers failed, so there is no request id to show.
+        // The read failed in the worker: no request of the DJ's failed, so there is no request id to show.
         this.errorState.set({ kind: 'read' });
         return;
       }

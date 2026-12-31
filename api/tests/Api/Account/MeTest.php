@@ -24,7 +24,7 @@ final class MeTest extends ApiTestCase
     }
 
     #[Test]
-    public function her_name_on_test_data(): void
+    public function the_djs_name_on_test_data(): void
     {
         $this->client->request('GET', '/api/me');
 

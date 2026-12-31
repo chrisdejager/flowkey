@@ -7,7 +7,7 @@ namespace App\Library\Application\Port;
 use App\Library\Domain\ReleaseDate;
 use App\Library\Domain\TrackReference;
 
-/** A track as a MusicSource hands it out: in a playlist or in Liked songs, so with the moment she added it there. */
+/** A track as a MusicSource hands it out: in a playlist or in Liked songs, so with the moment the DJ added it there. */
 final readonly class SourceTrack
 {
     /** @param list<string> $artists */

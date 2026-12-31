@@ -8,7 +8,7 @@ import { SEARCH_PAUSE_MS } from './library-search.store';
 import { SetPageComponent } from './set-page.component';
 import { NO_RECENT, found, item, playlist, slotsReady, words } from './set.testing';
 
-/** The set page in mode Search: her whole library by title or artist, and a found track as the candidate (US12). */
+/** The set page in mode Search: the DJ's whole library by title or artist, and a found track as the candidate (US12). */
 describe('SetPageComponent, mode Search', () => {
   let fixture: ComponentFixture<SetPageComponent>;
   let http: HttpTestingController;
@@ -67,7 +67,7 @@ describe('SetPageComponent, mode Search', () => {
 
   const select = (at: number): Promise<void> => click(root().querySelectorAll('app-source-playlist button.row')[at]);
 
-  it('is the third tab; it starts with her newest finds, also before she selects a track', async () => {
+  it('is the third tab; it starts with their newest finds, also before the DJ selects a track', async () => {
     await searching(answer(trackP, found('Undated')));
 
     expect(Array.from(root().querySelectorAll('nav.modes button'), words)).toEqual(['Suggestions', 'Playlists', 'Search']);
@@ -98,7 +98,7 @@ describe('SetPageComponent, mode Search', () => {
     expect(slots()).toEqual(['+ Insert here: Warm Field', '+ Insert here: Warm Field']);
   });
 
-  it('searches what she types, without the spaces around it, from the top of the list', async () => {
+  it('searches what the DJ types, without the spaces around it, from the top of the list', async () => {
     await searching(answer(trackP, found('Undated')));
     const list = root().querySelector('app-library-search ul')!;
     list.scrollTop = 400;
@@ -190,14 +190,14 @@ describe('SetPageComponent, mode Search', () => {
     expect(http.expectOne('/api/commands/insert-track').request.body).toMatchObject({ position: 0, reference: 'ref-Track P' });
   });
 
-  it('asks for no place in a playlist she may not change', async () => {
+  it('asks for no place in a playlist the DJ may not change', async () => {
     await searching(answer(trackP), false);
     await click(pick(0));
 
     expect(text('app-library-search .place')).toBe('');
   });
 
-  it('after an insert her search stays, the track says "in set" and it is the selected one', async () => {
+  it('after an insert their search stays, the track says "in set" and it is the selected one', async () => {
     await searching(answer(found('Undated')));
     await type('nomad');
     http.expectOne(url('nomad')).flush(answer(trackP));

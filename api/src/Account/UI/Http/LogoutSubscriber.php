@@ -14,7 +14,7 @@ use Symfony\Component\Security\Http\Event\LogoutEvent;
 /**
  * POST /api/auth/logout (the firewall's logout, config/packages/security.yaml) answers 204 instead of a redirect; the
  * session and the remember-me cookie are cleared by Symfony. The logout is recorded, so every other remember-me
- * cookie and session of hers ends too (SecurityUser). Her data and labels stay.
+ * cookie and session of the DJ's ends too (SecurityUser). The DJ's data and labels stay.
  */
 final readonly class LogoutSubscriber implements EventSubscriberInterface
 {

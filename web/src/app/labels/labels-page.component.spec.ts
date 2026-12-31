@@ -29,7 +29,7 @@ describe('LabelsPageComponent', () => {
   });
 
   const root = (): HTMLElement => fixture.nativeElement as HTMLElement;
-  /** The words she reads in an element, one space between the texts of its parts. */
+  /** The words the DJ reads in an element, one space between the texts of its parts. */
   const words = (element: Element | null | undefined): string => {
     if (!element) {
       return '';
@@ -45,7 +45,7 @@ describe('LabelsPageComponent', () => {
   const rows = (): string[] => Array.from(root().querySelectorAll('ul.labels > li'), words);
   const search = (row: number): HTMLInputElement =>
     root().querySelectorAll<HTMLElement>('ul.labels > li').item(row).querySelector<HTMLInputElement>('input[role=searchbox]')!;
-  /** Types into a label's search field; the server answers with her playlists whose name holds the query. */
+  /** Types into a label's search field; the server answers with the DJ's playlists whose name holds the query. */
   const type = async (row: number, query: string): Promise<void> => {
     const field = search(row);
     field.value = query;
@@ -110,14 +110,14 @@ describe('LabelsPageComponent', () => {
     expect(links[0]?.getAttribute('href')).toBe('/set/p%209');
   });
 
-  it('opened from elsewhere, offers no way back: her playlists are in the sidebar', async () => {
+  it('opened from elsewhere, offers no way back: their playlists are in the sidebar', async () => {
     fixture.componentRef.setInput('from', '');
     await open();
 
     expect(root().querySelector('nav')).toBeNull();
   });
 
-  it('shows no playlists to link until she searches', async () => {
+  it('shows no playlists to link until the DJ searches', async () => {
     await open();
 
     expect(search(1).getAttribute('aria-label')).toBe('Search playlists to link to Lyrisch');
@@ -162,7 +162,7 @@ describe('LabelsPageComponent', () => {
     expect(checkboxes(0).map((box) => box.checked)).toEqual([true, true]);
   });
 
-  it('keeps the picks of an earlier query as chips she can remove, and links exactly those', async () => {
+  it('keeps the picks of an earlier query as chips the DJ can remove, and links exactly those', async () => {
     await open([lyrisch]);
     const chips = (): string[] => Array.from(root().querySelectorAll('app-link-playlists .picks li'), words);
 
@@ -319,7 +319,7 @@ describe('LabelsPageComponent', () => {
     expect(create().disabled).toBe(false);
   });
 
-  it('a taken name shows the message and keeps what she typed', async () => {
+  it('a taken name shows the message and keeps what the DJ typed', async () => {
     await open([flowing]);
     input().value = 'flowing';
 

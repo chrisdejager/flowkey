@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace App\Library\Application\Query;
 
 /**
- * The words of a search in her library: text as the app shows it ("Mebel Nelo, The Barefoot Pines", "Artist - Title")
- * finds the track, so the punctuation around a word does not count.
+ * The words of a search in the DJ's library: text as the app shows it ("Mebel Nelo, The Barefoot Pines", "Artist -
+ * Title") finds the track, so the punctuation around a word does not count.
  */
 final class SearchWords
 {
-    /** Each word is looked for in every track of her library, so a pasted text must not hold hundreds. */
+    /** Each word is looked for in every track of the DJ's library, so a pasted text must not hold hundreds. */
     private const int MAX = 20;
     private const string AROUND_A_WORD = ',.;:!?()[]{}"“”„«»\'‘’–—-';
 

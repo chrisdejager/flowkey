@@ -57,7 +57,7 @@ final class SpotifyBusy
         return null !== $retryAfter && $retryAfter > 0 ? [$retryAfter, false] : [self::RATE_LIMIT_WINDOW, true];
     }
 
-    /** $seconds after $now, rounded up to a whole second: a moment named to her or stored is never early. */
+    /** $seconds after $now, rounded up to a whole second: a moment named to the DJ or stored is never early. */
     public static function momentAfter(\DateTimeImmutable $now, int $seconds): \DateTimeImmutable
     {
         $whole = '000000' === $now->format('u') ? $now->getTimestamp() : $now->getTimestamp() + 1;

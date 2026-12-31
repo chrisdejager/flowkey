@@ -1,7 +1,7 @@
 # Follow-up F6 — a made-up sample library
 
 An addition to phase 2, approved by the maintainer on 2026-12-20 (*Resume here*, 2, in `00-status.md`): `fixtures/library-sample` is a subset of the DJ's real
-Exportify export (real titles, artists, albums, album art, her playlist names). The demo and the open-source release
+Exportify export (real titles, artists, albums, album art, their playlist names). The demo and the open-source release
 need a library that is nobody's. The maintainer, 2026-12-20: fully fictional, from a committed generator, the same shape as now,
 a short plan and then autopilot. Built as slice F6.
 
@@ -50,7 +50,7 @@ a short plan and then autopilot. Built as slice F6.
 
 ## Not in this slice
 
-- **The git history** still holds her real export; *Resume here*, 4 (open source) decides: her consent or a clean
+- **The git history** still holds the DJ's real export; *Resume here*, 4 (open source) decides: their consent or a clean
   history.
 - **Previews made before this merge** keep the old seeded state (the seed runs the first time only,
   `docs/deploy.md`); removing such a preview, or a new one, gets the made-up library.

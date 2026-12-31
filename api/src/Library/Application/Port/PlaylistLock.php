@@ -24,9 +24,9 @@ interface PlaylistLock
     public function holding(PlaylistId $playlist, \Closure $work): mixed;
 
     /**
-     * One at a time adds a playlist to her index: she makes one (CreatePlaylistHandler, from before the source makes it
-     * until the index has it), or a library read found one the index has not (PlaylistIndexSync). So a playlist is never
-     * indexed twice, and whoever comes second looks again.
+     * One at a time adds a playlist to the DJ's index: the DJ makes one (CreatePlaylistHandler, from before the source
+     * makes it until the index has it), or a library read found one the index has not (PlaylistIndexSync). So a
+     * playlist is never indexed twice, and whoever comes second looks again.
      *
      * @template T
      *

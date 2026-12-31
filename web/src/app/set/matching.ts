@@ -1,6 +1,6 @@
 /**
  * How a match relates to the selected track, as a row of Suggestions shows it under key and BPM, and how the
- * matches were chosen; and what a search in her library found. Pure: the matching rules themselves live in the API (CamelotKey, Bpm); this only describes the result.
+ * matches were chosen; and what a search in the DJ's library found. Pure: the matching rules themselves live in the API (CamelotKey, Bpm); this only describes the result.
  */
 
 /** "=" same key, "+1" / "−1" one step up or down the wheel (12 borders 1), "A↔B" the other letter. */

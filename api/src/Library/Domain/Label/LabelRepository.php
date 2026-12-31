@@ -11,10 +11,10 @@ interface LabelRepository
 {
     public function find(UserId $user, LabelId $id): ?Label;
 
-    /** Whether another label of hers than $except has this name (regardless of case). */
+    /** Whether another label of the DJ's than $except has this name (regardless of case). */
     public function nameTaken(UserId $user, LabelName $name, LabelId $except): bool;
 
-    /** The place after her last label: new labels go to the end. */
+    /** The place after the DJ's last label: new labels go to the end. */
     public function nextSortOrder(UserId $user): int;
 
     public function save(Label $label): void;

@@ -15,7 +15,7 @@ import { TrackOptionsComponent } from './track-options.component';
 
 /** How long insert slots that just came or moved take no click: a second click of the gesture that brought them would insert. */
 const SLOT_PAUSE_MS = 400;
-/** How far the list scrolls per frame while she drags at its edge: a long playlist (60 tracks) in some five seconds. */
+/** How far the list scrolls per frame while the DJ drags at its edge: a long playlist (60 tracks) in some five seconds. */
 const SCROLL_STEP_PX = 10;
 /** How long the list takes no click once an insert or a removal shows: longer than the pause in a double-click (500 ms by default), as in `SetPageComponent`. */
 const SHIELD_MS = 600;
@@ -24,7 +24,7 @@ const SHIELD_MS = 600;
  * The left column: the source playlist, one row per item (its name, length and Refresh are above the columns: the page), numbered as in Spotify; a click selects the track, and an editable playlist has a remove
  * button per row. Its other entries (a local file, an episode, a track Spotify removed) sit between them at their own positions as greyed rows without buttons. At the end of a row its more-options menu (⋯), shown while the row is hovered. Hovering a row highlights all of it, play and remove buttons included. While there is a candidate and the playlist is editable, two dashed insert
  * slots sit directly above and below the selected track; new ones take no click for a moment (`slotsReady`). The rows scroll by themselves.
- * In an editable playlist every row starts with a handle: she drags it (Angular CDK; at its edges the list scrolls), or shows
+ * In an editable playlist every row starts with a handle: the DJ drags it (Angular CDK; at its edges the list scrolls), or shows
  * the track at another place with the arrow keys on it; Enter moves it there, Escape or leaving the handle puts it back.
  * After an insert or a removal another row can be under the pointer: for a moment the list takes no click, only the keyboard (`shield`).
  * An empty playlist says so in place of the rows, as does one whose tracks Spotify keeps closed.
@@ -134,7 +134,7 @@ const SHIELD_MS = 600;
     .handle[aria-disabled] { opacity: 0.6; cursor: wait; }
     /* Shown at another place with the arrow keys, not moved yet. */
     .moving:not(.selected) { background: var(--surface-raised); }
-    /* The row under her finger, and its new place: as high as the row, so the others do not jump, with a line where it lands; the row is a little smaller, so the line shows beside it. */
+    /* The row under the DJ's finger, and its new place: as high as the row, so the others do not jump, with a line where it lands; the row is a little smaller, so the line shows beside it. */
     .cdk-drag-preview { cursor: grabbing; }
     .cdk-drag-preview .track-row { background: var(--surface-raised); box-shadow: var(--shadow); transform: scale(0.95); }
     .cdk-drag-preview .slot-row { visibility: hidden; }
@@ -199,7 +199,7 @@ export class SourcePlaylistComponent {
   /**
    * Selecting a track or picking a candidate puts slots between the rows, right under the pointer: the second click of a
    * double-click lands on one. So new and moved slots wait SLOT_PAUSE_MS, without looking different; so do those a narrow
-   * screen brings into view, which can be there since she played the track.
+   * screen brings into view, which can be there since the DJ played the track.
    */
   protected readonly slotsReady = signal(false);
 
@@ -208,13 +208,13 @@ export class SourcePlaylistComponent {
 
   private readonly handles = viewChildren<ElementRef<HTMLButtonElement>>('handle');
   private readonly rowButtons = viewChildren<ElementRef<HTMLButtonElement>>('rowButton');
-  /** On a narrow screen: how often she came here from the matches (`showSlots`). */
+  /** On a narrow screen: how often the DJ came here from the matches (`showSlots`). */
   private readonly arrivals = signal(0);
   private readonly screen = inject(Screen);
   private readonly list = viewChild<ElementRef<HTMLElement>>('list');
-  /** How high on the screen she holds the track she drags; null when she drags none. */
+  /** How high on the screen the DJ holds the track the DJ drags; null when the DJ drags none. */
   protected readonly draggedTo = signal<number | null>(null);
-  /** The width of the window when she started to drag. */
+  /** The width of the window when the DJ started to drag. */
   private dragWidth = 0;
   /** On the clock of `performance.now()`. */
   private shieldedUntil = 0;
@@ -230,7 +230,7 @@ export class SourcePlaylistComponent {
       onCleanup(() => clearTimeout(timer));
     });
 
-    // From the moment the new list shows, however long the answer took. Not after a move: no click of hers is on its way then.
+    // From the moment the new list shows, however long the answer took. Not after a move: no click of the DJ's is on its way then.
     let otherRows = false;
     effect(() => {
       if (this.store.changing()) {
@@ -265,7 +265,7 @@ export class SourcePlaylistComponent {
 
   /**
    * On a narrow screen, where the matches took the place of the playlist: the selected track with the insert slots in the middle
-   * when she comes back here, and in view when she selects another track.
+   * when the DJ comes back here, and in view when the DJ selects another track.
    */
   showSlots(cameBack: boolean): void {
     if (cameBack) {
@@ -284,7 +284,7 @@ export class SourcePlaylistComponent {
       afterNextRender(() => {
         this.selectedRow()?.scrollIntoView({ block: 'nearest' });
         if (document.activeElement === document.body) {
-          this.focusSelected(); // the slot she pressed is gone
+          this.focusSelected(); // the slot the DJ pressed is gone
         }
       }, { injector: this.injector });
     }
@@ -294,14 +294,14 @@ export class SourcePlaylistComponent {
     return this.rowButtons()[this.store.selected() ?? -1]?.nativeElement;
   }
 
-  /** The mouse or a finger goes to another handle than the one of the track she previews: that one is back first. */
+  /** The mouse or a finger goes to another handle than the one of the track the DJ previews: that one is back first. */
   protected grab(item: PlaylistItem): void {
     if (this.store.moving()?.to !== item.position) {
       this.store.cancelMove();
     }
   }
 
-  /** At an edge the list scrolls until she leaves the edge or lets go. The CDK can do it too, but only within 5% of the list's height: too little in a low one. */
+  /** At an edge the list scrolls until the DJ leaves the edge or lets go. The CDK can do it too, but only within 5% of the list's height: too little in a low one. */
   protected dragged({ pointerPosition }: CdkDragMove): void {
     const scrolling = this.draggedTo() !== null;
     this.draggedTo.set(pointerPosition.y);
@@ -326,7 +326,7 @@ export class SourcePlaylistComponent {
 
   /**
    * The drop counts tracks, on screen. A cancelled touch (a call comes in, the browser takes over) puts it back. So does a window that got another width
-   * while she dragged (she turned the screen), or a list that went out of sight: the CDK counts with the places the rows had before.
+   * while the DJ dragged (the DJ turned the screen), or a list that went out of sight: the CDK counts with the places the rows had before.
    */
   protected dropped({ previousIndex, currentIndex, event }: CdkDragDrop<unknown>): void {
     const move = { from: this.store.moving()?.from ?? previousIndex, to: currentIndex };
@@ -362,8 +362,8 @@ export class SourcePlaylistComponent {
   }
 
   /**
-   * The focus left the handle. Not when only the row moved: then the handle has it back by now (`focusHandle`). Where she went can
-   * be in a row that goes back now, which takes the focus away: it gets it again. She can also have left the whole playlist.
+   * The focus left the handle. Not when only the row moved: then the handle has it back by now (`focusHandle`). Where the DJ went can
+   * be in a row that goes back now, which takes the focus away: it gets it again. The DJ can also have left the whole playlist.
    */
   protected leave(): void {
     setTimeout(() => {
@@ -412,11 +412,11 @@ export class SourcePlaylistComponent {
 
   /**
    * The handle of the moved row keeps the focus, wherever the row goes: the browser takes it away from an element that
-   * moves in the page. Not when she put it somewhere else meanwhile.
+   * moves in the page. Not when the DJ put it somewhere else meanwhile.
    */
   private focusHandle(row: RowKey | undefined): void {
     if (this.destroyRef.destroyed) {
-      return; // she went to another playlist while Spotify moved it
+      return; // the DJ went to another playlist while Spotify moved it
     }
     afterNextRender(() => {
       const handle = this.handles()[this.store.rowKeys().indexOf(row ?? {})]?.nativeElement;

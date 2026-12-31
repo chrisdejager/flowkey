@@ -24,7 +24,7 @@ use Symfony\Component\Messenger\Transport\Receiver\ReceiverInterface;
 final class TestDjReadTest extends DatabaseTestCase
 {
     /**
-     * A read of hers already on its way, whose step this process does not hold (the worker container has it, or it
+     * A read of the DJ's already on its way, whose step this process does not hold (the worker container has it, or it
      * died): it waits no longer than its time limit, and hands back the read as it is.
      */
     #[Test]

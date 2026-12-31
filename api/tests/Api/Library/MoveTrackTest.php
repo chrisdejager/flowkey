@@ -94,7 +94,7 @@ final class MoveTrackTest extends ApiTestCase
     }
 
     #[Test]
-    public function a_playlist_she_cannot_edit_answers_409_playlist_not_editable(): void
+    public function a_playlist_the_dj_cannot_edit_answers_409_playlist_not_editable(): void
     {
         $this->move(0, 1, playlist: 'Afterglow favourites');
 
@@ -121,8 +121,8 @@ final class MoveTrackTest extends ApiTestCase
     #[Test]
     public function refused_change_answers_409_and_the_index_equals_the_source(): void
     {
-        // A new snapshot id with the same tracks (she changed the description in Spotify): the check before the change
-        // passes, the reload after the refusal takes the snapshot over.
+        // A new snapshot id with the same tracks (the DJ changed the description in Spotify): the check before the
+        // change passes, the reload after the refusal takes the snapshot over.
         $this->service(FakeSourceStore::class)->change(static function (FakeSourceState $state): FakeSourceState {
             $set = $state->playlist(self::SET_ID);
 

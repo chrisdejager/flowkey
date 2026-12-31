@@ -5,22 +5,22 @@ A follow-up to phase 2 after its merge into `main` (2026-12-19). One short plan 
 
 ## Problem (logs of `main`, 2026-12-19)
 
-- Her girlfriend's first read (about 10,000 playlists) sent its calls to Spotify back to back. At 12:14:56 Spotify
+- The DJ's girlfriend's first read (about 10,000 playlists) sent its calls to Spotify back to back. At 12:14:56 Spotify
   answered `429` with reason `QUOTA_EXCEEDED`; the read failed at once (`library_read.failed`, `SourceBusy`), without
   a single `index.source_busy` wait, so Spotify's `Retry-After` was over `MAX_WAIT_SECONDS` (60).
 - The limit is per app, not per user: from then on every call failed, the maintainer's too (`refresh-source-playlist` → `503
   source_unavailable` at 13:20, over an hour later). Every "Refresh" queued a read that failed on its first call, and
   so did every request that asks Spotify for a snapshot.
 - The frontend shows a general error; it does not say that Spotify asks Flowkey to wait, or until when.
-- Every step of a read lists all her playlists again (Gate 3, 2026-12-15, sized for about 1,500): at 10,000 that is 200
-  calls per step before it reads a single playlist.
+- Every step of a read lists all the DJ's playlists again (Gate 3, 2026-12-15, sized for about 1,500): at 10,000 that is
+  200 calls per step before it reads a single playlist.
 - `Retry-After` is not logged, so how long Spotify blocks the app is unknown. Spotify publishes no number for
   Development Mode; the design below holds whether the block lasts a minute, hours or a day.
 
 ## Product (changes to Gate 1)
 
-1. **She works while her library is read** (replaces Gate 1 input 3, the waiting screen of the first read). After
-   logging in she lands in the app at once. The picker shows only playlists that are fully read (2026-12-19)
+1. **The DJ works while their library is read** (replaces Gate 1 input 3, the waiting screen of the first read). After
+   logging in the DJ lands in the app at once. The picker shows only playlists that are fully read (2026-12-19)
    and fills as the read goes on; the header shows the progress ("Listing your playlists: 2,350", then "Reading 120 of
    10,000 playlists"), as it already does for "Refresh". The `/reading` screen goes.
 2. **All playlists, in Spotify's order** (2026-12-19): no split into own and followed.
@@ -40,8 +40,8 @@ A follow-up to phase 2 after its merge into `main` (2026-12-19). One short plan 
   step lists again; what changes in Spotify during a read is seen by the next read, and `ensureCurrent` still checks a
   playlist's snapshot right before every change.
 - **Pacing in the Spotify adapter**: `SpotifyApi` keeps a minimum interval between two calls,
-  `SPOTIFY_CALL_INTERVAL_MS`, set on the `worker` only (start: 1000 ms; 0 in the `php` container and in tests, so her
-  actions stay quick). At one call a second a first read of 10,000 playlists takes about three hours. The interval
+  `SPOTIFY_CALL_INTERVAL_MS`, set on the `worker` only (start: 1000 ms; 0 in the `php` container and in tests, so the
+  DJ's actions stay quick). At one call a second a first read of 10,000 playlists takes about three hours. The interval
   is a setting, so it can be tuned once `Retry-After` is in the logs.
 - **A shared "Spotify blocked until"**: a 429 with `Retry-After` writes the moment into a cache pool on the
   `doctrine_dbal` adapter (shared by `php` and `worker`, no new service). Before every call `SpotifyApi` checks it and
@@ -65,9 +65,9 @@ A follow-up to phase 2 after its merge into `main` (2026-12-19). One short plan 
 - `SpotifyApi`: `CallPacer` (interval, `Sleeper`) and `SpotifyBlock` (the cache pool) as its collaborators.
 - `GET /api/playlists?q=&offset=&limit=20` → `{ items, total }` (plain SQL read model, search on the name,
   case-insensitive); `GET /api/sync` gets `resumesAt` and the listing count.
-- Frontend: `sessionGuard` no longer sends her to `/reading`; the picker loads page by page ("More") and loads its first
-  page again when the read's `playlistsDone` has moved (at most every 10 s while she does not search); the header shows
-  listing, reading and waiting; the 503 message uses `retryAt`.
+- Frontend: `sessionGuard` no longer sends the DJ to `/reading`; the picker loads page by page ("More") and loads its
+  first page again when the read's `playlistsDone` has moved (at most every 10 s while the DJ does not search); the
+  header shows listing, reading and waiting; the 503 message uses `retryAt`.
 
 ## Tests (no call to Spotify, as always)
 

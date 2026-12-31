@@ -69,7 +69,7 @@ final class DemoResetCommandTest extends DatabaseTestCase
         self::assertCount(159, $this->store()->load()->playlists, 'the made-up library');
         self::assertSame(['Test DJ'], $this->connection()->fetchFirstColumn('SELECT display_name FROM app_user u JOIN source_account a ON a.user_id = u.id'), 'the visitor went, Test DJ logged in again');
         self::assertSame(0, $this->calls->countSince(new \DateTimeImmutable('-1 day')));
-        self::assertFalse($this->somethingPlays(), 'the fake player forgot what she played');
+        self::assertFalse($this->somethingPlays(), 'the fake player forgot what the DJ played');
         self::assertSame([['message' => 'demo.reset', 'context' => ['playlists' => 159]]], $this->logged());
     }
 
@@ -83,7 +83,7 @@ final class DemoResetCommandTest extends DatabaseTestCase
         self::assertCount(1, $this->logged());
     }
 
-    /** Off fakes the purge and the seed would hit her real library's database: nothing happens. */
+    /** Off fakes the purge and the seed would hit the DJ's real library's database: nothing happens. */
     #[Test]
     public function it_refuses_on_another_source_and_changes_nothing(): void
     {
@@ -103,7 +103,7 @@ final class DemoResetCommandTest extends DatabaseTestCase
 
     /** A read that does not end done fails the reset, so the command and the worker say so; nothing is logged as reset. */
     #[Test]
-    public function it_fails_when_her_read_does_not_end_done(): void
+    public function it_fails_when_the_djs_read_does_not_end_done(): void
     {
         $this->expectExceptionObject(new DemoResetFailed('Test DJ\'s read after the reset is failed (source_error).'));
 

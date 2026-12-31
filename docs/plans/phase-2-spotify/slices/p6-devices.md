@@ -9,7 +9,7 @@ in the git worktree `../flowkey-slice` on `slice/player-sync`, from `1e60b7e`.
    active, takes commands, `?VolumePercent`: null when the device sets its own volume), `DeviceKind`
    (`computer | phone | speaker | tv | other`), `VolumePercent` (0–100, else `InvalidValue`). `NowPlaying` gained
    `?Device $device` (last, default null). `Player` gained `devices(): list<Device>` and `playOn(string $deviceId)`
-   (`@throws UnknownDevice`); its docblock names the device menu as one of her moments. New `UnknownDevice`.
+   (`@throws UnknownDevice`); its docblock names the device menu as one of the DJ's moments. New `UnknownDevice`.
 2. **Spotify adapter**. `now()` maps `device`; `devices()` is one `GET me/player/devices`: `type` folds into
    `DeviceKind` (`Computer`; `Smartphone`, `Tablet` → phone; `Speaker`, `AVR`, `AudioDongle`, `CastAudio` → speaker;
    `TV`, `STB`, `CastVideo` → tv; else other; case-insensitive), `is_restricted` → takes no commands, the volume only
@@ -18,7 +18,7 @@ in the git worktree `../flowkey-slice` on `slice/player-sync`, from `1e60b7e`.
    keeps playing or paused); `404 NO_ACTIVE_DEVICE` stays `NoActiveDevice`, any other `404` is `UnknownDevice`, other
    refusals stay `SpotifyRefused`.
 3. **Fake player**. Three fixed devices (`FakePlayer::LAPTOP`, `PHONE`, `TV`): "Fake laptop" (computer, active until
-   she chooses another, volume 70), "Fake phone" (phone, sets its own volume), "Fake TV" (takes no commands).
+   the DJ chooses another, volume 70), "Fake phone" (phone, sets its own volume), "Fake TV" (takes no commands).
    `FakePlayerState` holds the `deviceId` and a nullable track (play-on before anything played keeps only the device,
    so the next play goes there); `VERSION` 2. `playOn` logs `fake_player.play_on`, moves the state (playing or paused,
    position counting on as it was); a device it does not have or the TV logs `fake_player.refused` (`unknown_device`)
@@ -65,10 +65,10 @@ in the git worktree `../flowkey-slice` on `slice/player-sync`, from `1e60b7e`.
   failed question needs its own text ("Could not ask Spotify for your devices."), not "No Spotify app is open".
 - **`loadDevices()` and `playOn()` return promises**, like every store command.
 - **Play-on does not drop a question on its way**: unlike play, pause, seek and resume it does not change what plays,
-  so an end's question out while she chooses a device still applies (spec: "keeps the end's question …").
+  so an end's question out while the DJ chooses a device still applies (spec: "keeps the end's question …").
 - **Choosing the device it plays on already sends nothing** and closes the menu.
 - **The device button works on the idle pinned bar** (design: "every control disabled"): product item 8 says that with
-  nothing playing the chosen device is where the next play goes, so she can choose it before her first play.
+  nothing playing the chosen device is where the next play goes, so the DJ can choose it before their first play.
   `docs/design.md` says so. Before Spotify named a device the button shows a note icon, labelled "Choose a device to
   play on" (not in the design; the kind icons only cover a known device).
 - **Fake: "takes no commands" is `UnknownDevice`** (`404 unknown_device`): the menu never sends it (greyed and
@@ -88,10 +88,10 @@ in the git worktree `../flowkey-slice` on `slice/player-sync`, from `1e60b7e`.
 
 The review approved with minor findings; the other deviations were accepted.
 
-1. **A device she chose outlives an older answer**: an answer to a question asked before an accepted play-on (an end's
-   question or its follow-up) no longer sets the device; its track still applies. `PlayerStore.deviceChoice`, an
+1. **A device the DJ chose outlives an older answer**: an answer to a question asked before an accepted play-on (an
+   end's question or its follow-up) no longer sets the device; its track still applies. `PlayerStore.deviceChoice`, an
    object replaced at every accepted play-on, is captured when the question is sent (an object, not a counter: `++`
-   and `--` were an equivalent mutant). Specs: the end's question answered after a play-on keeps "Her phone"; a
+   and `--` were an equivalent mutant). Specs: the end's question answered after a play-on keeps "The DJ's phone"; a
    follow-up asked after it takes the answer's device.
 2. **ArrowUp from the menu itself goes to the last device** (it went to the second-to-last), and from the first one to
    the last (the spec for this found that index 0 went nowhere once the item list includes every device).

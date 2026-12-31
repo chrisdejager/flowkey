@@ -7,8 +7,8 @@ the maintainer's answers of 2026-12-16 (`../00-status.md`, *Decisions*, last ent
 ## What changed
 
 - **`ReadLibraryHandler`** (test first, `ReadLibraryHandlerTest::a_step_of_a_read_that_is_gone_ends_quietly`): a step
-  whose read is gone (the purge of a fake user's data deleted her `sync_run` while its `ReadLibrary` was still queued)
-  threw `UnknownLibraryRead`, which Messenger logged as an error. It now ends quietly with one info line,
+  whose read is gone (the purge of a fake user's data deleted the DJ's `sync_run` while its `ReadLibrary` was still
+  queued) threw `UnknownLibraryRead`, which Messenger logged as an error. It now ends quietly with one info line,
   `library_read.gone` (`read`), and queues nothing. `docs/debugging.md` and `docs/architecture.md` name the line.
 - **Test-data banner** (`web/src/app/app.ts`, `app.spec.ts` first): "Test data — this is a sample library.
   flowkey.example.com runs on your Spotify." instead of "Real Spotify connection coming soon."; `docs/design.md`,
@@ -19,8 +19,8 @@ the maintainer's answers of 2026-12-16 (`../00-status.md`, *Decisions*, last ent
   Code comments that cite "spike 1", "spike 2" cite the findings, not the folder, and stay.
 - **`docs/architecture.md`** is the current architecture after phase 2: the intro; *Fit* (compose-deploy, `main` as
   an environment, previews per pull request, basic auth as below); the `AccessTokens` edge in the domain map, as Gate
-  2's diagram has it; the `play` row (`playlistId`: one of her playlists, else `404 unknown_playlist`; the code does
-  not check that the playlist holds the track, slice 5's known gap); the index `sync_run_user_queued`; *Debugging*
+  2's diagram has it; the `play` row (`playlistId`: one of the DJ's playlists, else `404 unknown_playlist`; the code
+  does not check that the playlist holds the track, slice 5's known gap); the index `sync_run_user_queued`; *Debugging*
   (`compose-deploy logs flowkey <branch>`); *External* (the ssh key may only run `compose-deploy ssh`, the Spotify
   app); phase 2's one-way doors (7–10) and decisions (1–11); phase 1 decision 9 (the spike, removed) and 11 (deploy
   and basic auth since).

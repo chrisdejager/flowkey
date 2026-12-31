@@ -4,8 +4,8 @@ import { waitingText } from '../api/source-busy';
 import { IndexStore } from '../index/index.store';
 
 /**
- * Her library in the sidebar: how many of its tracks have a key and BPM, and Refresh, a read of the whole library by
- * the worker. While a read is on its way it says how far that is, or until when Spotify asks it to wait; one that
+ * The DJ's library in the sidebar: how many of its tracks have a key and BPM, and Refresh, a read of the whole library
+ * by the worker. While a read is on its way it says how far that is, or until when Spotify asks it to wait; one that
  * failed says so, and Refresh becomes "Try again". `IndexStore` follows the read, this only shows it.
  */
 @Component({
@@ -58,11 +58,11 @@ import { IndexStore } from '../index/index.store';
 })
 export class LibraryStatusComponent {
   protected readonly index = inject(IndexStore);
-  /** The read she follows while it runs (it lists her playlists until its total is known); null while queued. */
+  /** The read the DJ follows while it runs (it lists their playlists until its total is known); null while queued. */
   protected readonly listing = computed(() => {
     const read = this.index.read();
     return read?.state === 'running' ? read : null;
   });
-  /** While Spotify asks the read she follows to wait: until when, in place of how far it is. */
+  /** While Spotify asks the read the DJ follows to wait: until when, in place of how far it is. */
   protected readonly waiting = computed(() => waitingText(this.index.read()));
 }

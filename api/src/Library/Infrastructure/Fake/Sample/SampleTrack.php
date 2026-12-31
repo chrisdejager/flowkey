@@ -8,7 +8,7 @@ use App\Library\Infrastructure\Fake\FakeTrack;
 
 /**
  * A made-up track while the library is built: what the fake source will hold of it (FakeTrack), plus what the builder
- * picks by: its rhythm, its energy, when it came out and whether she loves it (a favourite comes back in more sets).
+ * picks by: its rhythm, its energy, when it came out and whether the DJ loves it (a favourite comes back in more sets).
  */
 final readonly class SampleTrack
 {

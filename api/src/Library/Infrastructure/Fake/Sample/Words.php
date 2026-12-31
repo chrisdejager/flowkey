@@ -96,7 +96,7 @@ final class Words
         'a major', 'e major',
     ];
 
-    /** Names of playlists other curators made, which she follows or got shared (read-only). */
+    /** Names of playlists other curators made, which the DJ follows or got shared (read-only). */
     public const array CURATED = [
         'Barefoot wave', 'Sacred movement sundays', 'Night river journey', 'Organic house finds', 'Deep forest journey',
         'Sunday morning sanctuary', 'Handpan and voice', 'Slow motion tribal', 'Cacao ceremony vol 2', 'Breathwork waves',

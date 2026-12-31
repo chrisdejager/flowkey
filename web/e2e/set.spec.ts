@@ -27,8 +27,8 @@ test('select, choose a candidate, insert it below: the inserted track is selecte
   // A row's select button is named by its position, title, artist, key and BPM ("6 Copper Wire Nordvik ...").
   const copperWire = page.getByRole('button', { name: /^6 Copper Wire / });
 
-  // The more-options button of a row (⋯) is out of sight until she hovers the row or comes there with the Tab key; its
-  // menu holds the BPM correction.
+  // The more-options button of a row (⋯) is out of sight until the DJ hovers the row or comes there with the Tab key;
+  // its menu holds the BPM correction.
   const more = page.getByRole('button', { name: 'More options for Copper Wire' });
   await page.mouse.move(0, 0);
   await expect.poll(() => opacity(more)).toBe(0);
@@ -125,7 +125,7 @@ test('from track 40 of a long playlist one click opens a recent playlist, and th
   const matches = page.getByRole('region', { name: 'Matches' });
   const recent = page.getByRole('list', { name: 'Recent' });
 
-  // Far down: with the wheel over the playlist, as she does; a click would let Playwright scroll anything into view.
+  // Far down: with the wheel over the playlist, as the DJ does; a click would let Playwright scroll anything into view.
   const track40 = source.getByRole('button', { name: /^40 / });
   await expect(track40).not.toBeInViewport();
   await source.hover();
@@ -163,7 +163,7 @@ test('from track 40 of a long playlist one click opens a recent playlist, and th
   expect(await list.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
 });
 
-/** How much of an element she sees: its own opacity and that of everything it is in. */
+/** How much of an element the DJ sees: its own opacity and that of everything it is in. */
 function opacity(locator: Locator): Promise<number> {
   return locator.evaluate((element) => {
     let seen = 1;

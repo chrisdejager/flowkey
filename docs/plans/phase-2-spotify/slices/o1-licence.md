@@ -43,7 +43,7 @@ that runs it to offer its users the source of the version it runs. Built in the 
   already holds the HTTP-level parts (`JsonOnlySubscriber`, `ApiExceptionSubscriber`); the controller sits in
   `UI/Http`, as the other contexts' controllers do. The architecture test stays green.
 - **The footer loads its own data**, in its constructor, not through a store: one request per page load, read by
-  nothing else. A failure is swallowed (no footer, no global error): the link is an offer, not something she needs to
+  nothing else. A failure is swallowed (no footer, no global error): the link is an offer, not something the DJ needs to
   work, and the page should not show an error for it.
 - **The footer comes last, after the player bar.** The player bar is sticky at the bottom; the footer sits under it
   in the page flow, so it shows at the end of a page and never covers the controls. `main + app-player-bar` stays as

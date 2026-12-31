@@ -8,10 +8,10 @@ use App\Playback\Domain\PlaylistContext;
 use App\Playback\Domain\TrackReference;
 
 /**
- * What the fake player was told last, for one user: the track and the playlist it plays in (no track: she only chose a
- * device or a volume), where it was at a moment (milliseconds since the epoch), playing or paused, the device it plays
- * on, and the volume of the one device that takes one (the laptop). While it plays, the position counts on with the
- * clock.
+ * What the fake player was told last, for one user: the track and the playlist it plays in (no track: the DJ only chose
+ * a device or a volume), where it was at a moment (milliseconds since the epoch), playing or paused, the device it
+ * plays on, and the volume of the one device that takes one (the laptop). While it plays, the position counts on with
+ * the clock.
  * Stored as a plain array with its version: an entry outlives deploys, so one of another version (or anything else)
  * reads as nothing played instead of failing.
  */
@@ -20,7 +20,7 @@ final readonly class FakePlayerState
     /** Bump it whenever the stored array changes. */
     private const int VERSION = 3;
 
-    /** The laptop's volume until she sets one. */
+    /** The laptop's volume until the DJ sets one. */
     public const int FIRST_VOLUME = 70;
 
     public function __construct(

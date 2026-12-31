@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Library\Domain\Label;
 
-/** What she calls a label: trimmed, 1 to 40 characters. */
+/** What the DJ calls a label: trimmed, 1 to 40 characters. */
 final readonly class LabelName
 {
     public string $value;

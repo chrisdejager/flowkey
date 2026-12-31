@@ -19,8 +19,8 @@ Log of slice 3 of phase 3 (`../04-slices.md`, Gates 1–4 approved), built in au
 ## The query's cost
 
 Measured with `EXPLAIN (ANALYZE, BUFFERS)` in a scratch database with the real schema (dropped afterwards), generated
-data in the size of her library: 10,000 recordings, 25,000 playlist items in 200 playlists of two users, 3,000 Liked
-songs; everything in Postgres' cache.
+data in the size of the DJ's library: 10,000 recordings, 25,000 playlist items in 200 playlists of two users, 3,000
+Liked songs; everything in Postgres' cache.
 
 | Recordings with a status | Time |
 | --- | --- |

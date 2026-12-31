@@ -7,7 +7,7 @@ namespace App\Playback\UI\Http;
 use App\Library\Application\Query\LibraryTrack;
 use App\Playback\Domain\TrackReference;
 
-/** The track that plays, as she sees it in her lists: the source reference to control it, her key and corrected BPM. */
+/** The track that plays, as the DJ sees it in their lists: the source reference to control it, their key and corrected BPM. */
 final readonly class PlayerTrackView
 {
     /** @param list<string> $artists */
@@ -25,7 +25,7 @@ final readonly class PlayerTrackView
     ) {
     }
 
-    public static function ofHers(TrackReference $reference, LibraryTrack $track): self
+    public static function ofOwn(TrackReference $reference, LibraryTrack $track): self
     {
         return new self($reference->source, $reference->externalId, $track->title, $track->artists, $track->durationMs, true, $track->recordingId, $track->key,
             $track->bpm, $track->bpmFactor);

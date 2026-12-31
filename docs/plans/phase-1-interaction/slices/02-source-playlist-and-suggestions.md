@@ -62,8 +62,8 @@ Decisions for slice 2:
    `AudioFeatureStore`) with DBAL implementations; `AudioFeatureResult` is called `AudioFeatures`;
    `AudioFeatureFill` takes the batch size (50, `services.yaml`).
 6. **`Candidate` carries the Liked songs reference and the artists as a list**; labels come in slice 5. `Matcher::rank`
-   and `GetSuggestions` have no label filter or sort yet (slice 6). A recording she liked under two references is one
-   candidate, with the reference she liked last.
+   and `GetSuggestions` have no label filter or sort yet (slice 6). A recording the DJ liked under two references is one
+   candidate, with the reference the DJ liked last.
 7. **The unit tests of the sync moved to integration** (`PlaylistIndexSyncTest` against PostgreSQL, as the test plan
    says), `RefreshIndexHandlerTest` and `InMemoryPlaylistRepository` went; `FixtureCommandsTest` still runs the handler
    through the bus.
@@ -74,4 +74,4 @@ Decisions for slice 2:
    removed, its `symfony.lock` entry kept so Flex does not add them again.
 10. **Web test helpers in `set/set.testing.ts`** are excluded from Stryker like the specs (Makefile and the Stryker
     config). `suggestions.component.spec.ts` of the test plan is part of `set-page.component.spec.ts`: the page is
-    tested through the DOM as she uses it.
+    tested through the DOM as the DJ uses it.

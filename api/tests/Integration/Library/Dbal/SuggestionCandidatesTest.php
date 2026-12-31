@@ -57,7 +57,7 @@ final class SuggestionCandidatesTest extends DatabaseTestCase
     }
 
     #[Test]
-    public function a_track_in_none_of_her_playlists_nor_liked_is_not_in_the_pool_but_one_in_any_playlist_is(): void
+    public function a_track_in_none_of_the_djs_playlists_nor_liked_is_not_in_the_pool_but_one_in_any_playlist_is(): void
     {
         $source = $this->given(['selected'], [
             FakeSource::track('selected', '8A', 110.0),
@@ -98,7 +98,7 @@ final class SuggestionCandidatesTest extends DatabaseTestCase
     }
 
     #[Test]
-    public function her_bpm_correction_counts_for_the_window_and_the_candidate(): void
+    public function the_djs_bpm_correction_counts_for_the_window_and_the_candidate(): void
     {
         $source = $this->given(['selected'], [
             FakeSource::track('selected', '8A', 110.0),
@@ -202,7 +202,7 @@ final class SuggestionCandidatesTest extends DatabaseTestCase
     }
 
     #[Test]
-    public function what_only_someone_else_has_liked_or_put_in_a_playlist_is_not_in_her_pool(): void
+    public function what_only_someone_else_has_liked_or_put_in_a_playlist_is_not_in_the_djs_pool(): void
     {
         $source = $this->given(['selected'], [FakeSource::track('selected', '8A', 110.0), FakeSource::track('mine', '8A', 111.0)], ['mine']);
         $connection = $this->connection();
@@ -222,7 +222,7 @@ final class SuggestionCandidatesTest extends DatabaseTestCase
     }
 
     #[Test]
-    public function only_for_her_own_playlist(): void
+    public function only_for_the_djs_own_playlist(): void
     {
         $source = $this->given(['selected'], [FakeSource::track('selected', '8A', 110.0), FakeSource::track('a', '8A', 110.0)], ['a']);
         $this->connection()->insert('app_user', ['id' => self::OTHER_USER, 'display_name' => 'Other DJ']);
@@ -232,7 +232,7 @@ final class SuggestionCandidatesTest extends DatabaseTestCase
     }
 
     /**
-     * Syncs a source with the source playlist "set" and her Liked songs, and returns the id of "set".
+     * Syncs a source with the source playlist "set" and the DJ's Liked songs, and returns the id of "set".
      *
      * @param list<string>                            $set
      * @param list<FakeTrack>                         $tracks

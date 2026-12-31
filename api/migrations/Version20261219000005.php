@@ -9,8 +9,8 @@ use Doctrine\Migrations\AbstractMigration;
 
 /**
  * Every call to the music source, one row each, for the rolling 24-hour window of its daily quota
- * (Shared\Infrastructure\CallBudget): library reads stop at a ceiling, so the rest stays free for her own actions. A
- * call deletes the rows that left the window; the index serves both that and the count.
+ * (Shared\Infrastructure\CallBudget): library reads stop at a ceiling, so the rest stays free for the DJ's own actions.
+ * A call deletes the rows that left the window; the index serves both that and the count.
  */
 final class Version20261219000005 extends AbstractMigration
 {

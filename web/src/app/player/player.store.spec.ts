@@ -162,7 +162,7 @@ describe('PlayerStore', () => {
       expect(store.positionMs()).toBe(6_000);
     });
 
-    it('answers no_active_device with the track she tried, and starts nothing', async () => {
+    it('answers no_active_device with the track the DJ tried, and starts nothing', async () => {
       const call = store.play(trackD, 0);
       await refused(call, '/api/commands/play', 'no_active_device');
 
@@ -359,7 +359,7 @@ describe('PlayerStore', () => {
         expect(store.state()).toBe('ended');
       });
 
-      it('asks no more when she plays the ended track again before the follow-up', async () => {
+      it('asks no more when the DJ plays the ended track again before the follow-up', async () => {
         await endedAndAnswered(stillE('playing', 99_600));
 
         await answered(store.toggle(), '/api/commands/play', { source: 'fake', reference: 'ref-e', positionMs: 0 });
@@ -452,7 +452,7 @@ describe('PlayerStore', () => {
       http.verify();
     });
 
-    it('keeps the error of her last command at the end: the end is not hers, unlike focus coming back', async () => {
+    it('keeps the error of their last command at the end: the end is not theirs, unlike focus coming back', async () => {
       await playing(trackE);
       await refused(store.pause(), '/api/commands/pause', 'no_active_device');
       await vi.advanceTimersByTimeAsync(100_000);
@@ -480,7 +480,7 @@ describe('PlayerStore', () => {
       expect(store.state()).toBe('ended');
     });
 
-    it('plays what she clicks on the ended bar while the end\'s question is on its way: Spotify\'s older answer does not undo it', async () => {
+    it('plays what the DJ clicks on the ended bar while the end\'s question is on its way: Spotify\'s older answer does not undo it', async () => {
       await answered(store.play({ ...trackE, playlistId: 'p-1' }, 0), '/api/commands/play', { source: 'fake', reference: 'ref-e', positionMs: 0, playlistId: 'p-1' });
       await vi.advanceTimersByTimeAsync(100_000);
       const atTheEnd = endQuestion();
@@ -829,7 +829,7 @@ describe('PlayerStore', () => {
       request.flush(nothing);
     });
 
-    it('plays a track she clicks while it checks: Spotify\'s older answer does not undo it', async () => {
+    it('plays a track the DJ clicks while it checks: Spotify\'s older answer does not undo it', async () => {
       await playing();
       blur();
       focus();
@@ -846,7 +846,7 @@ describe('PlayerStore', () => {
       expect(vi.getTimerCount()).toBe(1);
     });
 
-    it('freezes as it was when focus goes after she clicked play while it checked', async () => {
+    it('freezes as it was when focus goes after the DJ clicked play while it checked', async () => {
       blur();
       focus();
       const request = question();
@@ -933,7 +933,7 @@ describe('PlayerStore', () => {
       await spotifyAnswers(nothing, endQuestion());
     });
 
-    it('plays on in the playlist of hers Spotify plays it from, and knows its name', async () => {
+    it('plays on in the playlist of theirs Spotify plays it from, and knows its name', async () => {
       await playing();
       blur();
       focus();
@@ -947,7 +947,7 @@ describe('PlayerStore', () => {
       await answered(store.toggle(), '/api/commands/play', { source: 'fake', reference: 'ref-c', positionMs: 0, playlistId: 'p-2' });
     });
 
-    it('plays from no playlist when Spotify plays it from none of hers, also when Flowkey played it in one', async () => {
+    it('plays from no playlist when Spotify plays it from none of theirs, also when Flowkey played it in one', async () => {
       await answered(store.play({ ...copper, playlistId: 'p-1' }, 0), '/api/commands/play', { source: 'fake', reference: 'ref-c', positionMs: 0, playlistId: 'p-1' });
       blur();
       focus();
@@ -1079,7 +1079,7 @@ describe('PlayerStore', () => {
       expect(store.positionMs()).toBe(84_000);
     });
 
-    it('forgets the error when focus is back, so she can try again after opening Spotify', async () => {
+    it('forgets the error when focus is back, so the DJ can try again after opening Spotify', async () => {
       await refused(store.play(trackD), '/api/commands/play', 'no_active_device');
       blur();
       focus();
@@ -1120,7 +1120,7 @@ describe('PlayerStore', () => {
     });
   });
 
-  describe('a track not in her library', () => {
+  describe('a track not in their library', () => {
     const sundayBells: SyncedTrack = { title: 'Sunday Bells', artists: ['Ama Lindqvist'], durationMs: 305_000, source: 'fake', reference: 'ref-s', inLibrary: false };
     const episode: SyncedTrack = { title: 'Morning talk', artists: ['Dance Radio'], durationMs: 1_800_000, source: null, reference: null, inLibrary: false };
     const plays = (track: SyncedTrack, state: 'playing' | 'paused' = 'playing'): PlayerSnapshot => ({ state, positionMs: 48_000, track, playlist: null, device: null });
@@ -1154,7 +1154,7 @@ describe('PlayerStore', () => {
       expect(store.track()).toEqual(sundayBells);
     });
 
-    it('shows the next track at the end of one when Spotify went on with a track not in her library', async () => {
+    it('shows the next track at the end of one when Spotify went on with a track not in their library', async () => {
       await playing(trackE);
       await vi.advanceTimersByTimeAsync(100_000);
 
@@ -1236,10 +1236,10 @@ describe('PlayerStore', () => {
   });
 
   describe('devices', () => {
-    const laptop: PlayerDevice = { id: 'laptop-1', name: 'Her laptop', kind: 'computer', takesVolume: true, volumePercent: 70 };
+    const laptop: PlayerDevice = { id: 'laptop-1', name: 'DJ laptop', kind: 'computer', takesVolume: true, volumePercent: 70 };
     const listed: readonly ListedDevice[] = [
       { ...laptop, active: true, takesCommands: true },
-      { id: 'phone-2', name: 'Her phone', kind: 'phone', takesVolume: false, volumePercent: null, active: false, takesCommands: true },
+      { id: 'phone-2', name: 'DJ phone', kind: 'phone', takesVolume: false, volumePercent: null, active: false, takesCommands: true },
       { id: 'tv-3', name: 'Living room TV', kind: 'tv', takesVolume: false, volumePercent: null, active: false, takesCommands: false },
     ];
     const phone = listed[1];
@@ -1273,7 +1273,7 @@ describe('PlayerStore', () => {
       expect(store.device()).toMatchObject({ id: 'phone-2' });
     });
 
-    it('keeps the device she chose with nothing playing when the next answer names none', async () => {
+    it('keeps the device the DJ chose with nothing playing when the next answer names none', async () => {
       await answered(store.playOn(phone), '/api/commands/play-on', { deviceId: 'phone-2' });
 
       blur();
@@ -1293,7 +1293,7 @@ describe('PlayerStore', () => {
       expect(store.device()).toEqual(laptop);
     });
 
-    it('asks Spotify for her devices once when asked, loading until the answer', async () => {
+    it('asks Spotify for their devices once when asked, loading until the answer', async () => {
       const loading = store.loadDevices();
       expect(store.devices()).toBe('loading');
 
@@ -1330,7 +1330,7 @@ describe('PlayerStore', () => {
       expect(store.devices()).toEqual([]);
     });
 
-    it('says when her devices could not be asked', async () => {
+    it('says when their devices could not be asked', async () => {
       const loading = store.loadDevices();
       devicesQuestion().flush({ error: 'source_busy' }, { status: 503, statusText: 'Service Unavailable' });
       await loading;
@@ -1338,7 +1338,7 @@ describe('PlayerStore', () => {
       expect(store.devices()).toBe('failed');
     });
 
-    it('moves what plays to the device she chose, then shows it; the track plays on as it was', async () => {
+    it('moves what plays to the device the DJ chose, then shows it; the track plays on as it was', async () => {
       await playing(trackD, 30_000);
       await vi.advanceTimersByTimeAsync(10_000);
 
@@ -1346,7 +1346,7 @@ describe('PlayerStore', () => {
       expect(store.busy()).toBe(true);
       await answered(call, '/api/commands/play-on', { deviceId: 'phone-2' });
 
-      expect(store.device()).toStrictEqual({ id: 'phone-2', name: 'Her phone', kind: 'phone', takesVolume: false, volumePercent: null });
+      expect(store.device()).toStrictEqual({ id: 'phone-2', name: 'DJ phone', kind: 'phone', takesVolume: false, volumePercent: null });
       expect(store.busy()).toBe(false);
       expect(store.state()).toBe('playing');
       expect(store.track()).toEqual(trackD);
@@ -1385,7 +1385,7 @@ describe('PlayerStore', () => {
       expect(store.device()).toBeNull();
     });
 
-    it('keeps the end\'s question when she chooses a device meanwhile: Spotify\'s answer still shows the next track', async () => {
+    it('keeps the end\'s question when the DJ chooses a device meanwhile: Spotify\'s answer still shows the next track', async () => {
       await playing(trackE);
       await vi.advanceTimersByTimeAsync(100_000);
       const end = endQuestion();
@@ -1395,11 +1395,11 @@ describe('PlayerStore', () => {
 
       expect(store.track()).toMatchObject({ title: 'Copper Wire' });
       expect(store.state()).toBe('playing');
-      // The answer was asked before she chose: its device is older news.
+      // The answer was asked before the DJ chose: its device is older news.
       expect(store.device()).toMatchObject({ id: 'phone-2' });
     });
 
-    it('keeps the device she chose while the end\'s follow-up waited, and takes the device of a follow-up asked after it', async () => {
+    it('keeps the device the DJ chose while the end\'s follow-up waited, and takes the device of a follow-up asked after it', async () => {
       await playing(trackE);
       await vi.advanceTimersByTimeAsync(100_000);
       const end = endQuestion();
@@ -1417,8 +1417,8 @@ describe('PlayerStore', () => {
   });
 
   describe('volume', () => {
-    const laptop: PlayerDevice = { id: 'laptop-1', name: 'Her laptop', kind: 'computer', takesVolume: true, volumePercent: 70 };
-    const phone: PlayerDevice = { id: 'phone-2', name: 'Her phone', kind: 'phone', takesVolume: false, volumePercent: null };
+    const laptop: PlayerDevice = { id: 'laptop-1', name: 'DJ laptop', kind: 'computer', takesVolume: true, volumePercent: 70 };
+    const phone: PlayerDevice = { id: 'phone-2', name: 'DJ phone', kind: 'phone', takesVolume: false, volumePercent: null };
     const setVolume = '/api/commands/set-volume';
 
     /** Spotify names the device it plays on in its answer to a focus question. */
@@ -1478,7 +1478,7 @@ describe('PlayerStore', () => {
       expect(store.device()).toEqual({ ...laptop, id: 'laptop-9' });
     });
 
-    it('sends only the newest of the volumes she set while one was on its way, once it is answered', async () => {
+    it('sends only the newest of the volumes the DJ set while one was on its way, once it is answered', async () => {
       await playsOn(laptop);
       const calls = [71, 72, 73, 74, 75].map((percent) => store.setVolume(percent));
       const first = http.expectOne({ method: 'POST', url: setVolume });
@@ -1506,7 +1506,7 @@ describe('PlayerStore', () => {
       expect(store.device()).toEqual(laptop);
     });
 
-    it('starts again with the next volume she sets after the last one was answered', async () => {
+    it('starts again with the next volume the DJ sets after the last one was answered', async () => {
       await playsOn(laptop);
       await answered(store.setVolume(40), setVolume, { percent: 40 });
 
@@ -1515,7 +1515,7 @@ describe('PlayerStore', () => {
       expect(store.device()).toMatchObject({ volumePercent: 50 });
     });
 
-    it('sends the newest volume she set while another command was on its way once that one is done', async () => {
+    it('sends the newest volume the DJ set while another command was on its way once that one is done', async () => {
       await playsOn(laptop);
       const pause = store.pause();
       const first = store.setVolume(40);
@@ -1546,14 +1546,14 @@ describe('PlayerStore', () => {
     it('applies the accepted volume to the same device when Spotify named it again meanwhile', async () => {
       await playsOn(laptop);
       const call = store.setVolume(40);
-      await playsOn({ ...laptop, name: 'Her laptop (renamed)' });
+      await playsOn({ ...laptop, name: 'DJ laptop (renamed)' });
 
       await answered(call, setVolume, { percent: 40 });
 
-      expect(store.device()).toEqual({ ...laptop, name: 'Her laptop (renamed)', volumePercent: 40 });
+      expect(store.device()).toEqual({ ...laptop, name: 'DJ laptop (renamed)', volumePercent: 40 });
     });
 
-    it('keeps the volume she set when an answer asked before it comes after, and shows a newer answer\'s volume', async () => {
+    it('keeps the volume the DJ set when an answer asked before it comes after, and shows a newer answer\'s volume', async () => {
       await playsOn(laptop);
       await vi.advanceTimersByTimeAsync(220_000);
       const end = endQuestion();
@@ -1570,11 +1570,11 @@ describe('PlayerStore', () => {
     it('leaves a device Spotify named while the volume was on its way at its own volume', async () => {
       await playsOn(laptop);
       const call = store.setVolume(40);
-      await playsOn({ ...laptop, id: 'laptop-9', name: 'Her other laptop', volumePercent: 20 });
+      await playsOn({ ...laptop, id: 'laptop-9', name: 'Their other laptop', volumePercent: 20 });
 
       await answered(call, setVolume, { percent: 40 });
 
-      expect(store.device()).toEqual({ ...laptop, id: 'laptop-9', name: 'Her other laptop', volumePercent: 20 });
+      expect(store.device()).toEqual({ ...laptop, id: 'laptop-9', name: 'Their other laptop', volumePercent: 20 });
     });
   });
 

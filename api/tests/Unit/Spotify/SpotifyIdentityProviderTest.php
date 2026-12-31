@@ -160,12 +160,12 @@ final class SpotifyIdentityProviderTest extends TestCase
     }
 
     #[Test]
-    public function the_profile_is_her_spotify_id_and_name(): void
+    public function the_profile_is_the_djs_spotify_id_and_name(): void
     {
         $profile = $this->provider([SpotifyTesting::json('me')])->profile(new AccessToken('BQD-new'));
 
-        self::assertSame('her-spotify-id', $profile->externalId);
-        self::assertSame('Her', $profile->displayName);
+        self::assertSame('dj-spotify-id', $profile->externalId);
+        self::assertSame('DJ', $profile->displayName);
         [$method, $url, $options] = $this->requests[0];
         self::assertSame(['GET', 'https://api.spotify.com/v1/me', 'Authorization: Bearer BQD-new'], [$method, $url, SpotifyTesting::authorization($options)]);
     }
@@ -173,7 +173,7 @@ final class SpotifyIdentityProviderTest extends TestCase
     #[Test]
     public function a_profile_without_a_name_is_named_by_its_id(): void
     {
-        self::assertSame('her-spotify-id', $this->provider([SpotifyTesting::json(['id' => 'her-spotify-id', 'display_name' => null])])->profile(new AccessToken('t'))->displayName);
+        self::assertSame('dj-spotify-id', $this->provider([SpotifyTesting::json(['id' => 'dj-spotify-id', 'display_name' => null])])->profile(new AccessToken('t'))->displayName);
     }
 
     #[Test]
@@ -189,7 +189,7 @@ final class SpotifyIdentityProviderTest extends TestCase
     {
         yield 'a refusal' => [SpotifyTesting::json([], 401)];
         yield 'another status than 200' => [SpotifyTesting::json(['id' => 'x'], 201)];
-        yield 'a profile without an id' => [SpotifyTesting::json(['display_name' => 'Her'])];
+        yield 'a profile without an id' => [SpotifyTesting::json(['display_name' => 'DJ'])];
         yield 'no connection' => [new MockResponse('', ['error' => 'Could not resolve host'])];
     }
 

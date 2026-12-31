@@ -28,7 +28,7 @@ final class PlaylistsOfTrackContext implements Context
 {
     private const string SOURCE = 'Perjantaitanssit 21.11.2026';
 
-    /** @var array<string, array{position: int, count: int}> by playlist name: where the track is (1-based, as she sees it) and the count */
+    /** @var array<string, array{position: int, count: int}> by playlist name: where the track is (1-based, as the DJ sees it) and the count */
     private array $expected = [];
     /** @var list<array{name: string, position: int, trackCount: int}>|null */
     private ?array $shown = null;

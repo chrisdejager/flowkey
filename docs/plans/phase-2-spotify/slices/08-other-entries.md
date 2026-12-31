@@ -125,7 +125,7 @@ worktree `../flowkey-slice` on `slice/08-other-entries` (`docs/debugging.md`, *A
   (the migration's snapshot id makes sure that one reads it).
 - **A deploy during a read.** An old worker still reading while the migration runs can write a playlist's real
   snapshot id over the `read-again-for-other-entries` sentinel, without rows (its code knows no rows). The flag then
-  stays true without rows, so no greyed rows show, until the playlist changes in Spotify or she opens it as source
+  stays true without rows, so no greyed rows show, until the playlist changes in Spotify or the DJ opens it as source
   playlist: the refresh on return then sees the missing rows in `matches()` and reloads it.
 
 ## Proof

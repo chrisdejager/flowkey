@@ -13,8 +13,8 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\Requirement\Requirement;
 
 /**
- * Searching her whole library for a track to put in this playlist: `{ tracks, total }`, newest found first. `q` is
- * looked for in title and artists; without it her newest finds. A `q` that is no text answers 400 invalid_query.
+ * Searching the DJ's whole library for a track to put in this playlist: `{ tracks, total }`, newest found first. `q` is
+ * looked for in title and artists; without it the DJ's newest finds. A `q` that is no text answers 400 invalid_query.
  */
 #[Route('/api/playlists/{id}/library-tracks', name: 'library_tracks', requirements: ['id' => Requirement::UUID], methods: ['GET'])]
 final readonly class LibraryTracksController

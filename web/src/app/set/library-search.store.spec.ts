@@ -27,7 +27,7 @@ describe('LibrarySearchStore', () => {
   const ask = (query: string): TestRequest => http.expectOne(url(query));
   const answer = (title: string): FoundTracks => ({ tracks: [found(title)], total: 1 });
 
-  /** The first search is in: her newest finds. */
+  /** The first search is in: the DJ's newest finds. */
   async function started(): Promise<void> {
     store.search('p-1', '');
     ask('').flush(answer('Newest'));
@@ -39,7 +39,7 @@ describe('LibrarySearchStore', () => {
     expect(store.error()).toBeNull();
   });
 
-  it('shows her newest finds at once', async () => {
+  it('shows their newest finds at once', async () => {
     store.search('p-1', '');
     ask('').flush(answer('Newest'));
     await settle();
@@ -48,7 +48,7 @@ describe('LibrarySearchStore', () => {
     expect(store.error()).toBeNull();
   });
 
-  it('waits for her last key, and asks once; what is shown stays until the answer', async () => {
+  it('waits for their last key, and asks once; what is shown stays until the answer', async () => {
     await started();
 
     store.search('p-1', 'n');
@@ -65,7 +65,7 @@ describe('LibrarySearchStore', () => {
     expect(store.found()).toEqual(answer('Nomad'));
   });
 
-  it('the same query again asks at once: the playlist changed, or she tries again', async () => {
+  it('the same query again asks at once: the playlist changed, or the DJ tries again', async () => {
     await started();
 
     store.search('p-1', '');
@@ -75,7 +75,7 @@ describe('LibrarySearchStore', () => {
     expect(store.found()).toEqual(answer('Newer'));
   });
 
-  it('the playlist changing while she types asks for the new query at once, and only once', async () => {
+  it('the playlist changing while the DJ types asks for the new query at once, and only once', async () => {
     await started();
 
     store.search('p-1', 'no');
@@ -86,7 +86,7 @@ describe('LibrarySearchStore', () => {
     expect(store.found()).toEqual(answer('Nomad'));
   });
 
-  it('an old answer never replaces a newer one, nor what she typed after it', async () => {
+  it('an old answer never replaces a newer one, nor what the DJ typed after it', async () => {
     await started();
     store.search('p-1', 'old');
     await pause();

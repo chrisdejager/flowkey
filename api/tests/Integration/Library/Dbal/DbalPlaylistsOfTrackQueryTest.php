@@ -59,7 +59,7 @@ final class DbalPlaylistsOfTrackQueryTest extends DatabaseTestCase
     }
 
     #[Test]
-    public function the_position_she_sees_counts_the_other_entries_before_the_track(): void
+    public function the_position_the_dj_sees_counts_the_other_entries_before_the_track(): void
     {
         $this->given(['set' => ['a'], 'with_intro' => ['b', 'a', 'a']], otherEntries: ['with_intro' => [0, 2]]);
 

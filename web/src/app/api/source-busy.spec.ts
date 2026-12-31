@@ -26,10 +26,10 @@ describe('retryAtOf', () => {
 });
 
 describe('limitedText', () => {
-  // Built from her local time, so the expectations hold in every time zone.
+  // Built from the DJ's local time, so the expectations hold in every time zone.
   const now = new Date(2026, 11, 19, 12, 15, 0);
 
-  it('names the time on her clock', () => {
+  it('names the time on their clock', () => {
     expect(limitedText(new Date(2026, 11, 19, 14, 30, 0), now)).toBe('Spotify is limiting Flowkey right now; try again after 14:30.');
     expect(limitedText(new Date(2026, 11, 19, 9, 5, 0), now)).toBe('Spotify is limiting Flowkey right now; try again after 09:05.');
   });
@@ -69,7 +69,7 @@ describe('waitingText', () => {
     waitReason,
   });
 
-  it('says until when Spotify asks a read to wait, on her clock', () => {
+  it('says until when Spotify asks a read to wait, on their clock', () => {
     expect(waitingText(read('waiting', new Date(2026, 11, 19, 14, 30, 0).toISOString()), now)).toBe('Spotify asks Flowkey to wait; reading goes on at 14:30.');
     expect(waitingText(read('waiting', new Date(2026, 11, 19, 14, 30, 1).toISOString()), now)).toBe('Spotify asks Flowkey to wait; reading goes on at 14:31.');
   });

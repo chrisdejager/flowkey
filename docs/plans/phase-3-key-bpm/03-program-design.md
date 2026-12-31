@@ -209,8 +209,8 @@ it is never unavailable.
 
 ## Call stack
 
-**After a read** (`ReadLibraryHandler` → `PlaylistIndexSync::readStep`, after her Liked songs; and `syncOne` after a
-reload): `AudioLookupQueue::queue()` → transaction { `AudioLookupRepository::get()` → `AudioLookup::queue()` → save →
+**After a read** (`ReadLibraryHandler` → `PlaylistIndexSync::readStep`, after the DJ's Liked songs; and `syncOne` after
+a reload): `AudioLookupQueue::queue()` → transaction { `AudioLookupRepository::get()` → `AudioLookup::queue()` → save →
 `CommandBus::dispatch(new LookUpAudioFeatures())` when it changed }.
 
 **One lookup step** (worker, queue `audio_lookups`):
@@ -314,7 +314,7 @@ waits, never while it is idle. The points below are approved as they are.
    file (door 12). The spike used files; the first slice checks that the numbers stay the same on the spike's previews.
 2. **The step's batch of 20 and one recording at a time inside it.** Deezer allows no batch lookup; 20 keeps a step at
    about 15 s, so a deploy waits little. Larger batches are cheaper in queue rows only.
-3. **The header polls the status every 60 s while the lookup is not idle.** The counts should move while she watches
+3. **The header polls the status every 60 s while the lookup is not idle.** The counts should move while the DJ watches
    for hours; it is our own API, not Spotify (the player rule is untouched). Alternative: only on focus, as the player.
 4. **The analyser's 422 counts as not found** (a preview it cannot read), so it is never asked again. A bug in the
    analyser that answers 422 for good previews would then mark them for good; the origin's version (`essentia-1`) lets
