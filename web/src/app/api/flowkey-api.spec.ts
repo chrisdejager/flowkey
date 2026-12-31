@@ -36,6 +36,17 @@ describe('FlowkeyApi', () => {
     expect(await asked).toEqual(found);
   });
 
+  it('creates a playlist under the id it is given', async () => {
+    const creating = api.createPlaylist({ playlistId: 'p-1', name: 'Friday' });
+
+    const request = http.expectOne('/api/commands/create-playlist');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.body).toEqual({ playlistId: 'p-1', name: 'Friday' });
+    request.flush(null, { status: 204, statusText: 'No Content' });
+
+    await expect(creating).resolves.toBeUndefined();
+  });
+
   it('asks where the source of the running version is', async () => {
     const about = { sourceUrl: 'https://example.org/flowkey', commit: 'local' };
     const asked = api.about();

@@ -33,7 +33,7 @@ flowchart LR
         idp[FakeIdentityProvider<br/>logs in Test DJ]
     end
     subgraph spotifyAdapters[Spotify adapters, FLOWKEY_SOURCE=spotify on main]
-        spotifySource[SpotifyMusicSource<br/>reads her library,<br/>inserts and removes]
+        spotifySource[SpotifyMusicSource<br/>reads her library, creates,<br/>inserts and removes]
         spotifyPlayer[SpotifyPlayer<br/>remote control of her app]
         spotifyIdp[SpotifyIdentityProvider<br/>PKCE login, token refresh]
     end
@@ -213,7 +213,7 @@ flowchart LR
 - Changes are checked against the source first: Spotify ignores the snapshot id on a write (spike 2), so right before
   an insert or remove `PlaylistIndexSync::ensureCurrent` reads the playlist's items and compares them, in order, with
   the index; when they differ it reloads the playlist and answers `409 playlist_changed`. The check and the write
-  hold the playlist's lock (`PlaylistLock`), so two changes to one playlist never pass the check together. Refresh on return
+  hold the playlist's lock (`PlaylistLock::holding`), so two changes to one playlist never pass the check together. Refresh on return
   (`syncOne`) compares the items too, not only the snapshot id, which Spotify caches for up to a minute after a change.
   The items are the tracks in order and the other entries with their positions, kinds and names.
   A playlist that holds other entries (`playlist.holds_other_entries`) is not changed from Flowkey: the index leaves
@@ -296,12 +296,13 @@ form cannot send JSON.
 | `GET /api/about` | `{sourceUrl, commit}`, without a login: the repository (`FLOWKEY_SOURCE_URL`) and the commit that runs (`FLOWKEY_COMMIT`, a deploy's `DEPLOY_SHA`, else `local`), for "Source code" on every screen (in the sidebar, and under the login screen): `<sourceUrl>/tree/<commit>`, the repository itself for `local`. The AGPL's offer of the source to everyone who uses it over a network (`Shared\UI\Http\AboutController`: a fact about the running build, no context's model, so no domain) |
 | `GET /api/sync` | Her latest library read `{state: queued\|running\|waiting\|done\|failed, playlistsDone, playlistsTotal, playlistsListed, likedSongs, finishedAt, error, resumesAt, waitReason}` (`playlistsTotal` null until the listing of her playlists is whole, `playlistsListed` how many it holds so far; `error` `source_error`, `source_busy`, `stalled` or `login_required`; `resumesAt`, ISO 8601 in UTC, when a `waiting` read goes on, and `waitReason`, why: `source_busy` or `budget`); a read that has stalled shows as `failed` / `stalled`, so the sidebar offers "Try again". `404` before the first. The sidebar asks every 2 s while one is queued or running, and while it waits once a minute or at `resumesAt` when that is sooner (`readPollMs`); it says "Listing your playlists: N" while it lists, "Reading N of M playlists" after, and "Spotify asks Flowkey to wait; reading goes on at HH:MM." while it waits for Spotify, "Daily Spotify budget used; reading goes on at HH:MM." while it waits for its budget (the date too when not today) |
 | `GET /api/playlists?q=&offset=&limit=` | `{items, total}`: a page of her playlists (name, track count, editable), in her library's order (`source_position`, her place in the latest read's listing; playlists no read placed yet last, by name ignoring case, then name and id), those whose name holds `q` (case-insensitive, taken literally; none for all), from `offset` (default 0), `limit` 1–100 (default 20); `total` counts all that match. A `q` that is no UTF-8 or holds a NUL byte answers `400 invalid_query`. `?ids=a,b` (at most 20) gives those instead, in that order, leaving out what is not hers ("Recent" in the sidebar). A bad value answers `400 invalid_query`. Plain SQL (`DbalPlaylistsQuery`); the index holds a playlist only once it is read with its items. Serves the sidebar and a label's link choice |
-| `GET /api/playlists/{id}` | One playlist with its snapshot id, `editable` (Flowkey may insert and remove) and `holdsOtherEntries` (hers, but read-only for a local file, an episode or a track Spotify removed), every item (position, its `sourcePosition` in Spotify, title, artists, key, BPM, duration, labels, found year, source reference) and its `otherEntries` (`sourcePosition`, `kind` `local_file`/`episode`/`unavailable`, `name`, `by`), shown as greyed rows between the items. Serves the source playlist and an opened playlist in mode Playlists |
+| `GET /api/playlists/{id}` | One playlist with its snapshot id, `editable` (Flowkey may insert and remove) and `holdsOtherEntries` (hers, but read-only for a local file, an episode or a track Spotify removed), `itemsKnown` (false for a followed playlist whose tracks Spotify keeps closed: no items, which does not mean that it is empty), every item (position, its `sourcePosition` in Spotify, title, artists, key, BPM, duration, labels, found year, source reference) and its `otherEntries` (`sourcePosition`, `kind` `local_file`/`episode`/`unavailable`, `name`, `by`), shown as greyed rows between the items. Serves the source playlist and an opened playlist in mode Playlists |
 | `GET /api/playlists/{id}/items/{position}/suggestions?labels=…&sort=found\|release\|bpm` | Matches for the track at that position (Matching rules), each with its duration; a bad `labels` or `sort` answers `400 invalid_query` |
 | `GET /api/playlists/{id}/library-tracks?q=` | `{tracks, total}`: searching her whole library (the *Pool*) for a track to put in this playlist, whatever the key and BPM. The first 50 tracks whose title and artists hold every word of `q` (in any order, whatever the case and accents, ’ as '; punctuation around a word does not count, so "Artist - Title" and "Artist, Artist" as the app shows them find the track; for the rest literal, and at most 20 different words), newest found first, and how many there are in all; without `q` her newest finds. Each as a suggestion, but with a `key` and `bpm` that can be null, plus `inPlaylist`: this playlist holds the recording already, under any of its references. It hangs under a playlist because a playlist only holds tracks with a reference in its own source. A `q` that is no UTF-8 or holds a NUL byte answers `400 invalid_query` (`SearchText`, shared with `GET /api/playlists`). Plain SQL (`DbalLibrarySearchQuery`) |
 | `GET /api/playlists/{id}/items/{position}/playlists` | The other playlists containing that track: name, first position (and its `sourcePosition`), track count, alphabetical |
 | `GET /api/labels` | Labels with their linked playlists |
 | `GET /api/index` | Index status for the sidebar: tracks with key/BPM of all tracks |
+| `POST /api/commands/create-playlist` | `{playlistId, name}`: makes an empty playlist in the source and indexes it. The client makes the id, so a retry is a no-op, also with another name; two playlists may have the same name. `400 invalid_playlist_name` (1 to 100 characters once trimmed, no control characters), `409 change_refused`, `503 source_unavailable`; nothing is indexed then |
 | `POST /api/commands/insert-track` | `{playlistId, snapshotId, position, source, reference}`: insert one track at a position, after checking the playlist in the source; `409 playlist_changed` (also when the source's items differ: the playlist is reloaded) / `playlist_not_editable` / `playlist_holds_other_entries` / `change_refused`, `503 source_unavailable`, `400 invalid_command` for a malformed body |
 | `POST /api/commands/remove-track` | `{playlistId, snapshotId, position, source, reference}`: remove the one item at that position (the track must be the one there), checked as for insert; `409 playlist_changed` / `playlist_not_editable` / `playlist_holds_other_entries` / `change_refused`, `503 source_unavailable`, `404 no_item_at_position` |
 | `POST /api/commands/refresh-source-playlist` | `{playlistId}`: sync 2, reload when the snapshot id or the items differ from the index |
@@ -604,6 +605,40 @@ read and the write is not seen, accepted for one DJ on her own set. A reload of 
 snapshot id and items only, not her whole list of playlists: its name and editable flag follow at the next library
 read.
 
+**Creating a playlist** (`CreatePlaylistHandler`): the source first, then the index.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor DJ
+    participant Web as NewPlaylistComponent
+    participant Handler as CreatePlaylistHandler
+    participant DB
+    participant Source as MusicSource (Fake or Spotify)
+
+    DJ->>Web: "New playlist", a name, "Create"
+    Web->>Handler: POST /api/commands/create-playlist {playlistId made by the web app, name}
+    Handler->>DB: lock: one at a time adds a playlist to her index (PlaylistLock.adding)
+    alt her index has this playlistId already (a retry, a double submit)
+        Handler-->>Web: 204
+    else
+        Handler->>Handler: new PlaylistName(name)
+        Handler->>Source: create(name)
+        Source-->>Handler: its reference and snapshot id
+        Handler->>DB: save Playlist.createdEmpty(...)
+        Handler-->>Web: 204
+    end
+    Web->>DJ: /set/<playlistId>: "Pick a first track"
+```
+
+A library read can list the new playlist before the index has it. So `PlaylistIndexSync` takes the same lock before it adds
+any playlist, and looks again: by then the playlist is there under the id her screen knows, and the read leaves it as it
+is. Without the lock one of the two would break on the unique reference: her create after Spotify had made the playlist, or the
+read. The lock is per user and held during one call to the source; the read holds it only to write. A crash between the
+source and the index leaves a playlist in Spotify that the next library read adds; a retry then makes a second one
+(accepted). The playlist has no `source_position` until the next read, so under "All playlists" it comes last. On Spotify it
+is public: Spotify ignores `public: false` (`docs/plans/ui-refresh/spike.md`), so the adapter sends the name only and the dialog says so.
+
 **The web app's shell** (`App`). Every screen after login is one frame as high as the window: the test-data banner, the
 sidebar beside the screen, the player bar. The page itself does not scroll: the sidebar's list does, the set screen's two
 columns each do, and any other screen scrolls in `main`. So a track far down a long playlist, its matches and her other
@@ -613,6 +648,7 @@ playlists are in view together. Under 1000px it all stacks, sidebar first, and t
 ```mermaid
 flowchart TB
     App --> Sidebar[SidebarComponent<br/>Labels, Log out, source links]
+    Sidebar --> New[NewPlaylistComponent<br/>the dialog]
     Sidebar --> Nav[PlaylistNavComponent<br/>search, Recent, all playlists]
     Sidebar --> Status[LibraryStatusComponent<br/>key/BPM count, read progress, Refresh]
     Nav --> Pages[PlaylistPages]
@@ -622,7 +658,7 @@ flowchart TB
     Home --> Recent
     App --> SetPage[SetPageComponent, /set/:playlistId]
     SetPage --> Store[SetStore]
-    SetPage --> Search[LibrarySearchComponent<br/>mode Search]
+    SetPage --> Search[LibrarySearchComponent<br/>mode Search, and Pick a first track]
     Search --> SearchStore[LibrarySearchStore]
     Search --> Store
     Store --> Recent
@@ -632,8 +668,20 @@ flowchart TB
 
 `RecentPlaylists` holds the ten playlists she opened last: the ids in this browser's storage, their names and track
 counts read from the API (`?ids=`) whenever one is opened or changes, and when a library read ends. The sidebar shows the first four. `/` goes on to the first of them that is still hers;
-without one it says to pick a playlist. The track counts under "All playlists" can lag until that list loads again; the
+without one it says to pick a playlist or make one. The track counts under "All playlists" can lag until that list loads again; the
 open playlist is under "Recent" too, where they are right.
+
+`NewPlaylistComponent` makes the id once each time its dialog opens. Its dialog is the browser's own (`<dialog>`,
+`showModal`): that keeps the focus inside, closes on Escape and gives the focus back. She can close it while the playlist is
+being made; then the playlist comes in her lists but does not open. The page behind it takes no click until at least 600 ms after "Create", so a double-click
+ends on the dialog. After a create the sidebar reads its list again (`PlaylistNavComponent.playlistCreated`).
+
+**An empty playlist** (`SetStore.empty`: no items and no other entries, and its items are known). One she may change shows
+"Pick a first track" in place of the matches: `LibrarySearchComponent` again, but `SetPageComponent` sends a pick to
+`SetStore.insertFirst`, which inserts it at position 0, selects it and goes to mode Suggestions; playing a found track only
+plays it. A read-only one only says that it is empty. The found tracks give way to the matches at the same place, so while the first track is
+on its way, and at least 600 ms after the pick, a shield over the two columns takes the clicks: the second click of a
+double-click does nothing. Removing the last track leads back here.
 
 **The modes of the set screen** (`SetStore.mode`). Suggestions and Playlists are about the selected track, so selecting
 another one loads them again and drops the candidate. Search (`LibrarySearchComponent`) is about her whole library: it works
@@ -834,8 +882,8 @@ other `NotLoggedIn` (nobody acting) is a programming error and fails as `source_
 ## Debugging & observability
 
 - Request id (`X-Request-Id`, taken from the request or generated) in every response, error body and log line.
-- Monolog JSON to stderr; a Messenger middleware logs each command: name, payload, duration, outcome (`queued` when
-  it went to the worker's transport). The worker logs `index.playlists_listed` per page of the listing (`offset`,
+- Monolog JSON to stderr; a Messenger middleware logs each command: name, payload (a property marked `#[NotLogged]` as
+  "(not logged)": the name of a playlist she makes is her text), duration, outcome (`queued` when it went to the worker's transport). The worker logs `index.playlists_listed` per page of the listing (`offset`,
   `count`, `total` as the source says, `ms`), `library_read.step` per step (read id, user, playlists done of
   all, Liked songs), `library_read.done` (read id, user, trigger, playlists, seconds), `library_read.failed` or
   `library_read.login_required`, `library_read.waiting` (warning: read id, user, `resumes_at`, `reason`: `source_busy` when
@@ -952,7 +1000,7 @@ adapters, the fixture format, the host nginx config and the deploy.
    transport, consumed by the `worker` container; every other command stays synchronous.
 7. Errors: one exception → status + code map in `Library\UI` and `Playback\UI`: `playlist_changed` (409),
    `playlist_not_editable` (409), `playlist_holds_other_entries` (409), `change_refused` (409), `no_active_device` (409), `unknown_device` (404), `volume_not_allowed` (409), `unknown_label` (404),
-   `label_name_taken` (409), `invalid_label_name` (400); `invalid_command` (400) for a command body of the wrong shape, `invalid_query` (400) for a bad query string, `not_logged_in` (401), `source_unavailable` (503) when the music source is busy or cannot be reached (with `retryAt` when it named the moment, phase 2 follow-up), and `unsupported_media_type` (415) for a POST that is not JSON (`Shared\UI`);
+   `label_name_taken` (409), `invalid_label_name` (400), `invalid_playlist_name` (400); `invalid_command` (400) for a command body of the wrong shape, `invalid_query` (400) for a bad query string, `not_logged_in` (401), `source_unavailable` (503) when the music source is busy or cannot be reached (with `retryAt` when it named the moment, phase 2 follow-up), and `unsupported_media_type` (415) for a POST that is not JSON (`Shared\UI`);
    `unknown_playlist` (404) and `no_item_at_position` (404) for a playlist or position that is not there.
 8. No authentication in phase 1; a fixed seeded user behind `CurrentUser`. Phase 2 replaces it with the Spotify
    login. Changed in phase 2 slice 1: Symfony Security with a custom authenticator for the callback, remember-me for a

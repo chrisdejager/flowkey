@@ -7,6 +7,7 @@ namespace App\Library\Application\Sync;
 use App\Library\Application\Port\ItemsNotReadable;
 use App\Library\Application\Port\MusicSource;
 use App\Library\Application\Port\OtherEntry;
+use App\Library\Application\Port\PlaylistLock;
 use App\Library\Application\Port\Sleeper;
 use App\Library\Application\Port\SourceItems;
 use App\Library\Application\Port\SourcePlaylist;
@@ -60,6 +61,7 @@ final readonly class PlaylistIndexSync
         private LoggerInterface $logger,
         private ClockInterface $clock,
         private Sleeper $sleeper,
+        private PlaylistLock $lock,
     ) {
     }
 
@@ -272,7 +274,16 @@ final readonly class PlaylistIndexSync
         }
 
         // Read before the transaction: a call to the source may refresh her login, which commits on its own.
-        return $this->index($user, $indexed, $found, $this->patiently(fn (): ?SourceItems => $this->sourceItems($found->reference)));
+        $items = $this->patiently(fn (): ?SourceItems => $this->sourceItems($found->reference));
+        if (null !== $indexed) {
+            return $this->index($user, $indexed, $found, $items);
+        }
+
+        // New to the index, unless she is making it in Flowkey right now (CreatePlaylistHandler): then the index has it
+        // by the time the lock is free, under the id her screen knows and at least as new as this listing.
+        return $this->lock->adding($user, fn (): string => null === $this->playlists->byReference($user, $found->reference)
+            ? $this->index($user, null, $found, $items)
+            : 'unchanged');
     }
 
     /**

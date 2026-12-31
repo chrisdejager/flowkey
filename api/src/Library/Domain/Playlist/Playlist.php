@@ -15,7 +15,8 @@ use App\Shared\Domain\UserId;
 /**
  * One of the DJ's playlists in a source, as indexed, with its items. The source is leading: the index takes over its
  * name, snapshot, editable flag and items on every sync (replacedBySource). A targeted change (insert, remove) is checked
- * here first, applied by the source, then recorded here with the source's new snapshot.
+ * here first, applied by the source, then recorded here with the source's new snapshot. A playlist she makes in Flowkey
+ * (createdEmpty) starts here right after the source made it.
  */
 final class Playlist
 {
@@ -62,6 +63,12 @@ final class Playlist
         SnapshotId $snapshot, bool $editable, bool $itemsKnown, int $trackCount, array $items, bool $holdsOtherEntries): self
     {
         return new self($id, $user, $reference, $name, $snapshot, $editable, $itemsKnown, $trackCount, $items, $holdsOtherEntries);
+    }
+
+    /** The playlist the source just made for her: hers to change, without a track. */
+    public static function createdEmpty(PlaylistId $id, UserId $user, PlaylistReference $reference, PlaylistName $name, SnapshotId $snapshot): self
+    {
+        return new self($id, $user, $reference, $name->value, $snapshot, true, true, 0, [], false);
     }
 
     /** @param list<PlaylistItem> $items as for fromSource; they replace the current items */

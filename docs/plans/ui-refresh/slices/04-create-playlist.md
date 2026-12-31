@@ -1,0 +1,61 @@
+# Slice 4 — Create a playlist
+
+Log of the steps, decisions and proofs. The checklist lives in `../00-status.md`. Built in autopilot on
+`claude/trusting-ptolemy-15f016`, from `98cb386`, on 2026-12-31.
+
+- [x] 4a. `POST /api/commands/create-playlist` on the fake and on Spotify (`CreatePlaylistTest` and the unit tests first):
+  `PlaylistName`, `Playlist::createdEmpty`, `MusicSource::create`, `CreatePlaylistHandler`.
+- [x] 4b. `#[NotLogged]`, and a test that her name for a playlist is in no log line of any channel, whether it is made,
+  refused, busy, invalid or fails unexpectedly; the Spotify call log in `SpotifyMusicSourceTest`.
+- [x] 4c. A library read at the same moment (`PlaylistLock::adding`, below).
+- [x] 4d. `features/new-playlist.feature`, the two scenarios of US11; their steps are in `InsertContext`, which plays the page.
+- [x] 4e. "New playlist" and its dialog in the sidebar (component spec first).
+- [x] 4f. The empty playlist and `SetStore.insertFirst` (unit spec first), "Pick a first track" with `LibrarySearchComponent`.
+- [x] 4g. `web/e2e/new-playlist.spec.ts`.
+
+Decisions for slice 4:
+
+1. **One lock per user around adding a playlist to her index**, in place of a lock on the client's id. It covers the double
+   submit and the retry as the plan's lock does, and also a library read that lists the new playlist before our save: without it the
+   read indexes the playlist under another id and our save breaks on the unique reference (500, and a retry makes a second
+   playlist), or our save comes first and the read breaks. The read takes the same lock before it adds a playlist and looks
+   again. Rejected: catching the unique violation, as Doctrine's entity manager is closed after it, and it would have to
+   be handled on both sides.
+2. **The same id with another name is the same playlist** (the id belongs to the opened dialog). After a timeout that did make the playlist,
+   a retry under a new name opens it with the first name, instead of leaving her with two.
+3. **Control characters in a name are refused**: PostgreSQL cannot hold a NUL, and Spotify would have made the playlist before the save failed.
+4. **Escape and Cancel work while the playlist is being made.** The create cannot be stopped, so the playlist comes in her
+   lists, but does not open.
+5. **A double-click does one thing.** On "Create": the dialog stays at least 600 ms, else the second click lands on the page
+   (on a narrow screen it led away from the new playlist). On a found track: a shield over the columns until the track is in, at least 600 ms after the click.
+   A shield and not `inert`: a double-click on inert content selected text elsewhere on the page.
+6. **The browser's own `<dialog>`**: focus in, trapped and back, and Escape, without code or a dependency.
+7. **A followed playlist whose tracks Spotify keeps closed is not called empty.** It looked the same to the web app (no
+   items), and said "0 tracks". `GET /api/playlists/{id}` has `itemsKnown` now, and the screen says that Spotify does not show the tracks.
+8. **After the first track the mode is Suggestions**, also when the playlist became empty in another mode.
+9. **The end-to-end tests reach the app as `http://localhost`** (the e2e container shares nginx's network). On `http://nginx`
+   Chromium has no `crypto.randomUUID`, which the dialog uses, as creating a label already did; every deploy is HTTPS.
+
+Deviations from Gate 3:
+
+- The lock (decision 1): `PlaylistLock::adding`, used by `CreatePlaylistHandler` and `PlaylistIndexSync`.
+- `PlaylistRepository::find`, `itemsKnown` in `PlaylistDetail` (API and web), `SetStore.empty`: not named there.
+- `FakePlaylist` needed no change; the fake puts a new playlist on top of her library.
+- The steps of the feature are in `InsertContext`, not in a context of their own.
+
+Known gaps:
+
+- A crash between Spotify and our database: accepted at Gate 2 (decision 5 there).
+- After the pick the keyboard focus is on nothing, as after an insert; the next Tab goes to the mode tabs.
+- What she types in "Search playlists" is in nginx's access log (`?q=`), as before this slice; that can be a playlist's name.
+
+## Proof
+
+Fast checks before the review: PHPUnit 1,297 tests, PHPStan no errors, Behat 21 scenarios, Infection
+448 of 448 mutants killed on the changed PHP, 732 Vitest tests, lint, 681 of 681 mutants killed in the changed
+logic of the web, `new-playlist.spec.ts` green, `make docs-check`. The test of a read during a create fails without the
+second look under the lock.
+
+Looked at in Chromium at 1440x900, 1100x800 and 390x844: the dialog, its error, the empty playlist, a played track, the first track in. Nothing scrolls sideways.
+Double-clicks on a found track 60 to 480 ms apart and Enter held down: one insert, no candidate, no slot, nothing played.
+Double-clicks on "Create" 40 to 480 ms apart: one playlist, nothing picked.

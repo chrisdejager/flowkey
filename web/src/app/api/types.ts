@@ -27,6 +27,8 @@ export interface PlaylistDetail {
    * reason it is not editable. False for a followed playlist, which is read-only anyway.
    */
   readonly holdsOtherEntries: boolean;
+  /** False when Spotify keeps the tracks of a playlist she follows closed: then there are no items, but it need not be empty. */
+  readonly itemsKnown: boolean;
   readonly items: readonly PlaylistItem[];
   /** Its entries that are no track (a local file, an episode, a track Spotify removed), shown greyed between the items. */
   readonly otherEntries: readonly OtherEntry[];
@@ -281,6 +283,12 @@ export interface Label {
 
 export interface LabelPlaylist {
   readonly id: string;
+  readonly name: string;
+}
+
+/** POST /api/commands/create-playlist: an empty playlist in the source. The client makes the id, so a retry is a no-op. */
+export interface CreatePlaylist {
+  readonly playlistId: string;
   readonly name: string;
 }
 

@@ -146,6 +146,11 @@ export class PlaylistNavComponent {
     });
   }
 
+  /** She made a playlist: the list shown is read again, so it is there too (last in her library until a read gives it its place). */
+  playlistCreated(): void {
+    void this.pages.retry();
+  }
+
   /** A recent playlist is in both lists; the open one is marked in the one on top. */
   protected shownAbove(id: string): boolean {
     return this.trimmed() === '' && this.recent().some((playlist) => playlist.id === id);

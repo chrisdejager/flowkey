@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Library\Infrastructure\Fake;
 
 use App\Library\Application\Port\ChangeRefused;
+use App\Library\Application\Port\CreatedPlaylist;
 use App\Library\Application\Port\MusicSource;
 use App\Library\Application\Port\OtherEntry;
 use App\Library\Application\Port\SourceItems;
 use App\Library\Application\Port\SourcePlaylist;
 use App\Library\Application\Port\SourcePlaylistPage;
 use App\Library\Application\Port\SourceTrack;
+use App\Library\Domain\Playlist\PlaylistName;
 use App\Library\Domain\PlaylistReference;
 use App\Library\Domain\Position;
 use App\Library\Domain\ReleaseDate;
@@ -59,7 +61,7 @@ final class FakeMusicSource implements MusicSource
     ) {
     }
 
-    /** Tests and the "Spotify refuses a change" scenario: the next insert or remove throws ChangeRefused. */
+    /** Tests and the "Spotify refuses a change" scenario: the next change (create, insert or remove) throws ChangeRefused. */
     public function refuseNextChange(): void
     {
         $this->refuseNext = true;
@@ -137,6 +139,28 @@ final class FakeMusicSource implements MusicSource
         self::assertOwn($playlist);
 
         return new SnapshotId($this->store->load()->playlist($playlist->externalId)->snapshot);
+    }
+
+    public function create(PlaylistName $name): CreatedPlaylist
+    {
+        $this->call('create');
+        $new = new FakePlaylist(bin2hex(random_bytes(11)), $name->value, true, FakePlaylist::snapshotOf([]), []);
+        try {
+            $this->store->change(function (FakeSourceState $state) use ($new): FakeSourceState {
+                $this->assertMayChange($new);
+
+                return $state->withNewPlaylist($new);
+            });
+        } catch (ChangeRefused $refused) {
+            $this->logger->info('fake_source.refused', ['reason' => $refused->getMessage()]);
+
+            throw $refused;
+        }
+
+        // Never its name in the logs (2026-12-10).
+        $this->logger->info('fake_source.create', ['playlist' => $new->id, 'snapshot' => $new->snapshot]);
+
+        return new CreatedPlaylist(new PlaylistReference(Source::Fake, $new->id), new SnapshotId($new->snapshot));
     }
 
     public function insert(PlaylistReference $playlist, Position $at, TrackReference $track): SnapshotId

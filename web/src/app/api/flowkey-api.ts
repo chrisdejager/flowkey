@@ -5,6 +5,7 @@ import {
   About,
   CorrectBpm,
   CreateLabel,
+  CreatePlaylist,
   FoundTracks,
   IndexStatus,
   InsertTrack,
@@ -72,6 +73,11 @@ export class FlowkeyApi {
     return firstValueFrom(
       this.http.get<readonly PlaylistOfTrack[]>(`/api/playlists/${encodeURIComponent(playlistId)}/items/${position}/playlists`),
     );
+  }
+
+  /** Answers 204 without a body, also for the same id again; a refusal is an HttpErrorResponse with ApiError. */
+  async createPlaylist(command: CreatePlaylist): Promise<void> {
+    await firstValueFrom(this.http.post('/api/commands/create-playlist', command));
   }
 
   /** Answers 204 without a body; a refusal is an HttpErrorResponse with ApiError. */

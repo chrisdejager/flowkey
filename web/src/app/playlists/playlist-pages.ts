@@ -80,10 +80,10 @@ export class PlaylistPages implements OnDestroy {
     });
   }
 
-  /** Asks again after a failure: the query she asked last, with as many pages as she had loaded of it. */
+  /** Asks again, after a failure or when she made a playlist: the query she asked last, with as many pages as she had loaded of it. */
   async retry(): Promise<void> {
     this.failureState.set(null);
-    // There is no failure before the first query.
+    // Neither happens before the first query.
     await this.first(this.wanted!, this.loadedPages());
   }
 

@@ -10,6 +10,7 @@ use App\Library\Application\Port\OtherEntryKind;
 use App\Library\Application\Port\SourcePlaylist;
 use App\Library\Application\Port\SourcePlaylistPage;
 use App\Library\Application\Port\SourceTrack;
+use App\Library\Domain\Playlist\PlaylistName;
 use App\Library\Domain\PlaylistReference;
 use App\Library\Domain\Position;
 use App\Library\Domain\ReleaseDate;
@@ -244,6 +245,56 @@ final class FakeMusicSourceTest extends TestCase
     }
 
     #[Test]
+    public function create_makes_an_empty_playlist_on_top_that_she_may_change(): void
+    {
+        $this->store->change(static fn (FakeSourceState $state): FakeSourceState => $state->withBusyUntil(new \DateTimeImmutable('2026-12-19T11:00:00+00:00')));
+        $before = $this->store->load();
+
+        $created = $this->source->create(new PlaylistName('Friday'));
+
+        $listed = $this->source->playlistPage(0)->playlists;
+        self::assertEquals(new SourcePlaylist($created->reference, 'Friday', $created->snapshot, true, true, 0), $listed[0]);
+        self::assertSame(['Friday', 'Flowing 2025', 'Afterglow'], array_map(static fn (SourcePlaylist $playlist): string => $playlist->name, $listed));
+        self::assertEquals([$before->tracks, $before->likedSongs, $before->busyUntil],
+            [$this->store->load()->tracks, $this->store->load()->likedSongs, $this->store->load()->busyUntil], 'nothing else changed');
+        self::assertEquals($created->snapshot, $this->source->snapshotOf($created->reference));
+        self::assertSame([], $this->source->items($created->reference)->tracks);
+        $this->assertLogged('fake_source.create', ['playlist' => $created->reference->externalId, 'snapshot' => $created->snapshot->value]);
+
+        $this->source->insert($created->reference, new Position(0), new TrackReference(Source::Fake, 't2'));
+        self::assertCount(1, $this->source->items($created->reference)->tracks);
+    }
+
+    #[Test]
+    public function creating_twice_makes_two_playlists_as_spotify_does(): void
+    {
+        $first = $this->source->create(new PlaylistName('Friday'));
+        $second = $this->source->create(new PlaylistName('Friday'));
+
+        self::assertNotSame($first->reference->externalId, $second->reference->externalId);
+        self::assertMatchesRegularExpression('/^[0-9a-f]{22}$/', $first->reference->externalId, 'as long as an id of Spotify');
+        self::assertCount(4, $this->store->load()->playlists);
+    }
+
+    #[Test]
+    public function a_refused_create_makes_nothing(): void
+    {
+        $state = $this->store->load();
+        $this->source->refuseNextChange();
+
+        try {
+            $this->source->create(new PlaylistName('Friday'));
+            self::fail('accepted');
+        } catch (ChangeRefused $refused) {
+            self::assertSame('The fake source refuses this change, as asked (refuseNextChange).', $refused->getMessage());
+        }
+
+        self::assertSame($state, $this->store->load());
+        $this->assertLogged('fake_source.refused', ['reason' => $refused->getMessage()]);
+        self::assertStringNotContainsString('Friday', json_encode($this->log->getRecords(), \JSON_THROW_ON_ERROR));
+    }
+
+    #[Test]
     public function insert_changes_the_snapshot_and_the_order(): void
     {
         $before = new \DateTimeImmutable('-1 second');
@@ -379,6 +430,7 @@ final class FakeMusicSourceTest extends TestCase
         yield 'items' => [static fn (FakeMusicSource $source): mixed => $source->items(self::flowing())];
         yield 'liked songs' => [static fn (FakeMusicSource $source): mixed => $source->likedSongs()];
         yield 'snapshot' => [static fn (FakeMusicSource $source): mixed => $source->snapshotOf(self::flowing())];
+        yield 'create' => [static fn (FakeMusicSource $source): mixed => $source->create(new PlaylistName('Friday'))];
         yield 'insert' => [static fn (FakeMusicSource $source): mixed => $source->insert(self::flowing(), new Position(0), new TrackReference(Source::Fake, 't2'))];
         yield 'remove' => [static fn (FakeMusicSource $source): mixed => $source->remove(self::flowing(), new Position(1), new TrackReference(Source::Fake, 't2'), new SnapshotId('s1'))];
     }

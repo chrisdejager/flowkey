@@ -83,6 +83,11 @@ export class SetStore {
   readonly candidate = this.candidateState.asReadonly();
   /** True while an insert or remove is on its way: the slots and remove buttons wait, so a second click changes nothing. */
   readonly changing = this.changingState.asReadonly();
+  /** The source playlist holds nothing at all; one whose tracks Spotify keeps closed is not known to be empty. */
+  readonly empty = computed(() => {
+    const playlist = this.playlistState();
+    return playlist !== null && playlist.itemsKnown && playlist.items.length === 0 && playlist.otherEntries.length === 0;
+  });
   readonly changeError = this.changeFailure.asReadonly();
   /** True while the source playlist is being refreshed (focus, the list's button or the sidebar's refresh). */
   readonly refreshing = this.refreshingState.asReadonly();
@@ -228,6 +233,26 @@ export class SetStore {
           this.candidateState.set(null);
         }
         return this.select(position, true); // an opened playlist stays open
+      },
+    );
+  }
+
+  /**
+   * Inserts a track into the empty source playlist: it is the selected one then, and mode Suggestions shows its matches,
+   * whatever mode was on before the playlist was empty. Nothing happens while a change is on its way, so a double-click
+   * inserts once. A refusal is handled as for insert.
+   */
+  async insertFirst(track: Candidate): Promise<void> {
+    const playlist = this.playlistState();
+    if (playlist === null || playlist.items.length > 0 || this.changingState()) {
+      return;
+    }
+    await this.change(
+      playlist.id,
+      () => this.api.insertTrack({ playlistId: playlist.id, snapshotId: playlist.snapshotId, position: 0, source: track.source, reference: track.reference }),
+      () => {
+        this.modeState.set('suggestions');
+        return this.select(0);
       },
     );
   }
@@ -587,6 +612,7 @@ function sameVersion(a: PlaylistDetail, b: PlaylistDetail): boolean {
     a.snapshotId === b.snapshotId &&
     a.editable === b.editable &&
     a.holdsOtherEntries === b.holdsOtherEntries &&
+    a.itemsKnown === b.itemsKnown &&
     tracks(a) === tracks(b) &&
     JSON.stringify(a.otherEntries) === JSON.stringify(b.otherEntries)
   );

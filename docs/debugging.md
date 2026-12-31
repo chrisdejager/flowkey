@@ -37,9 +37,10 @@ sequenceDiagram
   access line with `request_id=`.
 - Every command through the `CommandBus` logs one line, `command handled` or `command failed`, with `command`,
   `payload`, `outcome`, `duration_ms` (and `exception` when it failed) — `CommandLoggingMiddleware`. With the payload
-  a command can be replayed.
+  a command can be replayed. A property marked `#[NotLogged]` shows as `(not logged)`: the name of a playlist she makes
+  (`CreatePlaylist`), as names of her playlists stay out of the logs; make one up to replay it.
 - The fake adapters log every call at info (`fake_source.playlists` per page with `offset`, `count` and `total`, `fake_source.items`, `fake_source.liked_songs`,
-  `fake_source.insert` and `fake_source.remove` with position, track and new snapshot, `fake_source.refused` with the reason,
+  `fake_source.create` with the new playlist's id and snapshot, never its name, `fake_source.insert` and `fake_source.remove` with position, track and new snapshot, `fake_source.refused` with the reason,
   `fake_source.busy` when a test made it answer as a rate-limited Spotify;
   `fake_player.play` with source, reference, position and the playlist it plays in (`null` on its own), `fake_player.pause`, `fake_player.seek`, `fake_player.resume`, `fake_player.play_on` with the device,
   `fake_player.volume` with the percent, `fake_player.refused` with the command when there is no active device, with

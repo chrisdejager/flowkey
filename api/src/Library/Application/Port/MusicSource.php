@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Library\Application\Port;
 
+use App\Library\Domain\Playlist\PlaylistName;
 use App\Library\Domain\PlaylistReference;
 use App\Library\Domain\Position;
 use App\Library\Domain\SnapshotId;
@@ -34,6 +35,14 @@ interface MusicSource
 
     /** The playlist's current version in the source (Spotify's can be up to a minute old after a change). */
     public function snapshotOf(PlaylistReference $playlist): SnapshotId;
+
+    /**
+     * Makes an empty playlist of hers with this name, at once and every time it is asked: another one may have the same
+     * name. Who may see it is up to the source (on Spotify everyone: it makes them public).
+     *
+     * @throws ChangeRefused when the source refuses; there is no new playlist then
+     */
+    public function create(PlaylistName $name): CreatedPlaylist;
 
     /**
      * Inserts one track at a position (0 = first, the entry count = last); the entries from there on move one down.

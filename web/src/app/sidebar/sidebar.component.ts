@@ -3,21 +3,23 @@ import { Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { SourceFooterComponent } from '../about/source-footer.component';
 import { SessionStore } from '../session/session.store';
 import { LibraryStatusComponent } from './library-status.component';
+import { NewPlaylistComponent } from './new-playlist.component';
 import { PlaylistNavComponent } from './playlist-nav.component';
 
 /**
- * The sidebar, on every screen after login (App): her playlists, Labels, her library, who is signed in, and the links
+ * The sidebar, on every screen after login (App): a new playlist, her playlists, Labels, her library, who is signed in, and the links
  * the licence and the key and BPM source ask for. Only the list of playlists scrolls, so the rest stays in reach
  * (on a low window the sidebar scrolls as a whole).
  */
 @Component({
   selector: 'app-sidebar',
-  imports: [RouterLink, RouterLinkActive, LibraryStatusComponent, PlaylistNavComponent, SourceFooterComponent],
+  imports: [RouterLink, RouterLinkActive, LibraryStatusComponent, NewPlaylistComponent, PlaylistNavComponent, SourceFooterComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <aside aria-label="Sidebar">
       <p class="brand">Flowkey</p>
-      <app-playlist-nav />
+      <app-new-playlist (created)="playlists.playlistCreated()" />
+      <app-playlist-nav #playlists />
       <nav aria-label="Flowkey">
         <a class="labels" routerLink="/labels" [queryParams]="labelsFrom() === null ? null : { from: labelsFrom() }"
           routerLinkActive="on" ariaCurrentWhenActive="page"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 3.5V11l9.5 9.5 7.5-7.5L11 3.5H3.5z"/><path d="M7.8 7.8h.01" stroke-width="3" stroke-linecap="round"/></svg>Labels</a>

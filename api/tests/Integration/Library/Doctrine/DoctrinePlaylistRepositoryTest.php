@@ -191,6 +191,9 @@ final class DoctrinePlaylistRepositoryTest extends DatabaseTestCase
 
         self::assertSame('flowing_2025', $this->repository->get(UserId::fromString(self::OTHER_USER), PlaylistId::fromString(self::ID))->reference()->externalId);
 
+        self::assertSame('flowing_2025', $this->repository->find(UserId::fromString(self::OTHER_USER), PlaylistId::fromString(self::ID))?->reference()->externalId);
+        self::assertNull($this->repository->find(UserId::fromString(TestUser::ID), PlaylistId::fromString(self::ID)));
+
         $this->expectException(UnknownPlaylist::class);
         $this->repository->get(UserId::fromString(TestUser::ID), PlaylistId::fromString(self::ID));
     }

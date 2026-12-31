@@ -22,7 +22,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * US8 insert and US6 taking over a sequence on a small fake source, through the API as the set page uses it. The context plays the page: it holds
+ * US8 insert, US6 taking over a sequence and US11 starting a playlist on a small fake source, through the API as the page uses it. The context plays the page: it holds
  * the selected position and the candidate, and after a successful insert it reloads the playlist, selects the
  * inserted track and drops the candidate, as SetStore does (its own tests prove the page does that; set.store.spec).
  * Positions in the steps count from 1, as she sees them; the API counts from 0.
@@ -30,6 +30,8 @@ use Symfony\Component\HttpFoundation\Response;
 final class InsertContext implements Context
 {
     private const string SET = 'perjantaitanssit_21_11';
+    /** The id the page makes for the playlist she creates. */
+    private const string NEW_PLAYLIST = '0193a0f0-0000-7000-8000-00000000c001';
 
     /** @var array<string, FakeTrack> by id (= title) */
     private array $tracks = [];
@@ -158,6 +160,65 @@ final class InsertContext implements Context
         $titles = array_map(static fn (FakeItem $item): string => $item->track, $this->source->load()->playlist(self::SET)->items);
 
         Assert::assertSame([$a, $b, $c], array_values(array_intersect($titles, [$a, $b, $c])));
+    }
+
+    #[When('I create the playlist ":name"')]
+    public function createThePlaylist(string $name): void
+    {
+        Database::empty($this->connection);
+        $liked = [$this->track('Track A', '8A', 110.0), $this->track('Track D', '9A', 114.0)];
+        $this->source->save(new FakeSourceState([], array_values($this->tracks), self::items($liked)));
+        $this->api->readLibrary();
+
+        $this->answer = $this->api->handle(Request::create('/api/commands/create-playlist', 'POST', server: ['CONTENT_TYPE' => 'application/json'],
+            content: json_encode(['playlistId' => self::NEW_PLAYLIST, 'name' => $name], \JSON_THROW_ON_ERROR)));
+        Assert::assertSame(204, $this->answer->getStatusCode(), (string) $this->answer->getContent());
+
+        // The page opens it right away.
+        $this->playlistId = self::NEW_PLAYLIST;
+        $this->reload();
+    }
+
+    #[Then('":name" is an empty playlist in Spotify')]
+    public function isAnEmptyPlaylistInSpotify(string $name): void
+    {
+        Assert::assertSame([[$name, []]], array_map(static fn (FakePlaylist $playlist): array => [$playlist->name, $playlist->items], $this->source->load()->playlists));
+    }
+
+    #[Then('it is open as the source playlist')]
+    public function isOpenAsTheSourcePlaylist(): void
+    {
+        Assert::assertSame([], $this->shown);
+        Assert::assertSame($this->source->load()->playlists[0]->snapshot, $this->snapshot);
+    }
+
+    #[Then('I can pick a first track from my library')]
+    public function canPickAFirstTrack(): void
+    {
+        Assert::assertSame(['Track A', 'Track D'], array_column($this->libraryTracks(), 'title'));
+    }
+
+    #[Given('the source playlist is empty')]
+    public function theSourcePlaylistIsEmpty(): void
+    {
+        $this->createThePlaylist('Friday 9.1.2027');
+        $this->isOpenAsTheSourcePlaylist();
+    }
+
+    #[When('I pick ":title"')]
+    public function iPick(string $title): void
+    {
+        $found = array_values(array_filter($this->libraryTracks(), static fn (array $track): bool => $title === $track['title']));
+        Assert::assertCount(1, $found);
+        $this->candidate = ['title' => $title, 'source' => $found[0]['source'], 'reference' => $found[0]['reference']];
+
+        $this->insert(0);
+    }
+
+    #[Then('":title" is at position :position in the Spotify playlist')]
+    public function isAtPositionInTheSpotifyPlaylist(string $title, int $position): void
+    {
+        Assert::assertSame([$position - 1 => $title], array_map(static fn (FakeItem $item): string => $item->track, $this->source->load()->playlists[0]->items));
     }
 
     #[Given('":title" is the candidate')]
@@ -303,6 +364,17 @@ final class InsertContext implements Context
 
         /** @var array{keys: list<string>, suggestions: list<array{title: string, source: string, reference: string}>} */
         return self::decode($response);
+    }
+
+    /** @return list<array{title: string, source: string, reference: string}> what "Pick a first track" shows before she types */
+    private function libraryTracks(): array
+    {
+        $response = $this->api->handle(Request::create(\sprintf('/api/playlists/%s/library-tracks', (string) $this->playlistId)));
+        Assert::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
+        /** @var array{tracks: list<array{title: string, source: string, reference: string}>} $body */
+        $body = self::decode($response);
+
+        return $body['tracks'];
     }
 
     private function selected(): int

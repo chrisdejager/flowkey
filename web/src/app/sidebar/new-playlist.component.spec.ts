@@ -1,0 +1,233 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { CreatePlaylist } from '../api/types';
+import { modalDialogs } from './dialog.testing';
+import { NewPlaylistComponent } from './new-playlist.component';
+
+describe('NewPlaylistComponent', () => {
+  let fixture: ComponentFixture<NewPlaylistComponent>;
+  let http: HttpTestingController;
+  let created: number;
+
+  beforeEach(async () => {
+    modalDialogs();
+    TestBed.configureTestingModule({ providers: [provideRouter([{ path: 'set/:id', children: [] }]), provideHttpClient(), provideHttpClientTesting()] });
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(NewPlaylistComponent);
+    created = 0;
+    fixture.componentInstance.created.subscribe(() => created++);
+    await fixture.whenStable();
+  });
+
+  afterEach(() => {
+    http.verify();
+  });
+
+  const root = (): HTMLElement => fixture.nativeElement as HTMLElement;
+  const words = (element: Element | null): string => element?.textContent.replace(/\s+/g, ' ').trim() ?? '';
+  const button = (name: string): HTMLButtonElement => Array.from(root().querySelectorAll('button')).find((each) => words(each) === name)!;
+  const dialog = (): HTMLDialogElement => root().querySelector('dialog')!;
+  const field = (): HTMLInputElement => root().querySelector('input')!;
+  const alert = (): string => words(root().querySelector('[role=alert]'));
+
+  async function settle(ms = 0): Promise<void> {
+    await new Promise((resolve) => setTimeout(resolve, ms));
+    await fixture.whenStable();
+  }
+
+  /** The playlist is made; the dialog stays a moment, for the second click of a double-click on "Create". */
+  async function make(request: TestRequest): Promise<void> {
+    request.flush(null);
+    await settle(650);
+  }
+
+  async function click(name: string): Promise<void> {
+    button(name).click();
+    await settle();
+  }
+
+  async function type(name: string): Promise<void> {
+    field().value = name;
+    field().dispatchEvent(new Event('input'));
+    await settle();
+  }
+
+  async function submit(): Promise<void> {
+    root().querySelector('form')!.dispatchEvent(new SubmitEvent('submit', { cancelable: true }));
+    await settle();
+  }
+
+  const sent = (): TestRequest => http.expectOne({ method: 'POST', url: '/api/commands/create-playlist' });
+  const idOf = (request: TestRequest): string => (request.request.body as CreatePlaylist).playlistId;
+
+  async function refuse(request: TestRequest, status: number, error: string, more: object = {}): Promise<void> {
+    request.flush({ error, requestId: 'r-1', ...more }, { status, statusText: 'Refused' });
+    await settle();
+  }
+
+  it('opens a dialog that asks for a name only and says the playlist is public', async () => {
+    expect(dialog().open).toBe(false);
+
+    await click('New playlist');
+
+    expect(dialog().open).toBe(true);
+    expect(words(root().querySelector(`#${dialog().getAttribute('aria-labelledby')!}`))).toBe('New playlist');
+    const note = words(root().querySelector(`#${dialog().getAttribute('aria-describedby')!}`));
+    expect(note).toBe('Starts empty and is created in your Spotify right away. New playlists are public on Spotify; you can make them private there.');
+    expect(root().querySelectorAll('input')).toHaveLength(1);
+    expect(words(field().closest('label'))).toBe('Name');
+    expect(field().maxLength).toBe(100);
+    expect(field().hasAttribute('autofocus')).toBe(true);
+    expect(button('New playlist').getAttribute('aria-haspopup')).toBe('dialog');
+  });
+
+  it('creates the playlist, closes and opens it', async () => {
+    await click('New playlist');
+    await type('  Friday 9.1.2027 ');
+    await submit();
+
+    const request = sent();
+    expect(request.request.body).toEqual({ playlistId: expect.stringMatching(/^[0-9a-f-]{36}$/) as string, name: 'Friday 9.1.2027' });
+    expect(words(root().querySelector('button[type=submit]'))).toBe('Creating…');
+    expect(field().readOnly).toBe(true);
+    expect(dialog().open).toBe(true);
+    expect(created).toBe(0);
+    request.flush(null);
+    await settle();
+    expect(created).toBe(1);
+    expect(dialog().open).toBe(true); // for the second click of a double-click
+    await settle(650);
+
+    expect(dialog().open).toBe(false);
+    expect(created).toBe(1);
+    expect(TestBed.inject(Router).url).toBe(`/set/${idOf(request)}`);
+  });
+
+  it('a second submit while the playlist is being made sends nothing', async () => {
+    await click('New playlist');
+    await type('Friday');
+    await submit();
+    await submit();
+
+    sent().flush(null);
+    await settle();
+    await submit(); // the second click of a double-click, after a quick answer
+    await settle(650);
+    expect(created).toBe(1);
+  });
+
+  it('after an answer that never came she tries again with the same id, also under another name', async () => {
+    await click('New playlist');
+    await type('Friday');
+    await submit();
+    const first = sent();
+    first.flush('<html>', { status: 504, statusText: 'Gateway Timeout', headers: { 'X-Request-Id': 'r-9' } });
+    await settle();
+
+    expect(alert()).toBe('Could not create the playlist. Try again. Request id: r-9');
+    expect(dialog().open).toBe(true);
+    expect(field().value).toBe('Friday');
+    expect(field().readOnly).toBe(false);
+    expect(words(root().querySelector('button[type=submit]'))).toBe('Create');
+
+    await type('Saturday');
+    await submit();
+    const second = sent();
+    expect(alert()).toBe('');
+    expect(second.request.body).toEqual({ playlistId: idOf(first), name: 'Saturday' });
+    await make(second);
+    expect(TestBed.inject(Router).url).toBe(`/set/${idOf(first)}`);
+  });
+
+  it('opened again it starts empty, for another playlist', async () => {
+    await click('New playlist');
+    await type('Friday');
+    await submit();
+    const first = sent();
+    await refuse(first, 409, 'change_refused');
+    await click('Cancel');
+    expect(dialog().open).toBe(false);
+
+    await click('New playlist');
+    expect(field().value).toBe('');
+    expect(alert()).toBe('');
+    await type('Friday');
+    await submit();
+    const second = sent();
+    expect(idOf(second)).not.toBe(idOf(first));
+  });
+
+  it('a name of only spaces is refused without asking', async () => {
+    await click('New playlist');
+    await type('   ');
+    await submit();
+
+    expect(alert()).toBe('A playlist name has 1 to 100 characters.');
+    expect(field().getAttribute('aria-invalid')).toBe('true');
+    http.expectNone(() => true);
+  });
+
+  it.each([
+    [400, 'invalid_playlist_name', {}, 'A playlist name has 1 to 100 characters. Request id: r-1'],
+    [409, 'change_refused', {}, 'Spotify refused to create the playlist. Request id: r-1'],
+    [503, 'source_unavailable', {}, 'Spotify is busy. Try again in a moment. Request id: r-1'],
+    [500, 'internal_error', {}, 'Could not create the playlist. Try again. Request id: r-1'],
+  ])('says in the dialog why it failed (%i %s) and keeps what she typed', async (status, error, more, message) => {
+    await click('New playlist');
+    await type('Friday');
+    await submit();
+    await refuse(sent(), status, error, more);
+
+    expect(alert()).toBe(message);
+    expect(field().value).toBe('Friday');
+    expect(field().getAttribute('aria-invalid')).toBe(error === 'invalid_playlist_name' ? 'true' : null);
+    expect(created).toBe(0);
+  });
+
+  it('says until when Spotify limits Flowkey', async () => {
+    await click('New playlist');
+    await type('Friday');
+    await submit();
+    await refuse(sent(), 503, 'source_unavailable', { retryAt: '2099-01-01T12:00:00+00:00' });
+
+    expect(alert()).toMatch(/^Spotify is limiting Flowkey right now; try again after \d\d:\d\d on 1 Jan\. Request id: r-1$/);
+  });
+
+  it('closed while the playlist is being made: it comes in her list, but she stays where she is', async () => {
+    await click('New playlist');
+    await type('Friday');
+    await submit();
+    const request = sent();
+    await click('Cancel');
+    await make(request);
+
+    expect(created).toBe(1);
+    expect(TestBed.inject(Router).url).toBe('/');
+  });
+
+  it('an answer for an earlier dialog leaves the one she opened after it alone', async () => {
+    await click('New playlist');
+    await type('Friday');
+    await submit();
+    const failing = sent();
+    await click('Cancel');
+    await click('New playlist');
+    await type('Saturday');
+    await submit();
+    const succeeding = sent();
+
+    await refuse(failing, 409, 'change_refused');
+    expect(alert()).toBe('');
+    expect(words(root().querySelector('button[type=submit]'))).toBe('Creating…');
+
+    await click('Cancel');
+    await click('New playlist');
+    await type('Sunday');
+    await make(succeeding);
+    expect(dialog().open).toBe(true);
+    expect(field().value).toBe('Sunday');
+    expect(TestBed.inject(Router).url).toBe('/');
+  });
+});

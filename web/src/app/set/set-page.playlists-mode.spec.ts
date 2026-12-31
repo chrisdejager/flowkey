@@ -65,7 +65,7 @@ describe('SetPageComponent, mode Playlists', () => {
     name: 'Perjantaitanssit 12.9.2025',
     snapshotId: 'e1',
     editable: true,
-    holdsOtherEntries: false,
+    holdsOtherEntries: false, itemsKnown: true,
     otherEntries: [],
     items: [
       ...Array.from({ length: 7 }, (_, at) => item(at, `Opener ${at}`)),

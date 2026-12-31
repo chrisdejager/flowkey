@@ -3,8 +3,9 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { App } from './app';
 import { appConfig } from './app.config';
-import { About, Me } from './api/types';
+import { About, CreatePlaylist, Me } from './api/types';
 import { PlayerStore } from './player/player.store';
+import { modalDialogs } from './sidebar/dialog.testing';
 
 const TEST_DJ: Me = { name: 'Test DJ', testData: true, demo: false };
 /** The sidebar's first page: the first 20 of all her playlists. */
@@ -221,7 +222,7 @@ describe('App', () => {
     const fixture = await openAs('/set/p-1');
     TestBed.inject(HttpTestingController)
       .expectOne('/api/playlists/p-1')
-      .flush({ id: 'p-1', name: 'Perjantaitanssit 21.11.2026', snapshotId: 's1', editable: true, holdsOtherEntries: false, items: [], otherEntries: [] });
+      .flush({ id: 'p-1', name: 'Perjantaitanssit 21.11.2026', snapshotId: 's1', editable: true, holdsOtherEntries: false, itemsKnown: true, items: [], otherEntries: [] });
     await new Promise((resolve) => setTimeout(resolve));
     await fixture.whenStable();
 
@@ -233,7 +234,7 @@ describe('App', () => {
     const fixture = await openAs('/set/p-1');
     const router = TestBed.inject(Router);
     const http = TestBed.inject(HttpTestingController);
-    http.expectOne('/api/playlists/p-1').flush({ id: 'p-1', name: 'Perjantaitanssit 21.11.2026', snapshotId: 's1', editable: true, holdsOtherEntries: false, items: [], otherEntries: [] });
+    http.expectOne('/api/playlists/p-1').flush({ id: 'p-1', name: 'Perjantaitanssit 21.11.2026', snapshotId: 's1', editable: true, holdsOtherEntries: false, itemsKnown: true, items: [], otherEntries: [] });
     http.expectOne('/api/labels').flush([]);
     await new Promise((resolve) => setTimeout(resolve));
     await fixture.whenStable();
@@ -252,6 +253,40 @@ describe('App', () => {
     expect(root.querySelector('aside .labels')?.getAttribute('href')).toBe('/labels?from=p-1');
     expect(root.querySelector('aside .labels')?.getAttribute('aria-current')).toBe('page');
     expect(root.querySelector('main app-labels-page nav a')?.getAttribute('href')).toBe('/set/p-1');
+  });
+
+  it('a playlist she makes in the sidebar opens, and is in her lists, also when it is her first', async () => {
+    modalDialogs();
+    const fixture = await openAs('/');
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne(FIRST_PAGE).flush({ items: [], total: 0 });
+    const settle = async (ms = 0): Promise<void> => {
+      await new Promise((resolve) => setTimeout(resolve, ms));
+      await fixture.whenStable();
+    };
+    await settle();
+    const root = fixture.nativeElement as HTMLElement;
+    root.querySelector<HTMLButtonElement>('app-new-playlist button')!.click();
+    const field = root.querySelector<HTMLInputElement>('dialog input')!;
+    field.value = 'Friday';
+    field.dispatchEvent(new Event('input'));
+    root.querySelector('dialog form')!.dispatchEvent(new SubmitEvent('submit', { cancelable: true }));
+    const request = http.expectOne('/api/commands/create-playlist');
+    const id = (request.request.body as CreatePlaylist).playlistId;
+    request.flush(null);
+    await settle(650);
+
+    const made = { id, name: 'Friday', trackCount: 0, editable: true };
+    http.expectOne(FIRST_PAGE).flush({ items: [made], total: 1 });
+    http.expectOne(`/api/playlists/${id}`).flush({ id, name: 'Friday', snapshotId: 's0', editable: true, holdsOtherEntries: false, itemsKnown: true, items: [], otherEntries: [] });
+    await settle();
+    http.expectOne(`/api/playlists?ids=${id}`).flush({ items: [made], total: 1 });
+    await settle();
+
+    expect(TestBed.inject(Router).url).toBe(`/set/${id}`);
+    expect(root.querySelector('main h1')?.textContent).toBe('Friday');
+    expect(root.querySelector('ul[aria-label=Recent] a[aria-current=page] .name')?.textContent).toBe('Friday');
+    expect(root.querySelector('ul[aria-label=Playlists] .name')?.textContent).toBe('Friday');
   });
 
   it('opens the labels screen on /labels', async () => {
@@ -303,7 +338,7 @@ describe('App', () => {
     const fixture = await openAs('/set/p-1');
     const http = TestBed.inject(HttpTestingController);
     const detail = (id: string, name: string, reference: string) => ({
-      id, name, snapshotId: 's1', editable: true, holdsOtherEntries: false, otherEntries: [],
+      id, name, snapshotId: 's1', editable: true, holdsOtherEntries: false, itemsKnown: true, otherEntries: [],
       items: [{ position: 0, sourcePosition: 0, recordingId: `rec-${reference}`, title: 'Copper Wire', artists: ['Nordvik Collective'], key: '9A', bpm: 104, bpmFactor: 1,
         foundYear: 2023, durationMs: 221_000, source: 'fake', reference, labels: [] }],
     });

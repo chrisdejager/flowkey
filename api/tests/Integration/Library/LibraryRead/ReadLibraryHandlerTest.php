@@ -8,6 +8,7 @@ use App\Library\Application\Command\QueueLibraryRead;
 use App\Library\Application\Command\ReadLibrary;
 use App\Library\Application\Command\ReadLibraryHandler;
 use App\Library\Application\Port\AudioFeatureProvider;
+use App\Library\Application\Port\CreatedPlaylist;
 use App\Library\Application\Port\MusicSource;
 use App\Library\Application\Port\SourceItems;
 use App\Library\Application\Port\SourcePlaylistPage;
@@ -15,6 +16,7 @@ use App\Library\Application\Sync\AudioFeatureFill;
 use App\Library\Application\Sync\PlaylistIndexSync;
 use App\Library\Application\Sync\RecordingResolver;
 use App\Library\Domain\LibraryRead\LibraryReadRepository;
+use App\Library\Domain\Playlist\PlaylistName;
 use App\Library\Domain\PlaylistReference;
 use App\Library\Domain\Position;
 use App\Library\Domain\SnapshotId;
@@ -23,6 +25,7 @@ use App\Library\Infrastructure\Dbal\DbalAudioFeatureStore;
 use App\Library\Infrastructure\Dbal\DbalLibraryReadListing;
 use App\Library\Infrastructure\Dbal\DbalFoundOnStore;
 use App\Library\Infrastructure\Dbal\DbalOtherEntryStore;
+use App\Library\Infrastructure\Dbal\DbalPlaylistLock;
 use App\Library\Infrastructure\Dbal\DbalLibraryOrderStore;
 use App\Library\Infrastructure\Dbal\DbalLikedSongStore;
 use App\Library\Infrastructure\Dbal\DbalRecordingStore;
@@ -451,6 +454,7 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
             new NullLogger(),
             $this->clock,
             $sleeper,
+            new DbalPlaylistLock($connection),
         );
     }
 
@@ -487,6 +491,11 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
             public function snapshotOf(PlaylistReference $playlist): SnapshotId
             {
                 return $this->inner->snapshotOf($playlist);
+            }
+
+            public function create(PlaylistName $name): CreatedPlaylist
+            {
+                throw new \LogicException('Not in this test.');
             }
 
             public function insert(PlaylistReference $playlist, Position $at, TrackReference $track): SnapshotId

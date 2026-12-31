@@ -12,7 +12,7 @@ import { RecentPlaylists } from '../playlists/recent-playlists';
   template: `
     @if (recent.known() && last() === undefined) {
       <h1>Open a playlist</h1>
-      <p class="note">Pick one of your playlists in the sidebar, or search for it. Next time Flowkey opens the last one by itself.</p>
+      <p class="note">Pick one of your playlists in the sidebar, search for it, or start with a new one. Next time Flowkey opens the last one by itself.</p>
     } @else {
       <p class="muted">Opening your last playlist…</p>
     }

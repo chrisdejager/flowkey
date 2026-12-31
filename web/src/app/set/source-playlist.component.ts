@@ -15,6 +15,7 @@ const SLOT_PAUSE_MS = 400;
  * The left column: the source playlist, one row per item (its name, length and Refresh are above the columns: the page), numbered as in Spotify; a click selects the track, and an editable playlist has a remove
  * button per row. Its other entries (a local file, an episode, a track Spotify removed) sit between them at their own positions as greyed rows without buttons. At the end of a row its more-options menu (⋯), shown while the row is hovered. Hovering a row highlights all of it, play and remove buttons included. While there is a candidate and the playlist is editable, two dashed insert
  * slots sit directly above and below the selected track; new ones take no click for a moment (`slotsReady`). The rows scroll by themselves.
+ * An empty playlist says so in place of the rows, as does one whose tracks Spotify keeps closed.
  */
 @Component({
   selector: 'app-source-playlist',
@@ -44,6 +45,16 @@ const SLOT_PAUSE_MS = 400;
           }
         </p>
       }
+      @if (store.empty()) {
+        <div class="nothing">
+          <p class="nothing-title">This playlist is empty</p>
+          @if (playlist.editable) {
+            <p class="muted">Add a first track from your library. From then on you get matches by key and BPM.</p>
+          }
+        </div>
+      } @else if (!playlist.itemsKnown) {
+        <p class="nothing muted">Spotify does not show Flowkey the tracks of this playlist.</p>
+      } @else {
       <ol class="track-list scroll" role="list">
         @for (row of rowsOf(playlist); track row.sourcePosition) {
           @if (row.kind === 'other') {
@@ -90,6 +101,7 @@ const SLOT_PAUSE_MS = 400;
           }
         }
       </ol>
+      }
       </section>
     }
   `,
@@ -99,6 +111,8 @@ const SLOT_PAUSE_MS = 400;
     .card > * { flex: none; }
     .card > .track-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
     .alert { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); }
+    .nothing { padding: 28px 20px; max-width: 46ch; }
+    .nothing-title { margin-bottom: var(--space-2); font-size: 18px; font-weight: 800; line-height: 1.2; }
     .lead { flex: none; width: var(--touch); }
     .tail { flex: none; width: var(--icon-width, var(--touch)); }
     .item:hover app-track-options, .item:has(:focus-visible) app-track-options { opacity: 1; }

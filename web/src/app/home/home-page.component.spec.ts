@@ -31,7 +31,7 @@ describe('HomePageComponent', () => {
   });
 
   const words = (): string => Array.from(harness.routeNativeElement?.children ?? [], (child) => child.textContent.trim()).join(' | ');
-  const EXPLAINS = 'Open a playlist | Pick one of your playlists in the sidebar, or search for it. Next time Flowkey opens the last one by itself.';
+  const EXPLAINS = 'Open a playlist | Pick one of your playlists in the sidebar, search for it, or start with a new one. Next time Flowkey opens the last one by itself.';
 
   async function open(...remembered: readonly string[]): Promise<void> {
     if (remembered.length > 0) {

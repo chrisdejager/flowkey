@@ -135,6 +135,17 @@ describe('SetStore, refresh', () => {
     expect(store.playlist()?.holdsOtherEntries).toBe(true);
   });
 
+  it('shows a followed playlist as closed or open when Spotify changed that, under the same snapshot', async () => {
+    for (const itemsKnown of [false, true]) {
+      const refreshing = store.refresh();
+      http.expectOne({ method: 'POST', url: '/api/commands/refresh-source-playlist' }).flush(null, NO_CONTENT);
+      await settled();
+      http.expectOne({ method: 'GET', url: '/api/playlists/p-1' }).flush({ ...set([], 's1'), editable: false, itemsKnown });
+      await refreshing;
+      expect(store.playlist()?.itemsKnown).toBe(itemsKnown);
+    }
+  });
+
   it('shows the other entries as they are now, under the same snapshot and tracks', async () => {
     const intro: OtherEntry = { sourcePosition: 0, kind: 'local_file', name: 'Intro', by: null };
     const tracks = set(['Warm Field', 'Copper Wire', 'Kinetic Bloom'], 's1');

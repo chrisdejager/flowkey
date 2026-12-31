@@ -8,6 +8,7 @@ use App\Library\Application\Port\ChangeRefused;
 use App\Library\Domain\Label\InvalidLabelName;
 use App\Library\Domain\Label\LabelNameTaken;
 use App\Library\Domain\Label\UnknownLabel;
+use App\Library\Domain\Playlist\InvalidPlaylistName;
 use App\Library\Domain\Playlist\NoItemAtPosition;
 use App\Library\Domain\Playlist\PlaylistChanged;
 use App\Library\Domain\Playlist\PlaylistHoldsOtherEntries;
@@ -30,6 +31,7 @@ final class LibraryErrorCodes implements ErrorCodeMap
             UnknownLabel::class => [404, 'unknown_label'],
             LabelNameTaken::class => [409, 'label_name_taken'],
             InvalidLabelName::class => [400, 'invalid_label_name'],
+            InvalidPlaylistName::class => [400, 'invalid_playlist_name'],
         ];
     }
 }

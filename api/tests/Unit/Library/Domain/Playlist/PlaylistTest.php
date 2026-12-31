@@ -12,6 +12,7 @@ use App\Library\Domain\Playlist\Playlist;
 use App\Library\Domain\Playlist\PlaylistChanged;
 use App\Library\Domain\Playlist\PlaylistHoldsOtherEntries;
 use App\Library\Domain\Playlist\PlaylistItem;
+use App\Library\Domain\Playlist\PlaylistName;
 use App\Library\Domain\Playlist\PlaylistNotEditable;
 use App\Library\Domain\Playlist\PositionOutOfRange;
 use App\Library\Domain\PlaylistId;
@@ -47,6 +48,22 @@ final class PlaylistTest extends TestCase
         self::assertFalse($playlist->holdsOtherEntries());
         self::assertSame(0, $playlist->version(), 'Doctrine sets the version on the first save');
         self::assertSame([], $playlist->items());
+    }
+
+    #[Test]
+    public function created_empty_is_hers_to_change_and_holds_nothing(): void
+    {
+        $playlist = Playlist::createdEmpty(PlaylistId::fromString('019ab0c0-1111-7000-8000-000000000001'), UserId::fromString('019ab0c0-0000-7000-8000-000000000001'),
+            new PlaylistReference(Source::Fake, 'new'), new PlaylistName(' Friday '), new SnapshotId('s0'));
+
+        self::assertSame('019ab0c0-1111-7000-8000-000000000001', $playlist->id()->toString());
+        self::assertSame('019ab0c0-0000-7000-8000-000000000001', $playlist->userId()->toString());
+        self::assertSame('new', $playlist->reference()->externalId);
+        self::assertSame('Friday', $playlist->name());
+        self::assertSame('s0', $playlist->snapshot()->value);
+        self::assertSame([true, true, false, 0, []],
+            [$playlist->isEditable(), $playlist->itemsKnown(), $playlist->holdsOtherEntries(), $playlist->trackCount(), $playlist->items()]);
+        $playlist->assertCanInsert(new Position(0), self::track('a'), new SnapshotId('s0'));
     }
 
     #[Test]

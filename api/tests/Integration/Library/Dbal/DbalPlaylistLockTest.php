@@ -6,7 +6,9 @@ namespace App\Tests\Integration\Library\Dbal;
 
 use App\Library\Domain\PlaylistId;
 use App\Library\Infrastructure\Dbal\DbalPlaylistLock;
+use App\Shared\Domain\UserId;
 use App\Tests\Integration\DatabaseTestCase;
+use App\Tests\Support\TestUser;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
@@ -66,12 +68,40 @@ final class DbalPlaylistLockTest extends DatabaseTestCase
         self::assertTrue($this->takenByTheOther(self::PLAYLIST));
     }
 
+    #[Test]
+    public function one_at_a_time_adds_a_playlist_to_a_user_s_index(): void
+    {
+        $lock = new DbalPlaylistLock($this->connection());
+
+        $answer = $lock->adding(TestUser::id(), function (): string {
+            self::assertFalse($this->takenByTheOtherFor(TestUser::id()));
+            self::assertTrue($this->takenByTheOtherFor(UserId::fromString(self::OTHER_USER)), 'another user is not held');
+            self::assertTrue($this->takenByTheOther(self::PLAYLIST), 'nor are the playlists there are');
+
+            return 'done';
+        });
+
+        self::assertSame('done', $answer);
+        self::assertTrue($this->takenByTheOtherFor(TestUser::id()));
+    }
+
     /** Whether the other connection gets the playlist within its lock timeout; it lets go of it right away. */
     private function takenByTheOther(string $playlist): bool
     {
-        $lock = new DbalPlaylistLock($this->other);
+        return self::taken(fn (): bool => new DbalPlaylistLock($this->other)->holding(PlaylistId::fromString($playlist), static fn (): bool => true));
+    }
+
+    /** The same for adding a playlist to a user's index. */
+    private function takenByTheOtherFor(UserId $user): bool
+    {
+        return self::taken(fn (): bool => new DbalPlaylistLock($this->other)->adding($user, static fn (): bool => true));
+    }
+
+    /** @param \Closure(): bool $take */
+    private static function taken(\Closure $take): bool
+    {
         try {
-            return $lock->holding(PlaylistId::fromString($playlist), static fn (): bool => true);
+            return $take();
         } catch (DriverException $e) {
             self::assertStringContainsString('Lock not available', $e->getMessage());
 
