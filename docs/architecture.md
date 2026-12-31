@@ -164,21 +164,27 @@ flowchart LR
   runs; with nothing missing it is `idle` again, decided under the lock, so a read that finishes meanwhile is never
   lost. A step that comes while the lookup is idle is left over and does nothing; a step that fails anywhere (finding
   the batch, asking, storing: a source, or the database going away) leaves the lookup idle (no retries), and the next
-  read queues it again. A source that calls a recording found with neither key nor BPM said no. The provider is the chain of the enabled key/BPM sources
-  (`App\AudioSources`, below); with none enabled nothing is queued (door 10). On fakes `TestDjRead` handles the lookup's
-  steps in the foreground after the read, so the demo opens with key and BPM. The real source, `deezer_preview`, takes
-  the recordings with an ISRC or an artist and title, one at a time: Deezer's track by ISRC, else (no ISRC, or Deezer
-  does not know it or has no preview for it) the hit of a search on the first artist and the title that has one of the
-  recording's artists and the same title without what a version adds (accents and case ignored) and a duration within
-  3 s, the closest of several
-  (`DeezerPreviewFinder`); a query Deezer rejects has no hits; then
-  its 30-second preview (two calls, or three with a search, 200 ms apart, half of Deezer's limit), whose bytes go
-  straight to the analyser (`POST /analyse`) and come back as a key and a BPM; the bytes are dropped at once (door
-  12). No preview on Deezer, a preview Deezer refuses for this track (a 4xx
-  other than 429), one the analyser cannot analyse (422: unreadable, or the analysis failed) or finds nothing in (a BPM
-  outside 40–250 counts as none): not found. A Deezer that refuses otherwise (429, another error object, 5xx) or does not
-  answer, or an analyser that is down, fails the step, so
-  nothing is marked not found for it (door 13), and the next read queues the lookup again.
+  read queues it again. A source that calls a recording found with neither key nor BPM said no. The provider is the
+  chain of the enabled key/BPM sources (`App\AudioSources`, below); with none enabled nothing is queued (door 10). On
+  fakes `TestDjRead` handles the lookup's steps in the foreground after the read, so the demo opens with key and BPM.
+  The real source, `deezer_preview`, takes the recordings with an ISRC or an artist and title, one at a time: Deezer's
+  track by ISRC, else (no ISRC, or Deezer does not know it or has no preview for it) the hit of a search on the first
+  artist and the title that has one of the recording's artists and the same title without what a version adds (accents
+  and case ignored) and a duration within 3 s, the closest of several (`DeezerPreviewFinder`); a query Deezer rejects has no hits; then its 30-second preview (two calls,
+  or three with a search, 200 ms apart, half of Deezer's limit), whose bytes go straight to the analyser (`POST
+  /analyse`) and come back as a key and a BPM; the bytes are dropped at once (door 12). No preview on Deezer, a preview
+  Deezer refuses for this track (a 4xx other than 429), one the analyser cannot analyse (422: unreadable, or the
+  analysis failed) or finds nothing in (a BPM outside 40–250 counts as none): not found.
+- **A busy or failing key/BPM source makes the lookup wait**, not fail. A Deezer that refuses otherwise (429, HTTP 200
+  with an error object such as the quota's code 4, 401, 403, 5xx) or does not answer, for a search as for any other
+  call, or an analyser that is down, stops the batch there: the source answers what it had so far and says until when
+  (`AudioSourceUnavailable`: Deezer's `Retry-After`, in seconds or as a date, else 60 s, at most a week; the analyser 15
+  minutes). The chain leaves the unanswered recordings out of its answer whole, so nothing is marked not found for it
+  (door 13). The step stores what was answered, sets the lookup to `waiting` (`resumes_at` in whole seconds, rounded up;
+  `wait_reason` `source_busy` for a refusal, `source_down` for a 5xx, no answer or the analyser) and queues the next
+  step for that moment (`CommandBus::dispatchAfter`, the message's `available_at`), in one transaction, so the worker is
+  free meanwhile, a deploy loses nothing and the lookup goes on by itself. A read that ends meanwhile queues nothing; a
+  step that comes before the moment (a redelivery) ends quietly.
 - Login: every `/api` route but `/api/auth/*` needs a session (Symfony Security, one firewall, remember-me for a
   year; both cookies `Secure` when `FLOWKEY_COOKIE_SECURE` is true, on `main` and the demo). On `main`, "Log in with Spotify" goes
   to Spotify's authorize page (Authorization Code with PKCE, no client secret) and back to `/api/auth/callback`; on
@@ -593,8 +599,8 @@ Query outlines:
   Both origin columns hold one in every row: a value not found takes the other value's origin, a recording not found
   the names of the sources that said no (`none` when no enabled source could take it).
 - **The lookup's state** (`audio_lookup`, `DoctrineAudioLookupRepository`): its one row, read anew `FOR UPDATE` by
-  every queue and step (they run in php and the worker). Its `waiting` state, `resumes_at` and `wait_reason` are there
-  for a busy or failing source; nothing sets them yet.
+  every queue and step (they run in php and the worker). `resumes_at` and `wait_reason` are set exactly while it is
+  `waiting` for a busy or failing source (checked by the table too).
 - **Found on, on sync**: `INSERT … ON CONFLICT DO UPDATE SET found_on = least(found_on.found_on, excluded.found_on)`.
 
 Indexes beyond the keys: `source_reference(recording_id)`, `recording(isrc)`, `playlist(user_id, source,
@@ -1019,7 +1025,7 @@ sequenceDiagram
     participant A as analyser
     Q->>R: get (locked), idle to queued, save, LookUpAudioFeatures (one transaction)
     loop one step per message
-        H->>R: get (locked), when idle a left-over step ends here
+        H->>R: get (locked), a left-over step (idle) or an early one (waits still) ends here
         H->>S: missing(20)
         alt none missing
             H->>R: done (idle)
@@ -1029,7 +1035,7 @@ sequenceDiagram
             C->>F: lookup(the recordings it can take, in its batches)
             F-->>C: SourceAnswer (found, not found)
             C->>D: lookup(those with an ISRC or artist and title, still missing a value)
-            loop each recording, one at a time
+            loop each recording, one at a time, until Deezer or the analyser is busy or down
                 D->>Z: GET /track/isrc:{isrc}
                 opt no ISRC, or no track with a preview for it
                     D->>Z: GET /search?q= artist and title (a hit with our artist and title, within 3 s)
@@ -1038,9 +1044,13 @@ sequenceDiagram
                 D->>A: POST /analyse (the bytes, in memory)
                 A-->>D: key and BPM, or 422 (not found)
             end
-            D-->>C: SourceAnswer (found, not found)
-            C-->>H: LookupAnswer (found with an origin per value, not found)
-            H->>S: save(answer) + the next LookUpAudioFeatures (one transaction)
+            D-->>C: SourceAnswer (found, not found, stopped)
+            C-->>H: LookupAnswer (found with an origin per value, not found, stopped)
+            alt every recording answered
+                H->>S: save(answer) + the next LookUpAudioFeatures (one transaction)
+            else a source stopped
+                H->>S: save(answer) + waiting until its moment + the next LookUpAudioFeatures delayed until then (one transaction)
+            end
         end
     end
     Note over H,R: when anything in a step fails, the lookup is idle again and the error goes to Messenger
@@ -1058,13 +1068,16 @@ sequenceDiagram
   purge of fake data does), and `index.source_busy` per wait inside a step; `make worker-logs` follows it. On the
   demo it logs the nightly reset as `command handled` for `ResetDemo` and `demo.reset` (`playlists`). Each step of the
   key/BPM lookup logs `audio_lookup.step` (`batch`, `found`, `not_found`, `ms`), its end `audio_lookup.done`, and a
-  step that came while it was idle `audio_lookup.left_over_step`; `select state, updated_at from audio_lookup` shows
+  step that came while it was idle `audio_lookup.left_over_step`. A lookup that starts to wait logs
+  `audio_lookup.waiting` (warning: `source`, `reason`, `resumes_at`), a step that came before that moment
+  `audio_lookup.early_step`; `select state, resumes_at, wait_reason, updated_at from audio_lookup` shows
   where it is. `deezer_preview` logs one line per recording: `deezer_preview.analysed` (recording, ISRC,
   `deezer_track`, `analysis`, key, BPM) or `deezer_preview.not_found` (`why`: no preview on Deezer, Deezer refused
   the preview, the analyser cannot analyse it, or found neither key nor BPM), and before it
   `deezer_preview.searched` when it searched by artist and title (`artist`, `title`, `duration_ms`, `hits`, `matched`,
-  `matched_title`); a Deezer refusal is logged whole as
-  `deezer.refused` (warning: URL, status, headers, body; audio left out). The analyser logs one JSON line per analysis
+  `matched_title`); a Deezer refusal is logged whole as `deezer.refused` (warning: URL, status, headers, body; audio left
+  out), and what stopped a batch, with the recording it stopped at, as `deezer_preview.stopped` (warning: `why`,
+  `retry_at`). The analyser logs one JSON line per analysis
   to its stderr (`analyser.analysed` or `analyser.refused`, with the `X-Request-Id` Flowkey sends, the `analysis` id
   of the source's line, `ms`, key and BPM or the error); `make analyser-logs`
   follows it. `make analyse ISRC=…` (or `TRACK="<artist> - <title>"`) runs one recording of the library through `deezer_preview` and prints the answer
@@ -1160,8 +1173,9 @@ Phase 3's, continuing the numbering (`plans/phase-3-key-bpm/02-architecture.md`)
     them, and a clean removal if Chris stops the source. Cheapest form: the design itself.
 13. **"Not found" only when every enabled source that could take a recording said no.** `AudioFeatureChain` marks a
     recording not found only then, or when no enabled source can take it, and its origin names those sources (`none`);
-    a source that leaves a recording unanswered fails the step, which stores nothing. Protects: a source's gap never
-    marks her library not found for good.
+    the recordings a busy or failing source did not answer stay without a status and are asked again after a wait. A
+    source that leaves one unanswered without saying why fails the step, which stores nothing. Protects: a Deezer outage,
+    an analyser crash or a source's gap never marks her library not found for good.
 
 Two-way doors, deliberately light: the HTTP API (only our own web client uses it), the Angular state, the fake
 adapters, the fixture format, the host nginx config and the deploy.

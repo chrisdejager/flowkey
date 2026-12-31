@@ -52,6 +52,45 @@ final class DeezerApiTest extends TestCase
         self::assertNull($api->byIsrc('NLA000000003'));
     }
 
+    /** @return iterable<string, array{string}> */
+    public static function isrcsWrittenOtherwise(): iterable
+    {
+        yield 'with hyphens' => ['GB-DUW-00-00059'];
+        yield 'padded' => [' gbduw0000059 '];
+        yield 'in groups' => ['GB DUW 00 00059'];
+    }
+
+    #[Test]
+    #[DataProvider('isrcsWrittenOtherwise')]
+    public function an_isrc_with_separators_or_blanks_is_asked_without_them(string $isrc): void
+    {
+        $urls = [];
+        $api = self::api(static function (string $method, string $url) use (&$urls): MockResponse {
+            $urls[] = $url;
+
+            return self::json(['id' => 3135556, 'preview' => self::PREVIEW]);
+        });
+
+        self::assertNotNull($api->byIsrc($isrc));
+        self::assertSame(['https://api.deezer.com/track/isrc:GBDUW0000059'], $urls);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function noIsrcs(): iterable
+    {
+        yield 'blank (Deezer answers 403)' => ['  '];
+        yield 'with a slash (Deezer answers 404)' => ['GBDUW000005/'];
+        yield 'too short' => ['GBDUW000005'];
+        yield 'too long' => ['GBDUW00000591'];
+    }
+
+    #[Test]
+    #[DataProvider('noIsrcs')]
+    public function an_isrc_that_is_none_is_no_track_and_not_asked(string $isrc): void
+    {
+        self::assertNull(self::api([])->byIsrc($isrc), 'Deezer would refuse the URL, and the lookup would wait on this one track for ever');
+    }
+
     #[Test]
     public function a_search_by_artist_and_title_gives_the_hits_with_a_preview_in_deezer_s_order(): void
     {
@@ -172,7 +211,9 @@ final class DeezerApiTest extends TestCase
         try {
             self::api([$response], log: $log)->search('Ilse Dun', 'Copper');
             self::fail('Deezer refused');
-        } catch (DeezerUnavailable) {
+        } catch (DeezerUnavailable $unavailable) {
+            self::assertSame($response->getInfo('http_code') < 500, $unavailable->busy, 'down with a 5xx, else busy');
+            self::assertSame('2026-12-29 12:01:00', $unavailable->retryAt->format('Y-m-d H:i:s'), 'the lookup waits, as for any other call');
         }
 
         self::assertSame(['deezer.refused', 'https://api.deezer.com/search?q=artist%3A%22Ilse%20Dun%22%20track%3A%22Copper%22'],
@@ -253,6 +294,34 @@ final class DeezerApiTest extends TestCase
         self::assertSame('{}', $log->getRecords()[0]->context['body']);
     }
 
+    /** @return iterable<string, array{MockResponse, bool, string}> */
+    public static function retryMoments(): iterable
+    {
+        $quota = json_encode(['error' => ['message' => 'Quota limit exceeded', 'code' => 4]], \JSON_THROW_ON_ERROR);
+        yield 'too many requests, with a wait' => [new MockResponse('', ['http_code' => 429, 'response_headers' => ['retry-after' => '300']]), true, '12:05:00'];
+        yield 'too many requests, with a moment' => [new MockResponse('', ['http_code' => 429, 'response_headers' => ['retry-after' => 'Tue, 29 Dec 2026 12:30:00 GMT']]), true, '12:30:00'];
+        yield 'too many requests, no wait named' => [new MockResponse('', ['http_code' => 429]), true, '12:01:00'];
+        yield 'quota as an error object' => [new MockResponse($quota), true, '12:01:00'];
+        yield 'quota with a wait' => [new MockResponse($quota, ['response_headers' => ['retry-after' => '5']]), true, '12:00:05'];
+        yield 'refused by status 499' => [new MockResponse('', ['http_code' => 499]), true, '12:01:00'];
+        yield 'a server error' => [new MockResponse('', ['http_code' => 500]), false, '12:01:00'];
+        yield 'maintenance, with a wait' => [new MockResponse('', ['http_code' => 503, 'response_headers' => ['retry-after' => '900']]), false, '12:15:00'];
+        yield 'no answer' => [new MockResponse('', ['error' => 'Operation timed out']), false, '12:01:00'];
+    }
+
+    #[Test]
+    #[DataProvider('retryMoments')]
+    public function an_unavailable_deezer_says_until_when_and_whether_it_is_busy_or_down(MockResponse $response, bool $busy, string $retryAt): void
+    {
+        try {
+            self::api([$response])->byIsrc('GBDUW0000059');
+            self::fail('Deezer is unavailable');
+        } catch (DeezerUnavailable $unavailable) {
+            self::assertSame($busy, $unavailable->busy);
+            self::assertSame('2026-12-29 '.$retryAt, $unavailable->retryAt->format('Y-m-d H:i:s'));
+        }
+    }
+
     /** @return iterable<string, array{int}> */
     public static function previewsRefusedForThisTrack(): iterable
     {
@@ -325,7 +394,7 @@ final class DeezerApiTest extends TestCase
     {
         $clock = new SleepingClock('2026-12-29 12:00:00');
         $api = new DeezerApi(new MockHttpClient([self::json(['id' => 1, 'preview' => self::PREVIEW]), new MockResponse('mp3')]),
-            new CallPacer($clock, 200), new Logger('test'));
+            new CallPacer($clock, 200), $clock, new Logger('test'));
 
         $track = $api->byIsrc('GBDUW0000059');
         self::assertNotNull($track);
@@ -344,7 +413,9 @@ final class DeezerApiTest extends TestCase
     /** @param callable|list<MockResponse> $responses */
     private static function api(callable|array $responses, ?TestHandler $log = null): DeezerApi
     {
-        return new DeezerApi(new MockHttpClient($responses), new CallPacer(new SleepingClock('2026-12-29 12:00:00'), 0),
+        $clock = new SleepingClock('2026-12-29 12:00:00');
+
+        return new DeezerApi(new MockHttpClient($responses), new CallPacer($clock, 0), $clock,
             new Logger('test', [$log ?? new TestHandler()]));
     }
 }

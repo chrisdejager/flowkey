@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\AudioSources\Deezer;
 
 use App\Shared\Infrastructure\CallPacer;
+use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
@@ -12,14 +13,16 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
 
 /**
  * Deezer's public API, without a key: a track by its ISRC, tracks by artist and title, and the bytes of a track's
- * 30-second preview, kept in memory only (one-way door 12).
- * Every call waits for the interval since the one before (CallPacer, DEEZER_CALL_INTERVAL_MS: 200,
- * half of Deezer's about 50 requests per 5 seconds; Chris, 2026-12-29: do not hammer their servers), so a track takes
- * two calls 200 ms apart, or three when it is searched for.
- * Anything but a usable answer is DeezerUnavailable, but for a preview refused with a 4xx
- * other than 429: that is this track's preview (gone, or its link refused), not Deezer being down, so it is no
- * preview. Every refusal is logged whole (`deezer.refused`: URL, status, headers and body, audio left out), to see
- * exactly what Deezer sends when it blocks. Nothing outside App\AudioSources\Deezer knows a Deezer URL or JSON shape.
+ * 30-second preview, kept in memory only (one-way door 12). Every call waits for the interval since the one before
+ * (CallPacer, DEEZER_CALL_INTERVAL_MS: 200, half of Deezer's about 50 requests per 5 seconds; Chris, 2026-12-29: do not
+ * hammer their servers), so a track takes two calls 200 ms apart, or three when it is searched for.
+ *
+ * Anything but a usable answer is DeezerUnavailable until the moment Deezer's Retry-After names (RetryAfter: else a
+ * minute from now), whichever call it was (refused(), answer()). Two refusals are about this one track, not about Deezer:
+ * a preview refused with a 4xx other than 429 (gone, or its link refused) is no preview, and a search whose query Deezer
+ * rejects has no hits. Every refusal is logged whole (`deezer.refused`: URL, status, headers and body, audio left out),
+ * to see exactly what Deezer sends when it blocks. Nothing outside App\AudioSources\Deezer knows a Deezer URL or JSON
+ * shape.
  */
 final readonly class DeezerApi
 {
@@ -30,18 +33,25 @@ final readonly class DeezerApi
     private const array QUERY_REJECTED = [500, 501, 600];
     private const int TIMEOUT_SECONDS = 10;
 
-    public function __construct(private HttpClientInterface $http, private CallPacer $pacer, private LoggerInterface $logger)
+    public function __construct(private HttpClientInterface $http, private CallPacer $pacer, private ClockInterface $clock, private LoggerInterface $logger)
     {
     }
 
     /**
-     * Null when Deezer does not know the ISRC, or has no preview for it.
+     * Null when Deezer does not know the ISRC, or has no preview for it. Separators and blanks in the code are left out
+     * (GB-DUW-00-00059), as Deezer knows it without them. What is then no ISRC (12 letters and digits) is not asked:
+     * Deezer refuses some of those URLs (403, 404), which would hold up the lookup on this one track for ever.
      *
      * @throws DeezerUnavailable
      */
     public function byIsrc(string $isrc): ?DeezerTrack
     {
-        return self::track($this->json('track/isrc:'.rawurlencode(strtoupper($isrc)), static fn (array $answer): bool => \is_int($answer['id'] ?? null)));
+        $code = strtoupper(preg_replace('/[^a-z0-9]/i', '', $isrc) ?? '');
+        if (12 !== \strlen($code)) {
+            return null;
+        }
+
+        return self::track($this->json('track/isrc:'.$code, static fn (array $answer): bool => \is_int($answer['id'] ?? null)));
     }
 
     /**
@@ -170,16 +180,19 @@ final readonly class DeezerApi
 
             return [$response, $response->getContent(false)];
         } catch (ExceptionInterface $failed) {
-            throw new DeezerUnavailable(\sprintf('Deezer did not answer %s: %s', $url, $failed->getMessage()), previous: $failed);
+            throw new DeezerUnavailable(\sprintf('Deezer did not answer %s: %s', $url, $failed->getMessage()), false, RetryAfter::moment('', $this->clock->now()), $failed);
         }
     }
 
     private function refused(string $url, ResponseInterface $response, string $body): DeezerUnavailable
     {
-        $type = $response->getHeaders(false)['content-type'][0] ?? '';
-        $this->logger->warning('deezer.refused', ['url' => $url, 'status' => $response->getStatusCode(), 'headers' => $response->getHeaders(false),
+        $status = $response->getStatusCode();
+        $headers = $response->getHeaders(false);
+        $type = $headers['content-type'][0] ?? '';
+        $this->logger->warning('deezer.refused', ['url' => $url, 'status' => $status, 'headers' => $headers,
             'body' => str_starts_with($type, 'audio/') ? \sprintf('(%s, %d bytes, left out)', $type, \strlen($body)) : $body]);
 
-        return new DeezerUnavailable(\sprintf('Deezer refused %s with %d.', $url, $response->getStatusCode()));
+        return new DeezerUnavailable(\sprintf('Deezer refused %s with %d.', $url, $status), $status < 500,
+            RetryAfter::moment($headers['retry-after'][0] ?? '', $this->clock->now()));
     }
 }

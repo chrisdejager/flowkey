@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Library\Dbal;
 
+use App\Library\Application\Port\AudioSourceUnavailable;
 use App\Library\Application\Port\FoundFeatures;
 use App\Library\Application\Port\LookupAnswer;
 use App\Library\Application\Port\RecordingLookup;
@@ -85,6 +86,7 @@ final class DbalAudioFeatureStoreTest extends DatabaseTestCase
         $store->save($answer, new \DateTimeImmutable('2026-12-29T10:00:00+00:00'));
         $store->save(new LookupAnswer([self::id(1) => new FoundFeatures(CamelotKey::fromString('1A'), 'later', null, null)], []), new \DateTimeImmutable());
         $store->save(new LookupAnswer([], []), new \DateTimeImmutable());
+        $store->save(new LookupAnswer([], [], new AudioSourceUnavailable('first', true, new \DateTimeImmutable('+1 minute'))), new \DateTimeImmutable());
 
         self::assertSame([
             [self::id(1), 'found', '8A', 'first', '112.110', 'second', '2026-12-29 10:00:00+00'],

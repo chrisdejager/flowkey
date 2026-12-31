@@ -39,6 +39,7 @@ final class DeezerPreviewFinderTest extends TestCase
     public static function notByIsrc(): iterable
     {
         yield 'no ISRC' => [null, []];
+        yield 'a code that is no ISRC, which is not asked' => ['GBDUW000005/', []];
         yield 'an ISRC Deezer does not know' => ['NLA000000001', [self::NO_DATA]];
         yield 'an ISRC Deezer has no preview for' => ['NLA000000001', ['{"id": 11, "preview": ""}']];
     }
@@ -210,6 +211,8 @@ final class DeezerPreviewFinderTest extends TestCase
     {
         $logger = new Logger('test', [$log ?? new TestHandler()]);
 
-        return new DeezerPreviewFinder(new DeezerApi($http, new CallPacer(new SleepingClock('2026-12-29 12:00:00'), 0), $logger), $logger);
+        $clock = new SleepingClock('2026-12-29 12:00:00');
+
+        return new DeezerPreviewFinder(new DeezerApi($http, new CallPacer($clock, 0), $clock, $logger), $logger);
     }
 }
