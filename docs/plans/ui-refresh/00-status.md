@@ -3,12 +3,14 @@
 - Gate 1 — Product: APPROVED 2026-12-30
 - Gate 2 — Architecture: APPROVED 2026-12-30 (with `@angular/cdk`)
 - Gate 3 — Program Design: APPROVED 2026-12-31
-- Gate 4 — Slice plan: in progress
+- Gate 4 — Slice plan: APPROVED 2026-12-31
 
-Mode: not chosen yet (Gate 4). Runs in parallel with phase 3 (`../phase-3-key-bpm/`).
+Mode: autopilot since 2026-12-31, all six slices, one after another on one branch, with one pull request at the end
+(Chris). Runs in parallel with phase 3 (`../phase-3-key-bpm/`).
 
 ## Resume here
-[04-slices.md](04-slices.md) waits for Chris's approval of Gate 4, with the mode and the branches per slice. Then slice 1.
+Next: slice 1. Per slice: build, commit, independent review, fixes, one full run of `make quality INFECTION_BASE=<the commit
+before the slice>` and `make e2e`, then check it off here with its log in `slices/`.
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
