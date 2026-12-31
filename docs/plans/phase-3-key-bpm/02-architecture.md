@@ -206,6 +206,8 @@ Phase 3's, continuing the numbering of `docs/architecture.md`:
 4. **Deezer by ISRC first, else by artist and title**, a search hit accepted only when one of its artists matches one
    of ours (case and accents ignored) and its duration is within 3 s of ours — the spike's one wrong match (another
    track by the same artist) would have been refused.
+   Amended 2026-12-30 (Chris): the base title must match too (the title without " - …", "(…)" or "[…]"), so another
+   track of about the same length by the same artist is refused.
 5. **The lookup's state is one row for the instance** (`audio_lookup`), not per user, as key and BPM are global; the
    order uses every user's latest add, so for one DJ it is hers.
 6. **The nightly read is a schedule in the worker** (AGENTS.md: symfony/scheduler, no cron), per instance by

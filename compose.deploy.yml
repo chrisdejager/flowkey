@@ -74,13 +74,15 @@ services:
   # (Retry-After, usually up to 30 s); a step still waiting after that is killed, handed to the next worker after
   # 5 minutes (redeliver_timeout) and carries on where the index stopped, so a deploy only pauses a read. One replica
   # only: a step can outlast redeliver_timeout (waits for a busy Spotify), and a second worker would then take up the
-  # same step and read the run twice (docs/architecture.md). It also runs the scheduled tasks (symfony/scheduler): the
+  # same step and read the run twice (docs/architecture.md). After a read it looks up the key and BPM of the new
+  # tracks (LookUpAudioFeatures, queue audio_lookups: after library_reads, so a read never waits behind lookups), one
+  # batch per step, each its own message. It also runs the scheduled tasks (symfony/scheduler): the
   # schedule `demo` (scheduler_demo) resets the demo every night at 04:00 Finnish time, and is empty unless
   # FLOWKEY_DEMO=true (the demo's instance file). One worker for both, so a reset never runs during a read.
   worker:
     image: ghcr.io/chrisdejager/flowkey-prod-php:${DEPLOY_SHA:-local}
     entrypoint: ["docker-php-entrypoint"]
-    command: ["bin/console", "messenger:consume", "library_reads", "scheduler_demo", "--time-limit=3600", "--memory-limit=128M", "-v"]
+    command: ["bin/console", "messenger:consume", "library_reads", "audio_lookups", "scheduler_demo", "--time-limit=3600", "--memory-limit=128M", "-v"]
     env_file: *instance-settings
     environment:
       <<: *php-environment
@@ -97,6 +99,26 @@ services:
     depends_on:
       php:
         condition: service_healthy
+
+  # The key and BPM of a preview's bytes (docker/analyser), for the key/BPM source deezer_preview: on `main` only, whose
+  # repo .env turns the profile on (COMPOSE_PROFILES=analysis) and whose instance file names the source
+  # (FLOWKEY_AUDIO_SOURCES=deezer_preview, docs/deploy.md); the previews and the demo run on the fake source without it.
+  # The worker reaches it as http://analyser:8000 (ANALYSER_URL, api/.env). It keeps nothing: no volume, no port. About
+  # 150 MB once warm; the limit leaves room for a long preview.
+  analyser:
+    image: ghcr.io/chrisdejager/flowkey-prod-analyser:${DEPLOY_SHA:-local}
+    profiles: [analysis]
+    restart: unless-stopped
+    mem_limit: 384m
+    # It writes nothing (no audio is ever stored, one-way door 12): a read-only filesystem makes sure.
+    read_only: true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 1h   # only for starting, as for php
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
 
   db:
     image: postgres:18-alpine

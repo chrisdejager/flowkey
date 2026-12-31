@@ -19,6 +19,7 @@ use App\Library\Infrastructure\Fake\FakeSourceStore;
 use App\Tests\Support\TestUser;
 use App\Tests\Integration\DatabaseTestCase;
 use App\Tests\Support\FakeSource;
+use App\Tests\Support\Worker;
 use PHPUnit\Framework\Attributes\Test;
 
 final class DbalPlaylistsOfTrackQueryTest extends DatabaseTestCase
@@ -139,5 +140,6 @@ final class DbalPlaylistsOfTrackQueryTest extends DatabaseTestCase
             [],
         ));
         $sync->syncAll($this->user);
+        Worker::run(self::getContainer());
     }
 }

@@ -4,14 +4,13 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Library\Sync;
 
-use App\Library\Application\Port\AudioFeatureProvider;
+use App\Library\Application\Lookup\AudioLookupQueue;
+use App\Library\Domain\AudioLookup\AudioLookup;
 use App\Library\Application\Port\ItemsNotReadable;
 use App\Library\Application\Port\CreatedPlaylist;
 use App\Library\Application\Port\MusicSource;
 use App\Library\Application\Port\SourceItems;
 use App\Library\Application\Port\SourcePlaylistPage;
-use App\Library\Application\Port\RecordingLookup;
-use App\Library\Application\Sync\AudioFeatureFill;
 use App\Library\Application\Sync\PlaylistIndexSync;
 use App\Library\Application\Sync\RecordingResolver;
 use App\Library\Application\Sync\SyncReport;
@@ -22,7 +21,6 @@ use App\Library\Domain\SnapshotId;
 use App\Library\Domain\Source;
 use App\Library\Domain\TrackReference;
 use App\Shared\Domain\UserId;
-use App\Library\Infrastructure\Dbal\DbalAudioFeatureStore;
 use App\Library\Infrastructure\Dbal\DbalFoundOnStore;
 use App\Library\Infrastructure\Dbal\DbalOtherEntryStore;
 use App\Library\Infrastructure\Dbal\DbalPlaylistLock;
@@ -37,17 +35,18 @@ use App\Library\Domain\Playlist\PlaylistChanged;
 use App\Library\Domain\Playlist\PlaylistRepository;
 use App\Library\Domain\PlaylistId;
 use App\Library\Domain\PlaylistReference as Reference;
-use App\Library\Infrastructure\Fake\FakeAudioFeatureProvider;
 use App\Library\Infrastructure\Fake\FakeItem;
 use App\Library\Infrastructure\Fake\FakeMusicSource;
 use App\Library\Infrastructure\Fake\FakePlaylist;
 use App\Library\Infrastructure\Fake\FakeTrack;
 use App\Library\Infrastructure\Fake\FakeSourceState;
+use App\Library\Infrastructure\Fake\FakeSourceStore;
 use App\Library\Infrastructure\Fake\InMemoryFakeSourceStore;
 use App\Tests\Support\TestUser;
 use App\Tests\Integration\DatabaseTestCase;
 use App\Tests\Support\FakeSource;
 use App\Tests\Support\RecordingSleeper;
+use App\Tests\Support\Worker;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -67,11 +66,14 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->source = new InMemoryFakeSourceStore();
+        // The container's own, which its key/BPM source (FakeAudioSource) reads too.
+        $source = self::getContainer()->get(FakeSourceStore::class);
+        self::assertInstanceOf(InMemoryFakeSourceStore::class, $source);
+        $this->source = $source;
         $this->sourceLog = new TestHandler();
         $this->syncLog = new TestHandler();
         $this->sleeper = new RecordingSleeper();
-        $this->sync = $this->sync(new FakeAudioFeatureProvider($this->source));
+        $this->sync = $this->sync();
         $this->user = UserId::fromString(TestUser::ID);
     }
 
@@ -89,7 +91,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
 
         $report = $this->sync->syncAll($this->user);
 
-        self::assertEquals(new SyncReport(added: 2, changed: 0, unchanged: 0, likedSongs: 1, lookedUp: 2), $report);
+        self::assertEquals(new SyncReport(added: 2, changed: 0, unchanged: 0, likedSongs: 1), $report);
         self::assertSame(
             [['Perjantaitanssit', 0, 'b', '2026-11-20 20:00:00+00'], ['Perjantaitanssit', 1, 'a', null], ['Perjantaitanssit', 2, 'b', '2026-11-20 20:05:00+00']],
             $this->connection()->fetchAllNumeric('SELECT p.name, i.position, i.external_id, i.added_at FROM playlist_item i JOIN playlist p ON p.id = i.playlist_id ORDER BY i.position'),
@@ -119,7 +121,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
 
         $report = $this->sync->syncAll($this->user);
 
-        self::assertEquals(new SyncReport(added: 0, changed: 0, unchanged: 1, likedSongs: 0, lookedUp: 0), $report);
+        self::assertEquals(new SyncReport(added: 0, changed: 0, unchanged: 1, likedSongs: 0), $report);
         self::assertCount(1, array_filter($this->sourceLog->getRecords(), static fn ($record): bool => 'fake_source.items' === $record->message));
     }
 
@@ -158,7 +160,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
 
         $report = $this->sync->syncAll($this->user);
 
-        self::assertEquals(new SyncReport(added: 0, changed: 1, unchanged: 0, likedSongs: 0, lookedUp: 1), $report);
+        self::assertEquals(new SyncReport(added: 0, changed: 1, unchanged: 0, likedSongs: 0), $report);
         self::assertSame([[0, 'c'], [1, 'a']], $this->connection()->fetchAllNumeric('SELECT position, external_id FROM playlist_item ORDER BY position'));
         self::assertSame(['Set 2'], $this->connection()->fetchFirstColumn('SELECT name FROM playlist'));
     }
@@ -210,17 +212,22 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
     }
 
     #[Test]
-    public function audio_features_are_looked_up_once_and_not_found_is_stored(): void
+    public function a_finished_read_queues_the_key_and_bpm_lookup_once(): void
     {
         $this->source->save(new FakeSourceState(
             [new FakePlaylist('set', 'Set', true, 's1', FakeSource::items(['copper', 'half', 'unknown']))],
             [FakeSource::track('copper', '8A', 112.11), FakeSource::track('half', '8A', null), FakeSource::track('unknown', null, null)],
         ));
 
-        self::assertSame(3, $this->sync->syncAll($this->user)->lookedUp);
-        $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's2', FakeSource::items(['unknown', 'copper']))], $this->source->load()->tracks));
+        $this->sync->syncAll($this->user);
+        $this->sync->syncAll($this->user);
 
-        self::assertSame(0, $this->sync->syncAll($this->user)->lookedUp);
+        self::assertSame(1, Worker::queued(self::getContainer(), 'audio_lookups'), 'the second read finds the lookup on its way');
+        self::assertSame('queued', $this->connection()->fetchOne('SELECT state FROM audio_lookup'));
+        self::assertSame(0, $this->connection()->fetchOne('SELECT count(*) FROM audio_features'), 'the read looks up nothing itself');
+
+        Worker::run(self::getContainer());
+
         self::assertSame(
             [['copper', 'found', '8A', '112.110', 'fake', 'fake'], ['half', 'found', '8A', null, 'fake', 'fake'], ['unknown', 'not_found', null, null, 'fake', 'fake']],
             $this->connection()->fetchAllNumeric(<<<'SQL'
@@ -228,40 +235,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
                 FROM audio_features af JOIN recording r ON r.id = af.recording_id ORDER BY r.title
                 SQL),
         );
-    }
-
-    #[Test]
-    public function liked_songs_are_looked_up_first_in_batches(): void
-    {
-        $this->source->save(new FakeSourceState(
-            [new FakePlaylist('set', 'Set', true, 's1', FakeSource::items(['a', 'b', 'c']))],
-            [FakeSource::track('a'), FakeSource::track('b'), FakeSource::track('c')],
-            FakeSource::items(['c']),
-        ));
-        $provider = new class implements AudioFeatureProvider {
-            /** @var list<list<string>> */
-            public array $batches = [];
-
-            public function name(): string
-            {
-                return 'spy';
-            }
-
-            public function lookup(array $recordings): array
-            {
-                $this->batches[] = array_map(static fn (RecordingLookup $lookup): string => $lookup->reference->externalId, $recordings);
-
-                return [];
-            }
-        };
-
-        $this->sync($provider)->syncAll($this->user);
-
-        self::assertCount(2, $provider->batches);
-        self::assertSame('c', $provider->batches[0][0]);
-        self::assertCount(2, $provider->batches[0]);
-        self::assertCount(1, $provider->batches[1]);
-        self::assertSame(['spy'], $this->connection()->fetchFirstColumn('SELECT DISTINCT key_origin FROM audio_features'));
+        self::assertSame('idle', $this->connection()->fetchOne('SELECT state FROM audio_lookup'));
     }
 
     #[Test]
@@ -309,8 +283,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
             'one playlist is reloaded without listing them all');
         self::assertSame(['a'], $this->connection()->fetchFirstColumn('SELECT external_id FROM liked_song'), 'Liked songs are not synced');
         self::assertContains('2024-05-01 10:00:00+00', $this->foundOn(), 'found on from the reloaded items');
-        self::assertSame(1, $this->connection()->fetchOne("SELECT count(*) FROM audio_features a JOIN source_reference r USING (recording_id) WHERE r.external_id = 'b'"),
-            'a new track gets its key and BPM');
+        self::assertSame(1, Worker::queued(self::getContainer(), 'audio_lookups'), 'a new track gets its key and BPM');
         self::assertSame([['playlist' => 'set', 'snapshot_changed' => true, 'items_changed' => true]], $this->reloads());
     }
 
@@ -373,7 +346,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
     {
         $this->source->save(new FakeSourceState([new FakePlaylist('followed', 'Deep Listening', false, 's1', FakeSource::items(['a']))], [FakeSource::track('a')]));
         $closed = $this->sourceWithItems(static fn (): never => throw new ItemsNotReadable('closed'));
-        $sync = $this->sync(new FakeAudioFeatureProvider($this->source), source: $closed);
+        $sync = $this->sync(source: $closed);
         $sync->syncAll($this->user);
         $before = $this->everything();
 
@@ -498,7 +471,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
             return 1 === ++$reads ? new SourceItems(array_reverse($items->tracks), []) : $items;
         });
 
-        $this->sync(new FakeAudioFeatureProvider($this->source), source: $late)->ensureCurrent($this->indexed('set'));
+        $this->sync(source: $late)->ensureCurrent($this->indexed('set'));
 
         self::assertSame([1], $this->sleeper->slept);
         self::assertSame(2, $reads);
@@ -548,7 +521,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
         $closed = $this->sourceWithItems(static fn (): never => throw new ItemsNotReadable('closed'));
 
         try {
-            $this->sync(new FakeAudioFeatureProvider($this->source), source: $closed)->ensureCurrent($this->indexed('set'));
+            $this->sync(source: $closed)->ensureCurrent($this->indexed('set'));
             self::fail('A playlist with closed items should be refused.');
         } catch (PlaylistChanged) {
         }
@@ -572,9 +545,9 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
             return $inner->items($playlist);
         });
 
-        $report = $this->sync(new FakeAudioFeatureProvider($this->source), source: $source)->syncAll($this->user);
+        $report = $this->sync(source: $source)->syncAll($this->user);
 
-        self::assertEquals(new SyncReport(added: 1, changed: 0, unchanged: 1, likedSongs: 0, lookedUp: 0), $report);
+        self::assertEquals(new SyncReport(added: 1, changed: 0, unchanged: 1, likedSongs: 0), $report);
         self::assertSame($id->toString(), $this->indexed('made')->id()->toString());
         self::assertSame([['made', 0], ['other', 1]], $this->places(), 'it has its place in her library');
     }
@@ -646,7 +619,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
         };
 
         try {
-            $this->sync(new FakeAudioFeatureProvider($this->source), $failing)->syncAll($this->user);
+            $this->sync($failing)->syncAll($this->user);
             self::fail('The second playlist should have failed.');
         } catch (\DomainException $failure) {
             self::assertSame('disk full', $failure->getMessage());
@@ -675,7 +648,8 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
         $this->sync->syncAll($this->user);
         $this->sync->syncAll($this->user);
 
-        self::assertSame(0, $this->entityManager()->getUnitOfWork()->size());
+        self::assertSame([AudioLookup::class], array_keys(array_filter($this->entityManager()->getUnitOfWork()->getIdentityMap())),
+            'only the key/BPM lookup\'s one row');
     }
 
     #[Test]
@@ -703,7 +677,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
         $closed = $this->sourceWithItems(fn (Reference $playlist, MusicSource $fake): SourceItems => 'followed' === $playlist->externalId
             ? throw new ItemsNotReadable('closed') : $fake->items($playlist));
 
-        $this->sync(new FakeAudioFeatureProvider($this->source), source: $closed)->syncAll($this->user);
+        $this->sync(source: $closed)->syncAll($this->user);
 
         self::assertSame([['Deep Listening', false, 2, 0], ['Set', true, 1, 1]], $this->connection()->fetchAllNumeric(
             'SELECT p.name, p.items_known, p.track_count, (SELECT count(*) FROM playlist_item i WHERE i.playlist_id = p.id) FROM playlist p ORDER BY p.name'));
@@ -721,7 +695,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
             return $fake->items($playlist);
         });
 
-        $this->sync(new FakeAudioFeatureProvider($this->source), source: $source)->syncAll($this->user);
+        $this->sync(source: $source)->syncAll($this->user);
 
         self::assertSame([false], $inTransaction);
         self::assertSame(1, $this->connection()->fetchOne('SELECT count(*) FROM playlist_item'));
@@ -741,12 +715,14 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
     }
 
     #[Test]
-    public function the_key_and_bpm_of_more_recordings_than_a_page_holds_are_all_looked_up(): void
+    public function the_lookup_goes_on_in_steps_until_every_recording_has_a_key_and_bpm_status(): void
     {
         $ids = array_map(static fn (int $n): string => 't'.$n, range(1, 100));
         $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1', FakeSource::items($ids))], array_map(static fn (string $id): FakeTrack => FakeSource::track($id), $ids)));
 
-        self::assertSame(100, $this->sync->syncAll($this->user)->lookedUp);
+        $this->sync->syncAll($this->user);
+        Worker::run(self::getContainer());
+
         self::assertSame(100, $this->connection()->fetchOne("SELECT count(*) FROM audio_features WHERE status = 'found'"));
     }
 
@@ -801,7 +777,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
         };
     }
 
-    private function sync(AudioFeatureProvider $provider, ?PlaylistRepository $playlists = null, ?MusicSource $source = null): PlaylistIndexSync
+    private function sync(?PlaylistRepository $playlists = null, ?MusicSource $source = null): PlaylistIndexSync
     {
         $connection = $this->connection();
 
@@ -813,7 +789,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
             new DbalFoundOnStore($connection),
             new DbalOtherEntryStore($connection),
             new DbalLibraryOrderStore($connection),
-            new AudioFeatureFill($provider, new DbalAudioFeatureStore($connection), 2),
+            $this->lookupQueue(),
             new DbalTransaction($connection),
             new DoctrineUnitOfWork($this->entityManager()),
             new Logger('sync', [$this->syncLog]),
@@ -821,6 +797,14 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
             $this->sleeper,
             new DbalPlaylistLock($connection),
         );
+    }
+
+    private function lookupQueue(): AudioLookupQueue
+    {
+        $queue = self::getContainer()->get(AudioLookupQueue::class);
+        self::assertInstanceOf(AudioLookupQueue::class, $queue);
+
+        return $queue;
     }
 
     private function indexed(string $externalId): Playlist

@@ -18,10 +18,11 @@ services:
     App\Library\Domain\Label\LabelRepository: '@App\Library\Infrastructure\Doctrine\DoctrineLabelRepository'
     App\Library\Domain\BpmCorrection\BpmCorrectionRepository: '@App\Library\Infrastructure\Doctrine\DoctrineBpmCorrectionRepository'
     App\Library\Domain\LibraryRead\LibraryReadRepository: '@App\Library\Infrastructure\Doctrine\DoctrineLibraryReadRepository'
+    App\Library\Domain\AudioLookup\AudioLookupRepository: '@App\Library\Infrastructure\Doctrine\DoctrineAudioLookupRepository'
     App\Account\Domain\SourceAccountRepository: '@App\Account\Infrastructure\Dbal\DbalSourceAccountRepository'
 
     # The adapters of the source this environment runs on, chosen at runtime by FLOWKEY_SOURCE (fake or spotify). The
-    # locator names them <source>.<port>; a port a source has no adapter for is left out (Spotify: no key/BPM provider).
+    # locator names them <source>.<port>.
     App\Shared\Infrastructure\SourceAdapters:
         arguments:
             $source: '%env(FLOWKEY_SOURCE)%'
@@ -29,7 +30,6 @@ services:
                 fake.music_source: '@App\Library\Infrastructure\Fake\FakeMusicSource'
                 fake.player: '@App\Playback\Infrastructure\Fake\FakePlayer'
                 fake.identity_provider: '@App\Account\Infrastructure\Fake\FakeIdentityProvider'
-                fake.audio_feature_provider: '@App\Library\Infrastructure\Fake\FakeAudioFeatureProvider'
                 spotify.music_source: '@App\Spotify\SpotifyMusicSource'
                 spotify.player: '@App\Spotify\SpotifyPlayer'
                 spotify.identity_provider: '@App\Spotify\SpotifyIdentityProvider'
@@ -82,13 +82,16 @@ services:
             $intervalMs: '%env(int:FAKE_SOURCE_CALL_INTERVAL_MS)%'
 
     # Right after the seed, Test DJ's library is read, only on the fake source (flowkey:fake-source:read-for-test-dj),
-    # in the foreground from the worker's queue (TestDjRead), for 5 minutes at most.
+    # in the foreground from the worker's queues, the read's and then the key/BPM lookup's (TestDjRead), for 5 minutes
+    # at most.
     App\Account\UI\Console\ReadForTestDjCommand:
         arguments:
             $source: '%env(FLOWKEY_SOURCE)%'
     App\Account\UI\Console\TestDjRead:
         arguments:
-            $queue: '@messenger.transport.library_reads'
+            $queues:
+                library_reads: '@messenger.transport.library_reads'
+                audio_lookups: '@messenger.transport.audio_lookups'
             $messenger: '@command.bus'
             # Messenger's channel, as messenger:consume logs (left out of the dev log, config/packages/monolog.yaml).
             $logger: '@monolog.logger.messenger'
@@ -154,14 +157,47 @@ services:
             $activeDevice: '%env(bool:FAKE_PLAYER_ACTIVE_DEVICE)%'
             $catalog: !closure '@App\Library\Infrastructure\Fake\FakeCatalog'
 
-    # Key/BPM lookups per provider call; a real provider's rate limit decides it in phase 3. No provider (null) on a
-    # source without one: the fill then does nothing (one-way door 4).
-    App\Library\Application\Sync\AudioFeatureFill:
+    # The key/BPM sources this instance asks, in order (FLOWKEY_AUDIO_SOURCES: `fake` in api/.env; main sets its own,
+    # docs/deploy.md), chosen at runtime as SourceAdapters are. The locator names each source by its setting. No source
+    # enabled (null): the lookup is never queued and nothing is marked not found (one-way door 10).
+    App\AudioSources\AudioSources:
+        arguments:
+            $enabled: '%env(FLOWKEY_AUDIO_SOURCES)%'
+            $musicSource: '%env(FLOWKEY_SOURCE)%'
+            $locator: !service_locator
+                fake: '@App\Library\Infrastructure\Fake\FakeAudioSource'
+                deezer_preview: '@App\AudioSources\DeezerPreviewSource'
+    # deezer_preview: Deezer's public API, paced at a call per DEEZER_CALL_INTERVAL_MS (200: half of Deezer's limit),
+    # and the analyser container at ANALYSER_URL (api/.env).
+    flowkey.deezer.pacer:
+        class: App\Shared\Infrastructure\CallPacer
+        arguments:
+            $intervalMs: '%env(int:DEEZER_CALL_INTERVAL_MS)%'
+    App\AudioSources\Deezer\DeezerApi:
+        arguments:
+            $pacer: '@flowkey.deezer.pacer'
+    App\AudioSources\Analyser\AnalyserClient:
+        arguments:
+            $analyserUrl: '%env(ANALYSER_URL)%'
+    App\Library\Application\Lookup\AudioLookupQueue:
         arguments:
             $provider: !service
-                class: App\Library\Application\Port\AudioFeatureProvider
-                factory: ['@App\Shared\Infrastructure\SourceAdapters', 'audioFeatureProvider']
-            $batchSize: 50
+                class: App\AudioSources\AudioFeatureChain
+                factory: ['@App\AudioSources\AudioSources', 'chain']
+    # One batch of recordings per step: about 15 s with a real source, so a deploy waits little for the step it is on.
+    App\Library\Application\Command\LookUpAudioFeaturesHandler:
+        arguments:
+            $provider: !service
+                class: App\AudioSources\AudioFeatureChain
+                factory: ['@App\AudioSources\AudioSources', 'chain']
+            $batchSize: 20
+        tags: [{ name: messenger.message_handler, bus: command.bus }]
+    # One recording through the same sources, by hand (make analyse).
+    App\Library\Infrastructure\Console\AnalyseCommand:
+        arguments:
+            $provider: !service
+                class: App\AudioSources\AudioFeatureChain
+                factory: ['@App\AudioSources\AudioSources', 'chain']
 
 when@test:
     services:
@@ -185,6 +221,7 @@ when@test:
             autowire: true
             arguments:
                 $sessions: '@session.factory'
+                $container: '@test.service_container'
 
         # Tests use the same fake source on an in-memory store (architecture, decision 2).
         App\Library\Infrastructure\Fake\FakeSourceStore: '@App\Library\Infrastructure\Fake\InMemoryFakeSourceStore'

@@ -25,6 +25,7 @@ use App\Library\Infrastructure\Fake\FakeTrack;
 use App\Tests\Support\TestUser;
 use App\Tests\Integration\DatabaseTestCase;
 use App\Tests\Support\FakeSource;
+use App\Tests\Support\Worker;
 use PHPUnit\Framework\Attributes\Test;
 
 /** The SQL pre-filter of the suggestions, on an index synced from the fake source. */
@@ -257,6 +258,7 @@ final class SuggestionCandidatesTest extends DatabaseTestCase
             FakeSource::items($liked),
         ));
         $sync->syncAll($this->user);
+        Worker::run(self::getContainer());
 
         $id = $this->connection()->fetchOne("SELECT id FROM playlist WHERE external_id = 'set'");
         self::assertIsString($id);

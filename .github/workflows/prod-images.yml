@@ -2,7 +2,7 @@
 # and a pull request with the label `preview` gets https://flowkey--<branch>-preview.chrisdejager.nl, updated on each
 # push to it and removed when the label is taken off or the pull request is closed. Anything else builds nothing: that
 # saves memory on the server (2026-12-27: too many previews at once ran it out). The images are tagged with the commit
-# (ghcr.io/chrisdejager/flowkey-prod-{php,nginx}:<sha>; for a pull request its head commit, not GitHub's merge commit);
+# (ghcr.io/chrisdejager/flowkey-prod-{php,nginx,analyser}:<sha>; for a pull request its head commit, not GitHub's merge commit);
 # compose.deploy.yml names them by ${DEPLOY_SHA}. Server setup and the repository variables: docs/deploy.md.
 name: prod images
 
@@ -62,12 +62,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 
-      # Same builds as make prod-images, with the commit as tag. The repo is the extra build context "app".
+      # Same builds as make prod-images, with the commit as tag. The repo is the extra build context "app" (the
+      # analyser does not use it). The analyser is built for every commit, as compose.deploy.yml names it by the
+      # commit, though only `main` runs it (profile analysis).
       - name: Build and push
         run: |
           set -eu
           source="org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}"
-          for image in php nginx; do
+          for image in php nginx analyser; do
             target=""; [ "$image" = php ] && target="--target prod"
             docker buildx build "docker/$image" $target --build-context app=. \
               --platform linux/amd64 \

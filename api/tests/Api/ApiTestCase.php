@@ -11,6 +11,7 @@ use App\Library\Infrastructure\Fake\FakeSourceStore;
 use App\Shared\Domain\UserId;
 use App\Tests\Support\Database;
 use App\Tests\Support\TestUser;
+use App\Tests\Support\Worker;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -42,10 +43,11 @@ abstract class ApiTestCase extends WebTestCase
         $this->client->getCookieJar()->clear();
     }
 
-    /** Reads the fake source into the test user's index, as a library read does. */
+    /** Reads the fake source into the test user's index, as a library read does, and looks up key and BPM after it. */
     protected function readLibrary(): void
     {
         $this->service(PlaylistIndexSync::class)->syncAll(TestUser::id());
+        Worker::run(static::getContainer());
     }
 
     /**

@@ -8,7 +8,7 @@ use App\Library\Application\Port\CreatedPlaylist;
 use App\Library\Application\Port\MusicSource;
 use App\Library\Application\Port\SourceItems;
 use App\Library\Application\Port\SourcePlaylistPage;
-use App\Library\Application\Sync\AudioFeatureFill;
+use App\Library\Application\Lookup\AudioLookupQueue;
 use App\Library\Application\Sync\PlaylistIndexSync;
 use App\Library\Application\Sync\RecordingResolver;
 use App\Library\Domain\Playlist\PlaylistName;
@@ -17,7 +17,6 @@ use App\Library\Domain\Position;
 use App\Library\Domain\SnapshotId;
 use App\Library\Domain\Source;
 use App\Library\Domain\TrackReference;
-use App\Library\Infrastructure\Dbal\DbalAudioFeatureStore;
 use App\Library\Infrastructure\Dbal\DbalFoundOnStore;
 use App\Library\Infrastructure\Dbal\DbalOtherEntryStore;
 use App\Library\Infrastructure\Dbal\DbalPlaylistLock;
@@ -26,7 +25,6 @@ use App\Library\Infrastructure\Dbal\DbalLikedSongStore;
 use App\Library\Infrastructure\Dbal\DbalRecordingStore;
 use App\Library\Infrastructure\Doctrine\DoctrinePlaylistRepository;
 use App\Library\Infrastructure\Doctrine\DoctrineUnitOfWork;
-use App\Library\Infrastructure\Fake\FakeAudioFeatureProvider;
 use App\Library\Infrastructure\Fake\FakeMusicSource;
 use App\Library\Infrastructure\Fake\FakePlaylist;
 use App\Library\Infrastructure\Fake\FakeSourceState;
@@ -359,7 +357,7 @@ final class PlaylistIndexSyncStepsTest extends DatabaseTestCase
             new DbalFoundOnStore($connection),
             new DbalOtherEntryStore($connection),
             new DbalLibraryOrderStore($connection),
-            new AudioFeatureFill(new FakeAudioFeatureProvider($this->source), new DbalAudioFeatureStore($connection), 2),
+            $this->lookupQueue(),
             new DbalTransaction($connection),
             new DoctrineUnitOfWork($this->entityManager()),
             new Logger('sync', [$this->syncLog]),
@@ -367,6 +365,14 @@ final class PlaylistIndexSyncStepsTest extends DatabaseTestCase
             $this->sleeper,
             new DbalPlaylistLock($connection),
         );
+    }
+
+    private function lookupQueue(): AudioLookupQueue
+    {
+        $queue = self::getContainer()->get(AudioLookupQueue::class);
+        self::assertInstanceOf(AudioLookupQueue::class, $queue);
+
+        return $queue;
     }
 
     /** @return array<string, list<array<string, mixed>>> every row the sync writes */
