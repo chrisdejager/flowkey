@@ -623,6 +623,10 @@ counts read from the API (`?ids=`) whenever one is opened or changes, and when a
 without one it says to pick a playlist. The track counts under "All playlists" can lag until that list loads again; the
 open playlist is under "Recent" too, where they are right.
 
+**The look** (`docs/design.md`): tokens in `web/src/styles.css`; a key shows through `KeyComponent` everywhere, on the colour
+`keyColour` computes from its Camelot code (`web/src/app/key/`), nothing comes from the server for it. The font is a file of
+the app (`web/public/fonts/`), so the page asks no other host.
+
 The player bar's state is the client's: after `play` (or `resume`) it counts the progress itself and freezes on
 `blur` and `visibilitychange`. Play on a paused bar sends `resume`, so Spotify goes on in its own context; on a stopped
 or ended bar it sends `play` with the track from 0:00 (`PlayerStore.toggle`). On focus it sends `refresh-source-playlist` and asks Spotify once what plays (`PlayerStore.sync`,

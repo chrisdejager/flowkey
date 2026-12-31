@@ -51,7 +51,7 @@ let popups = 0;
     .pop {
       position: absolute; right: 0; bottom: calc(100% + var(--space-2)); z-index: 20; display: flex; flex-direction: column; align-items: center;
       gap: var(--space-2); padding: var(--space-3) var(--space-2); background: var(--surface-raised); border: 1px solid var(--border-control);
-      border-radius: var(--radius-card); box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
+      border-radius: var(--radius-card); box-shadow: var(--shadow);
     }
     .note { width: 200px; margin: 0; }
     input { writing-mode: vertical-lr; direction: rtl; height: 120px; margin: 0; accent-color: var(--accent); }

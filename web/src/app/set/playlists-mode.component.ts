@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { PlayButtonComponent } from '../player/play-button.component';
 import { BpmComponent } from '../bpm/bpm.component';
+import { KeyComponent } from '../key/key.component';
 import { LabelChipsComponent } from './label-chips.component';
 import { otherEntryText, playlistRows } from './playlist-rows';
 import { playlistWindow } from './playlist-window';
@@ -16,12 +17,12 @@ import { TrackOptionsComponent } from './track-options.component';
  */
 @Component({
   selector: 'app-playlists-mode',
-  imports: [BpmComponent, LabelChipsComponent, PlayButtonComponent, TrackOptionsComponent],
+  imports: [BpmComponent, KeyComponent, LabelChipsComponent, PlayButtonComponent, TrackOptionsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (store.selectedItem(); as selected) {
       @if (store.playlistsError(); as failure) {
-        <p class="alert card pad" role="alert">
+        <p class="alert pad" role="alert">
           Could not load the playlists.
           @if (failure.requestId; as requestId) {
             Request id: {{ requestId }}
@@ -34,7 +35,7 @@ import { TrackOptionsComponent } from './track-options.component';
           <p class="note muted">
             {{ selected.title }} is in {{ playlists.length }} other {{ playlists.length === 1 ? 'playlist' : 'playlists' }}. Open one to see the 2 tracks before and after it.
           </p>
-          <section class="card">
+          <div class="playlists">
             @for (playlist of playlists; track playlist.id) {
               @let isOpen = playlist.id === store.openedId();
               <button type="button" class="plrow" [attr.aria-expanded]="isOpen" (click)="store.togglePlaylist(playlist.id)">
@@ -57,7 +58,7 @@ import { TrackOptionsComponent } from './track-options.component';
                     @let shown = window(rows, at, 2, store.showAll());
                     <div class="scroll"><table>
                       <thead>
-                        <tr><th scope="col"><span class="visually-hidden">Play</span></th><th scope="col">#</th><th scope="col">Track</th><th scope="col">Key</th><th scope="col">BPM</th><th scope="col">Found</th><th scope="col">Labels</th><th scope="col" class="more"><span class="visually-hidden">More options</span></th></tr>
+                        <tr><th scope="col"><span class="visually-hidden">Play</span></th><th scope="col">#</th><th scope="col">Track</th><th scope="col">Key</th><th scope="col">BPM</th><th scope="col">Found</th><th scope="col" class="more"><span class="visually-hidden">More options</span></th></tr>
                       </thead>
                       <tbody>
                         @for (row of shown; track row.sourcePosition) {
@@ -71,7 +72,7 @@ import { TrackOptionsComponent } from './track-options.component';
                                 <span class="artists muted">{{ other.detail }}</span>
                                 <span class="visually-hidden">{{ other.reason }}</span>
                               </td>
-                              <td colspan="5"></td>
+                              <td colspan="4"></td>
                             </tr>
                           } @else {
                           @let item = row.item;
@@ -82,21 +83,25 @@ import { TrackOptionsComponent } from './track-options.component';
                             <td class="number muted">{{ item.sourcePosition + 1 }}</td>
                             <td class="track">
                               @if (isSelected) {
-                                <span class="title">{{ item.title }}</span>
-                                <span class="artists muted">{{ item.artists.join(', ') }} · selected</span>
+                                <span class="choose">
+                                  <span><span class="title">{{ item.title }}</span> <span class="artists muted">{{ item.artists.join(', ') }} · selected</span></span>
+                                  <app-label-chips [labels]="item.labels" />
+                                </span>
                               } @else {
-                                <button type="button" [attr.aria-pressed]="isCandidate" (click)="store.setCandidate(item)">
-                                  <span class="title">{{ item.title }}</span>
-                                  <span class="artists muted">
-                                    {{ item.artists.join(', ') }}@if (store.isInSource(item)) { · already in source playlist }
+                                <button type="button" class="choose" [attr.aria-pressed]="isCandidate" (click)="store.setCandidate(item)">
+                                  <span>
+                                    <span class="title">{{ item.title }}</span>
+                                    <span class="artists muted">
+                                      {{ item.artists.join(', ') }}@if (store.isInSource(item)) { · already in source playlist }
+                                    </span>
                                   </span>
+                                  <app-label-chips [labels]="item.labels" />
                                 </button>
                               }
                             </td>
-                            <td class="key">{{ item.key ?? '–' }}</td>
+                            <td><app-key [code]="item.key" /></td>
                             <td><app-bpm [bpm]="item.bpm" [factor]="item.bpmFactor" /></td>
                             <td>{{ item.foundYear ?? '–' }}</td>
-                            <td><app-label-chips [labels]="item.labels" /></td>
                             <td class="more"><app-track-options [track]="item" /></td>
                           </tr>
                           }
@@ -112,7 +117,7 @@ import { TrackOptionsComponent } from './track-options.component';
                 </div>
               }
             }
-          </section>
+          </div>
         }
       } @else {
         <p class="note muted">Loading the playlists…</p>
@@ -120,37 +125,42 @@ import { TrackOptionsComponent } from './track-options.component';
     }
   `,
   styles: `
-    :host { display: flex; flex-direction: column; gap: var(--space-3); }
+    :host { display: flex; flex-direction: column; container-type: inline-size; }
     :host > * { flex: none; }
-    section.card { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
-    .note { font-size: var(--text-md); margin: 0; }
-    .pad { padding: var(--space-4) 18px; margin: 0; }
-    .plrow { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: var(--space-3); align-items: center; width: 100%; min-height: 48px; padding: 14px 18px; border: 0; border-bottom: 1px solid var(--border-row); background: none; color: inherit; font: inherit; font-size: var(--text-base); text-align: left; cursor: pointer; }
+    .playlists { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 6px; position: relative; }
+    .note { max-width: none; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); }
+    .pad { padding: var(--space-3) var(--space-4); }
+    .plrow { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: var(--space-2); align-items: center; width: 100%; min-height: var(--touch-large); padding: 0 10px; border: 0; border-radius: var(--radius-control); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
     .plrow:hover { background: var(--surface-hover); }
-    .position { font-size: var(--text-md); font-variant-numeric: tabular-nums; }
-    .open { background: var(--surface-inset); border-bottom: 1px solid var(--border-row); }
-    table { width: 100%; min-width: 620px; border-collapse: collapse; }
+    .plrow[aria-expanded='true'] { font-weight: 700; }
+    .position { font-size: var(--text-sm); font-weight: 400; }
+    .open { margin: 2px 0 var(--space-2); background: var(--surface-inset); border-radius: var(--radius-row); overflow: hidden; }
+    table { width: 100%; border-collapse: collapse; }
     th { text-align: left; padding: 6px 8px 6px 0; color: var(--text-muted); font-weight: 500; font-size: var(--text-sm); }
     th:first-child { width: 48px; }
-    td { padding: 0 8px 0 0; height: 56px; border-bottom: 1px solid var(--border-row); }
-    tr:last-child td { border-bottom: 0; }
-    td.play { padding-left: 12px; }
-    .number { padding-left: 10px; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
-    .track { padding: 0; }
-    .track > .title, .track > .artists { padding-left: 0; }
-    .title { display: block; font-size: var(--text-base); font-weight: 500; }
+    td { padding: 0 8px 0 0; height: 50px; }
+    td.play { padding-left: var(--space-1); }
+    .number { font-size: var(--text-sm); }
+    .title { display: block; font-weight: 600; }
     .artists { font-size: var(--text-sm); }
-    .key { font-weight: 600; }
-    td.track button { display: block; width: 100%; min-height: 56px; padding: 6px 8px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+    app-key { font-size: var(--text-md); }
+    .choose { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); width: 100%; min-height: 50px; padding: var(--space-1) 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+    button.choose { cursor: pointer; }
     tbody tr:hover { background: var(--surface-hover); }
-    .more { width: 44px; }
+    .more { width: var(--icon-width, var(--touch)); padding: 0; }
     tr:hover app-track-options, tr:has(:focus-visible) app-track-options { visibility: visible; }
-    tr.selected { background: var(--accent-bg); box-shadow: inset 3px 0 0 var(--accent); }
-    tr.candidate { background: var(--surface-hover); box-shadow: inset 3px 0 0 var(--candidate); }
+    /* The track she looks up is only marked; the ring is for what she picks, as in every list. */
+    tbody tr.selected, tbody tr.candidate { --button-bg: var(--surface-raised); background: var(--accent-bg); }
+    tr.candidate { box-shadow: inset 0 0 0 2px var(--accent); }
     tr.other { cursor: default; }
     tbody tr.other:hover { background: none; }
     tr.other .title { color: var(--text-muted); font-weight: 400; }
-    .link { display: block; font: inherit; font-size: var(--text-md); color: var(--accent); background: transparent; border: 0; min-height: 44px; padding: 0 14px; cursor: pointer; }
+    .link { display: block; font: inherit; font-size: var(--text-md); font-weight: 600; color: var(--accent); background: transparent; border: 0; min-height: var(--touch-large); padding: 0 14px; cursor: pointer; }
+    /* A narrow column keeps its width for the title, as in the other lists. */
+    @container (max-width: 480px) {
+      .choose { flex-direction: column; align-items: stretch; justify-content: center; gap: 3px; }
+      .more { --icon-width: 28px; }
+    }
   `,
 })
 export class PlaylistsModeComponent {

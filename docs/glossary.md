@@ -22,6 +22,7 @@ Domain terms as used in code and conversation. Keep in sync with the code.
 | Rhythm | Our first user's labels for how a track moves. Not a code term: in code it is a label. |
 | Set | A playlist the DJ played at an event, e.g. "Perjantaitanssit 12.9.2025" (Friday dances). |
 | Camelot key | Harmonic key as 1–12 plus A (minor) or B (major), e.g. 8A. |
+| Key colour | The colour a key has on every screen: its place on the Camelot wheel as a hue, so neighbours have neighbouring colours; A the deeper, B the lighter shade (`docs/design.md`). |
 | Camelot neighbours | Same code, ±1 number, or the same number with the other letter. |
 | Match | A track of the pool within the key and BPM limits of the selected track. |
 | BPM correction | The DJ's ×2 or ½ on a recording whose provider BPM is half or double the real one (`BpmCorrection`, a `BpmFactor`; `correct-bpm` with factor 1 takes it away). Per user, a factor rather than a BPM, so it holds when the provider's BPM is fetched again. The corrected BPM (provider's × factor) is what every list shows, with a marker, and what matching uses. Not entering a BPM by hand. |

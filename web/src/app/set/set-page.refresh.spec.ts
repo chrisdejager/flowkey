@@ -54,7 +54,7 @@ describe('SetPageComponent, refresh', () => {
     await answered('s2', ['Warm Field']);
 
     expect(titles()).toEqual(['Warm Field']);
-    expect(root().querySelector('app-source-playlist .card-head .sub')?.textContent).toBe('1 track');
+    expect(root().querySelector('.count')?.textContent.trim()).toBe('1 track');
     expect(button().disabled).toBe(false);
   });
 

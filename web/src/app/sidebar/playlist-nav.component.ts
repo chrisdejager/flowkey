@@ -100,11 +100,11 @@ const RECENT_SHOWN = 4;
     .lists { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
     .pad { flex: none; padding: var(--space-2) 10px; }
     .alert + .btn { margin-top: var(--space-2); }
-    .hint { padding: var(--space-3) 10px var(--space-1); font-size: var(--text-md); }
+    .hint { padding: var(--space-3) 10px var(--space-1); font-size: var(--text-sm); }
     ul { list-style: none; margin: 0; padding: 0; }
     li a { display: flex; align-items: center; gap: var(--space-2); min-height: var(--touch); padding: 0 10px; border-radius: var(--radius-control); color: var(--text); text-decoration: none; }
     li a:hover { background: var(--surface-hover); }
-    li a.on { background: var(--accent-bg); font-weight: 600; }
+    li a.on { background: var(--accent-bg); font-weight: 700; }
     li a:focus-visible { outline-offset: -2px; }
     .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .count, .read-only { flex: none; font-weight: 400; }

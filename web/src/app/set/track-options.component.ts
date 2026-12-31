@@ -49,13 +49,13 @@ interface MenuPlace {
     .btn.icon { font-size: 18px; line-height: 1; }
     .menu {
       position: fixed; z-index: 20; display: flex; flex-direction: column; min-width: 168px; padding: var(--space-1);
-      background: var(--surface-raised); border: 1px solid var(--border-control); border-radius: var(--radius-control); box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
+      background: var(--surface-raised); border: 1px solid var(--border-control); border-radius: var(--radius-control); box-shadow: var(--shadow);
     }
     [role='menuitem'] {
       min-height: var(--touch); padding: 0 var(--space-3); font: inherit; font-size: var(--text-md); text-align: left; color: var(--text);
       background: none; border: 0; border-radius: var(--radius-control); cursor: pointer;
     }
-    [role='menuitem']:hover:not(:disabled), [role='menuitem']:focus-visible { background: var(--surface-hover); outline: none; }
+    [role='menuitem']:hover:not(:disabled), [role='menuitem']:focus-visible { background: var(--accent-bg); outline-offset: -2px; }
     [role='menuitem']:disabled { opacity: 0.6; cursor: wait; }
   `,
 })

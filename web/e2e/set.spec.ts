@@ -51,7 +51,7 @@ test('select, choose a candidate, insert it below: the inserted track is selecte
   const selected = page.getByRole('region', { name: 'Selected track' });
   await expect(selected).toContainText('Basalt Choir');
   await expect(selected).toContainText('#7');
-  await expect(page.getByRole('heading', { name: /^Source playlist/ })).toContainText('8 tracks');
+  await expect(page.getByRole('main').getByText('8 tracks', { exact: true })).toBeVisible();
 });
 
 test('play, lose focus, get it back: the bar is frozen, then shows the same track playing on', async ({ page }) => {
@@ -147,6 +147,13 @@ test('from track 40 of a long playlist one click opens a recent playlist, and th
   await other.click();
   await expect(page.getByRole('heading', { name: SET })).toBeVisible();
   expect(await scrolled(page)).toEqual([]);
+
+  // On a small laptop too a row of the suggestions fits its column: nothing scrolls sideways.
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await source.getByRole('button', { name: /^6 Copper Wire / }).click();
+  const list = matches.getByRole('list', { name: 'Suggestions' });
+  await expect(list).toBeVisible();
+  expect(await list.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
 });
 
 /** The parts of the page around the columns that scrolled or could scroll: none, on the set screen. */

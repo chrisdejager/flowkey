@@ -68,7 +68,7 @@ describe('SetPageComponent, play buttons', () => {
 
     await plays('Play Basalt Choir', 'ref-Basalt Choir', null);
 
-    expect(root().querySelector('app-suggestions tr.candidate')).not.toBeNull();
+    expect(root().querySelector('app-suggestions li.candidate')).not.toBeNull();
     expect(root().querySelectorAll('.slot').length).toBe(2);
     expect(TestBed.inject(PlayerStore).track()?.durationMs).toBe(200_000);
   });

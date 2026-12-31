@@ -50,9 +50,9 @@ import { SidebarComponent } from './sidebar/sidebar.component';
     .skip { position: absolute; top: var(--space-2); left: var(--space-3); z-index: 3; }
     .skip:not(:focus) { clip-path: inset(50%); pointer-events: none; }
     main:focus-visible { outline-offset: -2px; }
-    main { position: relative; flex: 1; min-width: 0; padding: var(--space-4) var(--gutter); overflow-y: auto; }
+    /* No space below: a list runs on to the player bar. */
+    main { position: relative; flex: 1; min-width: 0; padding: var(--space-4) var(--gutter) 0; overflow-y: auto; }
     app-source-footer { align-self: center; padding: var(--space-3) var(--gutter); }
-    @media (max-width: 1200px) { main { padding-inline: var(--space-4); } }
     @media (max-width: 999.98px) {
       :host { height: auto; min-height: 100dvh; }
       .body { flex-direction: column; }

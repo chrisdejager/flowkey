@@ -310,10 +310,9 @@ describe('SetPageComponent, track options', () => {
   it('marks a corrected BPM among the suggestions and offers the menu there, and the matches follow a correction', async () => {
     await open();
     await selectCopper();
-    const matches = (): HTMLTableRowElement[] => Array.from(root().querySelectorAll<HTMLTableRowElement>('app-suggestions tbody tr'));
+    const matches = (): HTMLLIElement[] => Array.from(root().querySelectorAll<HTMLLIElement>('app-suggestions li'));
 
     expect(matches().map(marker)).toEqual([null, 'corrected ½ from 224']);
-    expect(Array.from(root().querySelectorAll('app-suggestions th'), words)).toEqual(['Play', 'Track', 'Key', 'BPM', 'Found', 'Released', 'More options']);
     await openMenu(matches()[1]);
     expect(items().map(words)).toEqual(['Reset BPM (224)']);
     await openMenu(matches()[1]);
@@ -352,7 +351,7 @@ describe('SetPageComponent, track options', () => {
     const rows = (): HTMLTableRowElement[] => Array.from(root().querySelectorAll<HTMLTableRowElement>('app-playlists-mode tbody tr'));
 
     expect(rows().map((row) => more(row) !== null)).toEqual([true, true]);
-    expect(Array.from(root().querySelectorAll('app-playlists-mode th'), words)).toEqual(['Play', '#', 'Track', 'Key', 'BPM', 'Found', 'Labels', 'More options']);
+    expect(Array.from(root().querySelectorAll('app-playlists-mode th'), words)).toEqual(['Play', '#', 'Track', 'Key', 'BPM', 'Found', 'More options']);
 
     await choose(rows()[1], 'BPM ×2');
     await corrected('rec-Tide Pool', 2);

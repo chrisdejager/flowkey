@@ -46,7 +46,9 @@ and worth repeating before a release that brings in new packages. Neither needs 
 **Licences.** Flowkey is AGPL-3.0-only, so every package, production and dev, must have a licence compatible with it:
 permissive ones (MIT, BSD, ISC, Apache-2.0, 0BSD, BlueOak-1.0.0, Unlicense, CC0-1.0), MPL-2.0 (allows the GPL as a
 secondary licence), or a choice that includes the GPL-3.0. Data under CC-BY-4.0 is fine for a build tool whose data
-never ships in the app (`caniuse-lite`, which the Angular build reads). Composer, from the lock file:
+never ships in the app (`caniuse-lite`, which the Angular build reads). The font Figtree is no package but two files in
+`web/public/fonts/` under the SIL Open Font License 1.1, which must stay beside them (`OFL.txt`; where they come from:
+`docs/design.md`). Composer, from the lock file:
 
 ```bash
 docker run --rm -v "$PWD/api:/app:ro" -w /app -e COMPOSER_HOME=/tmp \

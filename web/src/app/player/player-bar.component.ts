@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, signal } f
 import { RouterLink } from '@angular/router';
 import { limitedText } from '../api/source-busy';
 import { BpmComponent } from '../bpm/bpm.component';
+import { KeyComponent } from '../key/key.component';
 import { DeviceMenuComponent } from './device-menu.component';
 import { formatTime } from './player-clock';
 import { mainButtonLabel, stateText } from './player-labels';
@@ -26,7 +27,7 @@ const SKIP_MS = 10_000;
  */
 @Component({
   selector: 'app-player-bar',
-  imports: [BpmComponent, DeviceMenuComponent, RouterLink, VolumePopupComponent],
+  imports: [BpmComponent, DeviceMenuComponent, KeyComponent, RouterLink, VolumePopupComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let track = player.track();
@@ -74,7 +75,7 @@ const SKIP_MS = 10_000;
             @if (track) {
               <div class="title">{{ track.title }}</div>
               @if (track.inLibrary) {
-                <div class="muted sub">{{ track.artists.join(', ') }} · {{ track.key ?? '–' }} · <app-bpm [bpm]="track.bpm" [factor]="track.bpmFactor" /> BPM</div>
+                <div class="muted sub">{{ track.artists.join(', ') }} · <app-key [code]="track.key" /> · <app-bpm [bpm]="track.bpm" [factor]="track.bpmFactor" /> BPM</div>
               } @else {
                 <div class="muted sub">{{ track.artists.length > 0 ? track.artists.join(', ') + ' · ' : '' }}Not in your library</div>
               }
@@ -106,14 +107,15 @@ const SKIP_MS = 10_000;
   styles: `
     /* Above what a screen keeps in place while it scrolls (z-index 1), so the bar's menus are too. Sticky for a narrow screen, where the page scrolls. */
     :host { display: block; position: sticky; bottom: 0; z-index: 2; }
-    footer { background: var(--surface); border-top: 1px solid var(--border); padding: var(--space-3) var(--gutter); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-5); }
-    footer.frozen, footer.idle > :not(.alert, .tools), footer.ended > .now, footer.ended > .prog, footer.ended > .state { filter: grayscale(1); opacity: 0.55; }
+    footer { background: var(--surface-side); border-top: 1px solid var(--border); padding: var(--space-3) var(--gutter); display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-5); }
+    footer.frozen > *, footer.idle > :not(.alert, .tools), footer.ended > .now, footer.ended > .prog, footer.ended > .state { filter: grayscale(1); opacity: 0.55; }
     .alert { flex: 1 0 100%; margin: 0; }
     .controls { display: flex; gap: var(--space-2); align-items: center; }
-    .main { width: var(--touch-large); height: var(--touch-large); background: var(--text); color: var(--bg); }
+    .main { width: var(--touch-large); height: var(--touch-large); background: var(--accent); color: var(--on-accent); }
+    .main:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
     .btn:disabled { opacity: 0.5; cursor: default; }
     .now { min-width: 160px; }
-    .title { font-size: var(--text-base); font-weight: 500; }
+    .title { font-weight: 700; }
     .from { color: var(--accent); text-decoration: none; }
     .from:hover, .from:focus { text-decoration: underline; }
     .prog { flex: 1 1 320px; display: flex; align-items: center; gap: var(--space-3); min-width: 0; }

@@ -19,7 +19,6 @@ import { RecentPlaylists } from '../playlists/recent-playlists';
   `,
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--space-2); }
-    h1 { font-size: 18px; font-weight: 600; }
   `,
 })
 export class HomePageComponent {

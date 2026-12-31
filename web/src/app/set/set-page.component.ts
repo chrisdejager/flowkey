@@ -28,14 +28,21 @@ import { SuggestionsComponent } from './suggestions.component';
       </p>
       <button type="button" class="btn again" (click)="open()">Try again</button>
     } @else if (store.playlist(); as playlist) {
-      <h1>
-        {{ playlist.name }}
-        @if (playlist.holdsOtherEntries) {
-          <span class="read-only muted">read-only: it holds a local file, an episode or a track Spotify removed</span>
-        } @else if (!playlist.editable) {
-          <span class="read-only muted">read-only</span>
-        }
-      </h1>
+      <div class="top">
+        <div>
+          <h1>{{ playlist.name }}</h1>
+          @let length = playlist.items.length + playlist.otherEntries.length;
+          <p class="count muted sub">
+            {{ length }} {{ length === 1 ? 'track' : 'tracks' }}
+            @if (playlist.holdsOtherEntries) {
+              · read-only: it holds a local file, an episode or a track Spotify removed
+            } @else if (!playlist.editable) {
+              · read-only
+            }
+          </p>
+        </div>
+        <button type="button" class="btn ghost icon" aria-label="Refresh source playlist" title="Refresh source playlist" [disabled]="store.refreshing()" (click)="store.refresh()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button>
+      </div>
       @if (store.correctionError(); as failure) {
         <p class="alert correction" role="alert">
           Could not correct the BPM.
@@ -67,22 +74,23 @@ import { SuggestionsComponent } from './suggestions.component';
   `,
   styles: `
     :host { display: flex; flex-direction: column; height: 100%; }
-    h1 { font-size: 18px; font-weight: 600; margin: 0 0 var(--space-4); }
-    .read-only { font-size: var(--text-md); font-weight: normal; }
+    .top { display: flex; align-items: center; gap: var(--space-3); margin-bottom: 14px; }
+    h1 { overflow-wrap: anywhere; }
+    .count { margin-top: 2px; }
     .again { align-self: flex-start; margin-top: var(--space-3); }
-    .correction { margin: 0 0 var(--space-4); }
-    /* On a very low window the columns keep a height to work in, and scroll out of view in main. */
-    .columns { flex: 1; min-height: 320px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: var(--space-5); }
+    .correction { margin: 0 0 var(--space-3); }
+    /* The columns run on to the player bar. On a very low window they keep a height to work in, and scroll out of view in main. */
+    .columns { flex: 1; min-height: 320px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 18px; }
     .left, .right { min-height: 0; display: flex; flex-direction: column; }
+    app-source-playlist { flex: 1 1 auto; min-height: 0; }
     /* What is above the list of matches stays; on a low window the column scrolls, so the list keeps a height of its own. */
-    .right { position: relative; gap: var(--space-4); overflow-y: auto; }
+    .right { position: relative; overflow-y: auto; background: var(--surface); border-radius: var(--radius-card) var(--radius-card) 0 0; }
     .right > * { flex: none; }
-    app-source-playlist { flex: 0 1 auto; min-height: 0; }
-    .right > app-suggestions, .right > app-playlists-mode { flex: 1 0 0; min-height: 220px; }
-    .modes { display: flex; gap: var(--space-1); border-bottom: 1px solid var(--border); }
-    .modes button { padding: 10px var(--space-4); font: inherit; font-size: var(--text-base); color: var(--text-muted); background: none; border: 0; border-bottom: 2px solid transparent; cursor: pointer; }
-    .modes .on { font-weight: 600; border-bottom: 2px solid var(--accent); }
-    @media (max-width: 1200px) { .columns { gap: var(--space-4); } }
+    .right > app-suggestions, .right > app-playlists-mode { flex: 1 0 0; min-height: 260px; }
+    .modes { display: flex; gap: var(--space-1); padding: var(--space-2) var(--space-3) 0; }
+    .modes button { min-height: var(--touch); padding: 0 var(--space-3); font: inherit; font-weight: 600; color: var(--text-muted); background: none; border: 0; border-radius: var(--radius-control); cursor: pointer; }
+    .modes button:hover { color: var(--text); }
+    .modes .on { color: var(--text); background: var(--surface-raised); }
     @media (max-width: 999.98px) {
       :host { height: auto; }
       .columns { min-height: 0; grid-template-columns: minmax(0, 1fr); }

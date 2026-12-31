@@ -169,12 +169,12 @@ describe('SetPageComponent, mode Playlists', () => {
 
     expect(playlistRows()[1]?.getAttribute('aria-expanded')).toBe('true');
     expect(text('app-playlists-mode .plrow[aria-expanded=true]')).toBe('▾ Perjantaitanssit 12.9.2025 #9 of 12');
-    expect(all('app-playlists-mode thead th')).toEqual(['Play', '#', 'Track', 'Key', 'BPM', 'Found', 'Labels', 'More options']);
+    expect(all('app-playlists-mode thead th')).toEqual(['Play', '#', 'Track', 'Key', 'BPM', 'Found', 'More options']);
     expect(all('app-playlists-mode tbody tr')).toEqual([
       '7 Opener 6 Nordvik Collective 8A 112 2023',
       '8 Ochre Morning Nordvik Collective · already in source playlist 4A 92 –',
       '9 Copper Wire Nordvik Collective · selected 8A 112 2023',
-      '10 Basalt Choir Nordvik Collective 8A 111 2023 Flowing',
+      '10 Basalt Choir Nordvik Collective Flowing 8A 111 2023',
       '11 Iron Lattice Nordvik Collective 9A 117 2023',
     ]);
     expect(Array.from(root().querySelectorAll('app-playlists-mode tbody tr'), (tr) => tr.classList.contains('selected'))).toEqual([false, false, true, false, false]);
@@ -218,7 +218,7 @@ describe('SetPageComponent, mode Playlists', () => {
       '9 Ochre Morning Nordvik Collective · already in source playlist 4A 92 –',
       '10 Copper Wire Nordvik Collective · selected 8A 112 2023',
       '11 Unavailable track Spotify no longer has this track: Flowkey cannot play or change it.',
-      '12 Basalt Choir Nordvik Collective 8A 111 2023 Flowing',
+      '12 Basalt Choir Nordvik Collective Flowing 8A 111 2023',
       '13 Iron Lattice Nordvik Collective 9A 117 2023',
     ]);
     const greyed = root().querySelector('app-playlists-mode tr.other');
@@ -334,13 +334,13 @@ describe('SetPageComponent, mode Playlists', () => {
     http.expectOne('/api/playlists/p-1/items/6/playlists').flush([afterglow, { ...earlier, position: 9 }]);
     await settle();
 
-    expect(text('app-selected-track')).toBe('Selected · #7 Basalt Choir Nordvik Collective Key 8A BPM 111');
+    expect(text('app-selected-track')).toBe('Basalt Choir #7 · Nordvik Collective Key 8A BPM 111');
     expect(slots()).toEqual([]);
     expect(playlistRows().map((row) => row.getAttribute('aria-expanded'))).toEqual(['false', 'true']);
     expect(all('app-playlists-mode tbody tr')).toEqual([
       '8 Ochre Morning Nordvik Collective · already in source playlist 4A 92 –',
       '9 Copper Wire Nordvik Collective · already in source playlist 8A 112 2023',
-      '10 Basalt Choir Nordvik Collective · selected 8A 111 2023 Flowing',
+      '10 Basalt Choir Nordvik Collective · selected Flowing 8A 111 2023',
       '11 Iron Lattice Nordvik Collective 9A 117 2023',
       '12 Closer Nordvik Collective 8A 112 2023',
     ]);

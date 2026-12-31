@@ -57,7 +57,7 @@ import { PlaylistSearchComponent } from '../playlists/playlist-search.component'
         @if (pages.hasMore()) {
           <button type="button" class="btn ghost more" [disabled]="pages.loadingMore()" (click)="pages.more()">More</button>
         }
-        <button type="button" class="btn" [disabled]="busy() || count() === 0" (click)="link.emit(chosenIds())">
+        <button type="button" class="btn primary" [disabled]="busy() || count() === 0" (click)="link.emit(chosenIds())">
           Link {{ count() }} {{ count() === 1 ? 'playlist' : 'playlists' }}
         </button>
       } @else if (pages.query() === trimmed()) {
@@ -77,7 +77,7 @@ import { PlaylistSearchComponent } from '../playlists/playlist-search.component'
     .name { flex: 1; }
     .chosen { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-bottom: var(--space-2); font-size: var(--text-md); }
     .picks { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-    .picks li { display: inline-flex; align-items: center; gap: 4px; background: var(--surface-raised); border: 1px solid #2f343c; border-radius: var(--radius-control); padding: 0 0 0 10px; min-height: var(--touch); }
+    .picks li { display: inline-flex; align-items: center; gap: 4px; background: var(--surface-raised); border-radius: var(--radius-control); padding: 0 0 0 var(--space-3); min-height: var(--touch); }
     .x { font: inherit; width: var(--touch); height: var(--touch); border: 0; background: transparent; color: var(--text-muted); cursor: pointer; }
     .x:hover:not(:disabled) { color: var(--danger); }
     input[type='checkbox'] { accent-color: var(--accent); width: 18px; height: 18px; }
