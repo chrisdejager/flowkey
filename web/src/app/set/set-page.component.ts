@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, ElementRef, Injector, OnInit, after
 import { ActivatedRoute, Router } from '@angular/router';
 import { Candidate } from '../api/types';
 import { LabelPalette } from '../labels/label-palette';
+import { formatLength } from '../player/player-clock';
 import { Screen } from '../screen';
 import { PlaylistAlertsComponent } from './playlist-alerts.component';
 import { SelectedTrackComponent } from './selected-track.component';
@@ -47,7 +48,10 @@ const SHIELD_MS = 600;
             @if (!playlist.itemsKnown) {
               read-only
             } @else {
-              {{ length }} {{ length === 1 ? 'track' : 'tracks' }}
+              <span>{{ length }} {{ length === 1 ? 'track' : 'tracks' }}</span>
+              @if (playlist.items.length > 0) {
+                · {{ duration() }}
+              }
               @if (playlist.holdsOtherEntries) {
                 · read-only: it holds a local file, an episode or a track Spotify removed
               } @else if (!playlist.editable) {
@@ -203,6 +207,8 @@ export class SetPageComponent implements OnInit {
   private readonly selectedRow = computed(() => this.store.rowKeys()[this.store.selected() ?? -1] ?? null);
   /** The column a narrow screen shows. A wide one shows both, and this waits for a narrow one. */
   protected readonly view = signal<'playlist' | 'matches'>('playlist');
+  /** How long the playlist plays, over its tracks: an other entry has no known length. */
+  protected readonly duration = computed(() => formatLength((this.store.playlist()?.items ?? []).reduce((total, item) => total + item.durationMs, 0)));
   protected readonly shown = computed(() => (this.hasMatches() ? this.view() : 'playlist'));
   private readonly justPicked = signal(false);
   private shieldTimer: ReturnType<typeof setTimeout> | undefined;

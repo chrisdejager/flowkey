@@ -85,7 +85,7 @@ describe('SetPageComponent, track options', () => {
     return event.defaultPrevented;
   }
 
-  it('gives every source row with a BPM a closed ⋯ menu at its end, and a row without a BPM none', async () => {
+  it('gives every source row with a BPM a closed ⋯ menu before its remove button, and a row without a BPM none', async () => {
     await open();
 
     expect(sourceRows().map((row) => more(row) !== null)).toEqual([true, false, true]);
@@ -93,7 +93,7 @@ describe('SetPageComponent, track options', () => {
     expect(button?.getAttribute('aria-label')).toBe('More options for Ochre Morning');
     expect(button?.title).toBe('More options');
     expect(button?.getAttribute('aria-expanded')).toBe('false');
-    expect(sourceRows()[0]?.lastElementChild?.tagName).toBe('APP-TRACK-OPTIONS'); // after the remove button
+    expect(sourceRows()[0]?.lastElementChild?.previousElementSibling?.tagName).toBe('APP-TRACK-OPTIONS'); // × is last in every row
     expect(menu()).toBeNull();
   });
 

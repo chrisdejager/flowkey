@@ -68,8 +68,8 @@ const NO_NAME = 'A playlist name has 1 to 100 characters.';
   `,
   styles: `
     :host { display: block; }
-    .new { width: 100%; min-height: var(--touch-large); justify-content: center; }
-    .new.icon { width: var(--touch); min-height: var(--touch); }
+    .new { width: 100%; padding: 0 10px; justify-content: center; white-space: nowrap; }
+    .new.icon { width: var(--touch); padding: 0; }
     /* An open one stays in sight when the sidebar around it closes (a tablet that is turned). */
     dialog { visibility: visible; width: min(420px, 92vw); padding: 22px; border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
     dialog::backdrop { background: rgb(0 0 0 / 65%); }

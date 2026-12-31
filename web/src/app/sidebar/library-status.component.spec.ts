@@ -68,7 +68,7 @@ describe('LibraryStatusComponent', () => {
 
     expect(text('.count')).toBeUndefined();
     expect(text('.reading')).toBeUndefined();
-    expect(button().textContent.trim()).toBe('Refresh');
+    expect(button().getAttribute('aria-label')).toBe('Refresh');
   });
 
   it('says how many tracks have a key and BPM, and Refresh reads their library and the count again', async () => {
@@ -135,7 +135,7 @@ describe('LibraryStatusComponent', () => {
     await refresh(read({ state: 'queued' }));
 
     expect(root().querySelector('[role=alert]')).toBeNull();
-    expect(button().textContent.trim()).toBe('Refresh');
+    expect(button().getAttribute('aria-label')).toBe('Refresh');
   });
 
   it('shows a refresh that was refused with its request id', async () => {
@@ -145,6 +145,6 @@ describe('LibraryStatusComponent', () => {
     await render();
 
     expect(text('[role=alert]')).toBe('Could not refresh the index. Request id: r-2');
-    expect(button().textContent.trim()).toBe('Refresh');
+    expect(button().getAttribute('aria-label')).toBe('Refresh');
   });
 });

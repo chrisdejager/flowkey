@@ -43,6 +43,7 @@ const RECENT_SHOWN = 4;
         } @else {
           <p class="pad muted">Your playlists show here once your library is read.</p>
         }
+        <ng-container *ngTemplateOutlet="end" />
       } @else {
         <app-search-field [(query)]="query" placeholder="Search playlists" (submitted)="openFirst()" />
         <div class="lists">
@@ -79,9 +80,12 @@ const RECENT_SHOWN = 4;
               <span class="muted sub">{{ pages.items().length | number }} of {{ pages.total() | number }}</span>
             </div>
           }
+          <ng-container *ngTemplateOutlet="end" />
         </div>
       }
     </nav>
+    <!-- What the sidebar puts at the end of the list. -->
+    <ng-template #end><div class="end"><ng-content /></div></ng-template>
     <ng-template #row let-playlist let-marked="marked">
       <li>
         <a [routerLink]="['/set', playlist.id]" [title]="playlist.name" routerLinkActive #link="routerLinkActive" (click)="opened.emit()"
@@ -111,6 +115,7 @@ const RECENT_SHOWN = 4;
     .count, .read-only { flex: none; font-weight: 400; }
     .more { display: flex; align-items: center; gap: var(--space-2); }
     .more .btn { padding: 0 10px; }
+    .end { margin-top: var(--space-4); padding: var(--space-2) 10px 0; border-top: 1px solid var(--border); }
   `,
 })
 export class PlaylistNavComponent {

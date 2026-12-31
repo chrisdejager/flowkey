@@ -87,11 +87,11 @@ const SHIELD_MS = 600;
                 <app-key [code]="item.key" />
                 <span class="bpm"><app-bpm [bpm]="item.bpm" [factor]="item.bpmFactor" /></span>
               </button>
+              <app-track-options class="tail" [track]="item" />
               @if (playlist.editable) {
                 <button type="button" class="remove btn ghost icon" [disabled]="store.changing()" [attr.aria-label]="'Remove ' + item.title"
                   (click)="store.remove(item.position)"></button>
               }
-              <app-track-options class="tail" [track]="item" />
             </div>
             @if (slots) {
               <div class="slot-row">
@@ -164,19 +164,22 @@ const SHIELD_MS = 600;
       .track { --chips-width: 100%; flex-direction: column; align-items: stretch; gap: 3px; }
       .name { flex: none; }
     }
-    /* For a finger every button is as wide as it is high. In a narrow column key, BPM and labels go under the title for that. */
+    /* For a finger every button is as wide as it is high. In a narrow column the number and title share their line with the key, and the artists theirs with the BPM; labels go under them, and ⋯ shows on the selected row only. */
     @media (pointer: coarse) { .handle { width: var(--touch); } }
     @container (max-width: 480px) {
       @media (pointer: coarse) {
         .remove, .tail { --icon-width: var(--touch); }
-        .handle { width: var(--touch); }
-        .row { grid-template-columns: auto auto auto minmax(0, 1fr); gap: 2px 4px; padding: 3px 2px; }
-        .track { display: contents; }
-        .name { grid-area: 1 / 1 / auto / -1; }
-        .number { grid-area: 2 / 1; padding-right: 0; }
-        app-key { grid-area: 2 / 2; min-width: 0; }
+        .handle { width: var(--touch); margin-left: -8px; }
+        .item:not(.selected) .tail { display: none; }
+        .row { grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 6px; padding: 3px 2px 3px 10px; }
+        .track, .name { display: contents; }
+        .number { grid-area: 1 / 1; align-self: baseline; min-width: 2.2ch; padding-right: 0; text-align: left; }
+        .title { grid-area: 1 / 2; align-self: baseline; }
+        .artists { grid-area: 2 / 2; }
+        app-key { grid-area: 1 / 3; min-width: 0; text-align: right; }
         .bpm { grid-area: 2 / 3; }
-        app-label-chips { grid-area: 2 / 4; }
+        app-label-chips { display: block; grid-area: 3 / 2 / auto / -1; }
+        app-label-chips:empty { display: none; }
       }
     }
   `,

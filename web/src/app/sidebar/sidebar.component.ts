@@ -11,8 +11,8 @@ import { PlaylistNavComponent } from './playlist-nav.component';
 import { SidebarState } from './sidebar-state';
 
 /**
- * The sidebar, on every screen after login (App): a new playlist, the DJ's playlists, Labels, their library, who is signed in, and the links
- * the licence and the key and BPM source ask for. Only the list of playlists scrolls, so the rest stays in reach
+ * The sidebar, on every screen after login (App): a new playlist and Labels, the DJ's playlists, and their library. Who is signed in and the
+ * links the licence and the key and BPM source ask for come at the end of the list of playlists. Only that list scrolls, so the rest stays in reach
  * (on a low window the sidebar scrolls as a whole). Its own button collapses it to its icons: New playlist and Labels. On a
  * narrow screen it slides in over the page, and closes when the DJ opens a playlist or Labels (`SidebarState`; App has the button that opens it).
  */
@@ -27,14 +27,15 @@ import { SidebarState } from './sidebar-state';
         <button #toggle type="button" class="btn ghost icon" appIgnoreHeldEnter [attr.aria-label]="label()" [title]="label()" (click)="state.toggle()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>@if (missesMessage()) {<span class="mark"></span>}</button>
         <span class="name">Flowkey</span>
       </div>
-      <app-new-playlist [iconOnly]="state.collapsed()" (created)="playlists.playlistCreated()" (opened)="state.close()" />
-      <app-playlist-nav #playlists (opened)="state.close()" />
-      <nav aria-label="Flowkey">
-        <a class="labels" routerLink="/labels" [queryParams]="labelsFrom() === null ? null : { from: labelsFrom() }"
-          routerLinkActive="on" ariaCurrentWhenActive="page" [title]="state.collapsed() ? 'Labels' : ''" (click)="state.close()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 3.5V11l9.5 9.5 7.5-7.5L11 3.5H3.5z"/><path d="M7.8 7.8h.01" stroke-width="3" stroke-linecap="round"/></svg><span class="text">Labels</span></a>
-      </nav>
-      <div class="library">
-        <app-library-status />
+      <div class="top">
+        <app-new-playlist [iconOnly]="state.collapsed()" (created)="playlists.playlistCreated()" (opened)="state.close()" />
+        <nav aria-label="Flowkey">
+          <a class="btn labels" routerLink="/labels" [queryParams]="labelsFrom() === null ? null : { from: labelsFrom() }"
+            routerLinkActive="on" ariaCurrentWhenActive="page" [title]="state.collapsed() ? 'Labels' : ''" (click)="state.close()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 3.5V11l9.5 9.5 7.5-7.5L11 3.5H3.5z"/><path d="M7.8 7.8h.01" stroke-width="3" stroke-linecap="round"/></svg><span class="text">Labels</span></a>
+        </nav>
+      </div>
+      <app-playlist-nav #playlists (opened)="state.close()">
+        <!-- Seldom needed, so it scrolls with the playlists, at their end. -->
         @if (session.me(); as me) {
           <div class="session">
             <span class="account muted sub">Signed in as {{ me.name }}</span>
@@ -42,7 +43,8 @@ import { SidebarState } from './sidebar-state';
           </div>
         }
         <app-source-footer />
-      </div>
+      </app-playlist-nav>
+      <app-library-status />
     </aside>
   `,
   styles: `
@@ -56,17 +58,19 @@ import { SidebarState } from './sidebar-state';
     aside:focus-visible { outline: none; }
     aside > * { flex: none; }
     aside > app-playlist-nav { flex: 1 0 0; min-height: 160px; }
-    .labels { display: flex; align-items: center; gap: 10px; min-height: var(--touch); padding: 0 10px; border-radius: var(--radius-control); color: var(--text); text-decoration: none; }
-    .labels:hover { background: var(--surface-hover); }
+    .top { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+    .top app-new-playlist { flex: 1; }
+    .labels { padding: 0 10px; }
     .labels.on { background: var(--accent-bg); font-weight: 700; }
-    .library { display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) 10px 0; border-top: 1px solid var(--border); }
+    aside > app-library-status { padding: var(--space-2) 0 0 10px; border-top: 1px solid var(--border); }
     .session { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
     .account { min-width: 0; overflow-wrap: anywhere; }
     .session .btn { flex: none; margin-right: calc(-1 * var(--space-3)); }
     /* Its icons, each with its name for a screen reader and as its title; the rest is one click away. */
     .collapsed { width: 64px; }
-    .collapsed > app-playlist-nav, .collapsed .library, .collapsed .name { display: none; }
-    .collapsed .labels { justify-content: center; }
+    .collapsed > app-playlist-nav, .collapsed > app-library-status, .collapsed .name { display: none; }
+    .collapsed .top { flex-direction: column; }
+    .collapsed .labels { width: var(--touch); padding: 0; justify-content: center; border-radius: var(--radius-pill); }
     .collapsed .text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     /* On a narrow screen it slides in over the page. Closed it is out of reach by its visibility, as an open dialog in it must stay in sight when the screen gets narrow. */
     @media (max-width: 999.98px) {

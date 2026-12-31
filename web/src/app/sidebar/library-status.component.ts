@@ -46,7 +46,7 @@ import { IndexStore } from '../index/index.store';
       @if (index.status(); as status) {
         <p class="count muted sub">{{ status.withKeyAndBpm | number }} of {{ status.tracks | number }} tracks with key and BPM</p>
       }
-      <button type="button" class="btn" [disabled]="index.refreshing()" (click)="index.refresh()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg> {{ index.error()?.kind === 'read' ? 'Try again' : 'Refresh' }}</button>
+      <button type="button" class="btn ghost" [class.icon]="!again()" [attr.aria-label]="again() ? null : 'Refresh'" [title]="again() ? '' : 'Read your library again'" [disabled]="index.refreshing()" (click)="index.refresh()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>{{ again() ? 'Try again' : '' }}</button>
     </div>
   `,
   styles: `
@@ -58,6 +58,8 @@ import { IndexStore } from '../index/index.store';
 })
 export class LibraryStatusComponent {
   protected readonly index = inject(IndexStore);
+  /** The last read failed: Refresh says "Try again". */
+  protected readonly again = computed(() => this.index.error()?.kind === 'read');
   /** The read the DJ follows while it runs (it lists their playlists until its total is known); null while queued. */
   protected readonly listing = computed(() => {
     const read = this.index.read();

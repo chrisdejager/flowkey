@@ -1,4 +1,4 @@
-import { clampMs, elapsedMs, formatTime } from './player-clock';
+import { clampMs, elapsedMs, formatLength, formatTime } from './player-clock';
 
 describe('elapsedMs', () => {
   it('is where it started plus the time since', () => {
@@ -35,5 +35,14 @@ describe('formatTime', () => {
     expect(formatTime(80_000)).toBe('1:20');
     expect(formatTime(221_900)).toBe('3:41');
     expect(formatTime(4_199_000)).toBe('69:59');
+  });
+});
+
+describe('formatLength', () => {
+  it('counts whole minutes, and hours from an hour on', () => {
+    expect(formatLength(0)).toBe('0 min');
+    expect(formatLength(51.6 * 60_000)).toBe('52 min');
+    expect(formatLength(59.6 * 60_000)).toBe('1 hr 0 min');
+    expect(formatLength(247 * 60_000)).toBe('4 hr 7 min');
   });
 });
