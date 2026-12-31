@@ -5,7 +5,7 @@
 #   tools/worktree.sh <branch> [base]    a new branch starts from base (default: origin/main); an existing one is used as is
 #
 # It becomes ../flowkey-<branch, every run of other characters one ->. Compose names the project after that folder, so
-# containers and databases are its own; the ports go in its .env. The preview (make e2e) is shared by all copies: run it
+# containers and databases are its own; the ports go in its .env. The prod build (make e2e) is shared by all copies: run it
 # in one at a time.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -23,7 +23,7 @@ while git worktree list --porcelain | sed -n 's/^worktree //p' | while read -r c
 if git show-ref --verify --quiet "refs/heads/$branch"; then git worktree add "$dir" "$branch"
 else git worktree add --no-track -b "$branch" "$dir" "$base"; fi
 
-printf 'FLOWKEY_HTTP_PORT=%s\nFLOWKEY_WEB_PORT=%s\nFLOWKEY_PREVIEW_PORT=%s\n' $((8080 + n)) $((4300 + n)) $((8090 + n)) > "$dir/.env"
+printf 'FLOWKEY_HTTP_PORT=%s\nFLOWKEY_WEB_PORT=%s\nFLOWKEY_PROD_PORT=%s\n' $((8080 + n)) $((4300 + n)) $((8090 + n)) > "$dir/.env"
 for settings in local.mk compose.override.yaml; do # one machine's own settings, not in git
 	[ ! -f "$settings" ] || cp -p "$settings" "$dir/"
 done

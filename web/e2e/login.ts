@@ -1,7 +1,7 @@
 import { type Page, expect } from '@playwright/test';
 
 /**
- * Logs in through the login screen, as the fake identity ("Test DJ"): the preview runs on fakes, so the API's login
+ * Logs in through the login screen, as the fake identity ("Test DJ"): this build runs on fakes, so the API's login
  * comes straight back to its callback. She lands in the picker at once; the first login of a run queues a read of the
  * fake library, which the worker container reads meanwhile (slowly in `make e2e`: FAKE_SOURCE_CALL_INTERVAL_MS).
  */
