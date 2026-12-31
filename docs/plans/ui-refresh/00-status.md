@@ -9,7 +9,7 @@ Mode: autopilot since 2026-12-31, all six slices, one after another on one branc
 (Chris). Runs in parallel with phase 3 (`../phase-3-key-bpm/`).
 
 ## Resume here
-Slices 1 to 3 are done; next: slice 4. Per slice: build, commit, independent review, fixes, one full run of `make quality INFECTION_BASE=<the commit
+Slices 1 to 4 are done; next: slice 5. Per slice: build, commit, independent review, fixes, one full run of `make quality INFECTION_BASE=<the commit
 before the slice>` and `make e2e`, then check it off here with its log in `slices/`.
 
 ## Slices
@@ -18,7 +18,7 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - [x] 1. Sidebar and columns that scroll — [log](slices/01-sidebar-and-columns.md)
 - [x] 2. The Dusk look and a colour per key — [log](slices/02-dusk-look.md)
 - [x] 3. Search her library — [log](slices/03-search.md)
-- [ ] 4. Create a playlist
+- [x] 4. Create a playlist — [log](slices/04-create-playlist.md)
 - [ ] 5. Move a track
 - [ ] 6. Narrow screens and collapsing
 
@@ -45,3 +45,5 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - Assumed: in Search the candidate stays when she selects another track (the mockup dropped it), so she can find a track
   first and then choose its place. Changing it back is small, but Search before a selection then needs another answer.
 - Assumed: searching ignores accents, apostrophe variants and punctuation around words; `ø` and `ß` are not folded.
+- For Chris, outside this work: what she types in "Search playlists" is in nginx's access log (`?q=`), which can be a
+  playlist's name. It was so before; since slice 3 the same holds for what she types in the library search.
