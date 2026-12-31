@@ -27,8 +27,12 @@ final readonly class DoctrinePlaylistRepository implements PlaylistRepository
 
     public function get(UserId $user, PlaylistId $id): Playlist
     {
-        return $this->entityManager->getRepository(Playlist::class)->findOneBy(['id' => $id, 'userId' => $user])
-            ?? throw new UnknownPlaylist($id);
+        return $this->find($user, $id) ?? throw new UnknownPlaylist($id);
+    }
+
+    public function find(UserId $user, PlaylistId $id): ?Playlist
+    {
+        return $this->entityManager->getRepository(Playlist::class)->findOneBy(['id' => $id, 'userId' => $user]);
     }
 
     public function byReference(UserId $user, PlaylistReference $reference): ?Playlist

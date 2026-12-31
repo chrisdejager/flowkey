@@ -188,6 +188,9 @@ when@test:
             resource: '../tests/Behat/'
             autowire: true
             autoconfigure: true
+        # A test waits not at all.
+        App\Tests\Support\RecordingSleeper: ~
+        App\Library\Application\Port\Sleeper: '@App\Tests\Support\RecordingSleeper'
         # The worker step reads the transport and the bus from the test container (tests/Support/Worker.php).
         App\Tests\Behat\LoginContext:
             autowire: true

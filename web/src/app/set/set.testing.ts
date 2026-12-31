@@ -1,4 +1,9 @@
-import { BpmFactor, OtherEntry, PlayerSnapshot, PlaylistDetail, PlaylistItem, Suggestion, Suggestions } from '../api/types';
+import { Provider } from '@angular/core';
+import { BpmFactor, FoundTrack, OtherEntry, PlayerSnapshot, PlaylistDetail, PlaylistItem, Suggestion, Suggestions } from '../api/types';
+import { RecentPlaylists } from '../playlists/recent-playlists';
+
+/** For the set screen's specs: the recent playlists (`RecentPlaylists`, with a spec of its own) ask the API nothing here. */
+export const NO_RECENT: Provider = { provide: RecentPlaylists, useValue: { remember: () => undefined, load: () => Promise.resolve() } };
 
 /** GET /api/player when Spotify plays nothing: the player bar's question when focus comes back. */
 export const NOTHING_PLAYS: PlayerSnapshot = { state: 'nothing', positionMs: 0, track: null, playlist: null, device: null };
@@ -30,7 +35,7 @@ export function item(
 }
 
 export function playlist(items: readonly PlaylistItem[], editable = true, holdsOtherEntries = false, otherEntries: readonly OtherEntry[] = []): PlaylistDetail {
-  return { id: 'p-1', name: 'Perjantaitanssit 21.11.2026', snapshotId: 's1', editable, holdsOtherEntries, items, otherEntries };
+  return { id: 'p-1', name: 'Perjantaitanssit 21.11.2026', snapshotId: 's1', editable, holdsOtherEntries, itemsKnown: true, items, otherEntries };
 }
 
 export function suggestion(
@@ -60,4 +65,32 @@ export function suggestion(
 
 export function suggestions(list: readonly Suggestion[]): Suggestions {
   return { reason: null, keys: ['8A', '7A', '9A', '8B'], bpm: { low: 102.11, high: 122.11 }, suggestions: list };
+}
+
+/** A track of her library as a search finds it: without a key and BPM unless given. */
+export function found(title: string, inPlaylist = false, key: string | null = null, bpm: number | null = null): FoundTrack {
+  return { ...suggestion(title, '1A', 1, 2024), key, bpm, inPlaylist };
+}
+
+/** The words she reads in an element, one space between the texts of its parts. */
+export function words(element: Element | null): string {
+  if (element === null) {
+    return '';
+  }
+  // The more-options menu (⋯) is out of sight until a row is hovered (set-page.track-options.spec.ts), so it is not read here.
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, (node) =>
+    node.parentElement?.closest('app-track-options') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+  );
+  const parts: string[] = [];
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    parts.push(node.textContent ?? '');
+  }
+  return parts.join(' ').replace(/\s+/g, ' ').trim();
+}
+
+/** The insert slots take a click only some time after they appeared (SLOT_PAUSE_MS): waits as she does who means it. */
+export async function slotsReady(root: HTMLElement): Promise<void> {
+  while (root.querySelector('.slot[aria-disabled]') !== null) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
 }

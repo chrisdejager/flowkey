@@ -15,7 +15,7 @@ use PHPUnit\Framework\Attributes\Test;
 
 /**
  * POST /api/commands/refresh-index (queues a library read), GET /api/sync (where it is) and GET /api/index (the
- * header's status).
+ * sidebar's status).
  */
 final class RefreshIndexTest extends ApiTestCase
 {
