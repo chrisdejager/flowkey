@@ -4,18 +4,19 @@ import { TestBed } from '@angular/core/testing';
 import { OtherEntry } from '../api/types';
 import { IndexStore } from '../index/index.store';
 import { FocusService } from '../player/focus.service';
+import { RecentPlaylists } from '../playlists/recent-playlists';
 import { SetStore } from './set.store';
-import { NOTHING_PLAYS, item, playlist, suggestion, suggestions } from './set.testing';
+import { NO_RECENT, NOTHING_PLAYS, item, playlist, suggestion, suggestions } from './set.testing';
 
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
 
-/** US9: the source playlist follows Spotify on focus and on the list's button, and the header's index refresh reloads what is on screen. */
+/** US9: the source playlist follows Spotify on focus and on the list's button, and the sidebar's index refresh reloads what is on screen. */
 describe('SetStore, refresh', () => {
   let store: SetStore;
   let http: HttpTestingController;
 
   beforeEach(async () => {
-    TestBed.configureTestingModule({ providers: [SetStore, provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [SetStore, provideHttpClient(), provideHttpClientTesting(), NO_RECENT] });
     store = TestBed.inject(SetStore);
     http = TestBed.inject(HttpTestingController);
     await opened(['Warm Field', 'Copper Wire', 'Kinetic Bloom']);
@@ -67,8 +68,14 @@ describe('SetStore, refresh', () => {
     expect(store.refreshing()).toBe(false);
   });
 
-  it('shows what Spotify has when the snapshot changed', async () => {
+  it('shows what Spotify has when the snapshot changed, and reads the recent playlists again for its track count', async () => {
+    const recentRead = vi.spyOn(TestBed.inject(RecentPlaylists), 'load');
+    await refreshed(null);
+    expect(recentRead).not.toHaveBeenCalled();
+
     await refreshed(['Warm Field', 'Kinetic Bloom'], 's2');
+
+    expect(recentRead).toHaveBeenCalledOnce();
 
     expect(store.playlist()?.snapshotId).toBe('s2');
     expect(store.playlist()?.items.map((i) => i.title)).toEqual(['Warm Field', 'Kinetic Bloom']);
@@ -126,6 +133,17 @@ describe('SetStore, refresh', () => {
       .flush({ ...set(['Warm Field', 'Copper Wire', 'Kinetic Bloom'], 's1'), editable: false, holdsOtherEntries: true });
     await again;
     expect(store.playlist()?.holdsOtherEntries).toBe(true);
+  });
+
+  it('shows a followed playlist as closed or open when Spotify changed that, under the same snapshot', async () => {
+    for (const itemsKnown of [false, true]) {
+      const refreshing = store.refresh();
+      http.expectOne({ method: 'POST', url: '/api/commands/refresh-source-playlist' }).flush(null, NO_CONTENT);
+      await settled();
+      http.expectOne({ method: 'GET', url: '/api/playlists/p-1' }).flush({ ...set([], 's1'), editable: false, itemsKnown });
+      await refreshing;
+      expect(store.playlist()?.itemsKnown).toBe(itemsKnown);
+    }
   });
 
   it('shows the other entries as they are now, under the same snapshot and tracks', async () => {
@@ -213,7 +231,7 @@ describe('SetStore, refresh', () => {
 
   it('does nothing before a playlist is open', async () => {
     TestBed.resetTestingModule();
-    TestBed.configureTestingModule({ providers: [SetStore, provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({ providers: [SetStore, provideHttpClient(), provideHttpClientTesting(), NO_RECENT] });
     http = TestBed.inject(HttpTestingController);
 
     const empty = TestBed.inject(SetStore);
@@ -364,8 +382,9 @@ describe('SetStore, refresh', () => {
     }
   });
 
-  describe('after the header refreshed the index', () => {
+  describe('after the sidebar refreshed the index', () => {
     it('reads the playlist again even with the same snapshot (labels may have changed) and the selected track\'s results', async () => {
+      const recentRead = vi.spyOn(TestBed.inject(RecentPlaylists), 'load');
       await selected(1);
       const index = TestBed.inject(IndexStore);
 
@@ -386,6 +405,7 @@ describe('SetStore, refresh', () => {
       await settled();
 
       expect(store.selectedItem()?.labels).toEqual(['Flowing']);
+      expect(recentRead).not.toHaveBeenCalled(); // the sidebar reads them after a library read
     });
 
     it('drops the opened playlist\'s answer when she closed it meanwhile', async () => {

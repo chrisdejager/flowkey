@@ -28,7 +28,7 @@ export function limitedText(retryAt: Date, now: Date = new Date()): string {
 }
 
 /**
- * What the header says while a library read waits: why (Spotify asks Flowkey to wait, or the reads used their daily
+ * What the sidebar says while a library read waits: why (Spotify asks Flowkey to wait, or the reads used their daily
  * budget) and when it goes on, on her clock as `limitedText` names it; null for a read that does not wait, or none (no
  * answer yet).
  */

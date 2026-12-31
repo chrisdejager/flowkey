@@ -10,6 +10,8 @@ use App\Library\Infrastructure\Fake\FakeSourceState;
 use App\Library\Infrastructure\Fake\FakeSourceStore;
 use App\Tests\Api\ApiTestCase;
 use App\Tests\Support\FakeSource;
+use App\Tests\Support\TestUser;
+use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -26,8 +28,8 @@ final class GetPlaylistTest extends ApiTestCase
 
         self::assertResponseIsSuccessful();
         $playlist = $this->json();
-        self::assertSame(['id' => $id, 'name' => 'Perjantaitanssit 21.11.2026', 'editable' => true, 'holdsOtherEntries' => false],
-            array_intersect_key($playlist, ['id' => 0, 'name' => 0, 'editable' => 0, 'holdsOtherEntries' => 0]));
+        self::assertSame(['id' => $id, 'name' => 'Perjantaitanssit 21.11.2026', 'editable' => true, 'holdsOtherEntries' => false, 'itemsKnown' => true],
+            array_intersect_key($playlist, ['id' => 0, 'name' => 0, 'editable' => 0, 'holdsOtherEntries' => 0, 'itemsKnown' => 0]));
         self::assertIsString($playlist['snapshotId']);
         self::assertMatchesRegularExpression('/^[0-9a-f]{16}$/', $playlist['snapshotId']);
         self::assertIsArray($playlist['items']);
@@ -39,6 +41,19 @@ final class GetPlaylistTest extends ApiTestCase
         );
         self::assertSame(range(0, 6), array_column($playlist['items'], 'position'));
         self::assertSame([], $playlist['otherEntries']);
+    }
+
+    #[Test]
+    public function a_followed_playlist_whose_tracks_the_source_keeps_closed_says_so(): void
+    {
+        $id = '019ab0c0-1111-7000-8000-0000000000aa';
+        $this->service(Connection::class)->insert('playlist', ['id' => $id, 'user_id' => TestUser::ID, 'source' => 'fake', 'external_id' => 'closed',
+            'name' => 'Followed mix', 'snapshot_id' => 's1', 'editable' => 'false', 'items_known' => 'false', 'track_count' => 40]);
+
+        $this->client->request('GET', '/api/playlists/'.$id);
+
+        self::assertResponseIsSuccessful();
+        self::assertSame(['editable' => false, 'itemsKnown' => false, 'items' => []], array_intersect_key($this->json(), ['editable' => 0, 'itemsKnown' => 0, 'items' => 0]));
     }
 
     /** @return iterable<string, array{bool, bool}> */

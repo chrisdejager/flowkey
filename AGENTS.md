@@ -89,8 +89,8 @@ harmonic key and BPM, sees which earlier sets a track was in, and inserts tracks
   (v1: Spotify only). Key, BPM and matching belong to the recording; playlists, playback and playlist changes belong
   to a source and go through one adapter per source. Spotify ids never leak into the core model.
 - **A playlist only holds tracks that have a reference in its own source.**
-- **Playlist changes are targeted**: insert one track at a position or remove one track, with the snapshot id. Never
-  replace a whole playlist — it would wipe the DJ's mix transitions in Spotify.
+- **Playlist changes are targeted**: insert one track at a position, remove one track or move one track (Chris,
+  2026-12-30), with the snapshot id. Never replace a whole playlist — it would wipe the DJ's mix transitions in Spotify.
 - **Playback is a remote control of her Spotify app that reads Spotify's player only at her moments**: once when the
   window gets focus back, once when a track runs out on the bar's clock (plus at most one follow-up a few seconds later
   when Spotify still names that track near its end), and her devices when she opens the device menu. Never on a

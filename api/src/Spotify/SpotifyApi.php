@@ -35,6 +35,9 @@ final readonly class SpotifyApi
     /** Where every call goes, `next` links included: her token is sent nowhere else. */
     public const string BASE = 'https://api.spotify.com/v1/';
 
+    /** The body of the one PUT a playlist gets. */
+    private const array MOVE = ['range_start', 'insert_before', 'range_length'];
+
     public function __construct(
         private HttpClientInterface $spotifyApi,
         private AccessTokens $tokens,
@@ -142,6 +145,7 @@ final readonly class SpotifyApi
      */
     private function respond(string $method, string $path, array $options, bool $checkBudget): ResponseInterface
     {
+        self::assertReplacesNoPlaylist($method, $path, $options);
         $call = $method.' '.SpotifyCallLog::pathOf(str_starts_with($path, self::BASE) ? $path : self::BASE.$path);
         $this->block->check($call);
         if ($checkBudget) {
@@ -178,5 +182,22 @@ final readonly class SpotifyApi
         $this->block->answered($response);
 
         return $response;
+    }
+
+    /**
+     * A PUT to a playlist's items replaces them all when it holds `uris`, in the body or the query: her set and its
+     * transitions would be gone. So outside her player only the exact body of a move (SpotifyMusicSource::move) goes out.
+     *
+     * @param array<string, mixed> $options
+     */
+    private static function assertReplacesNoPlaylist(string $method, string $path, array $options): void
+    {
+        if ('PUT' !== $method || 1 === preg_match('~^me/player(/|$)~', $path)) {
+            return;
+        }
+        $body = $options['json'] ?? null;
+        if (!\is_array($body) || self::MOVE !== array_keys($body) || [] !== ($options['query'] ?? [])) {
+            throw new \LogicException('A PUT to a playlist only moves one entry: anything else could replace every track in it.');
+        }
     }
 }

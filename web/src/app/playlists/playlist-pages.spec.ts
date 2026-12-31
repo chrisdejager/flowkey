@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { PlaylistPage, PlaylistSummary } from '../api/types';
-import { PlaylistPages, REFILL_MS } from './playlist-pages';
+import { PlaylistPages, REFILL_MS, ReadMark } from './playlist-pages';
 
 const playlist = (n: number): PlaylistSummary => ({ id: `p-${n}`, name: `Set ${n}`, trackCount: n, editable: true });
 const page = (from: number, to: number, total: number): PlaylistPage => ({
@@ -197,21 +197,86 @@ describe('PlaylistPages', () => {
     expect(pages.failure()).toEqual({ requestId: 'r-1' });
   });
 
+  describe('retry', () => {
+    const fail = (request: TestRequest): void => request.flush({ error: 'boom', requestId: 'r-1' }, { status: 502, statusText: 'Bad Gateway' });
+
+    it('asks again for a first page that failed, without the failure meanwhile', async () => {
+      pages.show('flow');
+      fail(ask('flow', 0));
+      await settle();
+      expect(pages.failure()).toEqual({ requestId: 'r-1' });
+
+      void pages.retry();
+      expect(pages.failure()).toBeNull();
+      ask('flow', 0).flush(page(1, 2, 2));
+      await settle();
+
+      expect(pages.query()).toBe('flow');
+      expect(names()).toEqual(['Set 1', 'Set 2']);
+    });
+
+    it('asks again for every page she had loaded when showing them again after a read failed', async () => {
+      pages.show('');
+      ask('', 0).flush(page(1, 20, 45));
+      await settle();
+      void pages.more();
+      ask('', 20).flush(page(21, 40, 45));
+      await settle();
+      pages.show('', { ended: 1, done: 0 });
+      await vi.advanceTimersByTimeAsync(REFILL_MS);
+      fail(ask('', 0));
+      ask('', 20).flush(page(21, 40, 45));
+      await settle();
+      expect(names()).toHaveLength(40);
+
+      void pages.retry();
+      ask('', 0).flush({ items: [playlist(99), ...page(1, 19, 46).items], total: 46 });
+      ask('', 20).flush(page(20, 39, 46));
+      await settle();
+
+      expect(names()).toHaveLength(40);
+      expect(names()[0]).toBe('Set 99');
+      expect(pages.failure()).toBeNull();
+    });
+
+    it('asks one page of a query that failed, however many she had loaded of the one before', async () => {
+      pages.show('flow');
+      ask('flow', 0).flush(page(1, 20, 45));
+      await settle();
+      void pages.more();
+      ask('flow', 20).flush(page(21, 40, 45));
+      await settle();
+      pages.show('');
+      fail(ask('', 0));
+      await settle();
+
+      void pages.retry();
+      ask('', 0).flush(page(1, 20, 45));
+      await settle();
+
+      expect(pages.query()).toBe('');
+      expect(names()).toHaveLength(20);
+    });
+  });
+
   describe('while the read goes on (mark)', () => {
-    async function firstPage(mark: string): Promise<void> {
+    const done = (playlists: number): ReadMark => ({ ended: 0, done: playlists });
+    const ended: ReadMark = { ended: 1, done: 0 };
+
+    async function firstPage(mark: ReadMark): Promise<void> {
       pages.show('', mark);
       ask('', 0).flush(page(1, 3, 3));
       await settle();
     }
 
     it('shows the first page again when the read moved, at most every 10 s', async () => {
-      await firstPage('0/1');
+      await firstPage(done(1));
 
-      pages.show('', '0/2');
+      pages.show('', done(2));
       await vi.advanceTimersByTimeAsync(REFILL_MS - 1);
       http.expectNone((request) => request.url === '/api/playlists');
-      pages.show('', '0/3');
-      pages.show('', '0/4');
+      pages.show('', done(3));
+      pages.show('', done(4));
       await vi.advanceTimersByTimeAsync(1);
       ask('', 0).flush(page(1, 5, 5));
       await settle();
@@ -222,35 +287,35 @@ describe('PlaylistPages', () => {
     });
 
     it('shows it again at once when the last load is 10 s ago', async () => {
-      await firstPage('0/1');
+      await firstPage(done(1));
       await vi.advanceTimersByTimeAsync(REFILL_MS);
 
-      pages.show('', '0/2');
+      pages.show('', done(2));
       await settle();
 
       ask('', 0).flush(page(1, 4, 4));
     });
 
     it('does not when the read has not moved since the last load', async () => {
-      await firstPage('0/1');
+      await firstPage(done(1));
 
-      pages.show('', '0/1');
+      pages.show('', done(1));
       await vi.advanceTimersByTimeAsync(REFILL_MS);
 
       http.expectNone((request) => request.url === '/api/playlists');
     });
 
     it('does not while she searches; clearing the search shows the first page as it is now', async () => {
-      await firstPage('0/1');
-      pages.show('flow', '0/1');
+      await firstPage(done(1));
+      pages.show('flow', done(1));
       ask('flow', 0).flush(page(2, 2, 1));
       await settle();
 
-      pages.show('flow', '0/2');
+      pages.show('flow', done(2));
       await vi.advanceTimersByTimeAsync(REFILL_MS);
       http.expectNone((request) => request.url === '/api/playlists');
 
-      pages.show('', '0/2');
+      pages.show('', done(2));
       ask('', 0).flush(page(1, 4, 4));
       await settle();
       await vi.advanceTimersByTimeAsync(REFILL_MS);
@@ -258,25 +323,63 @@ describe('PlaylistPages', () => {
     });
 
     it('does not once she loaded more than the first page', async () => {
-      pages.show('', '0/1');
+      pages.show('', done(1));
       ask('', 0).flush(page(1, 20, 25));
       await settle();
       void pages.more();
       ask('', 20).flush(page(21, 25, 25));
       await settle();
 
-      pages.show('', '0/2');
+      pages.show('', done(2));
       await vi.advanceTimersByTimeAsync(REFILL_MS);
 
       http.expectNone((request) => request.url === '/api/playlists');
     });
 
+    it('once the read has ended shows every page she loaded again, with what it found', async () => {
+      pages.show('', done(1));
+      ask('', 0).flush(page(1, 20, 45));
+      await settle();
+      void pages.more();
+      ask('', 20).flush(page(21, 40, 45));
+      await settle();
+
+      pages.show('', ended);
+      await vi.advanceTimersByTimeAsync(REFILL_MS - 1);
+      http.expectNone((request) => request.url === '/api/playlists');
+      await vi.advanceTimersByTimeAsync(1);
+      const second = ask('', 20);
+      ask('', 0).flush({ items: [playlist(99), ...page(1, 19, 46).items], total: 46 });
+      second.flush(page(19, 38, 46));
+      await settle();
+
+      expect(names()).toEqual(['Set 99', ...page(1, 38, 46).items.map((item) => item.name)]);
+      expect(pages.total()).toBe(46);
+      void pages.more();
+      ask('', 39).flush(page(39, 45, 46));
+      await settle();
+      expect(pages.hasMore()).toBe(false);
+    });
+
+    it('once the read has ended asks again for a first page that failed', async () => {
+      pages.show('', done(1));
+      ask('', 0).flush({ error: 'boom' }, { status: 500, statusText: 'Server Error' });
+      await settle();
+
+      pages.show('', ended);
+      await vi.advanceTimersByTimeAsync(REFILL_MS);
+
+      ask('', 0).flush(page(1, 3, 3));
+      await settle();
+      expect(pages.items()).toHaveLength(3);
+    });
+
     it('does not show the first page of all again once she searched, while it was due', async () => {
-      await firstPage('0/1');
-      pages.show('', '0/2');
+      await firstPage(done(1));
+      pages.show('', done(2));
       await vi.advanceTimersByTimeAsync(REFILL_MS / 2);
 
-      pages.show('flow', '0/2');
+      pages.show('flow', done(2));
       const flow = ask('flow', 0);
       await vi.advanceTimersByTimeAsync(REFILL_MS);
       http.expectNone((request) => request.url === '/api/playlists');
@@ -287,10 +390,10 @@ describe('PlaylistPages', () => {
     });
 
     it('does not drop More on its way for a refill that was due', async () => {
-      pages.show('', '0/1');
+      pages.show('', done(1));
       ask('', 0).flush(page(1, 20, 25));
       await settle();
-      pages.show('', '0/2');
+      pages.show('', done(2));
       await vi.advanceTimersByTimeAsync(REFILL_MS / 2);
 
       void pages.more();
@@ -304,13 +407,13 @@ describe('PlaylistPages', () => {
     });
 
     it('waits for More on its way, which then stops the refills', async () => {
-      pages.show('', '0/1');
+      pages.show('', done(1));
       ask('', 0).flush(page(1, 20, 25));
       await settle();
       await vi.advanceTimersByTimeAsync(REFILL_MS);
 
       void pages.more();
-      pages.show('', '0/2');
+      pages.show('', done(2));
       await vi.advanceTimersByTimeAsync(REFILL_MS);
       ask('', 20).flush(page(21, 25, 25));
       await settle();
@@ -321,9 +424,9 @@ describe('PlaylistPages', () => {
     });
 
     it('shows it again after a first page that was on its way while the read moved', async () => {
-      pages.show('', '0/1');
+      pages.show('', done(1));
       const first = ask('', 0);
-      pages.show('', '0/2');
+      pages.show('', done(2));
       first.flush(page(1, 3, 3));
       await settle();
 
@@ -333,8 +436,8 @@ describe('PlaylistPages', () => {
     });
 
     it('stops when the screen goes', async () => {
-      await firstPage('0/1');
-      pages.show('', '0/2');
+      await firstPage(done(1));
+      pages.show('', done(2));
 
       pages.ngOnDestroy();
       await vi.advanceTimersByTimeAsync(REFILL_MS);
@@ -343,9 +446,9 @@ describe('PlaylistPages', () => {
     });
 
     it('drops a page that comes after the screen went', async () => {
-      pages.show('', '0/1');
+      pages.show('', done(1));
       const first = ask('', 0);
-      pages.show('', '0/2');
+      pages.show('', done(2));
 
       pages.ngOnDestroy();
       first.flush(page(1, 3, 3));

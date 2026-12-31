@@ -37,7 +37,7 @@ chown -R "$UID_IN_CLOUD:$UID_IN_CLOUD" api web tools
 # Containers reach the package registries (Packagist, npm) through the session's TLS-intercepting proxy, so they must
 # trust its CA. The bundle (the usual roots plus the proxy's) goes into the dev containers through
 # compose.override.yaml, which compose reads by itself (php: Composer reads SSL_CERT_FILE; web: npm reads
-# NODE_EXTRA_CA_CERTS), and into the preview image builds of make e2e through BUILD_CA_CERTS in local.mk (an optional
+# NODE_EXTRA_CA_CERTS), and into the prod image builds of make e2e through BUILD_CA_CERTS in local.mk (an optional
 # build secret, see the Makefile). Both files are git-ignored and only written here, so laptops and CI never see them.
 # GHCR needs no login here: the proxy adds the read:packages token saved on the cloud environment.
 CA=/root/.ccr/ca-bundle.crt

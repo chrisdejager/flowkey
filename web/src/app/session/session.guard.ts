@@ -4,7 +4,7 @@ import { SessionStore } from './session.store';
 
 /**
  * Every screen but login: nobody logged in → /login. Once she is known it lets her through without asking again, also
- * while her first library read runs (the header follows it and the picker fills as it goes on). A failure other than
+ * while her first library read runs (the sidebar follows it and fills as it goes on). A failure other than
  * 401 lets her through too: the screen's own requests then show it, with their request id.
  */
 export const sessionGuard: CanActivateFn = async () => {
