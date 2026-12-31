@@ -266,6 +266,22 @@ describe('App', () => {
     expect(document.title).toBe('Flowkey – labels');
   });
 
+  it('starts with a link that takes the keyboard past the sidebar to the screen itself', async () => {
+    const root = (await openAs('/labels')).nativeElement as HTMLElement;
+    const skip = root.querySelector<HTMLAnchorElement>('a, button, input');
+    expect(skip?.textContent).toBe('Skip to content');
+
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    skip!.dispatchEvent(click);
+
+    expect(click.defaultPrevented).toBe(true); // the page's base would make #content another page
+    expect(document.activeElement).toBe(root.querySelector('main'));
+  });
+
+  it('has no such link on the login screen, which has nothing to skip', async () => {
+    expect(((await openLogin()).nativeElement as HTMLElement).querySelector('.skip')).toBeNull();
+  });
+
   it('shows the player bar under the page once a track is played', async () => {
     const fixture = await openAs('/');
     const http = TestBed.inject(HttpTestingController);

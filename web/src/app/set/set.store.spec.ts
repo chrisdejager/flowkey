@@ -56,6 +56,20 @@ describe('SetStore', () => {
     expect(remembered).not.toHaveBeenCalled();
   });
 
+  it('opens again after a failure, without the failure meanwhile', async () => {
+    const failing = store.open('p-1');
+    http.expectOne('/api/playlists/p-1').flush({ error: 'boom', requestId: 'r-1' }, { status: 502, statusText: 'Bad Gateway' });
+    await failing;
+
+    const opening = store.open('p-1');
+    expect(store.failure()).toBeNull();
+    http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Warm Field')]));
+    await opening;
+
+    expect(store.playlist()?.items).toHaveLength(1);
+    expect(store.failure()).toBeNull();
+  });
+
   it('remembers a playlist it opened, for "Recent" in the sidebar', async () => {
     await opened();
 

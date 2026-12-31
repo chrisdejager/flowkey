@@ -28,9 +28,12 @@ import { SidebarComponent } from './sidebar/sidebar.component';
     }
     <div class="body">
       @if (at && !at.bare) {
+        <a class="skip btn" href="#content" (click)="skip($event, content)">Skip to content</a>
+      }
+      @if (at && !at.bare) {
         <app-sidebar [labelsFrom]="labelsFrom()" />
       }
-      <main><router-outlet /></main>
+      <main #content id="content" tabindex="-1"><router-outlet /></main>
     </div>
     @if (at && !at.bare) {
       <app-player-bar [pinned]="at.playlistId !== null" />
@@ -42,8 +45,11 @@ import { SidebarComponent } from './sidebar/sidebar.component';
     :host { display: flex; flex-direction: column; height: 100dvh; }
     .test-data { padding: var(--space-2) var(--gutter); background: var(--surface-raised); border-bottom: 1px solid var(--border); color: var(--text-muted); font-size: var(--text-md); text-align: center; }
     .test-data strong { color: var(--text); font-weight: 600; }
-    .body { flex: 1; min-height: 0; display: flex; }
+    .body { position: relative; flex: 1; min-height: 0; display: flex; }
     app-sidebar { flex: none; width: 250px; }
+    .skip { position: absolute; top: var(--space-2); left: var(--space-3); z-index: 3; }
+    .skip:not(:focus) { clip-path: inset(50%); pointer-events: none; }
+    main:focus-visible { outline-offset: -2px; }
     main { position: relative; flex: 1; min-width: 0; padding: var(--space-4) var(--gutter); overflow-y: auto; }
     app-source-footer { align-self: center; padding: var(--space-3) var(--gutter); }
     @media (max-width: 1200px) { main { padding-inline: var(--space-4); } }
@@ -78,6 +84,12 @@ export class App {
         untracked(() => void this.index.load());
       }
     });
+  }
+
+  /** Past the sidebar's links with the keyboard. Not by the address: with <base href="/">, #content is another page. */
+  protected skip(event: Event, content: HTMLElement): void {
+    event.preventDefault();
+    content.focus();
   }
 }
 

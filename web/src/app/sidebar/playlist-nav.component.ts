@@ -7,6 +7,9 @@ import { PlaylistSearchComponent } from '../playlists/playlist-search.component'
 import { RecentPlaylists } from '../playlists/recent-playlists';
 import { SessionStore } from '../session/session.store';
 
+/** How many of the playlists she opened last show on top. */
+const RECENT_SHOWN = 4;
+
 /**
  * Her playlists in the sidebar, each a link that opens it as the source playlist (/set/:playlistId), the open one
  * marked. The server pages and searches them (PlaylistPages): the first 20, "More" for the next 20, also while she
@@ -22,18 +25,17 @@ import { SessionStore } from '../session/session.store';
   template: `
     <nav aria-label="Playlists">
       @if (pages.failure(); as failure) {
-        <p class="alert pad" role="alert">
-          Could not load your playlists.
-          @if (failure.requestId; as requestId) {
-            Request id: {{ requestId }}
-          }
-        </p>
+        <div class="pad">
+          <p class="alert" role="alert">
+            Could not load your playlists.
+            @if (failure.requestId; as requestId) {
+              Request id: {{ requestId }}
+            }
+          </p>
+          <button type="button" class="btn" (click)="pages.retry()">Try again</button>
+        </div>
       }
-      @if (pages.query() === null) {
-        @if (pages.failure() === null) {
-          <p class="pad muted">Loading your playlists…</p>
-        }
-      } @else if (none()) {
+      @if (none()) {
         @if (index.refreshing()) {
           <p class="pad muted">Your playlists show here as they are read.</p>
         } @else if (session.me()?.testData) {
@@ -44,21 +46,27 @@ import { SessionStore } from '../session/session.store';
       } @else {
         <app-playlist-search [(query)]="query" (submitted)="openFirst()" />
         <div class="lists">
+          @let loading = pages.query() === null && pages.failure() === null;
           @if (trimmed() === '') {
-            @if (recent.playlists().length > 0) {
+            @if (recent().length > 0) {
               <p class="hint muted">Recent</p>
               <ul aria-label="Recent">
-                @for (playlist of recent.playlists(); track playlist.id) {
+                @for (playlist of recent(); track playlist.id) {
                   <ng-container *ngTemplateOutlet="row; context: { $implicit: playlist }" />
                 }
               </ul>
-              <p class="hint muted">All playlists</p>
+              @if (loading || pages.query() !== null) {
+                <p class="hint muted">All playlists</p>
+              }
             }
             @if (index.refreshing()) {
               <p class="hint muted">The list fills as your library is read.</p>
             }
           } @else if (pages.query() === trimmed() && pages.total() === 0) {
             <p class="pad muted">No playlists match “{{ trimmed() }}”.</p>
+          }
+          @if (loading) {
+            <p class="pad muted">Loading your playlists…</p>
           }
           <ul aria-label="Playlists">
             @for (playlist of pages.items(); track playlist.id) {
@@ -90,7 +98,8 @@ import { SessionStore } from '../session/session.store';
     :host { display: block; }
     nav { height: 100%; display: flex; flex-direction: column; gap: var(--space-2); }
     .lists { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-    .pad { padding: var(--space-2) 10px; }
+    .pad { flex: none; padding: var(--space-2) 10px; }
+    .alert + .btn { margin-top: var(--space-2); }
     .hint { padding: var(--space-3) 10px var(--space-1); font-size: var(--text-md); }
     ul { list-style: none; margin: 0; padding: 0; }
     li a { display: flex; align-items: center; gap: var(--space-2); min-height: var(--touch); padding: 0 10px; border-radius: var(--radius-control); color: var(--text); text-decoration: none; }
@@ -108,7 +117,9 @@ import { SessionStore } from '../session/session.store';
 })
 export class PlaylistNavComponent {
   protected readonly pages = inject(PlaylistPages);
-  protected readonly recent = inject(RecentPlaylists);
+  private readonly recentPlaylists = inject(RecentPlaylists);
+  /** More are remembered: one that is gone makes room for the next. */
+  protected readonly recent = computed(() => this.recentPlaylists.playlists().slice(0, RECENT_SHOWN));
   protected readonly index = inject(IndexStore);
   protected readonly session = inject(SessionStore);
   private readonly router = inject(Router);
@@ -129,7 +140,7 @@ export class PlaylistNavComponent {
     effect(() => {
       // RecentPlaylists reads them itself at first; a read that ended may have changed them.
       if (this.index.refreshes() > 0) {
-        untracked(() => void this.recent.load());
+        untracked(() => void this.recentPlaylists.load());
       }
     });
   }

@@ -80,9 +80,21 @@ export class PlaylistPages implements OnDestroy {
     });
   }
 
+  /** Asks again after a failure: the query she asked last, with as many pages as she had loaded of it. */
+  async retry(): Promise<void> {
+    this.failureState.set(null);
+    // There is no failure before the first query.
+    await this.first(this.wanted!, this.loadedPages());
+  }
+
   ngOnDestroy(): void {
     this.gone = true;
     clearTimeout(this.timer);
+  }
+
+  /** Of the query wanted now; one while what is shown is still for another query, or nothing. */
+  private loadedPages(): number {
+    return this.queryState() === this.wanted ? this.pages : 1;
   }
 
   /** The query from its start: one page, or as many as she had loaded. */
@@ -128,9 +140,9 @@ export class PlaylistPages implements OnDestroy {
       return;
     }
     const ended = this.mark.ended !== this.markAtLoad.ended;
-    const moved = this.mark.done !== this.markAtLoad.done && this.pages <= 1;
+    const moved = this.mark.done !== this.markAtLoad.done && this.loadedPages() === 1;
     if (ended || moved) {
-      this.timer = setTimeout(() => void this.first('', Math.max(this.pages, 1)), this.loadedAt + REFILL_MS - Date.now());
+      this.timer = setTimeout(() => void this.first('', this.loadedPages()), this.loadedAt + REFILL_MS - Date.now());
     }
   }
 }

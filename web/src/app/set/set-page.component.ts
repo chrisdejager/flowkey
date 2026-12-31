@@ -26,6 +26,7 @@ import { SuggestionsComponent } from './suggestions.component';
           Request id: {{ requestId }}
         }
       </p>
+      <button type="button" class="btn again" (click)="open()">Try again</button>
     } @else if (store.playlist(); as playlist) {
       <h1>
         {{ playlist.name }}
@@ -68,6 +69,7 @@ import { SuggestionsComponent } from './suggestions.component';
     :host { display: flex; flex-direction: column; height: 100%; }
     h1 { font-size: 18px; font-weight: 600; margin: 0 0 var(--space-4); }
     .read-only { font-size: var(--text-md); font-weight: normal; }
+    .again { align-self: flex-start; margin-top: var(--space-3); }
     .correction { margin: 0 0 var(--space-4); }
     /* On a very low window the columns keep a height to work in, and scroll out of view in main. */
     .columns { flex: 1; min-height: 320px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: var(--space-5); }
@@ -101,6 +103,9 @@ export class SetPageComponent implements OnInit {
   /** `?select=`, from the route too. */
   readonly select = input<string>();
 
+  /** The latest ?select=, which leaves the URL at once: a playlist that opens only at "Try again" still selects its track. */
+  private asked: string | undefined;
+
   constructor() {
     // Only a later ?select= counts here (a link to this playlist while it is open): ngOnInit opens with the first one.
     let started = false;
@@ -108,6 +113,7 @@ export class SetPageComponent implements OnInit {
       const select = this.select();
       untracked(() => {
         if (started && select !== undefined) {
+          this.asked = select;
           void this.store.selectReference(select);
           this.dropSelect();
         }
@@ -117,9 +123,14 @@ export class SetPageComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    void this.store.open(this.playlistId(), this.select());
+    this.asked = this.select();
+    this.open();
     this.dropSelect();
     void this.palette.load();
+  }
+
+  protected open(): void {
+    void this.store.open(this.playlistId(), this.asked);
   }
 
   /**

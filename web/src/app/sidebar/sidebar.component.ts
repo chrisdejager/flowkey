@@ -7,7 +7,8 @@ import { PlaylistNavComponent } from './playlist-nav.component';
 
 /**
  * The sidebar, on every screen after login (App): her playlists, Labels, her library, who is signed in, and the links
- * the licence and the key and BPM source ask for. Only the list of playlists scrolls, so the rest stays in reach.
+ * the licence and the key and BPM source ask for. Only the list of playlists scrolls, so the rest stays in reach
+ * (on a low window the sidebar scrolls as a whole).
  */
 @Component({
   selector: 'app-sidebar',
@@ -35,9 +36,11 @@ import { PlaylistNavComponent } from './playlist-nav.component';
   `,
   styles: `
     :host { display: block; min-height: 0; }
-    aside { height: 100%; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4) var(--space-3) var(--space-3); background: var(--surface); border-right: 1px solid var(--border); }
+    /* On a low window the playlists keep a height to work in, and the sidebar scrolls as a whole. */
+    aside { position: relative; height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4) var(--space-3) var(--space-3); background: var(--surface); border-right: 1px solid var(--border); }
     .brand { padding: 0 10px; font-size: var(--text-lg); font-weight: 600; }
-    app-playlist-nav { flex: 1 1 0; min-height: 0; }
+    aside > * { flex: none; }
+    aside > app-playlist-nav { flex: 1 0 0; min-height: 160px; }
     .labels { display: flex; align-items: center; min-height: var(--touch); padding: 0 10px; border-radius: var(--radius-control); color: var(--text); text-decoration: none; font-weight: 500; }
     .labels:hover { background: var(--surface-hover); }
     .labels.on { background: var(--accent-bg); }
@@ -47,8 +50,8 @@ import { PlaylistNavComponent } from './playlist-nav.component';
     .session .btn { flex: none; margin-right: calc(-1 * var(--space-3)); }
     /* A narrow screen stacks: the sidebar on top with a short list, and the page scrolls. */
     @media (max-width: 999.98px) {
-      aside { height: auto; border-right: 0; border-bottom: 1px solid var(--border); }
-      app-playlist-nav { flex: none; }
+      aside { height: auto; overflow-y: visible; border-right: 0; border-bottom: 1px solid var(--border); }
+      aside > app-playlist-nav { flex: none; min-height: 0; }
     }
   `,
 })

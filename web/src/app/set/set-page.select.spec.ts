@@ -64,6 +64,21 @@ describe('SetPageComponent, ?select=', () => {
     expect(TestBed.inject(Router).url).toBe('/set/p-1');
   });
 
+  it('still selects the track when the playlist opens only at Try again', async () => {
+    await harness.navigateByUrl('/set/p-1?select=fake:ref-Copper%20Wire');
+    http.expectOne('/api/labels').flush([]);
+    http.expectOne('/api/playlists/p-1').flush(null, { status: 502, statusText: 'Bad Gateway' });
+    await settle();
+
+    root().querySelector<HTMLButtonElement>('[role=alert] + button')!.click();
+    http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Ochre Morning'), item(1, 'Copper Wire')]));
+    await settle();
+    http.expectOne('/api/playlists/p-1/items/1/suggestions').flush(suggestions([]));
+    await settle();
+
+    expect(selectedRow()).toBe('Copper Wire');
+  });
+
   it('selects nothing for a track the playlist does not hold, and drops ?select= all the same', async () => {
     await opened('/set/p-1?select=fake:ref-Nowhere');
 

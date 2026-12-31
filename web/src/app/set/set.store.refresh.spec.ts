@@ -373,6 +373,7 @@ describe('SetStore, refresh', () => {
 
   describe('after the sidebar refreshed the index', () => {
     it('reads the playlist again even with the same snapshot (labels may have changed) and the selected track\'s results', async () => {
+      const recentRead = vi.spyOn(TestBed.inject(RecentPlaylists), 'load');
       await selected(1);
       const index = TestBed.inject(IndexStore);
 
@@ -393,6 +394,7 @@ describe('SetStore, refresh', () => {
       await settled();
 
       expect(store.selectedItem()?.labels).toEqual(['Flowing']);
+      expect(recentRead).not.toHaveBeenCalled(); // the sidebar reads them after a library read
     });
 
     it('drops the opened playlist\'s answer when she closed it meanwhile', async () => {

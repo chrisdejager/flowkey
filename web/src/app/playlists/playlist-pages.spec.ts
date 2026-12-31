@@ -197,6 +197,68 @@ describe('PlaylistPages', () => {
     expect(pages.failure()).toEqual({ requestId: 'r-1' });
   });
 
+  describe('retry', () => {
+    const fail = (request: TestRequest): void => request.flush({ error: 'boom', requestId: 'r-1' }, { status: 502, statusText: 'Bad Gateway' });
+
+    it('asks again for a first page that failed, without the failure meanwhile', async () => {
+      pages.show('flow');
+      fail(ask('flow', 0));
+      await settle();
+      expect(pages.failure()).toEqual({ requestId: 'r-1' });
+
+      void pages.retry();
+      expect(pages.failure()).toBeNull();
+      ask('flow', 0).flush(page(1, 2, 2));
+      await settle();
+
+      expect(pages.query()).toBe('flow');
+      expect(names()).toEqual(['Set 1', 'Set 2']);
+    });
+
+    it('asks again for every page she had loaded when showing them again after a read failed', async () => {
+      pages.show('');
+      ask('', 0).flush(page(1, 20, 45));
+      await settle();
+      void pages.more();
+      ask('', 20).flush(page(21, 40, 45));
+      await settle();
+      pages.show('', { ended: 1, done: 0 });
+      await vi.advanceTimersByTimeAsync(REFILL_MS);
+      fail(ask('', 0));
+      ask('', 20).flush(page(21, 40, 45));
+      await settle();
+      expect(names()).toHaveLength(40);
+
+      void pages.retry();
+      ask('', 0).flush({ items: [playlist(99), ...page(1, 19, 46).items], total: 46 });
+      ask('', 20).flush(page(20, 39, 46));
+      await settle();
+
+      expect(names()).toHaveLength(40);
+      expect(names()[0]).toBe('Set 99');
+      expect(pages.failure()).toBeNull();
+    });
+
+    it('asks one page of a query that failed, however many she had loaded of the one before', async () => {
+      pages.show('flow');
+      ask('flow', 0).flush(page(1, 20, 45));
+      await settle();
+      void pages.more();
+      ask('flow', 20).flush(page(21, 40, 45));
+      await settle();
+      pages.show('');
+      fail(ask('', 0));
+      await settle();
+
+      void pages.retry();
+      ask('', 0).flush(page(1, 20, 45));
+      await settle();
+
+      expect(pages.query()).toBe('');
+      expect(names()).toHaveLength(20);
+    });
+  });
+
   describe('while the read goes on (mark)', () => {
     const done = (playlists: number): ReadMark => ({ ended: 0, done: playlists });
     const ended: ReadMark = { ended: 1, done: 0 };

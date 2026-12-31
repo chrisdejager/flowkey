@@ -375,7 +375,9 @@ export class SetStore {
     }
     const was = before.items.find((item) => item.position === this.selectedState());
     this.playlistState.set(fresh);
-    void this.recent.load(); // its track count under "Recent" is another one now
+    if (!force) {
+      void this.recent.load(); // its track count under "Recent" is another one now; after a library read (force) the sidebar reads them itself
+    }
     if (was !== undefined) {
       const now = fresh.items
         .filter((item) => item.source === was.source && item.reference === was.reference)
@@ -433,6 +435,7 @@ export class SetStore {
 
   /** Opens the source playlist; with `select` (`<source>:<reference>`) it then selects that track, as `selectReference`. */
   async open(playlistId: string, select?: string): Promise<void> {
+    this.playlistFailure.set(null);
     try {
       this.playlistState.set(await this.api.playlist(playlistId));
       this.remember(playlistId);

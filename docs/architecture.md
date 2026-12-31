@@ -619,7 +619,7 @@ flowchart TB
 ```
 
 `RecentPlaylists` holds the ten playlists she opened last: the ids in this browser's storage, their names and track
-counts read from the API (`?ids=`) whenever one is opened or changes. `/` goes on to the first of them that is still hers;
+counts read from the API (`?ids=`) whenever one is opened or changes, and when a library read ends. The sidebar shows the first four. `/` goes on to the first of them that is still hers;
 without one it says to pick a playlist. The track counts under "All playlists" can lag until that list loads again; the
 open playlist is under "Recent" too, where they are right.
 

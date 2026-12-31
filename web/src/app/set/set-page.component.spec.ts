@@ -590,4 +590,17 @@ describe('SetPageComponent', () => {
 
     expect(text('[role=alert]')).toBe('Could not open this playlist.');
   });
+
+  it('Try again opens a playlist that could not be opened', async () => {
+    http.expectOne('/api/playlists/p-1').flush(null, { status: 502, statusText: 'Bad Gateway' });
+    await settle();
+
+    root().querySelector<HTMLButtonElement>('[role=alert] + button')!.click();
+    await fixture.whenStable();
+    expect(text('p')).toBe('Opening the playlist…');
+    await open();
+
+    expect(text('h1')).toBe('Perjantaitanssit 21.11.2026');
+    expect(root().querySelector('[role=alert]')).toBeNull();
+  });
 });

@@ -44,6 +44,7 @@ describe('PlaylistNavComponent', () => {
     );
   const more = (): HTMLButtonElement | null =>
     Array.from((fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent.trim() === 'More') ?? null;
+  const tryAgain = (): HTMLButtonElement | null => (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('[role=alert] + button');
   const moreLine = (): string | undefined => (fixture.nativeElement as HTMLElement).querySelector('.more span')?.textContent.trim();
 
   /** The answer resolves the component's promise a microtask after the flush; then the view is rendered. */
@@ -153,6 +154,48 @@ describe('PlaylistNavComponent', () => {
     expect(text()).toBe('');
     expect(items()).toHaveLength(4);
     expect(errors).toEqual([]);
+  });
+
+  it('shows the four she opened last under Recent, and all of them under All playlists', async () => {
+    keep('s-1', 's-2', 's-3', 's-4', 's-5');
+    await open();
+    http.expectOne('/api/playlists?ids=s-1,s-2,s-3,s-4,s-5').flush({ items: sets(1, 5), total: 5 });
+    await answer(all(sets(1, 5)));
+
+    expect(items('Recent')).toEqual(['Set 1 1 track', 'Set 2 1 track', 'Set 3 1 track', 'Set 4 1 track']);
+    expect(items()).toHaveLength(5);
+  });
+
+  it('after a failed load still has Recent and the search field, and Try again loads her playlists', async () => {
+    keep('p-2');
+    await open();
+    http.expectOne('/api/playlists?ids=p-2').flush({ items: [library[1]], total: 1 });
+    ask().flush({ error: 'boom', requestId: 'r-1' }, { status: 502, statusText: 'Bad Gateway' });
+    await settle();
+    expect(items('Recent')).toEqual(['Flowing 2023 1 track']);
+    expect(field()).not.toBeNull();
+    expect(text()).toBe('Could not load your playlists. Request id: r-1 | Recent');
+
+    tryAgain()!.click();
+    await fixture.whenStable();
+    expect(tryAgain()).toBeNull();
+    expect(text()).toBe('Recent | All playlists | Loading your playlists…');
+    await answer(all());
+
+    expect(items()).toHaveLength(4);
+    expect(text()).toBe('Recent | All playlists');
+  });
+
+  it('after a failed load she can search', async () => {
+    await open();
+    ask().flush({ error: 'boom' }, { status: 502, statusText: 'Bad Gateway' });
+    await settle();
+
+    await type('stilte');
+    await answer(all([library[3]]), 'stilte');
+
+    expect(items()).toEqual(['Stilte 2026 9 tracks']);
+    expect(text()).toBe('');
   });
 
   it('searches on the server while she types, trimmed, and More goes on with the hits', async () => {

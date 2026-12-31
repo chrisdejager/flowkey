@@ -12,6 +12,7 @@ Log of the steps, decisions and proofs. The checklist lives in `../00-status.md`
 - [x] 1d. The shell in `app.ts` (100dvh) and the set page's two scrolling columns; stacked under 1000px.
 - [x] 1e. End to end: the success metric, on a new playlist of 64 tracks in the e2e sample (`All night 2026`; the longest
   playlist there had about 20). Its first login now reads 25 playlists.
+- [x] 1f. The review's findings, test first (below).
 
 Decisions for slice 1:
 
@@ -22,7 +23,7 @@ Decisions for slice 1:
 3. **A search stays after she opens a hit** (as in the mockup), so she can look at several; Escape or an empty field
    brings "Recent" back.
 4. **A recent playlist is also in "All playlists"**, as in the picker, so that list is whole and in her library's order.
-   The mockup left the recent ones out there. All ten recent ones show, not the mockup's four.
+   The mockup left the recent ones out there; it could, as it had no pages.
 5. **Once a library read has ended, the sidebar loads every page she had loaded again** (`PlaylistPages`). The picker did
    not need it, as it started anew at each visit; the sidebar never closes, so after "More" a playlist that Refresh
    found would never have shown. While the read runs nothing changed.
@@ -36,6 +37,26 @@ Decisions for slice 1:
 Deviations from Gate 3: `RecentPlaylists` also has `known` (home must tell "none" from "not read yet") and `load()` (a read
 that ended, a playlist that changed); `PlaylistPages` changed (5) and takes a `ReadMark` in place of a string. The test
 library of the success metric is the e2e sample with the new playlist, not the made-up library of `make fixtures`.
+
+## Review
+
+Approved with minor findings, all fixed in the commit after the slice's:
+
+1. A failed first load of her playlists could not be recovered. Now "Try again" beside the error (`PlaylistPages.retry`:
+   the query wanted, with as many pages as she had loaded of it), also after a failed reload when a library read ended;
+   the search field and "Recent" show whatever happens to that list.
+2. "Could not open this playlist." had no way on, as a click on the same playlist does nothing. Now "Try again"; it still
+   selects the track of a `?select=` that has left the URL by then.
+3. On a low, wide window the list of playlists shrank to nothing. It keeps 160px, and the sidebar scrolls as a whole.
+4. "Recent" showed ten; now four, as in the mockup. Ten stay remembered.
+5. A tablet has no Escape: a "Clear search" button in the search field, also where playlists are linked to a label.
+6. "Skip to content" first in the tab order, as the sidebar puts some 35 links before the set.
+7. When a library read ended with a set open, "Recent" was read twice. `SetStore` leaves it to the sidebar then.
+
+Known gap, left as it is: when the recent playlists cannot be read, `/` shows the text for a first visit ("Open a
+playlist"), though she has opened playlists before.
+
+## Proof
 
 Proof while building: 635 Vitest tests, lint, strict build, every mutant that unit specs reach killed in the changed
 logic (848 of 848), `FixtureCommandsTest`, `make docs-check`, the new end-to-end test; looked at in Chromium at 1440x900,

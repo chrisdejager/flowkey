@@ -10,7 +10,7 @@ Domain terms as used in code and conversation. Keep in sync with the code.
 | Playlist | An ordered list of source references in one source. |
 | Source playlist | The playlist the DJ has open and builds in. |
 | Sidebar | Beside every screen after login: her playlists that are read (the index holds a playlist only once it is read with its items), in her library's order (as Spotify lists them, from the latest read), the first 20 and "More" for the next, searched on the name by the server; Labels; her library (how many tracks have a key and BPM, Refresh); Log out. While a library read runs its list fills as the read goes on. |
-| Recent | The ten playlists she opened last in this browser, on top in the *sidebar* (`RecentPlaylists`); `/` goes on to the first. |
+| Recent | The playlists she opened last in this browser (`RecentPlaylists` remembers ten), the last four on top in the *sidebar*; `/` goes on to the first. |
 | Selected track | The track in the source playlist the active mode is about. |
 | Candidate | The one track in Suggestions or an opened playlist the DJ is considering. |
 | Insert slot | A dashed row above or below the selected track that inserts the candidate there. |
