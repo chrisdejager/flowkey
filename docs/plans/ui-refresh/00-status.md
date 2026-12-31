@@ -2,17 +2,23 @@
 
 - Gate 1 — Product: APPROVED 2026-12-30
 - Gate 2 — Architecture: APPROVED 2026-12-30 (with `@angular/cdk`)
-- Gate 3 — Program Design: in progress
-- Gate 4 — Slice plan: pending
+- Gate 3 — Program Design: APPROVED 2026-12-31
+- Gate 4 — Slice plan: in progress
 
 Mode: not chosen yet (Gate 4). Runs in parallel with phase 3 (`../phase-3-key-bpm/`).
 
 ## Resume here
-[03-program-design.md](03-program-design.md) waits for Chris's approval of Gate 3; then Gate 4, the slices. The Dusk
-tokens and new components go into `docs/design.md` with the slice that builds them; until then the mockup is the reference.
+[04-slices.md](04-slices.md) waits for Chris's approval of Gate 4, with the mode and the branches per slice. Then slice 1.
 
 ## Slices
-None yet (Gate 4).
+Plan per slice in `04-slices.md`; the log per slice in `slices/`.
+
+- [ ] 1. Sidebar and columns that scroll
+- [ ] 2. The Dusk look and a colour per key
+- [ ] 3. Search her library
+- [ ] 4. Create a playlist
+- [ ] 5. Move a track
+- [ ] 6. Narrow screens and collapsing
 
 ## Decisions
 - 2026-12-30 (Chris): in scope are a more colourful look, columns that scroll on their own (a long playlist never pushes
