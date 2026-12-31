@@ -6,11 +6,13 @@ namespace App\Spotify;
 
 use App\Account\Application\AccessTokens;
 use App\Library\Application\Port\ChangeRefused;
+use App\Library\Application\Port\CreatedPlaylist;
 use App\Library\Application\Port\ItemsNotReadable;
 use App\Library\Application\Port\MusicSource;
 use App\Library\Application\Port\SourceItems;
 use App\Library\Application\Port\SourcePlaylist;
 use App\Library\Application\Port\SourcePlaylistPage;
+use App\Library\Domain\Playlist\PlaylistName;
 use App\Library\Domain\PlaylistReference;
 use App\Library\Domain\Position;
 use App\Library\Domain\SnapshotId;
@@ -19,7 +21,7 @@ use App\Library\Domain\TrackReference;
 
 /**
  * Her Spotify library as a MusicSource. Items are read from /playlists/{id}/items only: the old /tracks is closed
- * (spike 1). She can change her own playlists and the collaborative ones, one track at a position (insert, remove);
+ * (spike 1). She can make a playlist and change her own and the collaborative ones, one track at a time (insert, remove, move);
  * a followed playlist is read only, and Spotify may keep its items closed (403): ItemsNotReadable.
  */
 final readonly class SpotifyMusicSource implements MusicSource
@@ -78,9 +80,17 @@ final readonly class SpotifyMusicSource implements MusicSource
         return new SnapshotId(SpotifyJson::string($this->api->get('playlists/'.rawurlencode($playlist->externalId), ['fields' => 'snapshot_id']), 'snapshot_id'));
     }
 
+    /** Only the name: Spotify makes the playlist public whatever `public` says (docs/plans/ui-refresh/spike.md). */
+    public function create(PlaylistName $name): CreatedPlaylist
+    {
+        $playlist = $this->change('POST', 'me/playlists', ['name' => $name->value]);
+
+        return new CreatedPlaylist(new PlaylistReference(Source::Spotify, SpotifyJson::string($playlist, 'id')), self::snapshotIn($playlist));
+    }
+
     public function insert(PlaylistReference $playlist, Position $at, TrackReference $track): SnapshotId
     {
-        return $this->change('POST', $playlist, ['uris' => ['spotify:track:'.$track->externalId], 'position' => $at->value]);
+        return $this->changeItems('POST', $playlist, ['uris' => ['spotify:track:'.$track->externalId], 'position' => $at->value]);
     }
 
     /**
@@ -89,22 +99,55 @@ final readonly class SpotifyMusicSource implements MusicSource
      */
     public function remove(PlaylistReference $playlist, Position $at, TrackReference $track, SnapshotId $expected): SnapshotId
     {
-        return $this->change('DELETE', $playlist, ['positions' => [$at->value]]);
+        return $this->changeItems('DELETE', $playlist, ['positions' => [$at->value]]);
     }
 
     /**
-     * @param 'POST'|'DELETE'      $method
-     * @param array<string, mixed> $body
+     * Only two positions: the same call with `uris` replaces the whole playlist (SpotifyApi refuses to send that).
+     * `insert_before` counts before the track is taken out, so on the way down it is one more than where the track ends
+     * (docs/plans/ui-refresh/spike.md).
+     */
+    public function move(PlaylistReference $playlist, Position $from, Position $to): SnapshotId
+    {
+        return $this->changeItems('PUT', $playlist, [
+            'range_start' => $from->value,
+            'insert_before' => $to->value > $from->value ? $to->value + 1 : $to->value,
+            'range_length' => 1,
+        ]);
+    }
+
+    /**
+     * @param 'POST'|'PUT'|'DELETE' $method
+     * @param array<string, mixed>  $body
+     *
+     * @throws ChangeRefused
+     */
+    private function changeItems(string $method, PlaylistReference $playlist, array $body): SnapshotId
+    {
+        return self::snapshotIn($this->change($method, self::itemsPath($playlist), $body));
+    }
+
+    /**
+     * @param 'POST'|'PUT'|'DELETE' $method
+     * @param array<string, mixed>  $body
+     *
+     * @return array<string, mixed>
      *
      * @throws ChangeRefused when Spotify refuses it as wrong or not allowed (400, 403, 404)
      */
-    private function change(string $method, PlaylistReference $playlist, array $body): SnapshotId
+    private function change(string $method, string $path, array $body): array
     {
         try {
-            return new SnapshotId(SpotifyJson::string($this->api->send($method, self::itemsPath($playlist), $body), 'snapshot_id'));
+            return $this->api->send($method, $path, $body);
         } catch (SpotifyRefused $refused) {
             throw \in_array($refused->status, [400, 403, 404], true) ? new ChangeRefused($refused->getMessage(), previous: $refused) : $refused;
         }
+    }
+
+    /** @param array<string, mixed> $answer */
+    private static function snapshotIn(array $answer): SnapshotId
+    {
+        return new SnapshotId(SpotifyJson::string($answer, 'snapshot_id'));
     }
 
     private static function itemsPath(PlaylistReference $playlist): string

@@ -25,6 +25,12 @@ when@test:
                 type: stream
                 path: "%kernel.logs_dir%/%kernel.environment%.log"
                 level: warning
+            # On every channel, for a test about the log itself, which sets the level it records from (CreatePlaylistTest: what
+            # stays out of the logs). Not always info: PHPUnit keeps every test, and the records with it.
+            recorded:
+                type: test
+                level: emergency
+                formatter: monolog.formatter.json
 
 when@prod:
     monolog:

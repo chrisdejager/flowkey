@@ -7,12 +7,14 @@ namespace App\Tests\Integration\Library\Sync;
 use App\Library\Application\Lookup\AudioLookupQueue;
 use App\Library\Domain\AudioLookup\AudioLookup;
 use App\Library\Application\Port\ItemsNotReadable;
+use App\Library\Application\Port\CreatedPlaylist;
 use App\Library\Application\Port\MusicSource;
 use App\Library\Application\Port\SourceItems;
 use App\Library\Application\Port\SourcePlaylistPage;
 use App\Library\Application\Sync\PlaylistIndexSync;
 use App\Library\Application\Sync\RecordingResolver;
 use App\Library\Application\Sync\SyncReport;
+use App\Library\Domain\Playlist\PlaylistName;
 use App\Library\Domain\PlaylistReference;
 use App\Library\Domain\Position;
 use App\Library\Domain\SnapshotId;
@@ -21,6 +23,7 @@ use App\Library\Domain\TrackReference;
 use App\Shared\Domain\UserId;
 use App\Library\Infrastructure\Dbal\DbalFoundOnStore;
 use App\Library\Infrastructure\Dbal\DbalOtherEntryStore;
+use App\Library\Infrastructure\Dbal\DbalPlaylistLock;
 use App\Library\Infrastructure\Dbal\DbalLibraryOrderStore;
 use App\Library\Infrastructure\Dbal\DbalLikedSongStore;
 use App\Library\Infrastructure\Dbal\DbalRecordingStore;
@@ -57,6 +60,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
     private TestHandler $sourceLog;
     private TestHandler $syncLog;
     private PlaylistIndexSync $sync;
+    private RecordingSleeper $sleeper;
     private UserId $user;
 
     protected function setUp(): void
@@ -68,6 +72,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
         $this->source = $source;
         $this->sourceLog = new TestHandler();
         $this->syncLog = new TestHandler();
+        $this->sleeper = new RecordingSleeper();
         $this->sync = $this->sync();
         $this->user = UserId::fromString(TestUser::ID);
     }
@@ -450,6 +455,29 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
         $this->sync->ensureCurrent($this->indexed('set'));
 
         self::assertSame($before, $this->everything());
+        self::assertSame([], $this->sleeper->slept);
+    }
+
+    #[Test]
+    public function ensure_current_reads_once_more_a_second_later_as_spotify_can_show_her_last_change_late(): void
+    {
+        $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1', FakeSource::items(['a', 'b']))], [FakeSource::track('a'), FakeSource::track('b')]));
+        $this->sync->syncAll($this->user);
+        $before = $this->everything();
+        $reads = 0;
+        $late = $this->sourceWithItems(function (Reference $playlist, MusicSource $inner) use (&$reads): SourceItems {
+            $items = $inner->items($playlist);
+
+            return 1 === ++$reads ? new SourceItems(array_reverse($items->tracks), []) : $items;
+        });
+
+        $this->sync(source: $late)->ensureCurrent($this->indexed('set'));
+
+        self::assertSame([1], $this->sleeper->slept);
+        self::assertSame(2, $reads);
+        self::assertSame($before, $this->everything());
+        self::assertSame([], $this->reloads());
+        self::assertTrue($this->syncLog->hasInfoThatContains('index.source_was_late'));
     }
 
     /** @return iterable<string, array{list<FakeItem>}> */
@@ -477,6 +505,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
         } catch (PlaylistChanged $changed) {
             self::assertSame(\sprintf('Playlist %s changed in the source; the index was reloaded.', $playlist->id()->toString()), $changed->getMessage());
         }
+        self::assertSame([1], $this->sleeper->slept, 'one wait, then it is changed');
 
         $tracks = array_values(array_filter($items, static fn (FakeItem $item): bool => null === $item->other));
         self::assertSame(array_map(static fn (FakeItem $item): string => $item->track, $tracks),
@@ -499,6 +528,28 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
 
         self::assertSame([[false, 0]], $this->connection()->fetchAllNumeric(
             'SELECT p.items_known, (SELECT count(*) FROM playlist_item i WHERE i.playlist_id = p.id) FROM playlist p'));
+    }
+
+    #[Test]
+    public function a_playlist_she_makes_while_the_read_is_on_it_keeps_the_id_her_screen_knows(): void
+    {
+        $this->source->save(new FakeSourceState([new FakePlaylist('made', 'Friday', true, 's0', []), new FakePlaylist('other', 'Other', true, 's1', [])]));
+        $id = PlaylistId::fromString('0193a0f0-0000-7000-8000-00000000a009');
+        // The read listed it before the index had it; by the time its items are in, CreatePlaylistHandler has saved it.
+        $source = $this->sourceWithItems(function (Reference $playlist, MusicSource $inner) use ($id): SourceItems {
+            if ('made' === $playlist->externalId) {
+                new DoctrinePlaylistRepository($this->entityManager())->save(
+                    Playlist::createdEmpty($id, $this->user, $playlist, new PlaylistName('Friday'), new SnapshotId('s0')));
+            }
+
+            return $inner->items($playlist);
+        });
+
+        $report = $this->sync(source: $source)->syncAll($this->user);
+
+        self::assertEquals(new SyncReport(added: 1, changed: 0, unchanged: 1, likedSongs: 0), $report);
+        self::assertSame($id->toString(), $this->indexed('made')->id()->toString());
+        self::assertSame([['made', 0], ['other', 1]], $this->places(), 'it has its place in her library');
     }
 
     #[Test]
@@ -546,6 +597,11 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
             public function get(UserId $user, PlaylistId $id): Playlist
             {
                 return $this->inner->get($user, $id);
+            }
+
+            public function find(UserId $user, PlaylistId $id): ?Playlist
+            {
+                return $this->inner->find($user, $id);
             }
 
             public function byReference(UserId $user, Reference $reference): ?Playlist
@@ -699,12 +755,22 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
                 return $this->inner->snapshotOf($playlist);
             }
 
+            public function create(PlaylistName $name): CreatedPlaylist
+            {
+                throw new \LogicException('Not in this test.');
+            }
+
             public function insert(Reference $playlist, Position $at, TrackReference $track): SnapshotId
             {
                 throw new \LogicException('Not in this test.');
             }
 
             public function remove(Reference $playlist, Position $at, TrackReference $track, SnapshotId $expected): SnapshotId
+            {
+                throw new \LogicException('Not in this test.');
+            }
+
+            public function move(Reference $playlist, Position $from, Position $to): SnapshotId
             {
                 throw new \LogicException('Not in this test.');
             }
@@ -728,7 +794,8 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
             new DoctrineUnitOfWork($this->entityManager()),
             new Logger('sync', [$this->syncLog]),
             new MockClock(),
-            new RecordingSleeper(),
+            $this->sleeper,
+            new DbalPlaylistLock($connection),
         );
     }
 

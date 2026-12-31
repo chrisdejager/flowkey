@@ -24,9 +24,9 @@ final readonly class DbalPlaylistDetailQuery implements PlaylistDetailQuery
     public function get(UserId $user, PlaylistId $id): PlaylistDetail
     {
         $editableSql = PlaylistEditable::COLUMN;
-        /** @var array{id: string, name: string, snapshot_id: string, editable: bool, holds_other_entries: bool}|false $playlist */
+        /** @var array{id: string, name: string, snapshot_id: string, editable: bool, holds_other_entries: bool, items_known: bool}|false $playlist */
         $playlist = $this->connection->fetchAssociative(
-            "SELECT id, name, snapshot_id, {$editableSql} AS editable, editable AND holds_other_entries AS holds_other_entries FROM playlist WHERE id = :id AND user_id = :user",
+            "SELECT id, name, snapshot_id, {$editableSql} AS editable, editable AND holds_other_entries AS holds_other_entries, items_known FROM playlist WHERE id = :id AND user_id = :user",
             ['id' => $id->toString(), 'user' => $user->toString()],
         );
         if (false === $playlist) {
@@ -56,7 +56,7 @@ final readonly class DbalPlaylistDetailQuery implements PlaylistDetailQuery
         $otherEntries = $this->otherEntries($id);
         $positions = new SourcePositions(array_map(static fn (OtherEntryView $entry): int => $entry->sourcePosition, $otherEntries));
 
-        return new PlaylistDetail($playlist['id'], $playlist['name'], $playlist['snapshot_id'], $playlist['editable'], $playlist['holds_other_entries'], array_map(
+        return new PlaylistDetail($playlist['id'], $playlist['name'], $playlist['snapshot_id'], $playlist['editable'], $playlist['holds_other_entries'], $playlist['items_known'], array_map(
             static function (array $row) use ($positions): PlaylistItemView {
                 /** @var list<string> $artists */
                 $artists = json_decode($row['artists'], true, flags: \JSON_THROW_ON_ERROR);

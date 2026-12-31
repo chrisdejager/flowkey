@@ -21,7 +21,7 @@ COPY conf.d/xdebug.ini /usr/local/etc/php/conf.d/zz-xdebug.ini
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 ENV COMPOSER_HOME=/tmp/composer
 
-# prod: the app itself, for the preview build (compose.deploy.yml). Built in CI with the repo as the extra build
+# prod: the app itself, for the prod build (compose.deploy.yml). Built in CI with the repo as the extra build
 # context "app" (docker buildx build docker/php --target prod --build-context app=.), so this Dockerfile stays the
 # one place for PHP and its extensions. Only the files the app runs on are copied, never vendor/ or var/ from disk.
 FROM base AS prod
@@ -41,7 +41,7 @@ COPY --from=app api/config /app/config
 COPY --from=app api/migrations /app/migrations
 COPY --from=app api/public /app/public
 COPY --from=app api/src /app/src
-# Next to /app, as in compose.yaml: make e2e seeds the preview with ../fixtures/exportify-sample (a preview's own
+# Next to /app, as in compose.yaml: make e2e seeds the prod build with ../fixtures/exportify-sample (a preview's own
 # first start seeds the made-up library, which the seed makes in PHP).
 COPY --from=app fixtures /fixtures
 COPY prod-entrypoint.sh /usr/local/bin/prod-entrypoint.sh

@@ -7,7 +7,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { SetPageComponent } from './set-page.component';
-import { item, playlist, suggestions } from './set.testing';
+import { NO_RECENT, item, playlist, suggestions } from './set.testing';
 
 /**
  * `?select=<source>:<reference>` (the player bar's "from <playlist>" link): the set page selects the first position of
@@ -28,6 +28,7 @@ describe('SetPageComponent, ?select=', () => {
         provideLocationMocks(),
         provideHttpClient(),
         provideHttpClientTesting(),
+        NO_RECENT,
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -61,6 +62,21 @@ describe('SetPageComponent, ?select=', () => {
 
     expect(selectedRow()).toBe('Ochre Morning');
     expect(TestBed.inject(Router).url).toBe('/set/p-1');
+  });
+
+  it('still selects the track when the playlist opens only at Try again', async () => {
+    await harness.navigateByUrl('/set/p-1?select=fake:ref-Copper%20Wire');
+    http.expectOne('/api/labels').flush([]);
+    http.expectOne('/api/playlists/p-1').flush(null, { status: 502, statusText: 'Bad Gateway' });
+    await settle();
+
+    root().querySelector<HTMLButtonElement>('[role=alert] + button')!.click();
+    http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Ochre Morning'), item(1, 'Copper Wire')]));
+    await settle();
+    http.expectOne('/api/playlists/p-1/items/1/suggestions').flush(suggestions([]));
+    await settle();
+
+    expect(selectedRow()).toBe('Copper Wire');
   });
 
   it('selects nothing for a track the playlist does not hold, and drops ?select= all the same', async () => {

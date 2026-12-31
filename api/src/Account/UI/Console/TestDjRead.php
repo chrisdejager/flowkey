@@ -36,8 +36,8 @@ use Symfony\Component\Messenger\Worker;
  * 0), so it takes seconds; the demo's nightly reset runs it in the worker container (ResetDemoHandler), at the
  * worker's pace, which is 0 too unless the server's shared .env sets it (about 165 calls: 1000 ms would pass the time
  * limit, docs/deploy.md, *The demo*). The worker container may take a step meanwhile (it shares the queues); this one
- * then waits until the read is finished (GET /api/sync's view of it, the header's) and the lookup is idle, at most
- * $timeLimitSeconds. The run is recorded as any read is, so the header
+ * then waits until the read is finished (GET /api/sync's view of it, the sidebar's) and the lookup is idle, at most
+ * $timeLimitSeconds. The run is recorded as any read is, so the sidebar
  * says the library is ready and her demo login, a known account with a finished read, queues nothing
  * (QueueLibraryReadHandler::readAtLogin).
  */
