@@ -7,12 +7,14 @@ namespace App\Tests\Unit\Library\Application\Command;
 use App\Library\Application\Command\LookUpAudioFeatures;
 use App\Library\Application\Command\LookUpAudioFeaturesHandler;
 use App\Library\Application\Port\AudioFeatureProvider;
+use App\Library\Application\Port\AudioSourceUnavailable;
 use App\Library\Application\Port\FoundFeatures;
 use App\Library\Application\Port\LookupAnswer;
 use App\Library\Application\Port\RecordingLookup;
 use App\Library\Application\Sync\AudioFeatureStore;
 use App\Library\Domain\AudioLookup\AudioLookup;
 use App\Library\Domain\AudioLookup\LookupState;
+use App\Library\Domain\AudioLookup\LookupWaitReason;
 use App\Library\Domain\Bpm;
 use App\Library\Domain\CamelotKey;
 use App\Library\Domain\RecordingId;
@@ -25,6 +27,7 @@ use App\Tests\Support\RecordingCommandBus;
 use App\Tests\Support\ScriptedAudioFeatureProvider;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
@@ -105,6 +108,80 @@ final class LookUpAudioFeaturesHandlerTest extends TestCase
         self::assertCount(1, $this->logged('audio_lookup.done'));
     }
 
+    /** @return iterable<string, array{bool, LookupWaitReason, string}> */
+    public static function stops(): iterable
+    {
+        yield 'busy' => [true, LookupWaitReason::SourceBusy, 'source_busy'];
+        yield 'down' => [false, LookupWaitReason::SourceDown, 'source_down'];
+    }
+
+    #[Test]
+    #[DataProvider('stops')]
+    public function a_source_that_stops_keeps_what_was_answered_and_the_lookup_waits_with_its_next_step_queued_for_then(bool $busy, LookupWaitReason $reason, string $logged): void
+    {
+        $store = self::store([self::lookup(self::ONE), self::lookup(self::TWO)]);
+        $answer = new LookupAnswer([self::ONE => new FoundFeatures(CamelotKey::fromString('8A'), 'deezer', null, null)], [],
+            new AudioSourceUnavailable('deezer', $busy, new \DateTimeImmutable('2026-12-29T10:02:00.5+00:00')));
+        $this->clock->modify('+1 minute');
+        $this->clock->sleep(0.3);
+        $inOneTransaction = [];
+        $store->onSave = function () use (&$inOneTransaction): bool {
+            $inOneTransaction[] = [$this->transaction->runs, $this->lookups->lookup->state(), $this->bus->sent];
+
+            return true;
+        };
+
+        $this->handler($store, self::provider($answer))(new LookUpAudioFeatures());
+
+        self::assertSame([[$answer, '2026-12-29 10:01']], $store->saved, 'what was answered so far is kept');
+        self::assertEquals([[2, LookupState::Running, []]], $inOneTransaction);
+        self::assertSame(2, $this->transaction->runs, 'stored, waiting and the next step sent in one transaction');
+        $lookup = $this->lookups->lookup;
+        self::assertSame(LookupState::Waiting, $lookup->state());
+        self::assertSame($reason, $lookup->waitReason());
+        self::assertEquals(new \DateTimeImmutable('2026-12-29T10:02:01+00:00'), $lookup->resumesAt());
+        self::assertSame(2, $this->lookups->saves);
+        self::assertEquals([[new LookUpAudioFeatures(), 61]], $this->bus->sent, 'one step, no sooner than it goes on: 60.7 s, in whole seconds');
+        self::assertSame([['source' => 'deezer', 'reason' => $logged, 'resumes_at' => '2026-12-29T10:02:01+00:00']], $this->logged('audio_lookup.waiting'));
+        self::assertTrue($this->log->hasWarning('audio_lookup.waiting'));
+        self::assertSame([['batch' => 2, 'found' => 1, 'not_found' => 0, 'ms' => 0]], $this->logged('audio_lookup.step'));
+    }
+
+    #[Test]
+    public function a_step_that_comes_before_the_lookup_goes_on_does_nothing(): void
+    {
+        $this->waiting('2026-12-29T10:05:00+00:00');
+        $store = self::store([self::lookup(self::ONE)]);
+        $provider = self::provider(new LookupAnswer([], []));
+        $this->clock->modify('+4 minutes');
+
+        $this->handler($store, $provider)(new LookUpAudioFeatures());
+
+        self::assertSame(LookupState::Waiting, $this->lookups->lookup->state(), 'the delayed step is on its way');
+        self::assertSame(0, $this->lookups->saves);
+        self::assertSame([], $store->limits);
+        self::assertSame([], $provider->asked);
+        self::assertSame([], $this->bus->sent);
+        self::assertSame([['resumes_at' => '2026-12-29T10:05:00+00:00']], $this->logged('audio_lookup.early_step'));
+        self::assertSame([], $this->logged('audio_lookup.done'));
+        self::assertSame([], $this->logged('audio_lookup.left_over_step'));
+    }
+
+    #[Test]
+    public function the_step_queued_for_then_goes_on_with_the_lookup(): void
+    {
+        $this->waiting('2026-12-29T10:05:00+00:00');
+        $provider = self::provider(new LookupAnswer([], [self::ONE => 'deezer']));
+        $this->clock->modify('+5 minutes');
+
+        $this->handler(self::store([self::lookup(self::ONE)]), $provider)(new LookUpAudioFeatures());
+
+        self::assertSame([[self::ONE]], $provider->asked);
+        self::assertSame(LookupState::Running, $this->lookups->lookup->state());
+        self::assertNull($this->lookups->lookup->resumesAt());
+        self::assertEquals([[new LookUpAudioFeatures(), 0]], $this->bus->sent);
+    }
+
     #[Test]
     public function without_a_provider_nothing_is_asked_and_the_lookup_is_idle(): void
     {
@@ -176,6 +253,11 @@ final class LookUpAudioFeaturesHandlerTest extends TestCase
         self::assertSame([], $this->bus->sent);
     }
 
+    private function waiting(string $resumesAt): void
+    {
+        $this->lookups->lookup->waitUntil(new \DateTimeImmutable($resumesAt), LookupWaitReason::SourceBusy, $this->clock->now());
+    }
+
     private function handler(AudioFeatureStore $store, ?AudioFeatureProvider $provider, int $batchSize = 20): LookUpAudioFeaturesHandler
     {
         return new LookUpAudioFeaturesHandler($this->lookups, $store, $provider, $this->bus, $this->transaction, $this->clock,
@@ -202,6 +284,6 @@ final class LookUpAudioFeaturesHandlerTest extends TestCase
 
     private static function lookup(string $id): RecordingLookup
     {
-        return new RecordingLookup(RecordingId::fromString($id), new TrackReference(Source::Fake, 'copper'), null, 'Copper', ['Ilse Dun']);
+        return new RecordingLookup(RecordingId::fromString($id), new TrackReference(Source::Fake, 'copper'), null, 'Copper', ['Ilse Dun'], 200_000);
     }
 }

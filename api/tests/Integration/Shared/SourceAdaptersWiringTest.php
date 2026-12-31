@@ -79,7 +79,7 @@ final class SourceAdaptersWiringTest extends KernelTestCase
         $this->expectExceptionMessage('Tests never call Spotify or any other host: GET https://api.deezer.com/track/isrc:GBDUW0000059.');
 
         $chain->lookup([new RecordingLookup(RecordingId::fromString('0195f3a0-0000-7000-8000-000000000001'),
-            new TrackReference(Source::Spotify, 'track-1'), 'GBDUW0000059', 'A track', ['An artist'])]);
+            new TrackReference(Source::Spotify, 'track-1'), 'GBDUW0000059', 'A track', ['An artist'], 200_000)]);
     }
 
     #[Test]
