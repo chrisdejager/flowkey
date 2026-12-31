@@ -107,7 +107,10 @@ services:
   # 150 MB once warm; the limit leaves room for a long preview.
   analyser:
     image: ghcr.io/chrisdejager/flowkey-prod-analyser:${DEPLOY_SHA:-local}
-    profiles: [analysis, "analysis-${DEPLOY_NAME:-local}"]
+    # `dump` as well: compose-deploy lists the images to pull with `--profile dump`, which makes compose ignore
+    # COMPOSE_PROFILES, and then starts with `--pull never`. Without it the analyser's image is missing at the start.
+    # Every instance pulls it, only those with the profile start it.
+    profiles: [analysis, "analysis-${DEPLOY_NAME:-local}", dump]
     restart: unless-stopped
     mem_limit: 384m
     # It writes nothing (no audio is ever stored, one-way door 12): a read-only filesystem makes sure.
