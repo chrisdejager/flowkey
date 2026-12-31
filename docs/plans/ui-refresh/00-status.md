@@ -9,7 +9,7 @@ Mode: autopilot since 2026-12-31, all six slices, one after another on one branc
 (Chris). Runs in parallel with phase 3 (`../phase-3-key-bpm/`).
 
 ## Resume here
-Slices 1 and 2 are done; next: slice 3. Per slice: build, commit, independent review, fixes, one full run of `make quality INFECTION_BASE=<the commit
+Slices 1 to 3 are done; next: slice 4. Per slice: build, commit, independent review, fixes, one full run of `make quality INFECTION_BASE=<the commit
 before the slice>` and `make e2e`, then check it off here with its log in `slices/`.
 
 ## Slices
@@ -17,7 +17,7 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 
 - [x] 1. Sidebar and columns that scroll — [log](slices/01-sidebar-and-columns.md)
 - [x] 2. The Dusk look and a colour per key — [log](slices/02-dusk-look.md)
-- [ ] 3. Search her library
+- [x] 3. Search her library — [log](slices/03-search.md)
 - [ ] 4. Create a playlist
 - [ ] 5. Move a track
 - [ ] 6. Narrow screens and collapsing
@@ -42,3 +42,6 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
   the default; removing or adding a sort later is a small change.
 - Open, not blocking: does the DJ miss the four keys and the exact BPM range above the suggestions? The line now says
   "191 matches in key, within 10 BPM", as in the mockup. Putting them back is a small change.
+- Assumed: in Search the candidate stays when she selects another track (the mockup dropped it), so she can find a track
+  first and then choose its place. Changing it back is small, but Search before a selection then needs another answer.
+- Assumed: searching ignores accents, apostrophe variants and punctuation around words; `ø` and `ß` are not folded.
