@@ -36,9 +36,9 @@ login `make` builds it locally. See [`docs/external/`](docs/external/README.md).
 ## Run your own
 
 Flowkey runs on any server with Docker: plain `docker compose` with a release's `compose.deploy.yml` and its images
-(`ghcr.io/chrisdejager/flowkey-prod-php:v0.2.0` and `-prod-nginx`, or built from that tag), behind an HTTPS proxy of
+(`ghcr.io/chrisdejager/flowkey-prod-*`, or built from that release), behind an HTTPS proxy of
 your own. For Spotify you bring your own Spotify app: in Development Mode an app lets up to 5 Spotify accounts log in
-and has a daily quota of its own. Step by step: [`docs/deploy.md`, *Running your own*](docs/deploy.md#running-your-own).
+and has a daily quota of its own. Step by step: [`docs/deploy.md`](docs/deploy.md).
 
 ## Data
 

@@ -22,18 +22,18 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - [x] 3. From now back into the past — `slices/03-newest-first.md`
 - [x] 4. A busy or failing source waits — `slices/04-source-waits.md`
 - [x] 5. Found by artist and title — `slices/05-search.md`
-- [ ] 6. She sees the lookup — `slices/06-lookup-status.md`
+- [ ] 6. The DJ sees the lookup — `slices/06-lookup-status.md`
 - [ ] 7. The nightly read — `slices/07-nightly-read.md`
 
 ## Decisions
-- 2026-12-27 (Gate 1 inputs): the success metric is the share of her library with key and BPM; production
+- 2026-12-27 (Gate 1 inputs): the success metric is the share of the DJ's library with key and BPM; production
   hardening (backups, Sentry, uptime alerts, privacy and deletion) moves to after this phase, out of phase 3; free
   key/BPM sources if at all possible, with a limiter that keeps each source's free share (some take many tracks per
-  request); a spike on 100 of her tracks before Gate 2.
+  request); a spike on 100 of their tracks before Gate 2.
 - 2026-12-27 (Gate 1 review): every key/BPM source has its own free limits, apart from Spotify's budget: one
   simple lookup flow for every source, with a setting per source (research and proposal: [sources.md](sources.md),
-  designed at Gate 2). Lookups go from now back into the past, over playlists and Liked songs together (her last add
-  of a track counts), each track once, in batches. Each source says which fields it finds a track by: artist and
+  designed at Gate 2). Lookups go from now back into the past, over playlists and Liked songs together (the DJ's last
+  add of a track counts), each track once, in batches. Each source says which fields it finds a track by: artist and
   title, ISRC, or the track's reference in one music service (ReccoBeats: Spotify), so the flow stays generic; a source
   only gets tracks with the fields it needs. The spike tests ReccoBeats, GetSongBPM and Deezer; FreqBlog is out, its free
   plan (1,000 tracks a month) is too little (plan in
@@ -44,7 +44,7 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 
 - 2026-12-29 (after the spike): own analysis of the Deezer preview (Essentia) is the main key/BPM source, at their
   own risk: Deezer's terms do not clear it (non-commercial only, no local copy, no data mining on content); spike.md,
-  *Open for Gate 2*. Their reading: Flowkey asks for a known list of tracks, not general data mining; for her own
+  *Open for Gate 2*. Their reading: Flowkey asks for a known list of tracks, not general data mining; for the DJ's own
   non-commercial use; it uses their content only indirectly, through its own analysis, with the preview only in memory
   and dropped at once, keeping no audio, only the key and BPM it derives. Not Deezer's permission: they can stop access,
   so the setting per source stays, for another source. Deezer's servers are not hammered: half of their limit (25 requests per 5 s),
@@ -58,12 +58,12 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
   queued/running for ~10 minutes counts as idle; checking `FLOWKEY_AUDIO_SOURCES` when the instance starts instead of
   when the service is built (a typo now gives 500s on insert and remove); AGENTS.md's *Stack* section still names
   `ReadLibrary` as the one async message.
-- Open for the maintainer after slice 2 (`slices/02-deezer-previews.md`): where compose-deploy takes
-  `COMPOSE_PROFILES=analysis` for `main` alone (`docs/deploy.md`, *Key and BPM on `main`*).
+- The analyser runs for `main` alone (2026-12-31): `COMPOSE_PROFILES=analysis-flowkey--main` in the `.env` that all
+  instances share, as the analyser's second profile holds the instance's name (`compose.deploy.yml`).
 - From the spec, to be answered by the spike: may key/BPM from each source be kept for good; the real free limits; how
-  well the sources know her (often niche) catalogue.
+  well the sources know the DJ's (often niche) catalogue.
 
 ## Notes for a fresh session
 - Phase 1 already built Suggestions, the matching rules, BPM corrections and a fake key/BPM source behind its own
-  interface; phase 2 reads her real library. Phase 3 brings real key/BPM, the nightly reading and Suggestions on her
-  library.
+  interface; phase 2 reads the DJ's real library. Phase 3 brings real key/BPM, the nightly reading and Suggestions on
+  the DJ's library.

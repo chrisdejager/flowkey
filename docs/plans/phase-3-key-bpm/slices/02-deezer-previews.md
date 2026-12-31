@@ -98,7 +98,7 @@ In reading order: domain, application, infrastructure, UI, tests.
   it on Deezer; slice 4 adds the retry moment.
 - **One log line per recording** (`deezer_preview.analysed` / `.not_found`) at info: grep an ISRC to see why a track
   has no key or BPM, and `flowkey:audio:analyse` shows its steps on stderr through the same lines. About 10,000 lines
-  over her first lookup, then only her new tracks.
+  over the DJ's first lookup, then only their new tracks.
 - **An id per analysis** (a UUIDv7 the source makes): a lookup runs in the worker, outside any request, so there is no
   request id to pass on; the source's line logs it as `analysis`, the analyser's as `request_id` (after review).
 - **The analyser's filesystem is read-only** in both compose files, so door 12 is enforced by the container, not only
@@ -128,10 +128,9 @@ In reading order: domain, application, infrastructure, UI, tests.
 
 ## Assumptions
 
-- **`COMPOSE_PROFILES=analysis` for `main` alone**: `docs/deploy.md` says where it must not go (the repo's one `.env`
-  starts it on every preview; the instance file reaches only the containers). Where compose-deploy takes a compose
-  variable for one environment is compose-deploy's, not in this repo: **open for the maintainer** at the deploy, with
-  `FLOWKEY_AUDIO_SOURCES=deezer_preview` in `flowkey--main.env`.
+- **The analyser for `main` alone** was left open here, as compose-deploy has one `.env` for all instances. Solved on
+  2026-12-31: a second profile with the instance's name (`compose.deploy.yml`), so `analysis-flowkey--main` in that
+  `.env` starts it for `main` only.
 - The analyser sits on the project's default network like every service (it makes no calls of its own); an
   `internal` network for it is left out, as compose-deploy's rules for networks are not known here.
 - `mem_limit: 384m`: the analyser took about 145 MB after the 89 previews.

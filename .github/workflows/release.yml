@@ -4,7 +4,7 @@
 # as a tag of their own. Nothing is built: the commit's images come from prod-images.yml (a push to main or a labelled
 # pull request), so a release costs a minute of Actions time. A push to main does
 # not touch the demo. The tag must be on a commit that has this file, since GitHub runs the tagged commit's workflows.
-# docs/deploy.md, *The release*.
+# No git branch may be named `demo`: a pull request from it would deploy its preview over the demo.
 name: release
 
 on:
@@ -63,7 +63,7 @@ jobs:
           echo "Prod images found for $SHA."
 
   # The release's version as a tag on the three prod images (flowkey-prod-php:v0.2.0 is the image of v0.2.0's commit), so a
-  # self-hoster runs a release by its version (docs/deploy.md, *Running your own*). It copies the manifest list in
+  # self-hoster runs a release by its version (docs/deploy.md). It copies the manifest list in
   # GHCR: nothing is built or pulled. A job of its own, so the check above stays read-only and the release and the
   # demo's deploy wait for nothing but that check; a re-run sets the tag again to the same images. A moved git tag
   # moves the image tag with it at its next run.
@@ -116,7 +116,7 @@ jobs:
 
   # Inline, like compose-deploy's examples/ci-inline.yml, with the same server variables and key as prod-images.yml.
   # Its reusable workflow cannot be used: it takes the branch from the event, which for a tag is the tag name, so each
-  # release would become a preview of its own. Skipped until DEPLOY_SSH_HOST is set (docs/deploy.md), as there.
+  # release would become a preview of its own. Skipped until DEPLOY_SSH_HOST is set (docs/external/README.md), as there.
   deploy:
     needs: images
     if: ${{ vars.DEPLOY_SSH_HOST != '' }}

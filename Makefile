@@ -29,7 +29,7 @@ help: ## Show this list
 # installed in throw-away containers before the stack starts, so the dev server finds node_modules. web is stopped
 # first: npm ci replaces node_modules and must not do that under a running dev server. The dev database is migrated
 # (its data stays), the test database rebuilt. The fake source is seeded the first time only (no state yet), as a
-# preview's first start does: after a pull her inserts and removes stay; make fixtures starts it over.
+# preview's first start does: after a pull the DJ's inserts and removes stay; make fixtures starts it over.
 setup: php-image analyser-image ## Fresh clone or after a pull: get the php image, install dependencies, start, migrate both databases, seed the fake source once
 	docker compose stop web
 	docker compose run --rm --no-deps php composer install --no-interaction
@@ -75,7 +75,7 @@ psql: ## psql on the dev database
 # Starts the fake source over (var/fake-source/state.json, and every user, index and read of the fake source) with the
 # made-up library (App\Library\Infrastructure\Fake\Sample), then reads it for Test DJ right away, in the foreground, so
 # "Log in" on the login screen lands in a library that is ready. "Refresh" in the sidebar reads it again.
-fixtures: ## Start the fake source over: the made-up library, already read for Test DJ (her changes, labels and reads go)
+fixtures: ## Start the fake source over: the made-up library, already read for Test DJ (their changes, labels and reads go)
 	docker compose exec php bin/console flowkey:fake-source:seed
 	docker compose exec php bin/console flowkey:fake-source:read-for-test-dj
 
@@ -95,7 +95,8 @@ test: phpunit behat fe-test ## Run all tests (backend PHPUnit and Behat, fronten
 phpunit: ## Run PHPUnit (unit, integration against the test database, API through the kernel)
 	docker compose exec php vendor/bin/phpunit
 
-# The few scenarios she reads (api/features/, the spec's wording), in-process through the kernel on the test database.
+# The few scenarios the DJ reads (api/features/, the spec's wording), in-process through the kernel on the test
+# database.
 behat: ## Run the Behat scenarios (api/features/)
 	docker compose exec php vendor/bin/behat --strict --no-snippets
 
@@ -228,7 +229,6 @@ fe-quality: fe-build fe-lint fe-coverage-check fe-mutation ## The frontend gates
 # The prod build (compose.deploy.yml): the images the server runs, built here with the tag `local` (CI tags them
 # with the commit, .github/workflows/prod-images.yml). It runs as its own compose project next to the dev stack, on
 # http://localhost:$FLOWKEY_PROD_PORT (default 8090). Stop it with `docker compose -p flowkey-prod-local down`.
-# docs/deploy.md.
 PROD_LOCAL := docker compose -f compose.deploy.yml -f compose.e2e.yml
 
 # Behind a TLS-intercepting proxy, BUILD_CA_CERTS is a CA bundle (the usual roots plus the proxy's): the builds pass it

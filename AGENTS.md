@@ -2,7 +2,7 @@
 
 These rules apply to every agent and every person working on this repo.
 
-Flowkey helps an Ecstatic Dance DJ build sets: from a Spotify playlist she picks a track and gets matching tracks by
+Flowkey helps an Ecstatic Dance DJ build sets: from a Spotify playlist the DJ picks a track and gets matching tracks by
 harmonic key and BPM, sees which earlier sets a track was in, and inserts tracks straight into the playlist.
 
 ## How we work
@@ -24,14 +24,13 @@ harmonic key and BPM, sees which earlier sets a track was in, and inserts tracks
   every pull request (since 2026-12-23: the repository is public, so its Actions minutes are free; from 2026-12-01 the
   gates ran locally only, as the private repository's minutes had run out). By hand (Actions → quality → Run
   workflow) with `full=true` it mutates all unit-tested code, e.g. at the end of a phase.
-- Pull requests: when creating one, start its body with `Preview: https://flowkey--<branch>-preview.<domain>`
-  (branch lowercased, every run of other characters one `-`: `phase-1-interaction/13-x` →
-  `phase-1-interaction-13-x`).
+- Pull requests: the label `preview` gives one a preview; its link is the commit status `deploy`, not something to write
+  in the body.
 - Spec: `docs/spec.md`. Roadmap and phases: `docs/roadmap.md`. Plans and progress: `docs/plans/<phase>/`. At the
   start of a session, read `00-status.md` of the current phase and continue from there. Current phase:
   `docs/plans/phase-3-key-bpm/`.
-- Current architecture (after a phase is done): `docs/architecture.md`. Debugging: `docs/debugging.md`. Deploy
-  (branch previews): `docs/deploy.md`. Visual design (tokens, components): `docs/design.md`. Domain terms:
+- Current architecture (after a phase is done): `docs/architecture.md`. Debugging: `docs/debugging.md`. Installing on a
+  server: `docs/deploy.md`. Visual design (tokens, components): `docs/design.md`. Domain terms:
   `docs/glossary.md`. Updating packages and `make audit`: `docs/dependencies.md`. The php dev image from CI:
   `docs/dev-image.md`.
 
@@ -91,9 +90,9 @@ harmonic key and BPM, sees which earlier sets a track was in, and inserts tracks
 - **A playlist only holds tracks that have a reference in its own source.**
 - **Playlist changes are targeted**: insert one track at a position, remove one track or move one track
   (2026-12-30), with the snapshot id. Never replace a whole playlist — it would wipe the DJ's mix transitions in Spotify.
-- **Playback is a remote control of her Spotify app that reads Spotify's player only at her moments**: once when the
-  window gets focus back, once when a track runs out on the bar's clock (plus at most one follow-up a few seconds later
-  when Spotify still names that track near its end), and her devices when she opens the device menu. Never on a
-  repeating timer, never in the background.
+- **Playback is a remote control of the DJ's Spotify app that reads Spotify's player only at their moments**: once when
+  the window gets focus back, once when a track runs out on the bar's clock (plus at most one follow-up a few seconds
+  later when Spotify still names that track near its end), and their devices when the DJ opens the device menu. Never on
+  a repeating timer, never in the background.
 - **Tests never call Spotify or a key/BPM provider.** They use fakes behind the same interfaces. Phase 1 runs fully
   offline on fakes and fixtures.
