@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * Fails when a line of web/src is run by no Vitest test (Chris, 2026-12-30), the counterpart of
+ * Fails when a line of web/src is run by no Vitest test (2026-12-30), the counterpart of
  * api/tools/coverage-check.php: mutation testing covers only what the unit specs cover, so this is what proves the rest
  * is tested at all. Inline templates count too. Lines only: many branches are defaults for what should not happen.
  *

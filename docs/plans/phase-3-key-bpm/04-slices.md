@@ -21,7 +21,7 @@ profile `analysis` on the server, the third prod image), `AnalyserClient`, `Deez
 paced 200 ms), `DeezerPreviewSource` (`deezer_preview/essentia-1`), the one integration test against the real
 analyser, `make analyse` and `flowkey:audio:analyse`, `docs/deploy.md` and `docs/debugging.md`. First step: the
 analyser decodes in memory and gives the spike's numbers on the spike's previews (Gate 3, least confident 1). Needs
-Chris before it goes live: `COMPOSE_PROFILES=analysis` and `FLOWKEY_AUDIO_SOURCES=deezer_preview` in `main`'s `.env`
+the maintainer before it goes live: `COMPOSE_PROFILES=analysis` and `FLOWKEY_AUDIO_SOURCES=deezer_preview` in `main`'s `.env`
 (*Stop and ask*).
 - Depends on: 1
 

@@ -28,7 +28,7 @@ found by artist and title, accepted only when an artist and the title match and 
   quoted field. Everything else is URL-encoded and stays as it is.
 - **Accents and case ignored through ICU** (`intl`, already in the php image): marks removed, Latin letters to their
   ASCII form (`ø` is `o`, `ß` is `ss`), small letters. No other likeness counts: "Ilse Dun Tribute" is not "Ilse Dun".
-- **The base title must be the same** (Chris, 2026-12-30, on top of Gate 2's artist and duration): the title up to
+- **The base title must be the same** (2026-12-30, on top of Gate 2's artist and duration): the title up to
   " - ", "(", "[", "feat.", "ft." or "featuring", folded as artist names are and with blanks collapsed. So "Copper
   (Extended Mix)" is "Copper - Extended Mix" and "Copper", not "Silver" or "Copper Sky". When nothing is left ("(Intro)")
   the whole title counts. A hit without a title, or a title that folds to nothing, never matches.
@@ -98,7 +98,7 @@ Findings, and what was done with them (each fixed test first):
 8. **`DbalAudioFeatureStore::save` lost its early return for an empty answer**: with real test databases for mutation
    testing it showed as redundant, as the statement itself stores nothing then (`DbalAudioFeatureStoreTest` saves one).
 
-9. **Another track by the same artist within 3 s was accepted**: put to Chris as a Gate 2 decision, who decided on
+9. **Another track by the same artist within 3 s was accepted**: put to the maintainer as a Gate 2 decision, who decided on
    2026-12-30 that the base title must be the same too (*Decisions*).
 
 Left open: nothing.

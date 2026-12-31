@@ -57,8 +57,8 @@ commands) are in the login's scopes since slice 2 (`SpotifyIdentityProvider::SCO
     API reference lists the player's error reasons (`NO_ACTIVE_DEVICE`, `PREMIUM_REQUIRED`, `UNKNOWN`, …); the
     spikes did not record one. Tests: `SpotifyPlayerTest`, `SpotifyApiTest`, `SpotifyJsonTest`.
   - `PlayerStore`'s comment and the end-of-track test no longer said honestly what Spotify does at the end of a
-    track; replaced by the next item (Chris's decision).
-  - The end of a track (Chris, 2026-12-16). `PlayerState` gets `ended`: when the bar's clock reaches the duration,
+    track; replaced by the next item (the maintainer's decision).
+  - The end of a track (2026-12-16). `PlayerState` gets `ended`: when the bar's clock reaches the duration,
     the track stays at its end, the clock stops, ±10 and seek do nothing, and play/pause plays it again from 0:00 in
     its playlist when it had one; losing and getting back focus leave it ended (the message is still cleared). The
     bar greys title, progress and time, says "Played to its end", and keeps the main button in full colour with a
@@ -88,7 +88,7 @@ commands) are in the login's scopes since slice 2 (`SpotifyIdentityProvider::SCO
   context reference without a source is `InvalidValue`, not a silently bare play. The controller always sets both or
   neither.
 
-- **The bar at the end of a track** (Chris, 2026-12-16): after the end the app does not know what Spotify plays (a
+- **The bar at the end of a track** (2026-12-16): after the end the app does not know what Spotify plays (a
   track played in a playlist goes on with her next track, one on its own stops), so the bar is greyed with the track
   still shown, never claims playing or stopped, and its play button plays the track again from the start, in the same
   playlist. The same for every end of a track, playlist or suggestion. Focus back does not turn an ended bar into
@@ -101,7 +101,7 @@ commands) are in the login's scopes since slice 2 (`SpotifyIdentityProvider::SCO
   (`Library`'s queries, `CurrentUser`, `PlaylistId`), and `docs/architecture.md` says so. `PlayController` reads the user with `Library`'s `CurrentUser`,
   as the other readers of `Library`'s queries do.
 - New: `SpotifyApi::put`, `CommandBody::optionalUuid`, `FakePlayer::playedIn()`, `SpotifyRefused::$reason`,
-  `SpotifyJson::errorReason`, the player state `ended` and `player-labels.ts` (Chris's decision on the end of a
+  `SpotifyJson::errorReason`, the player state `ended` and `player-labels.ts` (the maintainer's decision on the end of a
   track, after Gate 3).
 - The device retry applies to play only (*Decisions*); Gate 3's test plan listed "pause and seek paths" without saying
   whether they retry.
@@ -145,7 +145,7 @@ Mermaid 21 diagrams in 41 files parse. `make e2e` on dbb5454: 2 of 2 passed. The
 After the review fixes 1–6: the full run on 600a083 found one escaped mutant (`status >= 400` in `SpotifyCallLog`,
 killed by a test in 03d5d22); the full run on 03d5d22 was green (PHPUnit 738 tests, 7234 assertions; CRAP all 609
 methods below 10; Infection 272 killed, MSI 100%; Behat 15 scenarios, 67 steps; Vitest 389 tests; Stryker 100%;
-`make e2e` 2 of 2). Chris's decision on the end of a track came after that run.
+`make e2e` 2 of 2). The maintainer's decision on the end of a track came after that run.
 
 Final full run on commit 4e1bf08 (after the review fixes and the end of a track), `make quality
 INFECTION_BASE=31bd7a1`, caches cleared first: PHPStan max, no errors; PHPUnit 738 tests, 7234 assertions; CRAP all

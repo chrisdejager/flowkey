@@ -1,6 +1,6 @@
 # Follow-up — pcntl in the php image
 
-Log of a small follow-up to phase 2, approved by Chris on 2026-12-16 (`../00-status.md`, *Decisions*). It closes the
+Log of a small follow-up to phase 2, approved by the maintainer on 2026-12-16 (`../00-status.md`, *Decisions*). It closes the
 first known gap of slice 3 (`03-reading-in-steps.md`): without `pcntl` the worker's `messenger:consume` ignored
 Docker's stop signal, so a deploy killed it after `stop_grace_period` (90 s) and its step went to the next worker only
 after `redeliver_timeout` (5 minutes): a read paused for about 6.5 minutes. Built in the git worktree `../flowkey-slice`
@@ -15,7 +15,7 @@ on `followup/pcntl` (`docs/debugging.md`, *A slice in a git worktree*).
   handled signal ends PHP's `sleep()` early (measured: `sleep(60)` returned after 3.0 s with 56 left). A deploy during a
   busy-wait would then ask Spotify again before its `Retry-After` and spend one of the three waits on it. It now sleeps
   with `time_sleep_until()`, which goes on after an interruption (measured: 4.000 s for a wait of 4 with a SIGTERM at
-  1.5 s); a wait of 0 returns at once (`time_sleep_until` warns on a moment already past). Chris: fix it.
+  1.5 s); a wait of 0 returns at once (`time_sleep_until` warns on a moment already past). The maintainer: fix it.
 - **`stop_grace_period`** of the worker in `compose.deploy.yml`: 90 s → 120 s (below).
 - Docs: `docs/architecture.md`, `docs/deploy.md`, `docs/debugging.md` (how a clean stop looks in the log), the worker
   comment in `compose.deploy.yml`, slice 3's known gap (closed), `../00-status.md`.
@@ -101,7 +101,7 @@ in theory run past 300 s (three 60 s waits on the listing alone), which no grace
 
 ## Also on this branch: the preview's greyed-rows playlist
 
-A second follow-up from Chris on the same day (`../00-status.md`, *Decisions*; slice 8 log, *Known gaps*):
+A second follow-up from the maintainer on the same day (`../00-status.md`, *Decisions*; slice 8 log, *Known gaps*):
 `fixtures/library-sample/extra-playlists.json` holds `Perjantaitanssit 26.9.2025`, six tracks of `12_9_2025.csv` with
 a local file, an episode and a removed track between them; `flowkey:fake-source:seed` adds it after the import
 (`ExtraPlaylists`, tests `ExtraPlaylistsTest`, `FixtureCommandsTest`). Checked on a fresh preview (`down --volumes`,

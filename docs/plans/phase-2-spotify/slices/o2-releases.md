@@ -1,6 +1,6 @@
 # Follow-up slice O2 — Releases for others
 
-Log of slice O2, the plan [10-followup-open-source.md](../10-followup-open-source.md) (approved by Chris on
+Log of slice O2, the plan [10-followup-open-source.md](../10-followup-open-source.md) (approved by the maintainer on
 2026-12-21, built in autopilot). Why: once Flowkey is public, someone on GitHub should be able to run a release of it
 with their own Spotify app, by its version, without compose-deploy. Built in the git worktree `../flowkey-slice` on
 `slice/o2-releases`, from `76b03c5` (O1 done).
@@ -56,7 +56,7 @@ with their own Spotify app, by its version, without compose-deploy. Built in the
 - **`.env` sets `COMPOSE_FILE`, `COMPOSE_PROJECT_NAME`, `DEPLOY_CONFIG=.` and `DEPLOY_NAME=flowkey`.** Then plain
   `docker compose …` works in that directory with no flags, the project is not called `flowkey-preview` (the file's
   `name:`), and the instance file is `./flowkey.env`, so the existing two kinds of settings (compose's `.env` vs. the
-  instance file in `env_file`) are the same for a self-hoster as on Chris's server. A self-hoster cannot put the
+  instance file in `env_file`) are the same for a self-hoster as on the maintainer's server. A self-hoster cannot put the
   instance settings in `.env`: compose reads that file only for interpolation, and `FLOWKEY_SOURCE`, `APP_SECRET` and
   the Spotify settings are not in `compose.deploy.yml`'s `environment:`.
 - **The Spotify step links the existing text.** *Spotify, before `main` leaves the fakes* already has the app, the

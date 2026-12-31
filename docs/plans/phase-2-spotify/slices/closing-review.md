@@ -1,7 +1,7 @@
 # Closing review fixes — phase 2
 
 Log of the fixes after the review of the whole phase (`git diff a11194a..39756fb`, approve with minor findings), with
-Chris's answers of 2026-12-16 (`../00-status.md`, *Decisions*, last entry). Built in the git worktree
+the maintainer's answers of 2026-12-16 (`../00-status.md`, *Decisions*, last entry). Built in the git worktree
 `../flowkey-slice` on `slice/closing-review` (`docs/debugging.md`, *A slice in a git worktree*).
 
 ## What changed
@@ -11,7 +11,7 @@ Chris's answers of 2026-12-16 (`../00-status.md`, *Decisions*, last entry). Buil
   threw `UnknownLibraryRead`, which Messenger logged as an error. It now ends quietly with one info line,
   `library_read.gone` (`read`), and queues nothing. `docs/debugging.md` and `docs/architecture.md` name the line.
 - **Test-data banner** (`web/src/app/app.ts`, `app.spec.ts` first): "Test data — this is a sample library.
-  flowkey.chrisdejager.nl runs on your Spotify." instead of "Real Spotify connection coming soon."; `docs/design.md`,
+  flowkey.example.com runs on your Spotify." instead of "Real Spotify connection coming soon."; `docs/design.md`,
   *Layout*, follows.
 - **`spike/` removed**, with its two lines in `.gitignore` (`spike/.state/`, and `__pycache__/`, which only the spike's
   Python made). The findings stay in `../../phase-1-interaction/spike.md`, which now says where the scripts went
@@ -34,11 +34,11 @@ Chris's answers of 2026-12-16 (`../00-status.md`, *Decisions*, last entry). Buil
   keep `api/.env`'s values) and the Spotify app in the dashboard; "Phase 1 has no other runtime secrets" is gone.
 - `README.md` status, `docs/glossary.md` (*Fake source*, *Audio feature provider*), `fixtures/library-sample/README.md`
   ("Seven tracks": `extra-playlists.json` holds seven `track` items and three other entries).
-- Not changed (Chris): the source playlist's "N tracks" counts every entry.
+- Not changed: the source playlist's "N tracks" counts every entry.
 
 ## Basic auth per environment
 
-Chris wants it off on `main` and on for every preview. compose-deploy cannot do that today (checked in its source,
+The maintainer wants it off on `main` and on for every preview. compose-deploy cannot do that today (checked in its source,
 `fdee419`): `deploy` copies `$DEPLOY_CONFIG/htpasswd`, the repo's one file, into every instance it deploys, `main`
 included, and the host nginx asks for a password whenever the instance's directory holds one (`bin/compose-deploy`;
 its `docs/reference.md`, *Configuration per app*: "every preview and environment of the repo asks for a password").

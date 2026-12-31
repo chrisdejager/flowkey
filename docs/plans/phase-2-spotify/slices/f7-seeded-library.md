@@ -1,6 +1,6 @@
 # Follow-up slice F7 — A made-up library made at seed time, read ready
 
-Log of slice F7, the plan [08-followup-straight-in.md](../08-followup-straight-in.md) (approved by Chris on
+Log of slice F7, the plan [08-followup-straight-in.md](../08-followup-straight-in.md) (approved by the maintainer on
 2026-12-20, built in autopilot). Why: a made-up library should be ready to use ("straight in, read ready"), and it
 should not be ~160 committed CSV files but be made by a generator when the stack is set up. The fake login stays the
 demo login. Built in the git worktree `../flowkey-slice` on `slice/f7-seeded-library`, from `1ace283`.
@@ -89,7 +89,7 @@ demo login. Built in the git worktree `../flowkey-slice` on `slice/f7-seeded-lib
 - **No albums in the PHP generator.** `FakeTrack` has no album, so F6's album names and album artists had nothing to go
   into; a track's release date is its own, and the second id of a recording gets a release of its own before the
   original's. The output is not byte-identical to F6's CSVs (the plan allows it); the shape and the cases hold.
-- **Light tests, by Chris's decision**: a few on the generator and on the two commands, none on words or names.
+- **Light tests, by the maintainer's decision**: a few on the generator and on the two commands, none on words or names.
 
 ## Tests
 

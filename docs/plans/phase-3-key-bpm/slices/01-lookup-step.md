@@ -119,7 +119,7 @@ Fixed:
    itself still allows it, so a source's odd answer is a no, not a failing step.
 3. **Stale comments** in `DemoSchedule` and `DemoScheduleWiringTest`: the worker's queues now include `audio_lookups`.
 
-Left open (for Chris, in the pull request): a stall rule for a lookup stuck `queued` or `running` (e.g. after a lost
+Left open (for the maintainer, in the pull request): a stall rule for a lookup stuck `queued` or `running` (e.g. after a lost
 message row); checking `FLOWKEY_AUDIO_SOURCES` at start instead of when the service is built; AGENTS.md's *Stack*.
 
 ## Proof

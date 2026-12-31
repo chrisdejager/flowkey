@@ -44,7 +44,7 @@ flowchart LR
   The nightly sync of phase 3 dispatches the same message, from Symfony Scheduler or cron.
 - **The web app** gets two screens before the set screen: login and "Reading your Spotify library". It asks
   `GET /api/me` at start: no session → login, library not read yet → the waiting screen, else the app.
-- **Basic auth** stays off (Chris, 2026-12-10); the Spotify login is the way in, and Spotify's tester list (at most 5)
+- **Basic auth** stays off (2026-12-10); the Spotify login is the way in, and Spotify's tester list (at most 5)
   is the list of who can log in.
 
 ## Domain map
@@ -192,7 +192,7 @@ sequenceDiagram
     participant Worker as worker (messenger:consume)
     participant Sync as PlaylistIndexSync
 
-    DJ->>Web: opens flowkey.chrisdejager.nl
+    DJ->>Web: opens flowkey.example.com
     Web->>Auth: GET /api/me
     Auth-->>Web: 401 not_logged_in
     Web->>DJ: login screen
@@ -274,7 +274,7 @@ screen. A worker run for that user ends `failed` with `error = login_required`; 
    logs in again after a disconnect getting the same labels. Cheapest form: one table, one row per user now.
 2. **Tokens encrypted with a key id.** Ciphertext carries the id of the key it was made with, so a key can be
    rotated without losing logins (decision 2026-12-10). Protects: rotating a leaked key. Cheapest form: one key now.
-3. **Global recordings shared between users.** Chris and she share recordings and their source references; a
+3. **Global recordings shared between users.** the maintainer and she share recordings and their source references; a
    recording found by both is one row. Already door 2 of phase 1; phase 2 is the first time two users fill it, so the
    recording resolver must treat another user's recording as found, not as new.
 4. **No "not found" without a provider.** Key/BPM rows with `status = not_found` are never asked again (phase 1, door
@@ -298,7 +298,7 @@ Two-way doors: the auth routes, the remember-me lifetime, the 2 s progress poll,
    until she logs out" (a signed cookie, one year, so a deploy does not log her out), logout on `POST`. CSRF: the
    session cookie is `SameSite=Lax` and commands only accept `application/json`, which a cross-site form cannot send.
    Alternative: our own session cookie and middleware, which is the same code without the framework's tests.
-4. **Library reads go through Messenger async** (Chris, 2026-12-15; AGENTS.md updated): `ReadLibrary` is routed to a
+4. **Library reads go through Messenger async** (2026-12-15; AGENTS.md updated): `ReadLibrary` is routed to a
    Doctrine transport, a `worker` container runs `messenger:consume sync --time-limit=3600 --memory-limit=128M` with
    `restart: unless-stopped`, and a `stop_grace_period` longer than one step. All other commands stay synchronous. The
    industry standard for jobs a user starts, and `messenger:consume` brings the loop, the signal handling and the
@@ -327,7 +327,7 @@ Two-way doors: the auth routes, the remember-me lifetime, the 2 s progress poll,
     `02-architecture.md` current and never brought it over. Phase 2's slices then update `docs/architecture.md`.
 
 ### Least confident
-1. Decision 2: previews without Spotify. If Chris wants to try a branch on real Spotify before it merges, that needs
+1. Decision 2: previews without Spotify. If the maintainer wants to try a branch on real Spotify before it merges, that needs
    the relay or a local stack with an own `.env.local`.
 2. Decision 4: the worker container must be started and stopped by compose-deploy like the others (to check
    against compose-deploy's README in slice 1), and its steps must stay short enough for a deploy to wait for.

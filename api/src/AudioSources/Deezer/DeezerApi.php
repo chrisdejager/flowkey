@@ -14,7 +14,7 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
 /**
  * Deezer's public API, without a key: a track by its ISRC, tracks by artist and title, and the bytes of a track's
  * 30-second preview, kept in memory only (one-way door 12). Every call waits for the interval since the one before
- * (CallPacer, DEEZER_CALL_INTERVAL_MS: 200, half of Deezer's about 50 requests per 5 seconds; Chris, 2026-12-29: do not
+ * (CallPacer, DEEZER_CALL_INTERVAL_MS: 200, half of Deezer's about 50 requests per 5 seconds; 2026-12-29: do not
  * hammer their servers), so a track takes two calls 200 ms apart, or three when it is searched for.
  *
  * Anything but a usable answer is DeezerUnavailable until the moment Deezer's Retry-After names (RetryAfter: else a

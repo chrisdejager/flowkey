@@ -1,13 +1,13 @@
 # Plan: environments next to previews
 
-Status: APPROVED 2026-12-02 (Chris). Step 1 and 2 built 2026-12-02; server steps done by Chris 2026-12-03 (`main` live at
-`flowkey.chrisdejager.nl`).
+Status: APPROVED 2026-12-02. Step 1 and 2 built 2026-12-02; server steps done by the maintainer 2026-12-03 (`main` live at
+`flowkey.example.com`).
 
 ## Why
 
 Today every branch is a preview, `main` included. The preview of `main` is what she uses, and her labels live in its
 database, yet it has the lifetime of a throwaway branch: `preview prune` removes it after 14 days without a push,
-volumes included. We want a standard deployment with its own address (`flowkey.chrisdejager.nl`) that is never
+volumes included. We want a standard deployment with its own address (`flowkey.example.com`) that is never
 pruned and is dumped before every deploy. Previews stay the exception: they start empty and get cleaned up.
 
 Scope: step 1 (branch-previews) and step 2 (flowkey docs) of the plan from 2026-12-02. Not in scope: the daily dump
@@ -17,18 +17,18 @@ via cron and `restore` (step 3), prod secrets and acceptance (step 4, phase 3).
 
 1. **An environment is a branch with a fixed hostname, set on the server.** Per repo, an optional file
    `/srv/preview-config/<repo>/environments` with lines `<branch> <label>`, for example `main flowkey`. The hostname is
-   `PREVIEW_ENV_HOST` with `{name}` replaced by the label: `{name}.chrisdejager.nl` → `flowkey.chrisdejager.nl`. Only
+   `PREVIEW_ENV_HOST` with `{name}` replaced by the label: `{name}.example.com` → `flowkey.example.com`. Only
    a person on the server makes an environment; the CI key cannot.
 2. **No reload per environment, no data migration.** The instance keeps its name and volumes (`flowkey--main`). An
    environment is a symlink `$PREVIEW_ROOT/<label>` → `<repo>--<branch>`, made or updated by `deploy`. The
    existing nginx server block gets `PREVIEW_ENV_HOST` as a second `server_name` regex, capturing into the same
-   variable, so `$PREVIEW_ROOT/$name/sock/nginx.sock` serves both (Chris: one block). Her current data in
+   variable, so `$PREVIEW_ROOT/$name/sock/nginx.sock` serves both (one block). Her current data in
    `flowkey--main` stays where it is.
    This keeps branch-previews' hard rule: nginx is reloaded once, when this version is installed, never per app.
 3. **Labels never contain `--`**, preview names always do. The environment regex excludes `--`, so a preview
    hostname never resolves to a label, and a label never collides with an instance directory.
 4. **Certificate:** one block, so one certificate, which must cover both patterns (a certificate can hold several
-   wildcards, e.g. `*.example.com` and `*.preview.example.com`). With the wildcard `*.chrisdejager.nl` nothing extra
+   wildcards, e.g. `*.example.com` and `*.preview.example.com`). With the wildcard `*.example.com` nothing extra
    is needed: no certbot, no DNS record.
 5. **Environments are only removed on purpose.** `prune`, `remove <repo>`, `remove --all` and a branch deletion from
    CI skip them (with a note). `preview remove <repo> <branch>` by a person on the server removes the instance and its
@@ -48,8 +48,8 @@ via cron and `restore` (step 3), prod secrets and acceptance (step 4, phase 3).
 
 ```mermaid
 flowchart LR
-    dj([DJ]) -- "flowkey.chrisdejager.nl" --> block
-    dev([Chris]) -- "flowkey--branch-preview.chrisdejager.nl" --> block
+    dj([DJ]) -- "flowkey.example.com" --> block
+    dev([maintainer]) -- "flowkey--branch-preview.example.com" --> block
     block["host nginx, one server block<br/>server_name: PREVIEW_HOST and PREVIEW_ENV_HOST"]
     block -- "flowkey" --> link["/srv/previews/flowkey<br/>symlink"]
     link --> main["flowkey--main<br/>sock/nginx.sock"]
@@ -94,7 +94,7 @@ Verification, as in branch-previews' `CLAUDE.md` (no server needed):
 
 Branch `environments`, one PR, after step 1 is tagged. No code changes.
 
-- `docs/deploy.md`: `main` runs on `https://flowkey.chrisdejager.nl`, other branches as previews; the diagram with
+- `docs/deploy.md`: `main` runs on `https://flowkey.example.com`, other branches as previews; the diagram with
   the host block and the dump; the server steps for flowkey: `environments` with `main flowkey`, `dump` with
   `exec -T db pg_dump -U flowkey -Fc flowkey` (the postgres image trusts local connections, so no password); where
   the dumps are and how to list them. Restore follows in step 3.
@@ -102,10 +102,10 @@ Branch `environments`, one PR, after step 1 is tagged. No code changes.
 - `docs/plans/phase-1-interaction/00-status.md`: the decision of 2026-12-02 and *Resume here* brought up to date.
 - `make docs-check` green.
 
-## Server, by Chris (after step 1)
+## Server, by the maintainer (after step 1)
 
 1. Update the script (`curl` line in the README).
-2. `/etc/preview.env`: `PREVIEW_ENV_HOST={name}.chrisdejager.nl`, plus the cert paths if they differ.
+2. `/etc/preview.env`: `PREVIEW_ENV_HOST={name}.example.com`, plus the cert paths if they differ.
 3. `preview nginx-config | sudo tee …`, `sudo nginx -t`, one reload.
 4. `/srv/preview-config/flowkey/environments` and `dump`, then a push to `main` (or `preview deploy` again).
 
@@ -113,19 +113,19 @@ Branch `environments`, one PR, after step 1 is tagged. No code changes.
 
 - **Naming.** With environments, "preview" in the tool, script, settings and paths (`preview`, `PREVIEW_*`,
   `/srv/previews`, `compose.preview.yml`) no longer fits prod and acceptance. Kept for now to keep this step small
-  (Chris, 2026-12-02); a rename is a separate step for all names at once, with a migration of the server paths.
+  (2026-12-02); a rename is a separate step for all names at once, with a migration of the server paths.
 
 ## Open questions
 
-1. ~~What is `PREVIEW_HOST` on the server?~~ `{name}-preview.chrisdejager.nl` (Chris, 2026-12-02), so
-   `PREVIEW_ENV_HOST={name}.chrisdejager.nl`. Both are one label under `*.chrisdejager.nl`: one certificate.
+1. ~~What is `PREVIEW_HOST` on the server?~~ `{name}-preview.example.com` (2026-12-02), so
+   `PREVIEW_ENV_HOST={name}.example.com`. Both are one label under `*.example.com`: one certificate.
    `flowkey--main-preview` contains `--`, so it never matches the environment pattern (decision 3).
 2. ~~Is there a `server_name *.…` in the host nginx?~~ No (grep empty, 2026-12-02). The wildcard is DNS and the
    certificate only, which is what both blocks need.
-3. ~~Is the prune cron on?~~ No (Chris, 2026-12-02): `flowkey--main` is not at risk now.
+3. ~~Is the prune cron on?~~ No (2026-12-02): `flowkey--main` is not at risk now.
 
 ## Public repo
 
 branch-previews is public and meant for anyone: no personal names, domains or hosts in its code, docs, examples or
 commit messages. Examples use `example.com` and `OWNER`, as they do now. The copyright line in `LICENSE` is the one
-exception. The real values (`{name}.chrisdejager.nl`) live only on the server and in this private repo.
+exception. The real values (`{name}.example.com`) live only on the server and in this private repo.

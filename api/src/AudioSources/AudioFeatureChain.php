@@ -11,7 +11,7 @@ use App\Library\Application\Port\RecordingLookup;
 use App\Library\Domain\RecordingId;
 
 /**
- * The one lookup flow for every key/BPM source (Chris, phase 3 Gate 1): the enabled sources in order (AudioSources),
+ * The one lookup flow for every key/BPM source (phase 3 Gate 1): the enabled sources in order (AudioSources),
  * each asked only for the recordings it can take that still lack a key or a BPM, in its own batches. What a later
  * source finds fills in what an earlier one did not, never over it, each value with its own origin. A recording is not
  * found only when every source that could take it said no, or none could (one-way door 13): its origin then names

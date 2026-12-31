@@ -1,15 +1,15 @@
 # Follow-up slice O4 — CI on pull requests
 
-Log of slice O4, the plan [10-followup-open-source.md](../10-followup-open-source.md) (approved by Chris on
+Log of slice O4, the plan [10-followup-open-source.md](../10-followup-open-source.md) (approved by the maintainer on
 2026-12-21, built in autopilot once the repository was public). Why: the quality gates ran locally only since
 2026-12-01, when the private repository's free Actions minutes ran out; a public repository's minutes are free, and
 AGENTS.md said CI comes back on pull requests then. Built on the session branch `claude/quirky-knuth-8i0h9x`, from
 `28820d9` (`main`, the commit of `v0.2.0`).
 
-## Before this slice (Chris, 2026-12-22 and 23)
+## Before this slice (2026-12-22 and 23)
 
 - The clean history is the new `chrisdejager/flowkey` (created 2026-12-22); the old repository, with `v0.1.0`, is
-  `flowkey-archive`. Chris made the repository public on 2026-12-23 and pushed `v0.2.0` on `28820d9`: `release.yml`
+  `flowkey-archive`. The maintainer made the repository public on 2026-12-23 and pushed `v0.2.0` on `28820d9`: `release.yml`
   passed (`images`, `version-tags`, `release`, `deploy`), the release page is there and the demo answers
   `/api/about` with commit `28820d9`.
 - The php dev image `flowkey-php:bf47ab5c1edf` was missing from GHCR (the packages were deleted before the move, and
@@ -17,7 +17,7 @@ AGENTS.md said CI comes back on pull requests then. Built on the session branch 
   workflow), then pulled by `make php-image` in a cloud session.
 - The cloud environment's GHCR token (*Outside the repo*) had expired: GHCR answered `UNAUTHORIZED` ("User cannot be
   authenticated with the token provided") for existing packages and `NAME_UNKNOWN` for missing ones, so a missing
-  package and a dead token look alike from `docker pull`. Chris saved a new classic `read:packages` token, base64,
+  package and a dead token look alike from `docker pull`. The maintainer saved a new classic `read:packages` token, base64,
   type Bearer.
 
 ## What changed
@@ -48,5 +48,5 @@ AGENTS.md said CI comes back on pull requests then. Built on the session branch 
 ## Not verified
 
 - The first run on a pull request has not been seen yet (no pull request was open when this was built).
-- Whether the three GHCR packages are public could not be checked from the cloud session (it always sends Chris's
+- Whether the three GHCR packages are public could not be checked from the cloud session (it always sends the maintainer's
   token). On a laptop: `docker logout ghcr.io && docker pull ghcr.io/chrisdejager/flowkey-prod-nginx:v0.2.0`.

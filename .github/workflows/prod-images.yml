@@ -1,5 +1,5 @@
 # Builds the prod images and tells the server to run them (compose-deploy): a push to main deploys what she uses,
-# and a pull request with the label `preview` gets https://flowkey--<branch>-preview.chrisdejager.nl, updated on each
+# and a pull request with the label `preview` gets https://flowkey--<branch>-preview.example.com, updated on each
 # push to it and removed when the label is taken off or the pull request is closed. Anything else builds nothing: that
 # saves memory on the server (2026-12-27: too many previews at once ran it out). The images are tagged with the commit
 # (ghcr.io/chrisdejager/flowkey-prod-{php,nginx,analyser}:<sha>; for a pull request its head commit, not GitHub's merge commit);

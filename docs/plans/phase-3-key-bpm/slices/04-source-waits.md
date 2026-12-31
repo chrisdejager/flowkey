@@ -68,7 +68,7 @@ In reading order: domain, port, sources, application, UI, tests.
   Deezer gives for one ISRC. `deezer_preview.stopped` names it. A search can no longer cause it by its own query: a query Deezer
   rejects has no hits (slice 5, *Review* 1).
 - A lookup that waits with its message lost stays waiting, as a queued or running one does (the stall rule is open for
-  Chris).
+  the maintainer).
 - **Found, not fixed: the mutation gate counts mutants as killed that no test kills.** Infection runs PHPUnit with
   `TEST_TOKEN=1`, `doctrine.yaml` turns that into the database `flowkey_test1`, which nothing creates, so every
   database test fails and "kills" any mutant it covers. This slice's logic files were therefore checked with the
@@ -88,7 +88,7 @@ Verdict: approve with minor findings. All fixed, the first one test first:
 
 Left open:
 
-- **For Chris: a track that is refused every time stalls the lookup**, accepted for now (*Known limits*). The reviewer's
+- **For the maintainer: a track that is refused every time stalls the lookup**, accepted for now (*Known limits*). The reviewer's
   alternative: remember the recording the lookup stopped at and put it last in the next batch, which changes door 13.
 - **Known gap: a redelivered step can start a second chain of steps.** Harmless: both do the same work and end together.
 - **For slice 6**: `waiting` with a `resumes_at` in the past can last for minutes, while a library read goes first in the

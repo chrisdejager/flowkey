@@ -1,9 +1,9 @@
 # Follow-up P1– — player sync on focus, device and volume
 
 An addition to phase 2, *Resume here* item 5: when she comes back to Flowkey, the player bar shows what her Spotify app
-plays, instead of a stopped bar. Chris, 2026-12-24: the four choices under *Product* (a track not in her library, a
+plays, instead of a stopped bar. The maintainer, 2026-12-24: the four choices under *Product* (a track not in her library, a
 known playlist, a paused track, the end of a track). Short plan, gate by gate; this changes the "one-way remote
-control" rule in AGENTS.md, which Gate 2 rewrites. Chris, 2026-12-26: Gate 1 approved, then reopened to add choosing
+control" rule in AGENTS.md, which Gate 2 rewrites. The maintainer, 2026-12-26: Gate 1 approved, then reopened to add choosing
 the device Spotify plays on and a volume slider (items 8–10), in this plan because the one question on focus also
 gives the device and its volume.
 
@@ -52,7 +52,7 @@ Mockup: [mockups/player-sync.html](mockups/player-sync.html) (six states of the 
 
 ### Success metric
 
-The times per set-building session she switches to Spotify only to see what plays. Baseline: her estimate now (Chris
+The times per set-building session she switches to Spotify only to see what plays. Baseline: her estimate now (the maintainer
 asks her). After: her estimate after the first Friday set she builds with this. Target: 0. Checked against the logs: one
 `player.synced` line per focus or track end, with what Spotify played (or nothing), so the number of questions per
 session and how often the bar's track was out of date are counted.
@@ -69,7 +69,7 @@ session and how often the bar's track was out of date are counted.
 The player bar gains: the "from <playlist>" link (`--accent`, `.sub`, under the artist line, underlined on hover and
 focus); "Not in your library" in the artist line in place of key · BPM; the states "Paused" and "Checking Spotify…" on
 the right, the latter with the frozen look (grey, controls disabled). The device button, its list and the volume
-slider: option B of [mockups/player-devices.html](mockups/player-devices.html) (Chris, 2026-12-26): two icon buttons
+slider: option B of [mockups/player-devices.html](mockups/player-devices.html) (2026-12-26): two icon buttons
 on the right of the bar, each a `.btn.icon`. The device button shows the kind of device it plays on, labelled and
 titled "Play on: <name>", and opens the device list (as A2 in the mockup: "Play on", kind and name per device, the
 active one checked in `--accent`, a device that takes no commands greyed). The speaker button, labelled "Volume <n>%",

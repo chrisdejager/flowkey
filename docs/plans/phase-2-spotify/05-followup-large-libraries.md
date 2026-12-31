@@ -1,6 +1,6 @@
 # Follow-up — large libraries and Spotify's rate limit
 
-A follow-up to phase 2 after its merge into `main` (2026-12-19). One short plan for all four gates, at Chris's request
+A follow-up to phase 2 after its merge into `main` (2026-12-19). One short plan for all four gates, at the maintainer's request
 (2026-12-19: "short plan first"); approved as a whole, then built in autopilot like the phase's slices.
 
 ## Problem (logs of `main`, 2026-12-19)
@@ -8,7 +8,7 @@ A follow-up to phase 2 after its merge into `main` (2026-12-19). One short plan 
 - Her girlfriend's first read (about 10,000 playlists) sent its calls to Spotify back to back. At 12:14:56 Spotify
   answered `429` with reason `QUOTA_EXCEEDED`; the read failed at once (`library_read.failed`, `SourceBusy`), without
   a single `index.source_busy` wait, so Spotify's `Retry-After` was over `MAX_WAIT_SECONDS` (60).
-- The limit is per app, not per user: from then on every call failed, Chris's too (`refresh-source-playlist` → `503
+- The limit is per app, not per user: from then on every call failed, the maintainer's too (`refresh-source-playlist` → `503
   source_unavailable` at 13:20, over an hour later). Every "Refresh" queued a read that failed on its first call, and
   so did every request that asks Spotify for a snapshot.
 - The frontend shows a general error; it does not say that Spotify asks Flowkey to wait, or until when.
@@ -20,16 +20,16 @@ A follow-up to phase 2 after its merge into `main` (2026-12-19). One short plan 
 ## Product (changes to Gate 1)
 
 1. **She works while her library is read** (replaces Gate 1 input 3, the waiting screen of the first read). After
-   logging in she lands in the app at once. The picker shows only playlists that are fully read (Chris, 2026-12-19)
+   logging in she lands in the app at once. The picker shows only playlists that are fully read (2026-12-19)
    and fills as the read goes on; the header shows the progress ("Listing your playlists: 2,350", then "Reading 120 of
    10,000 playlists"), as it already does for "Refresh". The `/reading` screen goes.
-2. **All playlists, in Spotify's order** (Chris, 2026-12-19): no split into own and followed.
+2. **All playlists, in Spotify's order** (2026-12-19): no split into own and followed.
 3. **Spotify asks to wait**: when Spotify blocks Flowkey for longer than a minute, the read pauses and carries on by
    itself at the moment Spotify names. The header says so ("Spotify asks Flowkey to wait; reading goes on at 14:30").
    An action that needs Spotify meanwhile (insert, remove, play, a playlist's refresh) is refused at once without
    calling Spotify, with "Spotify is limiting Flowkey right now; try again after 14:30." instead of a general error.
    "Refresh" during a pause queues nothing new; the paused read goes on.
-4. **The picker: the first 20 playlists, with "More"**, also while searching (Chris, 2026-12-19, point 1 after the
+4. **The picker: the first 20 playlists, with "More"**, also while searching (2026-12-19, point 1 after the
    merge). With 10,000 playlists the list is paged by the server.
 
 ## Architecture (changes to Gate 2)

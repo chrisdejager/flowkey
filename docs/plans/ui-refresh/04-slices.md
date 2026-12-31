@@ -34,7 +34,7 @@ its matches. `create-playlist` end to end, `#[NotLogged]`, the dialog with the t
 ### 5. Move a track
 After it: she drags a track to another place, or moves it with the arrow keys and Enter, and it moves in Spotify too.
 `move-track` end to end, `@angular/cdk`, `moving.ts`, the preview and refusals in `SetStore`, `features/move.feature` and
-dragging in the end-to-end flow of slice 4. After the deploy Chris moves one track on his own account.
+dragging in the end-to-end flow of slice 4. After the deploy the maintainer moves one track on their own account.
 - Depends on: 4 (extends its end-to-end flow; both change `MusicSource` and `SetStore`)
 
 ### 6. Narrow screens and collapsing

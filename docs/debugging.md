@@ -367,7 +367,7 @@ normal requests and test runs pay nothing.
   mutant that unit specs reach in changed logic files, reusing earlier results: `STRYKER_ARGS=--force` reruns all) and
   `make docs-check`. Reports: `api/var/coverage/html`, `api/var/infection/`, `web/coverage/flowkey/`,
   `web/reports/mutation/`.
-- Mutation testing covers only code that unit tests cover, and runs only unit tests (Chris, 2026-12-30); the coverage
+- Mutation testing covers only code that unit tests cover, and runs only unit tests (2026-12-30); the coverage
   gate proves that the rest is tested.
   - Backend: PHPUnit's suite `unit` (`make coverage-unit`), run with an unreachable database, so a test that needs one
     goes red there: it belongs in `tests/Integration` or `tests/Api`. Infection leaves out the made-up library's

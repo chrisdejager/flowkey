@@ -16,7 +16,7 @@ playlist twice". Every test runs on fakes or `MockHttpClient`; no test calls Spo
   json)` shares one call path with `get` (bearer, call log, busy check, refusal). Tests: `SpotifyMusicSourceTest`
   (method, URL and exact JSON body of both writes, the new snapshot, 400/403/404 → `ChangeRefused` for both, 401 stays
   a refusal, 429 → `SourceBusy`).
-- [x] 4b. Other entries (Chris, 2026-12-16: a playlist with a local file or an episode is refused for insert and remove).
+- [x] 4b. Other entries (2026-12-16: a playlist with a local file or an episode is refused for insert and remove).
   `MusicSource::items` returns `SourceItems`: the tracks in order and `otherEntries`, the count of entries that are
   no track of the source (Spotify: a local file, an episode, a track Spotify took away; `SpotifyTrackMapper` already
   left them out, `SpotifyMusicSource` now counts them). `Playlist` keeps `holdsOtherEntries` (column
@@ -82,7 +82,7 @@ playlist twice". Every test runs on fakes or `MockHttpClient`; no test calls Spo
 
 ## Decisions
 
-- **How the index knows (Chris's decision of 2026-12-16).** An explicit column written from what the source hands
+- **How the index knows (the maintainer's decision of 2026-12-16).** An explicit column written from what the source hands
   out, not derived from `track_count > count(items)`: the listing's count can be older than the items (she changes the
   playlist between the two calls), which would refuse a playlist that holds only tracks; `ensureCurrent` needs the
   source's count at the moment of the change anyway, so the port reports it. Older rows are filled from the count
@@ -126,7 +126,7 @@ playlist twice". Every test runs on fakes or `MockHttpClient`; no test calls Spo
 
 - The header's "read-only: it holds a local file, an episode or a track Spotify removed" and the two messages are
   plain wording of my own; after review the reason names removed tracks too, since those are refused as well (the
-  scope of that is with Chris). An empty entry is not named: Spotify shows none, and it is rarer still.
+  scope of that is with the maintainer). An empty entry is not named: Spotify shows none, and it is rarer still.
 - `docs/spec.md` (US9's Gherkin and sync table, the constraints on changes made in Spotify and on insert and remove)
   now says what the code does: the tracks are compared too, before every change as well, and a playlist holding other
   entries is not changed (review fix).

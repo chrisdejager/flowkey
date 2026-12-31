@@ -626,7 +626,7 @@ selected; play → blur → focus resets the bar. Both open their playlist throu
 
 ## Least confident decisions
 
-1. **Doctrine ORM for the aggregates `Playlist` and `Label`** (Chris, 2026-11-23), XML mapping outside the domain.
+1. **Doctrine ORM for the aggregates `Playlist` and `Label`** (2026-11-23), XML mapping outside the domain.
    An item is an entity with its own id; its position is a column that shifts. Inserts and removes only happen in
    a set (about 20 tracks), so shifting a few rows is cheap; the big playlists are only replaced by the sync. The
    sync's bulk tables (recordings, Liked songs, found on, key/BPM) use DBAL upserts, and the read side stays plain

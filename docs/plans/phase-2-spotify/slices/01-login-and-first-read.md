@@ -49,7 +49,7 @@ Spec: US1 (first login). Everything runs on fakes: no tokens, nothing of Spotify
   `LoginContext`).
 - [x] 1h. Web. `SessionStore` (`me`, `load`: null on 401, `logout`), `sessionGuard` (nobody → `/login`, reading →
   `/reading`, a known ready user passes without asking again), `notLoggedInInterceptor` (any `401 not_logged_in` →
-  `/login`), `LoginPageComponent` (`/login`, the closed-test text naming Chris), `ReadingPageComponent` (`/reading`,
+  `/login`), `LoginPageComponent` (`/login`, the closed-test text naming the maintainer), `ReadingPageComponent` (`/reading`,
   a spinner, asks `GET /api/sync` every 2 s, then loads the session and opens the picker; a failure shows "Try
   again"). `App`: login and reading are bare screens (route data `bare`); the banner only with `testData`; "Signed
   in as <name>" and "Log out"; the index status loads once she is known with a ready library. `IndexStore.refresh`
@@ -64,7 +64,7 @@ Spec: US1 (first login). Everything runs on fakes: no tokens, nothing of Spotify
 ## Dependencies
 
 - `symfony/security-bundle` 8.1.14 (approved in the brief): the firewall, the custom authenticator, remember-me.
-- `symfony/doctrine-messenger` 8.1.12 (approved by Chris, 2026-12-15): Messenger's Doctrine transport for
+- `symfony/doctrine-messenger` 8.1.12 (approved by the maintainer, 2026-12-15): Messenger's Doctrine transport for
   `doctrine://default`, which Gate 2 decision 4 and `AGENTS.md` name for the library reads. Its table
   `messenger_messages` comes from our migration `Version20261215000002` (`auto_setup: false`). Tests keep the
   `in-memory://` transport (`api/.env.test`) and run the worker in process (`tests/Support/Worker.php`), as Gate 3
@@ -97,7 +97,7 @@ With the Doctrine transport:
   run id in their context, not in place of the request id on every line.
 - `ReadLibraryCommand` records no run; it is the foreground read for debugging.
 - On fakes the prod entrypoint makes an `APP_SECRET` when none is set; any other source refuses to start without one
-  (Chris sets it in the server's `.env` for `main` before slice 2).
+  (the maintainer sets it in the server's `.env` for `main` before slice 2).
 - `make e2e` removes the preview's volumes first, so every run logs in for the first time.
 - The dev worker handles one message per start (`--limit=1`) and restarts, so it never runs stale code.
 - The login and reading screens are bare (no banner, header or player bar), as in the mockups; the app shows nothing
@@ -121,7 +121,7 @@ With the Doctrine transport:
 - Proofs: API suite 147 OK, narrow unit tests OK, Behat 15, PHPStan clean, Infection on the changed files 100%
   (26 killed), `make docs-check`, `make e2e` 2 of 2.
 
-Second round (Chris's decisions of 2026-12-15, `../00-status.md`):
+Second round (the maintainer's decisions of 2026-12-15, `../00-status.md`):
 
 - Fake-data purge: `flowkey:fake-data:purge` (`Shared\Infrastructure\FakeData\FakeDataPurge`, plain SQL in one
   transaction, idempotent) removes the users whose only source account is `fake` with all their rows (reads, labels,

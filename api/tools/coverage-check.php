@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /*
- * Fails when a line of api/src is run by no test (Chris, 2026-12-30: 100% by all PHPUnit tests together; mutation
+ * Fails when a line of api/src is run by no test (2026-12-30: 100% by all PHPUnit tests together; mutation
  * testing covers only what the unit tests cover, so this is what proves the rest is tested at all). What is left out is
  * in phpunit.dist.xml, <source><exclude>, and nowhere else.
  *

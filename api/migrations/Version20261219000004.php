@@ -8,7 +8,7 @@ use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
 
 /**
- * The picker shows her playlists in her library's order (Chris, 2026-12-19): each playlist keeps its place in the latest
+ * The picker shows her playlists in her library's order (2026-12-19): each playlist keeps its place in the latest
  * listing of a library read. Null until a read places it (playlists indexed before this get theirs with the next read);
  * those come last.
  */

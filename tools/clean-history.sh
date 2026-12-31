@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Makes the clean history for the public repository: her real Spotify export (fixtures/library-sample) out of every
-# commit (docs/deploy.md, "A clean history for the public repository"). Run once, by Chris, on his own machine:
+# commit (docs/deploy.md, "A clean history for the public repository"). Run once, by the maintainer, on their own machine:
 #
 #   tools/clean-history.sh <source> <new-directory>
 #

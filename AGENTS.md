@@ -24,7 +24,7 @@ harmonic key and BPM, sees which earlier sets a track was in, and inserts tracks
   every pull request (since 2026-12-23: the repository is public, so its Actions minutes are free; from 2026-12-01 the
   gates ran locally only, as the private repository's minutes had run out). By hand (Actions → quality → Run
   workflow) with `full=true` it mutates all unit-tested code, e.g. at the end of a phase.
-- Pull requests: when creating one, start its body with `Preview: https://flowkey--<branch>-preview.chrisdejager.nl`
+- Pull requests: when creating one, start its body with `Preview: https://flowkey--<branch>-preview.<domain>`
   (branch lowercased, every run of other characters one `-`: `phase-1-interaction/13-x` →
   `phase-1-interaction-13-x`).
 - Spec: `docs/spec.md`. Roadmap and phases: `docs/roadmap.md`. Plans and progress: `docs/plans/<phase>/`. At the
@@ -60,11 +60,11 @@ harmonic key and BPM, sees which earlier sets a track was in, and inserts tracks
 - **Queries.** A plain `GET` endpoint → query handler, no bus.
 - **Errors.** One exception → status + code map per context (tagged services) in the UI layer.
 - **Background playlist sync** (library reads): one message, `ReadLibrary`, on Messenger's async Doctrine transport,
-  run by a `worker` container (`messenger:consume`); every other command stays on the sync transport (Chris,
-  2026-12-15, phase 2 Gate 2: reads start when the DJ asks, within seconds).
+  run by a `worker` container (`messenger:consume`); every other command stays on the sync transport
+  (2026-12-15, phase 2 Gate 2: reads start when the DJ asks, within seconds).
 - **Scheduled tasks**: symfony/scheduler, the one way Flowkey runs them, consumed by the same `worker`
   (`messenger:consume library_reads scheduler_<name>`); each instance turns its tasks on through its environment (the
-  schedule `demo` is empty unless `FLOWKEY_DEMO=true`). No cron, on the host or in a container (Chris, 2026-12-21).
+  schedule `demo` is empty unless `FLOWKEY_DEMO=true`). No cron, on the host or in a container (2026-12-21).
 - **Tests.** PHPUnit for nearly everything, including API tests through the real container. Behat (English,
   FriendsOfBehat SymfonyExtension in-process, one `api` suite) for the few scenarios the DJ reads. Playwright for a
   handful of critical flows. DB isolation: a small `TRUNCATE` hook. Frontend: Vitest unit tests for the store and
@@ -75,7 +75,7 @@ harmonic key and BPM, sees which earlier sets a track was in, and inserts tracks
   Infection on the changed code, `make fe-quality` (strict `ng build`, `angular-eslint` with typed rules, 100% of
   the lines of `web/src` run by a Vitest test (left out only in `web/tools/coverage-check.mjs`), Stryker on the changed
   logic, incremental), `make docs-check`. Mutation testing covers only code that unit tests cover and runs
-  only unit tests, every such mutant killed; screen components are not mutated (Chris, 2026-12-30;
+  only unit tests, every such mutant killed; screen components are not mutated (2026-12-30;
   `docs/debugging.md`, *Tests and gates*). Stryker cannot go through `ng test`, so it
   drives plain Vitest with `@analogjs/vite-plugin-angular` (ahead-of-time compile: in JIT `viewChild()`/`input()`
   stay unset) and a setup that mirrors Angular's builder.
@@ -89,8 +89,8 @@ harmonic key and BPM, sees which earlier sets a track was in, and inserts tracks
   (v1: Spotify only). Key, BPM and matching belong to the recording; playlists, playback and playlist changes belong
   to a source and go through one adapter per source. Spotify ids never leak into the core model.
 - **A playlist only holds tracks that have a reference in its own source.**
-- **Playlist changes are targeted**: insert one track at a position, remove one track or move one track (Chris,
-  2026-12-30), with the snapshot id. Never replace a whole playlist — it would wipe the DJ's mix transitions in Spotify.
+- **Playlist changes are targeted**: insert one track at a position, remove one track or move one track
+  (2026-12-30), with the snapshot id. Never replace a whole playlist — it would wipe the DJ's mix transitions in Spotify.
 - **Playback is a remote control of her Spotify app that reads Spotify's player only at her moments**: once when the
   window gets focus back, once when a track runs out on the bar's clock (plus at most one follow-up a few seconds later
   when Spotify still names that track near its end), and her devices when she opens the device menu. Never on a

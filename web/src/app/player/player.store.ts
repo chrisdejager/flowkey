@@ -11,7 +11,7 @@ import { clampMs, elapsedMs } from './player-clock';
  * what plays; it looks frozen until the answer. `ended`: the track ran to its duration on the bar's clock; the bar asks
  * Spotify once what plays now and shows the next track when Spotify went on with one (a track played in a playlist goes
  * on with her next track, one on its own stops). Until then, and when Spotify stopped or does not answer, it says
- * neither playing nor stopped (Chris, 2026-12-16).
+ * neither playing nor stopped (2026-12-16).
  */
 export type PlayerState = 'stopped' | 'playing' | 'paused' | 'frozen' | 'ended' | 'checking';
 

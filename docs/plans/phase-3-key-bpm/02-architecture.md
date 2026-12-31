@@ -1,7 +1,7 @@
 # Architecture: phase 3 — Key and BPM
 
 Starts from `docs/architecture.md` (phase 2 as built) and the code. Decided before this gate: own analysis of a
-30-second preview as the main key/BPM source, at Chris's own risk under Deezer's terms (spike, 2026-12-29); one lookup
+30-second preview as the main key/BPM source, at the maintainer's own risk under Deezer's terms (spike, 2026-12-29); one lookup
 flow with a setting per source; lookups from now back into the past.
 
 ## Fit
@@ -21,7 +21,7 @@ What changes:
   cannot run inline in a read step of 60 s. A new message, `LookUpAudioFeatures`, on its own queue (`audio_lookups`, the same Doctrine
   transport) does one batch per step and queues the next while recordings are missing, like `ReadLibrary` does. The one
   worker consumes `library_reads` first, then `audio_lookups`, then the schedules: a read never waits behind lookups.
-- **One lookup flow, a setting per source** (Chris, Gate 1). `AudioFeatureChain` implements the existing port: it asks
+- **One lookup flow, a setting per source** (Gate 1). `AudioFeatureChain` implements the existing port: it asks
   the enabled sources in order, passes on only what is still missing (a key, a BPM, or both), and calls a recording
   "not found" only when every source said no. Each source has its settings: what it needs (ISRC, artist and title, or a
   reference in one music source), its batch size, the pause between its requests, and its order; a source that is busy
@@ -169,7 +169,7 @@ step then runs in the foreground too, on the fake provider, so the demo opens wi
 - **Deezer public API**, no key: `GET https://api.deezer.com/track/isrc:{ISRC}`, `GET /search?q=…`, the preview URL it
   returns (signed, short-lived: fetched right before the analysis, never stored). About 50 requests per 5 seconds per
   IP (unofficial); an overrun can come as HTTP 200 with error code 4, which counts as busy. Flowkey keeps to half of it
-  (Chris, 2026-12-29: do not hammer their servers): 25 requests per 5 seconds, one at a time (200 ms apart; two per
+  (2026-12-29: do not hammer their servers): 25 requests per 5 seconds, one at a time (200 ms apart; two per
   track). A refusal (HTTP 429, or HTTP 200 with an error object) is logged whole (`deezer.refused`: status, headers,
   body), so we see exactly what Deezer sends when it blocks, and the lookup waits before it goes on.
 - **Essentia** (AGPL-3.0, compatible with Flowkey's licence) and NumPy in the `analyser` image, from PyPI.
@@ -185,7 +185,7 @@ Phase 3's, continuing the numbering of `docs/architecture.md`:
     convention in the existing text columns, no new column.
 12. **No audio is ever stored.** The analyser receives bytes and returns numbers; no volume, no cache, no file. A
     preview URL is fetched right before use and not stored. Protects: Deezer's terms (III.4, *Local Storage*) as far as
-    Flowkey can keep them, and a clean removal if Chris stops the source. Cheapest form: the design itself.
+    Flowkey can keep them, and a clean removal if the maintainer stops the source. Cheapest form: the design itself.
 13. **"Not found" only when every enabled source said no; a busy or failing source never counts.** Extends door 10:
     a Deezer outage or an analyser crash must not mark her library "not found" for good. Cheapest form: the chain's
     rule and a waiting state.
@@ -194,7 +194,7 @@ Phase 3's, continuing the numbering of `docs/architecture.md`:
 
 1. **The analysis runs in its own `analyser` container (Python + Essentia), not in the PHP image** — Essentia has no PHP
    binding; adding Python and NumPy to the PHP image would grow every php and worker container and every preview. A
-   new runtime in the stack: Chris's approval at this gate. Alternative: Essentia's prebuilt command-line extractor in
+   new runtime in the stack: the maintainer's approval at this gate. Alternative: Essentia's prebuilt command-line extractor in
    the worker image, called per file: no HTTP, but a file on disk per analysis (door 12) and a much slower full
    extractor.
 2. **Lookups on their own queue in the same worker, one batch of 20 per step** (about 15 s), the next step queued by
@@ -206,17 +206,17 @@ Phase 3's, continuing the numbering of `docs/architecture.md`:
 4. **Deezer by ISRC first, else by artist and title**, a search hit accepted only when one of its artists matches one
    of ours (case and accents ignored) and its duration is within 3 s of ours — the spike's one wrong match (another
    track by the same artist) would have been refused.
-   Amended 2026-12-30 (Chris): the base title must match too (the title without " - …", "(…)" or "[…]"), so another
+   Amended 2026-12-30: the base title must match too (the title without " - …", "(…)" or "[…]"), so another
    track of about the same length by the same artist is refused.
 5. **The lookup's state is one row for the instance** (`audio_lookup`), not per user, as key and BPM are global; the
    order uses every user's latest add, so for one DJ it is hers.
 6. **The nightly read is a schedule in the worker** (AGENTS.md: symfony/scheduler, no cron), per instance by
    `FLOWKEY_NIGHTLY_READ`.
 7. **The analyser only on `main`**: a compose profile `analysis`, started on instances that set it (open below).
-8. **Chris's risk, recorded**: own analysis of Deezer previews is not cleared by Deezer's terms (spike, *Open for
-   Gate 2*); Chris chose it on 2026-12-29. Turning it off is one setting (`FLOWKEY_AUDIO_SOURCES`).
+8. **The maintainer's risk, recorded**: own analysis of Deezer previews is not cleared by Deezer's terms (spike, *Open for
+   Gate 2*); the maintainer chose it on 2026-12-29. Turning it off is one setting (`FLOWKEY_AUDIO_SOURCES`).
 
-Decided at the gate (Chris, 2026-12-29):
+Decided at the gate (2026-12-29):
 - The analyser runs on `main` only (a compose profile `analysis` that the `main` instance turns on).
 - It is tested by one PHP integration test against the real container (a generated tone with a known key and tempo);
   no Python test tooling in `make quality`.

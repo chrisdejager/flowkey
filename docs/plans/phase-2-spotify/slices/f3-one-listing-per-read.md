@@ -1,7 +1,7 @@
 # Follow-up slice F3 — One listing per read
 
 Log of slice 3 of the follow-up plan [05-followup-large-libraries.md](../05-followup-large-libraries.md) (approved by
-Chris on 2026-12-19, built in autopilot). Why: every step of a library read listed all her playlists again before it
+the maintainer on 2026-12-19, built in autopilot). Why: every step of a library read listed all her playlists again before it
 read one (Gate 3, 2026-12-15, sized for about 1,500). At about 10,000 playlists that is 200 calls per step at 50 per
 page, and with F2's pacing (one call a second on the worker) over three minutes per step before any reading. Built in
 the git worktree `../flowkey-slice` on `phase-2-spotify/large-libraries`, after F1 and F2.

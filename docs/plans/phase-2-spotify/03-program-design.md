@@ -478,7 +478,7 @@ Web (Vitest + TestBed, `HttpTestingController`):
 - `not-logged-in.interceptor.spec.ts`: a `401 not_logged_in` on any call navigates to `/login`; other `401`s and
   errors pass through.
 - `login-page.component.spec.ts`: the button links to `/api/auth/login`; `?error=not_allowed` shows the tester text
-  naming Chris; `login_failed` a general one.
+  naming the maintainer; `login_failed` a general one.
 - `reading-page.component.spec.ts`: shows "n of m playlists" and the progress bar; polls every 2 s (fake timers);
   `done` reloads the session and goes to `/`; `failed` shows the request id and "Try again"; stops polling when left.
 - `app.spec.ts` + : the banner only with `testData`; "Signed in as" and "Log out"; Log out goes to `/login`.

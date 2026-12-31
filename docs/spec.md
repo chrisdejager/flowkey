@@ -22,7 +22,7 @@ The phasing of this scope is in [`roadmap.md`](roadmap.md). Terms are defined in
 - Insert a candidate above or below the selected track, and remove tracks from the source playlist; every change goes
   to Spotify immediately
 - Create an empty playlist in Spotify, search her whole library by title or artist, and move a track within the source
-  playlist (UI refresh, Chris, 2026-12-30; US11–US13)
+  playlist (UI refresh, 2026-12-30; US11–US13)
 - The source playlist refreshes automatically when she returns to the app, plus a refresh button
 - Correct a BPM that is half or double the real one: ×2 or ½ per track, saved per user; the corrected BPM is shown and
   matched everywhere (US10)
@@ -89,8 +89,8 @@ stopped (an ended bar stays ended). When Spotify plays it from one of her playli
 (its first position). Nothing moves on its own: the source playlist she works in stays until she clicks. A track that
 is not in her library (also an episode or a local file) shows title and artist as Spotify gives them and "Not in your
 library" instead of key and BPM; play, pause, ±10 and the progress work, but it is no candidate and has no labels. An
-episode or a local file cannot be started again from the bar once it stopped or ended. It never asks on a timer (follow-up player sync, Chris, 2026-12-24). When the track runs out on the bar's clock
-the bar turns grey, still shows the track, and its play button plays it again from the start (Chris, 2026-12-16); it
+episode or a local file cannot be started again from the bar once it stopped or ended. It never asks on a timer (follow-up player sync, 2026-12-24). When the track runs out on the bar's clock
+the bar turns grey, still shows the track, and its play button plays it again from the start (2026-12-16); it
 asks Spotify once what plays now, keeping that look meanwhile. When Spotify went on with another track (the next one of
 the playlist, also one not in her library), the bar shows that track playing or paused at Spotify's position; when it
 stopped or does not answer, the bar stays as it is, and asks no more until her next focus. Spotify may still be a few
@@ -118,7 +118,7 @@ A playlist can hold entries that are no Spotify track: a local file, an episode,
 playlist is read-only in the app (she can copy it in Spotify to work on it), and every list of it shows those entries
 at their own positions as greyed rows: a local file or an episode with its name, an empty entry as "Unavailable track".
 They have no play, insert or remove button, no handle and no labels. Every row number and position she sees is Spotify's, these
-entries counted (Chris, 2026-12-16).
+entries counted (2026-12-16).
 
 **Mode Suggestions** shows matches from the pool (see Matching rules). On top: a multi-select label filter and the
 sort order: newest found (default), newest release or closest BPM. Each match shows title, artist, key, BPM, labels,
@@ -697,7 +697,7 @@ usable in the meantime with the tracks that already have key and BPM, and shows 
 | Spotify development mode | The app is registered with a Premium account; at most 5 test users. |
 | Playback | Remote control through the Web API player endpoints; the sound comes from her Spotify app, on the device she chooses in the bar, at the volume she sets there. Needs Premium and an open Spotify app on one of her devices: when none is active (an app that is open but has played nothing since it started), the app asks Spotify once for her devices and plays on the first that takes commands. A track played from a playlist (the source playlist or an opened one) plays as part of that playlist, so the next track and her transition follow; a suggestion plays on its own. Play after a pause goes on where Spotify paused, in its own context and queue (also an album or a playlist the app does not know). The app reads Spotify's player only at her moments (once when the window gets focus back, once when a track runs out on the bar's clock, at most once more for that end when Spotify is a few seconds behind, and her devices when she opens the device menu), never on a timer. If she pauses Spotify on another device while the app has focus, the player bar is wrong until her next action in the app or the next focus; accepted. |
 | Changes made in Spotify | Spotify has no webhooks; the app compares the playlist's snapshot id, its tracks in order and its other entries (local files, episodes, removed tracks: their positions, kinds and names) when focus returns, on the refresh button, and right before every insert, removal or move: Spotify caches the snapshot id for up to a minute after a change and ignores it on a write. A playlist changed in Spotify meanwhile is reloaded and the change refused ("try again"). |
-| Insert, remove and move | Only in playlists she owns or collaborates on; every change goes to Spotify immediately. A playlist that holds a local file, an episode or a track Spotify removed is read and shown, those entries as greyed rows at their positions, but not changed from the app, for now (Chris, 2026-12-16). Targeted changes only (insert one track at a position, remove one track, move one track), checked against Spotify's current tracks first; never replace the whole list, so the mix transitions of the other tracks stay. Removing by URI removes every occurrence: a duplicate track needs handling. |
+| Insert, remove and move | Only in playlists she owns or collaborates on; every change goes to Spotify immediately. A playlist that holds a local file, an episode or a track Spotify removed is read and shown, those entries as greyed rows at their positions, but not changed from the app, for now (2026-12-16). Targeted changes only (insert one track at a position, remove one track, move one track), checked against Spotify's current tracks first; never replace the whole list, so the mix transitions of the other tracks stay. Removing by URI removes every occurrence: a duplicate track needs handling. |
 | Multiple users | v1 has one user; the data model separates global recording data from user data. |
 | Sources | Import, playback and changes behind one adapter per source, so other sources (streaming services, local files) can follow. |
 | Device | Designed for a laptop first; everything works on a tablet and a phone too, with a finger (*On a narrow screen*). |

@@ -1,5 +1,5 @@
-# A release: Chris pushes a tag vX.Y.Z (git tag v0.1.0 <sha> && git push origin v0.1.0). It gets a GitHub release with
-# the pull requests merged since the previous one, and the demo (https://demo-flowkey.chrisdejager.nl, the
+# A release: the maintainer pushes a tag vX.Y.Z (git tag v0.1.0 <sha> && git push origin v0.1.0). It gets a GitHub release with
+# the pull requests merged since the previous one, and the demo (https://demo-flowkey.example.com, the
 # compose-deploy environment `demo`) is deployed at the tagged commit, and the commit's prod images get the tag's version
 # as a tag of their own. Nothing is built: the commit's images come from prod-images.yml (a push to main or a labelled
 # pull request), so a release costs a minute of Actions time. A push to main does

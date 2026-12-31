@@ -1,6 +1,6 @@
 # Slice 13 — Feedback round 1
 
-Log of the steps, decisions and proofs. The checklist lives in `../00-status.md`. Chris's feedback of 2026-12-03,
+Log of the steps, decisions and proofs. The checklist lives in `../00-status.md`. The maintainer's feedback of 2026-12-03,
 items 1–4 (`../00-status.md`). Frontend only.
 
 - [x] 13a. Player bar always on the set screen. `PlayerBarComponent` got a `pinned` input; `App` sets it while a
@@ -19,17 +19,17 @@ items 1–4 (`../00-status.md`). Frontend only.
   values. Tests: `set-page.component.spec.ts` (headers and their order, the remove spacer only when editable).
 - [x] 13d. Back from labels: on a set screen the header's `Labels` opens `/labels?from=<playlistId>`; the labels
   screen reads `from` as an input (`withComponentInputBinding`) and shows "Back" to `/set/<id>` instead of "All
-  playlists" (Chris, 2026-12-03). On the labels screen itself `Labels` keeps `?from=`, so clicking it does not lose Back. Without `from`
+  playlists" (2026-12-03). On the labels screen itself `Labels` keeps `?from=`, so clicking it does not lose Back. Without `from`
   the screen is as before. A query param survives a reload. Tests: `labels-page.component.spec.ts` (only Back with
   `from`, only All playlists with an empty one), `app.spec.ts` (the href on the set screen and on the labels screen, Back's href).
 - [x] 13e. `docs/design.md`: player bar (pinned, idle), rows (full-row hover, column headers), layout (the Back nav).
 
 Decisions and assumptions (also in `../00-status.md`, assumptions 11–13):
 1. "No track selected" means nothing played yet: the bar plays what she pressed play on, not the selected row.
-   Confirmed by Chris, 2026-12-03: "grey until something plays".
+   Confirmed by the maintainer, 2026-12-03: "grey until something plays".
 2. The source playlist stays a list of row buttons with a header row on the same grid, not a `<table>`: a table would
-   rewrite the row, slot and remove markup and many tests for the same look. Confirmed by Chris, 2026-12-03.
-3. Back is the query param `?from=<playlistId>`. First built next to "All playlists"; Chris (2026-12-03): with `from`
+   rewrite the row, slot and remove markup and many tests for the same look. Confirmed by the maintainer, 2026-12-03.
+3. Back is the query param `?from=<playlistId>`. First built next to "All playlists"; the maintainer (2026-12-03): with `from`
    only "Back", which replaces "All playlists"; without `from` unchanged. Changed after the full run, see below.
 
 Known gap: an unknown `?from=` id gives a Back to a set screen that shows its load error ("Could not open this
@@ -61,7 +61,7 @@ writes its reports; the rest of the gates ran on them with `make -o coverage qua
 
 ## After the full run: Back replaces All playlists
 
-Chris (2026-12-03): with `?from=` the labels screen shows only "Back"; without it, only "All playlists" as before.
+The maintainer (2026-12-03): with `?from=` the labels screen shows only "Back"; without it, only "All playlists" as before.
 `labels-page.component.spec.ts` changed first (red), then the template (`@if … @else`). Proof: Vitest 294; strict
 build and typed lint clean; Stryker on the 4 changed files against `origin/main` 100% (78 mutants); `make e2e`
 (preview images with the CA workaround) 2 passed.

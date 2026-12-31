@@ -130,7 +130,7 @@ In reading order: domain, application, infrastructure, UI, tests.
 
 - **`COMPOSE_PROFILES=analysis` for `main` alone**: `docs/deploy.md` says where it must not go (the repo's one `.env`
   starts it on every preview; the instance file reaches only the containers). Where compose-deploy takes a compose
-  variable for one environment is compose-deploy's, not in this repo: **open for Chris** at the deploy, with
+  variable for one environment is compose-deploy's, not in this repo: **open for the maintainer** at the deploy, with
   `FLOWKEY_AUDIO_SOURCES=deezer_preview` in `flowkey--main.env`.
 - The analyser sits on the project's default network like every service (it makes no calls of its own); an
   `internal` network for it is left out, as compose-deploy's rules for networks are not known here.
@@ -165,7 +165,7 @@ Verdict: approve with minor findings. All fixed, test first (`89117bf`; `b02c30f
 8. `docs/deploy.md`, *Key and BPM on `main`*: what turning the source on before slices 4 and 5 means, and how to clear
    those not-found rows by origin.
 
-Left open: nothing from the review. Still open for Chris, as before: where compose-deploy takes
+Left open: nothing from the review. Still open for the maintainer, as before: where compose-deploy takes
 `COMPOSE_PROFILES=analysis` for `main` alone.
 
 ## Proof

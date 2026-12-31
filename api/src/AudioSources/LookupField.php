@@ -8,7 +8,7 @@ use App\Library\Application\Port\RecordingLookup;
 use App\Library\Domain\Source;
 
 /**
- * What a source finds a recording by (Chris, phase 3 Gate 1): its ISRC, its artist and title, or its reference in one
+ * What a source finds a recording by (phase 3 Gate 1): its ISRC, its artist and title, or its reference in one
  * music source. The chain hands a source only the recordings that have what it needs.
  */
 final readonly class LookupField

@@ -125,7 +125,7 @@ Spotify Web API, with the permissions Flowkey already has:
 - Move: `PUT /playlists/{id}/items` `{range_start, insert_before, range_length: 1}`. **The same call with `uris` replaces the
   whole playlist.** So the adapter builds this body in one place from two positions, and a test pins the exact body.
 
-Tested with Chris's account ([spike.md](spike.md)): a move keeps the transitions it does not touch and every `added_at`; a
+Tested with the maintainer's account ([spike.md](spike.md)): a move keeps the transitions it does not touch and every `added_at`; a
 playlist that was just made can be read at once.
 
 No new environment variables.
@@ -146,7 +146,7 @@ No new environment variables.
    touch, scrolling at the edges and the drop position. Alternative: our own pointer code, as in the mockup; no dependency,
    but we would own those edge cases. The arrow keys on the handle are ours either way.
 4. **A new playlist is public in Spotify**, and the dialog says so: "New playlists are public on Spotify; you can make them
-   private there." Changed after approval (Chris, 2026-12-31): the plan was private, but Spotify ignores that.
+   private there." Changed after approval (2026-12-31): the plan was private, but Spotify ignores that.
 5. **A crash between Spotify and our database** can leave an empty playlist in Spotify that Flowkey does not know yet; the
    next library read adds it. Trying again then makes a second one. Accepted: rare, and she can delete it.
 6. **Search on the server**, not over tracks loaded into the browser: her library is about 10,000 tracks.

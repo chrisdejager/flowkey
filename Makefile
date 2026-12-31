@@ -120,10 +120,10 @@ crap: coverage ## Fail when any method has a CRAP score of 10 or more
 # What make infection and make fe-mutation compare against: only files changed since this ref are mutated. The
 # default HEAD means the work not yet committed: run make quality before committing a step. A slice with several
 # commits passes the commit it started from: make quality INFECTION_BASE=<commit>. infection-all and
-# fe-mutation-all mutate everything; nobody needs them for a slice (Chris, 2026-11-23: changed files only).
+# fe-mutation-all mutate everything; nobody needs them for a slice (2026-11-23: changed files only).
 INFECTION_BASE ?= HEAD
 
-# Mutation testing is for code the unit tests cover, and runs only the unit tests (Chris, 2026-12-30); make
+# Mutation testing is for code the unit tests cover, and runs only the unit tests (2026-12-30); make
 # coverage-check proves that the rest is tested. Before, it ran the database tests too, each Infection thread on a
 # database of its own that did not exist, and every such error counted as a killed mutant. So the database is
 # unreachable here: a unit test that needs one goes red in this run instead of passing for a kill.
@@ -206,7 +206,7 @@ fe-build: ## Strict production build of the frontend, plus a type check of the s
 fe-lint: ## Lint the frontend (angular-eslint, typed rules: recommendedTypeChecked + stylisticTypeChecked)
 	docker compose exec web npx ng lint
 
-# Same rule as the backend (Chris, 2026-12-30): only code unit specs cover, with only the unit specs. That is the
+# Same rule as the backend (2026-12-30): only code unit specs cover, with only the unit specs. That is the
 # logic, a .ts without a template (the stores, the api client, rules): every mutant a unit spec reaches is killed
 # (web/tools/stryker/). Screen components, tested through the DOM, are not mutated; make fe-coverage-check proves that
 # they, and logic no unit spec covers, are tested. Incremental

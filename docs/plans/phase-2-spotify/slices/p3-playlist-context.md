@@ -71,7 +71,7 @@ in the git worktree `../flowkey-slice` on `slice/player-sync`, from `6e97ea3` (P
 
 ## Known gaps
 
-- **No context, no playlist** (for Chris, no change): with P1's carry-over gone, if Spotify reports no context for a
+- **No context, no playlist** (for the maintainer, no change): with P1's carry-over gone, if Spotify reports no context for a
   play Flowkey started in a playlist (e.g. a private session), play again after the end plays the track on its own.
 
 ## Proof so far (fast checks)

@@ -1,7 +1,7 @@
 # Follow-up slice F4 — Work during the read
 
 Log of slice 4 of the follow-up plan [05-followup-large-libraries.md](../05-followup-large-libraries.md) (approved by
-Chris on 2026-12-19, built in autopilot). Why: with about 10,000 playlists her first read takes hours (F2's pacing:
+the maintainer on 2026-12-19, built in autopilot). Why: with about 10,000 playlists her first read takes hours (F2's pacing:
 a call a second, and Spotify may ask to wait longer), so a waiting screen until it is done keeps her out of the app;
 and a picker that loads all her playlists at once does not scale to that. Built in the git worktree `../flowkey-slice`
 on `phase-2-spotify/large-libraries`, after F1–F3.
@@ -18,7 +18,7 @@ Backend (`api/`):
   value answers `400 invalid_query`, also a `q` that is no UTF-8 or holds a NUL byte (review: the database refused the
   one with a 500 and cut the search at the other). Plain SQL in `DbalPlaylistsQuery` (`page`, `byIds`; `forUser` is gone), the page
   type `PlaylistPage` in `Library\Application\Query`.
-- **Her library's order** (review, Chris 2026-12-19): migration `Version20261219000004` adds `playlist.source_position`;
+- **Her library's order** (review, the maintainer 2026-12-19): migration `Version20261219000004` adds `playlist.source_position`;
   `PlaylistIndexSync` gives every playlist of a read's listing its place (`LibraryOrderStore::place`, plain SQL in
   `DbalLibraryOrderStore`), the unchanged ones too, right after it walks past or reads one and before the progress
   moves on, so a step that stops in between places it again. Outside the `Playlist` aggregate: placing every playlist
@@ -106,7 +106,7 @@ polling, the bare login screen), `docs/glossary.md` (*Picker*, *Library read*), 
   It also shows a failed latest read after a reload (her first read failed while the app was closed is exactly the
   case the reading screen covered).
 - **"Recently opened" kept** (the brief: keep the existing picker behaviour): above the first page instead of in its
-  place, so the first 20 and "More" are always there (Chris: "always the first 20 with More"). The recent ones need
+  place, so the first 20 and "More" are always there ("always the first 20 with More"). The recent ones need
   their summaries, so `GET /api/playlists?ids=` (at most 20; the browser keeps 10). A failure there shows all of them
   as ever.
 - **The link choice searches on the server too** (brief: every caller of `/api/playlists`): it does not need the whole
@@ -126,7 +126,7 @@ polling, the bare login screen), `docs/glossary.md` (*Picker*, *Library read*), 
   the plan names only the picker's paging.
 - `GET /api/me` loses `library`, and `CallPacer` moves from `App\Spotify` to `Shared\Infrastructure` (not in the plan).
 - The plan's *Product* 2 ("all playlists, in Spotify's order"): first built by name as the brief said; after the review
-  (Chris's answer) the picker follows her library's order, which needed `playlist.source_position` (a migration the
+  (the maintainer's answer) the picker follows her library's order, which needed `playlist.source_position` (a migration the
   plan did not name).
 
 ## Known gaps
@@ -143,7 +143,7 @@ polling, the bare login screen), `docs/glossary.md` (*Picker*, *Library read*), 
 
 ## Open question → decided
 
-- The picker's order (open at the first report): Chris, 2026-12-19: her library's order, Spotify's listing, for the
+- The picker's order (open at the first report): the maintainer, 2026-12-19: her library's order, Spotify's listing, for the
   list and its search hits. Built in the review commit.
 
 ## Proof

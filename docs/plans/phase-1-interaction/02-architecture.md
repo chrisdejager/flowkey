@@ -368,11 +368,11 @@ adapters, the synchronous index refresh, the fixture format, the host nginx conf
    record.
 10. Opening a source playlist: a plain list of her editable playlists (`GET /api/playlists`), not mocked at Gate 1 —
     the smallest screen that lets her pick one.
-11. She tries phase 1 on the VPS behind basic auth (Chris, 2026-11-23), so a minimal deploy moves forward from phase 3:
-    the nginx already on the VPS (Chris) does HTTPS and basic auth, `make deploy` by hand. Alternative: an own
+11. She tries phase 1 on the VPS behind basic auth (2026-11-23), so a minimal deploy moves forward from phase 3:
+    the nginx already on the VPS does HTTPS and basic auth, `make deploy` by hand. Alternative: an own
     proxy container (Caddy), which would compete with the host nginx for ports 80 and 443. Phase 2's Spotify login
     replaces basic auth as the way in, but basic auth may stay as an outer gate while the app is in Spotify's
     development mode.
-    Changed in slice 10 (Chris, 2026-11-28): instead of `compose.vps.yaml`, a host server block and `make deploy` by
-    hand, every branch is a preview made by his branch-previews tool, from images CI builds per commit. The host nginx
+    Changed in slice 10 (2026-11-28): instead of `compose.vps.yaml`, a host server block and `make deploy` by
+    hand, every branch is a preview made by the branch-previews tool, from images CI builds per commit. The host nginx
     still does HTTPS and basic auth; a push to `main` deploys what she tries.

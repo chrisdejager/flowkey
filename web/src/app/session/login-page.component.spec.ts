@@ -21,9 +21,9 @@ describe('LoginPageComponent', () => {
     expect(root.querySelector('[role=alert]')).toBeNull();
   });
 
-  it('tells a refused tester to ask Chris', () => {
+  it('tells a refused tester to ask the maintainer', () => {
     expect(render('not_allowed').querySelector('[role=alert]')?.textContent.trim()).toBe(
-      'Spotify did not let this account in. Flowkey is in a closed test: ask Chris to add your Spotify account, then log in again.',
+      'Spotify did not let this account in. Flowkey is in a closed test: ask the maintainer to add your Spotify account, then log in again.',
     );
   });
 

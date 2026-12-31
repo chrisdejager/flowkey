@@ -7,7 +7,7 @@ my own library, and I don't want to type in a key or BPM for thousands of tracks
 
 ## Success metric
 The share of the tracks in her library (Liked songs and every track in her playlists) that has a key and BPM, four weeks
-after phase 3 runs on `flowkey.chrisdejager.nl`. Target: 80%. Measured from the index status in the header
+after phase 3 runs on `flowkey.example.com`. Target: 80%. Measured from the index status in the header
 ("Index: 8,061 of 10,083 tracks with key/BPM"), read on her account on that day. Before Gate 2 a spike checks 100 of
 her tracks against the free sources: if it shows that 80% cannot be reached for free, this target changes before
 Gate 2 is approved (reopening Gate 1).
@@ -33,8 +33,8 @@ up the new tracks, so a track you liked yesterday is a suggestion today.
 
 **Out (later):**
 - Production hardening of the server (backups, error reporting such as Sentry, uptime alerts), privacy policy, end user
-  terms and disconnect with deletion: after this phase (Chris, 2026-12-27).
-- Paid sources (Chris, 2026-12-27: free if at all possible).
+  terms and disconnect with deletion: after this phase (2026-12-27).
+- Paid sources (2026-12-27: free if at all possible).
 - Entering or changing a key or BPM by hand; a key that a source got wrong stays wrong for now.
 - Asking again for a track that no source knew.
 - Half/double tempo as a match, a BPM margin she sets.

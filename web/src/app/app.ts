@@ -33,7 +33,7 @@ const SETTLE_MS = 350;
       @if (session.me()?.demo) {
         <p class="test-data" role="note" [attr.inert]="behind"><strong>Demo</strong> — a made-up library. Everything you change goes back every night.</p>
       } @else if (session.me()?.testData) {
-        <p class="test-data" role="note" [attr.inert]="behind"><strong>Test data</strong> — this is a sample library. flowkey.chrisdejager.nl runs on your Spotify.</p>
+        <p class="test-data" role="note" [attr.inert]="behind"><strong>Test data</strong> — this is a sample library.</p>
       }
     }
     <div class="body">

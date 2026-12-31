@@ -1,10 +1,10 @@
 # Follow-up slice F5 — Daily call budget for reads
 
 Log of slice F5, the plan addition [06-followup-daily-budget.md](../06-followup-daily-budget.md) to the follow-up plan
-[05-followup-large-libraries.md](../05-followup-large-libraries.md) (approved by Chris on 2026-12-19, built in
+[05-followup-large-libraries.md](../05-followup-large-libraries.md) (approved by the maintainer on 2026-12-19, built in
 autopilot). Why: Spotify's limit turned out to be a quota per 24 hours per app (`429 QUOTA_EXCEEDED`,
 `retry_after: 73503`, blocked until exactly 24 hours after the day's first call; about 850 calls used). F2's pacing per
-second does not protect a daily quota. Chris: a 24-hour window; reads stop when all calls to Spotify in the last 24
+second does not protect a daily quota. The maintainer: a 24-hour window; reads stop when all calls to Spotify in the last 24
 hours reach 600; her own use is never held back by the budget. Built in the git worktree `../flowkey-slice` on
 `phase-2-spotify/large-libraries`, after F1–F4.
 

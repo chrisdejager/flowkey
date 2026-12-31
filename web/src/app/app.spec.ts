@@ -109,7 +109,7 @@ describe('App', () => {
 
     expect(banner?.getAttribute('role')).toBe('note');
     expect(banner?.nextElementSibling?.querySelector('app-sidebar + main')).not.toBeNull();
-    expect(banner?.textContent.replace(/\s+/g, ' ').trim()).toBe('Test data — this is a sample library. flowkey.chrisdejager.nl runs on your Spotify.');
+    expect(banner?.textContent.replace(/\s+/g, ' ').trim()).toBe('Test data — this is a sample library.');
     expect(banner?.querySelector('strong')?.textContent).toBe('Test data');
   });
 

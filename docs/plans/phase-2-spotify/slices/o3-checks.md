@@ -1,8 +1,8 @@
 # Follow-up slice O3 — Checks before going public
 
-Log of slice O3, the plan [10-followup-open-source.md](../10-followup-open-source.md) (approved by Chris on
+Log of slice O3, the plan [10-followup-open-source.md](../10-followup-open-source.md) (approved by the maintainer on
 2026-12-21, built in autopilot). Why: before the repository goes public, no secret, no dependency whose licence
-clashes with AGPL-3.0-only, and none of her real data in what gets published. Chris chose a clean history in a new
+clashes with AGPL-3.0-only, and none of her real data in what gets published. The maintainer chose a clean history in a new
 repository (*Decisions*, 2026-12-21, way (b)). Built in the git worktree `../flowkey-o3` on `slice/o3-checks`, from
 `eefa5a4`. No app code changes.
 
@@ -14,7 +14,7 @@ repository (*Decisions*, 2026-12-21, way (b)). Built in the git worktree `../flo
   fixtures/library-sample` (git-filter-repo 2.47.0 from PyPI in a throwaway venv), then the checks: no remote left, no
   object under the path, and none of her Spotify ids, album-art hashes or playlist names in any object of any ref
   (file contents, file names, commit messages, tags). It never pushes and prints the next steps.
-- **`docs/deploy.md`**, *A clean history for the public repository*: Chris's steps, from merging to the public
+- **`docs/deploy.md`**, *A clean history for the public repository*: the maintainer's steps, from merging to the public
   repository.
 - **`docs/dependencies.md`**, *Licences and secrets: before going public*: the licence checks for Composer and npm and
   the gitleaks command, with the known findings.
@@ -95,7 +95,7 @@ What matched, and why it stays:
   `devotion`; titles like `Integration`, `Afterglow`, `Open`, `Release`; `20 11` (a time in a test).
 - **Real artist names**: `tools/library-sample/sample.test.mjs` in `35335c1` held `REAL_ACTS`, about 70 well-known acts
   of the scene for a denylist test (F6 review), and that version of `f6-sample-library.md` named 12 of them; `857259b`
-  removed the list (Chris: real names by accident don't matter). About 30 of them are also in her library, as any
+  removed the list (real names by accident don't matter). About 30 of them are also in her library, as any
   list of the genre's best-known acts would be: public names, not her export. They stay.
 - **`api/tests/Fixtures/spotify/*.json`**: made-up API responses ("Her", "A Friend", "Friday Flow 2026-12"); the
   playlist id `3cEYpjA9oz9GiPac4AsH4n` is the example id of Spotify's own Web API docs. No id of her library.
@@ -128,7 +128,7 @@ Steps 1–4 took about 5 s (the venv's pip install most of it).
 - **Her data from the 4 real versions, not `20d3a7a^`.** F6 replaced her export with the made-up library under the
   same path, so the last version before F7 is the made-up one; matching against it would have found the made-up
   library everywhere and her data nowhere.
-- **The script clones itself, from GitHub or a path.** Chris runs it with the GitHub URL, so every branch and tag on
+- **The script clones itself, from GitHub or a path.** the maintainer runs it with the GitHub URL, so every branch and tag on
   GitHub comes along (a local checkout lacks branches it never checked out). The safety is that it works only in a
   new directory outside any checkout and that filter-repo removes `origin`; the script checks that no remote is left.
   It never takes the old repository as its own origin to push to.

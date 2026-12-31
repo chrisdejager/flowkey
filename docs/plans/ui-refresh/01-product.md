@@ -28,16 +28,16 @@ drag a track to its new place; it moves in Spotify too.
 - Searching her whole library by title or artist, also for a playlist that has tracks already.
 
 **Out (later):**
-- Being independent of Spotify (Chris, 2026-12-30).
+- Being independent of Spotify (2026-12-30).
 - Starting a playlist from a copy of an earlier set; renaming or deleting a playlist.
 - Dragging a suggestion into the playlist, moving several tracks at once, undo.
 - A light theme.
-- Other ways to sort, or fewer: Chris asks the DJ which ones help her.
+- Other ways to sort, or fewer: the maintainer asks the DJ which ones help her.
 - Choosing how far a match may be: the distance in key and the distance in BPM.
 
 ## Behaviour rules
 - A new playlist starts empty, with only a name, and exists in Spotify at once. It opens right away.
-  It is public on Spotify, and the dialog says so and that she can make it private there (Chris, 2026-12-31).
+  It is public on Spotify, and the dialog says so and that she can make it private there (2026-12-31).
 - An empty playlist shows "Pick a first track" in place of the matches: a search over her library, newest found first.
   The track she picks becomes the selected track, and its matches show.
 - Key colours follow the Camelot wheel: neighbours have neighbouring colours, A is the deeper and B the lighter shade of

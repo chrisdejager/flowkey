@@ -11,8 +11,8 @@ use Psr\Log\LoggerInterface;
  * Finds a recording's track with a preview on Deezer: by its ISRC, and when that gives none (no ISRC, one Deezer does
  * not know, or one without a preview) by a search on its first artist and title. A search also gives other tracks, so a
  * hit counts only when its artist is one of the recording's (accents and case ignored), its duration is within three
- * seconds (Chris, phase 3 Gate 2: this refuses the spike's one wrong match, another track by the same artist, much
- * longer) and its title is the same without what a version adds (Chris, 2026-12-30). Of several the closest in duration
+ * seconds (phase 3 Gate 2: this refuses the spike's one wrong match, another track by the same artist, much
+ * longer) and its title is the same without what a version adds (2026-12-30). Of several the closest in duration
  * is taken, and of those as close the first in Deezer's order. Another remix as long is still accepted, so each search
  * logs the title it matched (`deezer_preview.searched`).
  */

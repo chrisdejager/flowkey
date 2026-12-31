@@ -28,7 +28,7 @@ in one music service (ReccoBeats: a Spotify reference). Artist, title and ISRC b
 reference is one of the recording's source references, and a source that needs one only gets the tracks that have a
 reference in that service (asking ReccoBeats with another service's id makes no sense). So the flow stays generic when
 other music sources follow. AcousticBrainz stays out (it needs a MusicBrainz id, and its data stops in 2022). The spike
-tests ReccoBeats, GetSongBPM and Deezer; FreqBlog is out (Chris, 2026-12-27: 1,000 tracks a month on the free plan
+tests ReccoBeats, GetSongBPM and Deezer; FreqBlog is out (2026-12-27: 1,000 tracks a month on the free plan
 is too little to matter), kept below only as a fallback.
 
 **One flow, a setting per source.** Every source is asked the same way; its setting says:
@@ -56,12 +56,12 @@ wait and the header says until when.
 
 The spike sets the final order: a source that is clearly more often right moves up, one that adds little goes. Only if
 the free sources leave large gaps: FreqBlog as a fallback (one month of its cheapest paid plan, 15,000 tracks, fills her
-whole library at once, after which its free plan covers her new tracks), and only with Chris's go-ahead.
+whole library at once, after which its free plan covers her new tracks), and only with the maintainer's go-ahead.
 
 ## The spike
 100 of her tracks, the latest she added (Liked songs and playlists mixed), against ReccoBeats, GetSongBPM and Deezer:
 - found: per source and together, by each field a source takes;
-- right: where sources disagree on key or BPM, and on about 20 tracks Chris or she checks by ear;
+- right: where sources disagree on key or BPM, and on about 20 tracks the maintainer or she checks by ear;
 - the real limits and the answers on an overrun;
 - the terms: may the values be kept for good, and what the backlink and the non-commercial free plan mean for Flowkey.
 

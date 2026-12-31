@@ -1,6 +1,6 @@
 # Slice 14 — BPM correction
 
-Log of the steps, decisions and proofs. The checklist lives in `../00-status.md`. Chris's feedback of 2026-12-03,
+Log of the steps, decisions and proofs. The checklist lives in `../00-status.md`. The maintainer's feedback of 2026-12-03,
 item 5; plan in `../04-slices.md`, entry 14. Spec: US10.
 
 - [x] 14a. Domain. `BpmFactor` (Half, Double; `NONE = 1.0` is no correction; `fromNumber` refuses anything but 0.5
@@ -51,7 +51,7 @@ item 5; plan in `../04-slices.md`, entry 14. Spec: US10.
   correction held and run after (each red with its guard taken out), the two failed rereads, and one for an opened
   playlist closed meanwhile. Docs: assumption 16 (cost line), the Suggestions query outline in `02-architecture.md`.
   `make e2e` hovers a source row: ⋯ hidden before, visible on hover (14j).
-- [x] 14j. The ⋯ menu (Chris, 2026-12-10: no ×2 / ½ next to the BPM, a more-options menu instead).
+- [x] 14j. The ⋯ menu (2026-12-10: no ×2 / ½ next to the BPM, a more-options menu instead).
   `TrackOptionsComponent` (`app-track-options`, replaces `BpmCorrectionComponent`): a ⋯ button at the very end of each
   track row (source playlist after the remove button, with a spacer in its head row; a last 44px column under a
   visually hidden "More options" header in the suggestions and an opened playlist). Hidden (`visibility`, keeping its
@@ -74,7 +74,7 @@ item 5; plan in `../04-slices.md`, entry 14. Spec: US10.
 
 Decisions and assumptions (also in `../00-status.md`, assumptions 14–16):
 1. Marker: a 5px `--accent` dot at the top of the digits, with "corrected ×2 from 56" as label and title. The
-   correction sits in the ⋯ menu (Chris's choice); placing ⋯ at the very end of the row is the slice-builder's: play and
+   correction sits in the ⋯ menu (the maintainer's choice); placing ⋯ at the very end of the row is the slice-builder's: play and
    remove stay where they are, and the menu has room for later options. Hidden until hover or keyboard focus, keeping
    its slot, so nothing shifts. Cost: CSS and templates of `BpmComponent` and `TrackOptionsComponent`, a 44px column in
    three rows.

@@ -15,12 +15,12 @@ spinner, no numbers), every API test logged in, `UserSeparationTest`, the e2e fl
 - Depends on: none
 
 ### 2. Spotify login and reading her library (real happy path)
-After it, on `main`: Chris logs in with his Spotify account and his real playlists and Liked songs are read; he
-opens a playlist and sees it in mode Playlists; the header refresh reads again. `SpotifyIdentityProvider` (PKCE),
+After it, on `main`: the maintainer logs in with their Spotify account and their real playlists and Liked songs are read; they
+open a playlist and see it in mode Playlists; the header refresh reads again. `SpotifyIdentityProvider` (PKCE),
 `TokenCipher` and the vault keys, `DbalSourceAccountRepository`, `AccessTokens` with refresh under a row lock,
 `SpotifyApi` (paging, `429` → `SourceBusy`, call logs), `SpotifyMusicSource` reading (playlists, `/items`, Liked
 songs, `ItemsNotReadable`), `SpotifyTrackMapper`, the Spotify branch of `SourceAdapters` without a key/BPM provider
-(door 4), `docs/deploy.md`. Needs Chris before it goes live: the redirect URI and her account in the Spotify
+(door 4), `docs/deploy.md`. Needs the maintainer before it goes live: the redirect URI and her account in the Spotify
 dashboard, the vault decryption key and the variables of `main` on the server (*Stop and ask*).
 - Depends on: 1
 
@@ -57,7 +57,7 @@ login starts a new one. `LoginRefused` on refresh → `NotLoggedIn` → `401` in
 - Depends on: 3 (changes `ReadLibraryHandler`)
 
 ### 8. Other entries as greyed rows
-Added by Chris, 2026-12-16 (before slice 6). After it: a playlist that holds a local file, an episode or a track
+Added by the maintainer, 2026-12-16 (before slice 6). After it: a playlist that holds a local file, an episode or a track
 Spotify removed (an empty entry) stays read-only (slice 4) and shows those entries at their own positions as greyed,
 inert rows: a local file or an episode with its name, an empty entry as "Unavailable track"; no play, insert, remove
 or label on them. They are display rows in the index's read side, not tracks of the playlist (a playlist only holds

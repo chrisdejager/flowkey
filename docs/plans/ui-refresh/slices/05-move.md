@@ -66,7 +66,7 @@ Known gaps:
 - A refresh within about a second after a change can still read the old items from Spotify and show the old order (as before this slice). The
   next refresh, or the check before the next change, puts it right.
 - When Spotify takes longer than that second to show a change, the next one is refused once.
-- On a real account a move is not tried yet: after the deploy Chris does **two quick moves in a row**, not one (`../04-slices.md` says one),
+- On a real account a move is not tried yet: after the deploy the maintainer does **two quick moves in a row**, not one (`../04-slices.md` says one),
   and looks in Spotify whether both arrived and the transitions are still there.
 
 ## Proof

@@ -3,7 +3,7 @@
 Log of the steps, decisions and proofs. The checklist lives in `../00-status.md`; plan in `../04-slices.md`, entry 2.
 Spec: US1 (first login) on Spotify. Every test runs on fakes or `MockHttpClient`; no test calls Spotify.
 
-- [x] 2a. Dependency: `symfony/http-client` 8.1.14 (approved by Chris, 2026-12-15), its own commit.
+- [x] 2a. Dependency: `symfony/http-client` 8.1.14 (approved by the maintainer, 2026-12-15), its own commit.
 - [x] 2b. Tokens at rest. `TokenCipher` (`Account\Infrastructure`): libsodium XChaCha20-Poly1305, sealed value =
   key id length (1 byte) . key id . nonce (24) . ciphertext, the key id authenticated as associated data; keys from
   `TOKEN_ENCRYPTION_KEYS` (JSON, key id → 32 bytes base64) and `TOKEN_ENCRYPTION_CURRENT_KEY_ID`, refused at the
@@ -58,14 +58,14 @@ Spec: US1 (first login) on Spotify. Every test runs on fakes or `MockHttpClient`
 
 ## Dependencies
 
-- `symfony/http-client` 8.1.14 (approved by Chris, 2026-12-15; with `symfony/http-client-contracts` 3.8.1): the calls to
+- `symfony/http-client` 8.1.14 (approved by the maintainer, 2026-12-15; with `symfony/http-client-contracts` 3.8.1): the calls to
   Spotify through two scoped clients, `MockHttpClient` in the tests. `composer audit` lists 8 advisories in packages
   that were there before (none in http-client); one is about scoped clients *with caching*, which Flowkey does not
   enable.
 
 ## Deviations from Gate 3
 
-- **No Symfony secrets vault** (Chris, 2026-12-15, before slice 2): `TOKEN_ENCRYPTION_KEYS` and
+- **No Symfony secrets vault** (2026-12-15, before slice 2): `TOKEN_ENCRYPTION_KEYS` and
   `TOKEN_ENCRYPTION_CURRENT_KEY_ID` come from env (`flowkey--main.env` on the server), not from `config/secrets/prod/`
   with `SYMFONY_DECRYPTION_SECRET`. Tests and fakes use the fixed key in `api/.env`. The keys map is JSON
   (`%env(json:…)%`).
@@ -104,7 +104,7 @@ Spec: US1 (first login) on Spotify. Every test runs on fakes or `MockHttpClient`
 
 ## Known gaps
 
-- **Local files, episodes and positions: blocks slice 4** (a decision for Chris at its start). The index leaves local
+- **Local files, episodes and positions: blocks slice 4** (a decision for the maintainer at its start). The index leaves local
   files and episodes out of a playlist, as a playlist only holds tracks with a reference in its source, so in a
   playlist with one of them the index positions after it are lower than Spotify's. An insert or remove by the index's
   position would hit a different track in Spotify: slice 4 must map the positions, or refuse such a playlist.
@@ -149,7 +149,7 @@ files changed since `a7391f2` MSI 100% (447 killed); `make docs-check` (21 diagr
 Vitest or Stryker run. `make e2e` 2 of 2 on the preview build (fakes: migration `Version20261215000004` and the
 entrypoint on the fake source). By hand: the prod image with `FLOWKEY_SOURCE=spotify` refuses to start without
 `TOKEN_ENCRYPTION_KEYS`, and without `SPOTIFY_REDIRECT_URI` when the rest is set. Nothing ran against real Spotify:
-the first real login is Chris's, on `main`, after the steps in `docs/deploy.md`.
+the first real login is the maintainer's, on `main`, after the steps in `docs/deploy.md`.
 
 After the review fixes: PHPUnit 627 tests OK; Behat 15 scenarios; PHPStan max clean; CRAP all 551 methods below 10;
 Infection on the PHP files changed since `a7391f2` MSI 100% (478 killed); `make docs-check` (21 diagrams).

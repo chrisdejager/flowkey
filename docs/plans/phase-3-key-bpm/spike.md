@@ -16,7 +16,7 @@ world, ambient and ecstatic-dance tracks among the older ones.
 | Deezer (by ISRC) | 148 (99%) | 99 | 49 | 150 requests, no limit hit | BPM only on 8 (5%): useless for BPM; a 30-second preview for nearly all |
 | Own analysis of the Deezer preview (Essentia) | 142 (95%) | — | — | about 1.5 s per track, download included | key and BPM; 8 tracks without a preview or failing |
 | ReccoBeats, then own analysis for the rest | 143 (95%) | | | | own analysis covers 53 of the 60 that ReccoBeats lacks |
-| GetSongBPM (by artist and title) | not tested | | | | the key Chris got (2026-12-28) is refused as "Invalid API Key, or inactive", and no activation mail came; its API documentation does return a key ("Key of a song", also in Open Key notation) |
+| GetSongBPM (by artist and title) | not tested | | | | the key the maintainer got (2026-12-28) is refused as "Invalid API Key, or inactive", and no activation mail came; its API documentation does return a key ("Key of a song", also in Open Key notation) |
 
 **BPM: own analysis against ReccoBeats**, on the 89 tracks both have: 82 within 2 BPM (92%), 2 half or double, 5
 further apart.
@@ -41,11 +41,11 @@ not the truth either (it looks like Spotify's old analysis of the whole track): 
 third source.
 
 ## Check against Spotify
-Chris checks 15 tracks where own analysis and ReccoBeats are neither the same, neighbours nor relative (diagonal or
-further apart) against the key the Spotify app shows, which he trusts. So far (2026-12-28): of the first 3, own analysis matches Spotify on all 3,
+the maintainer checks 15 tracks where own analysis and ReccoBeats are neither the same, neighbours nor relative (diagonal or
+further apart) against the key the Spotify app shows, which they trust. So far (2026-12-28): of the first 3, own analysis matches Spotify on all 3,
 ReccoBeats on none. So ReccoBeats is not Spotify's current analysis.
 
-Chris then sent screenshots of another playlist in Spotify's mix mode (22 tracks, mostly Dutch pop, hip-hop and live
+The maintainer then sent screenshots of another playlist in Spotify's mix mode (22 tracks, mostly Dutch pop, hip-hop and live
 versions, not from the sample). Found on Deezer by artist and title and analysed the same way: 9 usable (12 not on
 Deezer with a preview, 1 wrong match). Key against Spotify: 6 the same, 2 neighbours, 1 diagonal. BPM: 4 within 2,
 2 half or double, 3 further apart; several were live versions on Spotify against a studio version on Deezer.
@@ -56,13 +56,13 @@ genres, where half or double is what her BPM correction (×2, ½) is for.
 ## What this means
 - **BPM is solved for 95% of the sample**: ReccoBeats where it knows the track, own analysis of the preview for the
   rest; they agree on 92% of the tracks both know.
-- **Key is the weak spot.** Both give a key for 95%, but they agree exactly on fewer than half. Before choosing, Chris
-  checks about 15 tracks where they disagree (by ear or with a DJ tool he trusts); GetSongBPM is the third opinion once
+- **Key is the weak spot.** Both give a key for 95%, but they agree exactly on fewer than half. Before choosing, the maintainer
+  checks about 15 tracks where they disagree (by ear or with a DJ tool they trust); GetSongBPM is the third opinion once
   its key is there.
 - **Deezer is a preview source, not a BPM source.**
 
 ## Conclusion (2026-12-29)
-Deezer's terms (below, *Open for Gate 2*) may not allow analysing its previews; **Chris chose own analysis anyway, at his own risk (2026-12-29).** His reading: a known list of tracks, not general data mining; non-commercial; their content used only indirectly through own analysis, in memory, no audio kept. Chris finds the evidence enough. **Own analysis of the Deezer preview is the main source**: free, 95% of her sample, found by
+Deezer's terms (below, *Open for Gate 2*) may not allow analysing its previews; **The maintainer chose own analysis anyway, at their own risk (2026-12-29).** Their reading: a known list of tracks, not general data mining; non-commercial; their content used only indirectly through own analysis, in memory, no audio kept. The maintainer finds the evidence enough. **Own analysis of the Deezer preview is the main source**: free, 95% of her sample, found by
 ISRC (and by artist and title when the ISRC is not found), so it does not depend on Spotify, about 0.7 s per track
 (her library in about 2 hours), and its key is closest to the one she sees in Spotify. ReccoBeats adds almost nothing
 next to it (1 track of 150) and its key is further from Spotify's; GetSongBPM, FreqBlog, Songstats and TIDAL are not
@@ -79,7 +79,7 @@ needed now. The lookup flow keeps a setting per source, so another source can be
   Storage/Offline Storage of audio data is strictly forbidden." Analysing a preview in memory and keeping only key and
   BPM is not named, so it is a judgment call; a strict reading of III.8 and III.4 forbids it. Flowkey's licence offers
   commercial use (dual licensing), which does not fit "non-commercial" either. **Own analysis of Deezer previews is
-  therefore not cleared**: Chris decides (ask Deezer in writing through developers.deezer.com/support, or choose
+  therefore not cleared**: the maintainer decides (ask Deezer in writing through developers.deezer.com/support, or choose
   another source). Sources: [terms](https://developers.deezer.com/termsofuse),
   [guidelines](https://developers.deezer.com/guidelines).
 - ReccoBeats publishes no limits and no terms page was found; a 429 has not been seen.

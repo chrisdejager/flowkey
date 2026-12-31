@@ -18,7 +18,7 @@ use Psr\Log\LoggerInterface;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * The main key/BPM source (FLOWKEY_AUDIO_SOURCES=deezer_preview; Chris, 2026-12-29, at his own risk under Deezer's
+ * The main key/BPM source (FLOWKEY_AUDIO_SOURCES=deezer_preview; 2026-12-29, at the maintainer's own risk under Deezer's
  * terms): a recording's 30-second preview, found on Deezer by its ISRC or else by artist and title (DeezerPreviewFinder),
  * analysed by the analyser container (Essentia). One recording at a time, as Deezer has no batch lookup. The preview's
  * bytes live only inside analysed() and are dropped when it returns: no audio is ever stored (one-way door 12). A

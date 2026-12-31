@@ -2,7 +2,7 @@
 
 Log of the steps, decisions and proofs. The checklist lives in `../00-status.md`.
 
-Changed before the build (Chris, 2026-11-28): the preview deploy of his branch-previews repo replaces
+Changed before the build (2026-11-28): the preview deploy of the branch-previews repo replaces
 `compose.vps.yaml`, `deploy/nginx-host.conf.example` and `make deploy`. Its rules: CI builds and pushes the images,
 the server only pulls; `compose.preview.yml` is the one file the server gets; a service `nginx` on port 80; no bind
 mounts of code. How it fits: `docs/deploy.md`.
@@ -26,7 +26,7 @@ mounts of code. How it fits: `docs/deploy.md`.
   then branch-previews' reusable workflow (`@v1`), only when `PREVIEW_SSH_HOST` is set, also on branch delete.
   Branch pushes only (no tags); one run per branch name, so a delete cancels that branch's build and never `main`'s.
   Layer cache: a `buildcache` tag per image in GHCR.
-- [x] 10e. Playwright: `@playwright/test` 1.65.1 (the e2e runner; the same version as taskmaster), `web/e2e/set.spec.ts`
+- [x] 10e. Playwright: `@playwright/test` 1.65.1 (the e2e runner; the version an earlier project uses), `web/e2e/set.spec.ts`
   with the two flows of the test plan, `compose.e2e.yml` (the official image on the preview's network), `make e2e`
   (builds and starts the preview, resets the fake source to the fixtures, runs Playwright). Type-checked by
   `make fe-build`, linted by `make fe-lint`. No retries: a retry of the insert would find a changed fake source.
@@ -34,9 +34,9 @@ mounts of code. How it fits: `docs/deploy.md`.
 - [x] 10f. Docs: `docs/deploy.md` (new), Gate 2 (Fit, deploy, External, decision 11), Gate 3 (files, test plan),
   `docs/debugging.md`, `docs/external/README.md`, the slice plan.
 
-- [x] 10g. Clearer workflow names (Chris, 2026-11-30): `php-image.yml` became `dev-image.yml` (the one dev image,
+- [x] 10g. Clearer workflow names (2026-11-30): `php-image.yml` became `dev-image.yml` (the one dev image,
   no code inside) and the new `images.yml` became `prod-images.yml` (the two images with the code, then the deploy);
-  the reference in the php-ddd-stack skill too. Taskmaster gets the same rename in a `harness/` PR of its own.
+  the reference in the php-ddd-stack skill too. That project gets the same rename in a `harness/` PR of its own.
 
 Proof: `make preview` serves the app on :8090 (`/`, a deep link and `/api/playlists` answer 200, `X-Request-Id` on
 every response, `Cache-Control: no-cache` on `index.html`); `make e2e`: 2 passed, also on a second run (the reset). `make test` and `make quality` green (PHPUnit 344, Behat 12,

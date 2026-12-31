@@ -1,11 +1,11 @@
 # Deploy: main, the demo and the pull-request previews
 
 Flowkey runs on the VPS through [compose-deploy](https://github.com/chrisdejager/compose-deploy). `main` is an
-**environment**: it is what she uses, at `https://flowkey.chrisdejager.nl`, dumped before every deploy and never
+**environment**: it is what she uses, at `https://flowkey.example.com`, dumped before every deploy and never
 removed by cleanup. The **demo** is a second environment, with no git branch behind it: a public demo on fakes at
-`https://demo-flowkey.chrisdejager.nl`, with the made-up library, reset every night and deployed from the latest
+`https://demo-flowkey.example.com`, with the made-up library, reset every night and deployed from the latest
 **release**, a tag `vX.Y.Z` (*The demo* and *The release* below). A pull
-request with the label `preview` gets a **preview** at `https://flowkey--<branch>-preview.chrisdejager.nl` (*A preview
+request with the label `preview` gets a **preview** at `https://flowkey--<branch>-preview.example.com` (*A preview
 on request* below). None of them asks for a password (*No basic auth* below). A branch or pull request without the
 label builds nothing. Nothing is built on the server. How compose-deploy works (sockets, environments, dumps) is in its
 README; this page holds only what is flowkey's own. Running Flowkey on a server of your
@@ -23,7 +23,7 @@ flowchart LR
     rel -- "GitHub release,<br/>generated notes" --> releases([releases page])
     rel -- "ssh: compose-deploy deploy flowkey demo &lt;sha&gt;<br/>+ compose.deploy.yml" --> server
     subgraph server[VPS]
-        host["host nginx: one server block<br/>flowkey.chrisdejager.nl<br/>demo-flowkey.chrisdejager.nl<br/>flowkey--branch-preview.chrisdejager.nl"] -- "unix socket<br/>(flowkey: a symlink to flowkey--main,<br/>demo-flowkey: to flowkey--demo)" --> nginx
+        host["host nginx: one server block<br/>flowkey.example.com<br/>demo-flowkey.example.com<br/>flowkey--branch-preview.example.com"] -- "unix socket<br/>(flowkey: a symlink to flowkey--main,<br/>demo-flowkey: to flowkey--demo)" --> nginx
         nginx[nginx<br/>built app + /api] --> php[php<br/>PHP-FPM, prod]
         php --> db[(db)]
         php --> vol[(fake-source volume)]
@@ -126,14 +126,14 @@ gh pr edit <number> --remove-label preview    # remove the preview, its volumes 
 While the label is on, each push to the pull request updates the preview. Of stacked pull requests the last one holds
 the work of all of them, so one preview is usually enough.
 
-Why on request (Chris, 2026-12-27): every pull request used to get one, each with its own nginx, php, worker and
-database. Flowkey shares the VPS (2 GB) with taskmaster, whose ten stacked pull requests ran it out of memory, `main`
+Why on request (2026-12-27): every pull request used to get one, each with its own nginx, php, worker and
+database. Flowkey shares the VPS (2 GB) with another project, whose ten stacked pull requests ran it out of memory, `main`
 with it.
 
 ## Once: server and repository
 
 The server setup is compose-deploy's README (*Server setup*, *SSH key for GitHub*, *Environments*); the VPS's settings
-are in `/etc/compose-deploy.env` on the server, the per-repo files under `/var/apps/deploy-config/`. Taskmaster runs
+are in `/etc/compose-deploy.env` on the server, the per-repo files under `/var/apps/deploy-config/`. Other projects run
 on the same server with the same key. For this repository:
 
 ```bash
@@ -165,11 +165,11 @@ pick it up; and it goes unescaped into `DATABASE_URL`, so use letters and digits
 
 ### No basic auth
 
-Chris's choice (2026-12-21, plan F8–F9): `main`, the demo and every preview are public. The previews and the demo run
+The maintainer's choice (2026-12-21, plan F8–F9): `main`, the demo and every preview are public. The previews and the demo run
 on fakes, where anyone gets in as "Test DJ" on a made-up library; `main` has the Spotify login and Spotify's tester
 list as the way in. compose-deploy has one `htpasswd` per repo (its `docs/reference.md`, *Configuration per app*), so a
 password for the previews would have been asked on the demo too. When `/var/apps/deploy-config/flowkey/htpasswd`
-exists, every instance asks for it; Chris removes it once, and that takes effect at the next deploy of each instance:
+exists, every instance asks for it; the maintainer removes it once, and that takes effect at the next deploy of each instance:
 
 ```bash
 rm /var/apps/deploy-config/flowkey/htpasswd
@@ -177,20 +177,20 @@ rm /var/apps/deploy-config/flowkey/htpasswd
 
 ### The demo
 
-A public demo at `https://demo-flowkey.chrisdejager.nl` (plan F8–F9): the made-up library on fakes, the demo login
+A public demo at `https://demo-flowkey.example.com` (plan F8–F9): the made-up library on fakes, the demo login
 ("Log in with Spotify" makes you "Test DJ"), one demo shared by every visitor. It is the compose-deploy environment
 `demo`, served under the label `demo-flowkey` with the same certificate and host nginx block as `main`; compose-deploy
 does not check that a git branch `demo` exists. **Rule: no git branch is named `demo`**, because a pull request from it
 would deploy its preview over the demo. It runs the latest release: a pushed tag `vX.Y.Z` deploys it at the tagged
 commit with `compose-deploy deploy flowkey demo <sha>` (*The release* below); a push to `main` does not change it.
 
-Once, for the demo (Chris, on the server, then in git):
+Once, for the demo (on the server, then in git):
 
 1. `htpasswd` removed (*No basic auth* above).
 2. The `environments` line `demo demo-flowkey` (*Once: server and repository* above; on a server that already has the
    file: `printf 'demo demo-flowkey\n' >> /var/apps/deploy-config/flowkey/environments`).
 3. Its settings file `flowkey--demo.env` (below).
-4. DNS and the certificate cover `demo-flowkey.chrisdejager.nl` (compose-deploy's README, *Server setup*).
+4. DNS and the certificate cover `demo-flowkey.example.com` (compose-deploy's README, *Server setup*).
 5. The first release, `v0.1.0` on `main` (*The release* below). Until then nothing runs at the demo's address.
 
 Its settings file, once (a person writes it, so the secret never passes through git or CI). `FLOWKEY_SOURCE` stays
@@ -223,15 +223,15 @@ off, as `environment:` overrides `env_file`. At 1000 ms the read of about 165 ca
 
 ### Spotify, before `main` leaves the fakes
 
-`main` runs on Spotify from phase 2 on. Before the first deploy of `main` with `FLOWKEY_SOURCE=spotify`, Chris:
+`main` runs on Spotify from phase 2 on. Before the first deploy of `main` with `FLOWKEY_SOURCE=spotify`, the maintainer:
 
 1. **The Spotify app** (developer.spotify.com, *Dashboard*; the spike's app will do): its *Redirect URIs* hold exactly
-   `https://flowkey.chrisdejager.nl/api/auth/callback`, and it uses the *Web API*. Spotify sends a browser back only to
+   `https://flowkey.example.com/api/auth/callback`, and it uses the *Web API*. Spotify sends a browser back only to
    a registered URI, which is why the previews stay on fakes. Copy its *Client ID*; the login uses PKCE, so there is no
    client secret anywhere.
-2. **Who may log in** (*User Management*; Development Mode allows at most 5, the owner on Premium): his own account and
+2. **Who may log in** (*User Management*; Development Mode allows at most 5, the owner on Premium): their own account and
    hers, each with the name and e-mail of the Spotify account. Anyone else is refused at the login with a message that
-   names Chris.
+   names the maintainer.
 3. **`main`'s settings file** (a person writes it, secrets included, so they never pass through git or CI):
 
    ```bash
@@ -240,7 +240,7 @@ off, as `environment:` overrides `env_file`. At 1000 ms the read of about 165 ca
    FLOWKEY_COOKIE_SECURE=true
    APP_SECRET=$(openssl rand -hex 16)
    SPOTIFY_CLIENT_ID=<the Client ID>
-   SPOTIFY_REDIRECT_URI=https://flowkey.chrisdejager.nl/api/auth/callback
+   SPOTIFY_REDIRECT_URI=https://flowkey.example.com/api/auth/callback
    TOKEN_ENCRYPTION_KEYS='{"$(date +%Y-%m)":"$(openssl rand -base64 32)"}'
    TOKEN_ENCRYPTION_CURRENT_KEY_ID=$(date +%Y-%m)
    EOF
@@ -250,8 +250,8 @@ off, as `environment:` overrides `env_file`. At 1000 ms the read of about 165 ca
    `TOKEN_ENCRYPTION_KEYS` is JSON, key id → 32 random bytes in base64, in single quotes so compose takes it as it is.
    The key is outside the database and the repo, so a database dump holds no usable token. Keep a copy elsewhere (a
    password manager): without it the stored tokens cannot be opened and everyone logs in again; nothing else is lost.
-4. **Deploy `main`.** The first start purges the fake test data (above); the login leads to Spotify, and his first
-   login queues the read of his library for the worker (`compose-deploy logs flowkey main | grep library_read`).
+4. **Deploy `main`.** The first start purges the fake test data (above); the login leads to Spotify, and their first
+   login queues the read of their library for the worker (`compose-deploy logs flowkey main | grep library_read`).
 
    Insert, remove and move change her Spotify playlists, and the player bar controls her
    Spotify app (Spotify's player commands need Premium).
@@ -266,9 +266,9 @@ looks up who she is and seals new tokens; it never opens the old ones).
 
 ### Key and BPM on `main`
 
-Her tracks get a key and BPM from the analysis of their 30-second Deezer preview (`deezer_preview`; Chris, 2026-12-29,
-at his own risk under Deezer's terms, `docs/plans/phase-3-key-bpm/spike.md`). Until both settings below are there,
-`main` looks up nothing and marks nothing not found. Chris, at the deploy:
+Her tracks get a key and BPM from the analysis of their 30-second Deezer preview (`deezer_preview`; 2026-12-29,
+at the maintainer's own risk under Deezer's terms, `docs/plans/phase-3-key-bpm/spike.md`). Until both settings below are there,
+`main` looks up nothing and marks nothing not found. The maintainer, at the deploy:
 
 1. **The analyser for `main` only**: `COMPOSE_PROFILES=analysis` where compose-deploy takes compose variables for
    `main` alone. Not in the repo's one `.env`: that would start an analyser on the demo and every preview too. The
@@ -298,7 +298,7 @@ off is taking `deezer_preview` out of `FLOWKEY_AUDIO_SOURCES` again; what it fou
 
 ## The release
 
-A release is a tag `vX.Y.Z` (semver; the first is `v0.1.0`). Chris tags a commit on `main` and pushes the tag:
+A release is a tag `vX.Y.Z` (semver; the first is `v0.1.0`). The maintainer tags a commit on `main` and pushes the tag:
 
 ```bash
 git fetch origin && git tag v0.1.0 <sha> && git push origin v0.1.0
@@ -405,7 +405,7 @@ The same images, tagged `local`, as their own compose project next to the dev st
 
 ## Running your own
 
-Anyone may run Flowkey on a server of their own (AGPL-3.0, the README's *Licence*). compose-deploy is how Chris runs
+Anyone may run Flowkey on a server of their own (AGPL-3.0, the README's *Licence*). compose-deploy is how this project runs
 it, not a requirement: plain `docker compose` with a release's `compose.deploy.yml` and its images is enough. Each
 instance brings its **own Spotify app**: in Development Mode an app lets at most 5 Spotify accounts log in (its
 *User Management*) and has a daily quota of its own, so instances never share either. Needed: a Linux server with

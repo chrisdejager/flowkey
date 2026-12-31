@@ -1,7 +1,7 @@
 # Follow-up slice F1 — See the block
 
 Log of slice 1 of the follow-up plan [05-followup-large-libraries.md](../05-followup-large-libraries.md) (approved by
-Chris on 2026-12-19, built in autopilot). Why: on `main` Spotify answered every call `429` with reason `QUOTA_EXCEEDED`
+the maintainer on 2026-12-19, built in autopilot). Why: on `main` Spotify answered every call `429` with reason `QUOTA_EXCEEDED`
 for over an hour, for every user (the limit is per app); Flowkey kept calling, never logged `Retry-After`, and the web
 showed a general error. Built in the git worktree `../flowkey-slice` on `slice/f1-see-the-block`
 (`docs/debugging.md`, *A slice in a git worktree*).

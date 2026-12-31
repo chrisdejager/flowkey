@@ -1,8 +1,8 @@
 # Slice 8 — Other entries as greyed rows
 
 Log of the steps, decisions and proofs. The checklist lives in `../00-status.md`; plan in `../04-slices.md`, entry 8.
-Added by Chris on 2026-12-16, after Gates 1–4, so it has no Gate 3 section of its own: the design below follows the
-approved architecture and is recorded here. Chris's decision: a playlist that holds a local file, an episode or a track
+Added by the maintainer on 2026-12-16, after Gates 1–4, so it has no Gate 3 section of its own: the design below follows the
+approved architecture and is recorded here. The maintainer's decision: a playlist that holds a local file, an episode or a track
 Spotify removed (an empty entry) stays read-only (slice 4) and shows those entries at their own positions as greyed,
 inert rows, a local file or an episode with its name, an empty entry as "Unavailable track", with no play, insert,
 remove or label. They are display rows on the index's read side, not tracks of the playlist ("a playlist only holds
@@ -103,7 +103,7 @@ worktree `../flowkey-slice` on `slice/08-other-entries` (`docs/debugging.md`, *A
 - **Counts.** The source playlist's header and mode Playlists' "Show all (n)" count every row, other entries
   included, as Spotify does and as `GET /api/playlists` (the picker) and "#n of count" already did since slice 4.
 - **Wording** of the greyed rows (the kind as the title when Spotify gives no name, "Someone · Local file" under a
-  name, the reasons) is my own plain wording; Chris's decision fixed only "Unavailable track" and the name.
+  name, the reasons) is my own plain wording; the maintainer's decision fixed only "Unavailable track" and the name.
 - **What shows for an episode**: its name and its show. **For a local file**: its name and artists. A track object
   Spotify hands out without an id but with a name (not local, no episode), a chapter or an audiobook counts as
   unavailable, without a name.
@@ -115,7 +115,7 @@ worktree `../flowkey-slice` on `slice/08-other-entries` (`docs/debugging.md`, *A
 
 ## Known gaps
 
-- **Closed 2026-12-16** (Chris, follow-up on `followup/pcntl`): the preview's sample has a playlist with greyed rows,
+- **Closed 2026-12-16** (follow-up on `followup/pcntl`): the preview's sample has a playlist with greyed rows,
   `Perjantaitanssit 26.9.2025` in `fixtures/library-sample/extra-playlists.json` (a local file, an episode and a removed
   track between tracks of the sample), which `flowkey:fake-source:seed` adds after the import (`ExtraPlaylists`); the
   importer is as it was. What the gap was: the Exportify importer (the fixtures) knows no local files or episodes, so

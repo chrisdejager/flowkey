@@ -68,13 +68,13 @@ final class FakeDataPurgeTest extends DatabaseTestCase
     private function givenFakeAndRealData(): void
     {
         $db = $this->connection();
-        foreach ([self::FAKE_DJ => 'Test DJ', self::REAL_DJ => 'Chris'] as $user => $name) {
+        foreach ([self::FAKE_DJ => 'Test DJ', self::REAL_DJ => 'Real DJ'] as $user => $name) {
             $db->executeStatement('INSERT INTO app_user (id, display_name) VALUES (:id, :name)', ['id' => $user, 'name' => $name]);
         }
         // The tokens are sealed bytes the purge never reads.
         $db->executeStatement("INSERT INTO source_account (user_id, source, external_id, access_token, refresh_token, access_token_expires_at)
             SELECT user_id::uuid, source, external_id, '\\x00', '\\x00', now()
-            FROM (VALUES (:fake, 'fake', 'fake-dj'), (:real, 'spotify', 'chris'), (:real, 'fake', 'chris-on-fakes')) AS a (user_id, source, external_id)",
+            FROM (VALUES (:fake, 'fake', 'fake-dj'), (:real, 'spotify', 'real-dj'), (:real, 'fake', 'real-dj-on-fakes')) AS a (user_id, source, external_id)",
             ['fake' => self::FAKE_DJ, 'real' => self::REAL_DJ]);
         $db->executeStatement("INSERT INTO sync_run (id, user_id, trigger, state, queued_at, updated_at, finished_at) VALUES ('019ab0c0-8888-7000-8000-000000000001', :user, 'first_login', 'done', now(), now(), now())",
             ['user' => self::FAKE_DJ]);

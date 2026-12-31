@@ -306,7 +306,7 @@ E2E: none new (the fake source fills at once; the flows are unchanged). Behat: n
 
 ## Least confident decisions
 
-Decided at the gate (Chris, 2026-12-29): the time of the nightly read is a setting, `FLOWKEY_NIGHTLY_READ_AT`
+Decided at the gate (2026-12-29): the time of the nightly read is a setting, `FLOWKEY_NIGHTLY_READ_AT`
 (`HH:MM` on Finnish time, default 03:00); the header asks for the status every 60 s only while the lookup runs or
 waits, never while it is idle. The points below are approved as they are.
 

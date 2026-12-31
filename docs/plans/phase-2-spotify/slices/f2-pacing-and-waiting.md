@@ -1,10 +1,10 @@
 # Follow-up slice F2 — Pacing and waiting
 
 Log of slice 2 of the follow-up plan [05-followup-large-libraries.md](../05-followup-large-libraries.md) (approved by
-Chris on 2026-12-19, built in autopilot). Why: a read of 10,000 playlists sent its calls to Spotify back to back, met a
+the maintainer on 2026-12-19, built in autopilot). Why: a read of 10,000 playlists sent its calls to Spotify back to back, met a
 `429` with a `Retry-After` far over a minute and failed at once; every "Refresh" then queued a read that failed on its
 first call. Built in the git worktree `../flowkey-slice` on `phase-2-spotify/large-libraries` (started as
-`phase-2-spotify/f2-pacing-and-waiting` from `claude/modest-davinci-uerrrt` at `8671a8e`, renamed when Chris decided
+`phase-2-spotify/f2-pacing-and-waiting` from `claude/modest-davinci-uerrrt` at `8671a8e`, renamed when the maintainer decided
 that F2–F4 share one branch and one pull request).
 
 ## What changed

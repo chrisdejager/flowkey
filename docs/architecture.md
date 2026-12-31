@@ -76,15 +76,15 @@ flowchart LR
     feat -- reads --> src
 ```
 
-- On the VPS, compose-deploy runs `main` as an **environment** at `https://flowkey.chrisdejager.nl` (what she uses,
+- On the VPS, compose-deploy runs `main` as an **environment** at `https://flowkey.example.com` (what she uses,
   dumped before every deploy, never removed by cleanup), the public **demo** as a second environment with no git branch
-  behind it (`demo`, served as `https://demo-flowkey.chrisdejager.nl`: on fakes, `FLOWKEY_DEMO=true`, reset every
+  behind it (`demo`, served as `https://demo-flowkey.example.com`: on fakes, `FLOWKEY_DEMO=true`, reset every
   night, deployed by a release) and a pull request with the label `preview` as a **preview** at
-  `https://flowkey--<branch>-preview.chrisdejager.nl`, removed when the label is taken off or the pull request is
+  `https://flowkey--<branch>-preview.example.com`, removed when the label is taken off or the pull request is
   closed; anything else gets nothing. Its host nginx terminates HTTPS and passes each instance to the stack's nginx
   over a unix socket. In the stack, that nginx serves the built `web/` and passes `/api` to PHP-FPM
   (`docker/nginx/prod.conf`). Locally, the Angular dev server serves `web/` and proxies `/api`.
-- No basic auth (Chris, 2026-12-21): `main`, the demo and the previews are public. The previews and the demo run on
+- No basic auth (2026-12-21): `main`, the demo and the previews are public. The previews and the demo run on
   fakes, where the fake login lets anyone in as "Test DJ" on the made-up library; on `main` the Spotify login and
   Spotify's tester list are the way in. compose-deploy has one `htpasswd` per repo, so a password on the previews would
   have covered the demo too (`docs/deploy.md`, *No basic auth*).
@@ -210,7 +210,7 @@ flowchart LR
   pruned as it goes; not a call the block holds back): a library read's call is not sent while the window holds
   `SPOTIFY_READ_CEILING` (600) calls or more (`ReadBudgetUsed` with `retryAt` the moment the window has room for
   `SPOTIFY_READ_RESUME_MARGIN` (50) calls again, so a read goes on for a while instead of waking for every call that
-  leaves), her own calls always are, so the rest of the quota stays free for her actions, Chris's login and a
+  leaves), her own calls always are, so the rest of the quota stays free for her actions, the maintainer's login and a
   playlist's refresh; they can take the window well past the ceiling. Of a paged list (items, Liked songs) only the
   first page is checked: a list a read started finishes, as one refused part-way would start again from its first page
   on every try. Which calls are a read's is said by the acting user (`ActingUser::actAsLibraryRead`, set by
@@ -1170,7 +1170,7 @@ Phase 3's, continuing the numbering (`plans/phase-3-key-bpm/02-architecture.md`)
 12. **No audio is ever stored.** The analyser gets the preview's bytes over HTTP and decodes them in memory: no volume,
     no cache, no file; the preview's signed URL is fetched right before use and never stored, and its bytes are dropped
     when the recording's analysis returns. Protects: Deezer's terms (III.4, *Local Storage*) as far as Flowkey can keep
-    them, and a clean removal if Chris stops the source. Cheapest form: the design itself.
+    them, and a clean removal if the maintainer stops the source. Cheapest form: the design itself.
 13. **"Not found" only when every enabled source that could take a recording said no.** `AudioFeatureChain` marks a
     recording not found only then, or when no enabled source can take it, and its origin names those sources (`none`);
     the recordings a busy or failing source did not answer stay without a status and are asked again after a wait. A
@@ -1206,7 +1206,7 @@ adapters, the fixture format, the host nginx config and the deploy.
    equals Spotify again (US8). Alternative: index first with a rollback, which can leave the two apart.
 6. Index refresh is a synchronous command in phase 1 (the fake answers in milliseconds). Phase 2 decides between the
    cron container and a background run once a real sync of ~1,000 playlists is measured.
-   Changed in phase 2 (Gate 2, Chris, 2026-12-15): a background run, the `ReadLibrary` message on Messenger's Doctrine
+   Changed in phase 2 (Gate 2, 2026-12-15): a background run, the `ReadLibrary` message on Messenger's Doctrine
    transport, consumed by the `worker` container; every other command stays synchronous.
 7. Errors: one exception → status + code map in `Library\UI` and `Playback\UI`: `playlist_changed` (409),
    `playlist_not_editable` (409), `playlist_holds_other_entries` (409), `change_refused` (409), `no_active_device` (409), `unknown_device` (404), `volume_not_allowed` (409), `unknown_label` (404),
@@ -1217,27 +1217,27 @@ adapters, the fixture format, the host nginx config and the deploy.
    year, the acting user behind `CurrentUser`; the seeded user and the phase 1 test data are gone (migration
    `Version20261215000001`).
 9. The spike lived in `spike/`, outside `make quality`; `plans/phase-1-interaction/spike.md` is the record.
-   Removed at the end of phase 2 (Chris, 2026-12-16), later than planned.
+   Removed at the end of phase 2 (2026-12-16), later than planned.
 10. Opening a source playlist: a plain list of her editable playlists (`GET /api/playlists`), not mocked at Gate 1 —
-    the smallest screen that lets her pick one. Changed in the phase 2 follow-up (F4, Chris, 2026-12-19): paged and
+    the smallest screen that lets her pick one. Changed in the phase 2 follow-up (F4, 2026-12-19): paged and
     searched by the server, the first 20 and "More", also while searching (libraries of 10,000 playlists). Changed by the
     UI refresh (2026-12-31): the list is in the sidebar of every screen, and `/` goes on to the playlist she opened last.
-11. She tries phase 1 on the VPS behind basic auth (Chris, 2026-11-23), so a minimal deploy moves forward from phase 3:
-    the nginx already on the VPS (Chris) does HTTPS and basic auth, `make deploy` by hand. Alternative: an own
+11. She tries phase 1 on the VPS behind basic auth (2026-11-23), so a minimal deploy moves forward from phase 3:
+    the nginx already on the VPS does HTTPS and basic auth, `make deploy` by hand. Alternative: an own
     proxy container (Caddy), which would compete with the host nginx for ports 80 and 443. Phase 2's Spotify login
     replaces basic auth as the way in, but basic auth may stay as an outer gate while the app is in Spotify's
     development mode.
-    Changed in slice 10 (Chris, 2026-11-28): instead of `compose.vps.yaml`, a host server block and `make deploy` by
-    hand, every branch is a preview made by his branch-previews tool, from images CI builds per commit. The host nginx
+    Changed in slice 10 (2026-11-28): instead of `compose.vps.yaml`, a host server block and `make deploy` by
+    hand, every branch is a preview made by the branch-previews tool, from images CI builds per commit. The host nginx
     still does HTTPS and basic auth; a push to `main` deploys what she tries.
     Changed since (2026-12-03 and 2026-12-08): only pull requests get a preview, to save Actions minutes; `main` is an
-    environment at `flowkey.chrisdejager.nl`, dumped before every deploy; branch-previews became compose-deploy, with
-    `compose.deploy.yml` (`docs/deploy.md`). Basic auth (Chris, 2026-12-16): off on `main`, where the Spotify login and
+    environment at `flowkey.example.com`, dumped before every deploy; branch-previews became compose-deploy, with
+    `compose.deploy.yml` (`docs/deploy.md`). Basic auth (2026-12-16): off on `main`, where the Spotify login and
     Spotify's tester list are the way in; on every preview, which runs on fakes with no login gate. compose-deploy
     sets it per repo only, so until it can do so per environment the htpasswd covers `main` too.
-    Changed in phase 2 F8 (Chris, 2026-12-21): no basic auth anywhere. The public demo (`demo-flowkey`) is an
+    Changed in phase 2 F8 (2026-12-21): no basic auth anywhere. The public demo (`demo-flowkey`) is an
     environment of the same repo, so the repo's one htpasswd would have asked its visitors for the previews' password.
-    Changed since (Chris, 2026-12-27): a pull request gets a preview only with the label `preview`, because too many
+    Changed since (2026-12-27): a pull request gets a preview only with the label `preview`, because too many
     previews at once ran the VPS out of memory (`docs/deploy.md`, *A preview on request*).
 
 ## Decisions (phase 2)
@@ -1254,7 +1254,7 @@ From `plans/phase-2-spotify/02-architecture.md`, `03-program-design.md` and its 
    (a signed cookie, so a deploy does not log her out), logout on `POST`. Against cross-site requests the session
    cookie is `SameSite=Lax` and every `POST` must be JSON. Alternative: our own cookie and middleware, the same code
    without the framework's tests.
-4. **Messenger async for `ReadLibrary` only** (Chris, 2026-12-15): a Doctrine transport and a `worker` container;
+4. **Messenger async for `ReadLibrary` only** (2026-12-15): a Doctrine transport and a `worker` container;
    every other command stays synchronous, as she checks the result in Spotify right away. Reads start within seconds
    of her asking, and `messenger:consume` brings the loop, signals and restarts. No Messenger retries: a failed run
    is marked, and "Refresh" goes on from the index. Alternatives: an own worker, cron, a process started from PHP-FPM.
@@ -1272,14 +1272,14 @@ From `plans/phase-2-spotify/02-architecture.md`, `03-program-design.md` and its 
 9. **One worker**, one message at a time: a step can outlast the transport's `redeliver_timeout` (waits for a busy
    Spotify), and a second worker would read the same run twice; two users never read at once, which keeps under the
    app-wide rate limit. More workers need a longer `redeliver_timeout` or a lock per run.
-10. **Env keys instead of the secrets vault** (Chris, 2026-12-15): `TOKEN_ENCRYPTION_KEYS` and
+10. **Env keys instead of the secrets vault** (2026-12-15): `TOKEN_ENCRYPTION_KEYS` and
     `TOKEN_ENCRYPTION_CURRENT_KEY_ID` go straight into `flowkey--main.env` on the server, like `main`'s other values.
     The key stays outside the database and the repo and rotatable by key id, with one place for `main`'s settings
     instead of a vault and its decryption key.
-11. **pcntl in the php image** (Chris, 2026-12-16): `messenger:consume` then finishes the step it is on at a stop, so a
+11. **pcntl in the php image** (2026-12-16): `messenger:consume` then finishes the step it is on at a stop, so a
     deploy pauses a read for seconds instead of the 5-minute `redeliver_timeout`; a busy-wait is waited out whole
     and the worker's `stop_grace_period` is 120 s.
-12. **symfony/scheduler for every scheduled task** (Chris, 2026-12-21, phase 2 F8): schedules in the worker, each
+12. **symfony/scheduler for every scheduled task** (2026-12-21, phase 2 F8): schedules in the worker, each
     instance turning its tasks on through its environment (the schedule `demo` is empty unless `FLOWKEY_DEMO=true`),
     so a task never runs beside a read and the schedule's tests show which run where. The first is the demo's nightly
     reset; phase 3's nightly read comes the same way. Its time is `DailyAt` (04:00 Europe/Helsinki through summer time),
@@ -1301,12 +1301,12 @@ From `plans/phase-3-key-bpm/02-architecture.md` and `03-program-design.md`; what
    default of `api/.env`, which every instance shares; on Spotify the fake knows none of her tracks, so the chain would
    mark them all not found for good (doors 10 and 13). Leaving it out there keeps `main` as it was, with no lookups,
    until its settings name a real source.
-4. **Own analysis of the Deezer preview is the main key/BPM source** (Chris, 2026-12-29, at his own risk: Deezer's terms
+4. **Own analysis of the Deezer preview is the main key/BPM source** (2026-12-29, at the maintainer's own risk: Deezer's terms
    do not clear it, `plans/phase-3-key-bpm/spike.md`); turning it off is one setting (`FLOWKEY_AUDIO_SOURCES`). Deezer
    is asked at half its limit (25 requests per 5 s) and a refusal is logged whole. A track not on Deezer by ISRC is
    searched for by artist and title, and a hit counts only with one of its artists, a duration within 3 s
    and the same title: another track by the same artist, as the spike's one wrong match was, is refused so. Titles are
-   compared without what a version or a guest adds (Chris, 2026-12-30), as services write those differently ("- Extended
+   compared without what a version or a guest adds (2026-12-30), as services write those differently ("- Extended
    Mix", "(Extended Mix)", "feat. ..."); so another remix as long is still accepted.
 5. **The analysis runs in its own `analyser` container** (Python, Essentia, NumPy, soundfile; a small HTTP server of
    the standard library), not in the PHP image: Essentia has no PHP binding, and Python in the PHP image would grow

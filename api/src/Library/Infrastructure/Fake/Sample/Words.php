@@ -7,7 +7,7 @@ namespace App\Library\Infrastructure\Fake\Sample;
 /**
  * Word lists for the made-up library: invented syllables for names, plain English and Finnish words for titles and
  * playlists. No real artist, title or playlist name is picked from here; a built name can still match a real one by
- * accident (that does not matter, Chris 2026-12-20), so nothing in the library claims to be real.
+ * accident (that does not matter, 2026-12-20), so nothing in the library claims to be real.
  */
 final class Words
 {

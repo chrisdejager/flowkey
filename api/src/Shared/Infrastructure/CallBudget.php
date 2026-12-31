@@ -10,7 +10,7 @@ use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 
 /**
- * The music source's daily quota, shared out (Chris, 2026-12-19): Spotify allows an app a number of calls per 24 hours
+ * The music source's daily quota, shared out (2026-12-19): Spotify allows an app a number of calls per 24 hours
  * (about 850 on 2026-12-19, then 429 QUOTA_EXCEEDED until 24 hours after the window's first call). Every call sent is
  * counted (called) in a rolling window of WINDOW_SECONDS, in every process (SourceCalls: the database). A library read's
  * call (ActingUser::readsLibrary) is refused while the window holds $readCeiling calls or more (check: ReadBudgetUsed),
