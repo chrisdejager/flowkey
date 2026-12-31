@@ -37,6 +37,7 @@ drag a track to its new place; it moves in Spotify too.
 
 ## Behaviour rules
 - A new playlist starts empty, with only a name, and exists in Spotify at once. It opens right away.
+  It is public on Spotify, and the dialog says so and that she can make it private there (Chris, 2026-12-31).
 - An empty playlist shows "Pick a first track" in place of the matches: a search over her library, newest found first.
   The track she picks becomes the selected track, and its matches show.
 - Key colours follow the Camelot wheel: neighbours have neighbouring colours, A is the deeper and B the lighter shade of

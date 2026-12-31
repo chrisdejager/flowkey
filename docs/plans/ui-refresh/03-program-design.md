@@ -78,7 +78,7 @@ final class Playlist {
 
 // Application
 interface MusicSource {
-    /** Creates an empty playlist that only she sees. @throws ChangeRefused */
+    /** Creates an empty playlist of hers. @throws ChangeRefused */
     public function create(PlaylistName $name): CreatedPlaylist;
     /** Moves the one entry at $from so that it ends at $to. @throws ChangeRefused */
     public function move(PlaylistReference $playlist, Position $from, Position $to): SnapshotId;
@@ -150,8 +150,8 @@ remember(id: string): void;                            // also reads them again,
 | --- | --- |
 | `Unit/…/PlaylistNameTest` | trims; refuses empty and 101 characters; takes 100 |
 | `Unit/…/PlaylistTest` (more) | a move up, down, to the first and to the last place gives the right order without gaps; the moved item keeps its added at; each refusal, also another track at `from` |
-| `Unit/…/FakeMusicSourceTest` (more) | create gives an empty private playlist she may change; move gives the same order as the domain; both refuse as asked |
-| `Unit/Spotify/SpotifyMusicSourceTest` (more) | the **exact** body of a move up and a move down, without `uris`; create sends `public: false`; 400, 403 and 404 become `ChangeRefused` |
+| `Unit/…/FakeMusicSourceTest` (more) | create gives an empty playlist she may change; move gives the same order as the domain; both refuse as asked |
+| `Unit/Spotify/SpotifyMusicSourceTest` (more) | the **exact** body of a move up and a move down, without `uris`; create sends only the name; 400, 403 and 404 become `ChangeRefused` |
 | `Unit/Shared/CommandLoggingMiddlewareTest` (more) | a `#[NotLogged]` property does not reach the log |
 | `Api/Library/CreatePlaylistTest` | 204 and it is in her list; the same id again makes no second one in the source; bad name 400; refused 409 and nothing indexed |
 | `Api/Library/MoveTrackTest` | 204, source and index in the same order; changed in the source: 409 and reloaded; read-only, other entries, `to` outside; found year unchanged |
@@ -162,7 +162,7 @@ remember(id: string): void;                            // also reads them again,
 | `set.store.move.spec` | the new order shows before the answer; selection and candidate stay; no reload of the matches; a refusal shows the source's order and the message; the arrow keys send one command at Enter, none at Escape; a second move waits |
 | `library-search.store.spec` | waits for her last key; an old answer never replaces a newer one; a failure keeps the request id |
 | `recent-playlists.spec` | remembers ten, most recent first; works without storage |
-| component specs | sidebar: search, open, "More", collapse, progress and errors (the picker's and header's tests move along); dialog: a refused name, a double click; home: goes on or explains; source playlist: no handles when read-only; narrow screen: Playlist/Matches |
+| component specs | sidebar: search, open, "More", collapse, progress and errors (the picker's and header's tests move along); dialog: says that the playlist is public; a refused name, a double click; home: goes on or explains; source playlist: no handles when read-only; narrow screen: Playlist/Matches |
 | `e2e/set.spec.ts` (changed) + `e2e/new-playlist.spec.ts` | in a real browser: from track 40 of a 60-track playlist, one click opens a recent playlist and the page has not scrolled (the success metric); create, pick a first track, insert a match, drag it to the top |
 
 ## Least confident decisions

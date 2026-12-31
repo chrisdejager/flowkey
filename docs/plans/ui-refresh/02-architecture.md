@@ -121,13 +121,12 @@ The request id and the command log cover the new commands. A playlist's name is 
 
 Spotify Web API, with the permissions Flowkey already has:
 
-- Create: `POST /me/playlists` `{name, public: false}` (used in the phase 1 spike).
+- Create: `POST /me/playlists` `{name}`. The playlist is public; Spotify ignores `public: false` ([spike.md](spike.md)).
 - Move: `PUT /playlists/{id}/items` `{range_start, insert_before, range_length: 1}`. **The same call with `uris` replaces the
   whole playlist.** So the adapter builds this body in one place from two positions, and a test pins the exact body.
 
-**Still to test with Chris's account** (`spike/reorder.py`, on a playlist the script makes itself): a move keeps the other
-custom transitions; a move keeps `added_at`; moving back brings a pair's transition back; and a playlist that was just made
-can be read at once. If moving loses other transitions, it leaves this round and Gate 1 reopens for that point.
+Tested with Chris's account ([spike.md](spike.md)): a move keeps the transitions it does not touch and every `added_at`; a
+playlist that was just made can be read at once.
 
 No new environment variables.
 
@@ -146,7 +145,8 @@ No new environment variables.
 3. **Drag and drop with `@angular/cdk`** (new dependency, from the Angular team, same version line as Angular). It brings
    touch, scrolling at the edges and the drop position. Alternative: our own pointer code, as in the mockup; no dependency,
    but we would own those edge cases. The arrow keys on the handle are ours either way.
-4. **A new playlist is private in Spotify.** She can make it public there. Alternative: a checkbox in the dialog.
+4. **A new playlist is public in Spotify**, and the dialog says so: "New playlists are public on Spotify; you can make them
+   private there." Changed after approval (Chris, 2026-12-31): the plan was private, but Spotify ignores that.
 5. **A crash between Spotify and our database** can leave an empty playlist in Spotify that Flowkey does not know yet; the
    next library read adds it. Trying again then makes a second one. Accepted: rare, and she can delete it.
 6. **Search on the server**, not over tracks loaded into the browser: her library is about 10,000 tracks.

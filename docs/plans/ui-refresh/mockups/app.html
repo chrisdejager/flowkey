@@ -76,7 +76,7 @@ dialog form{display:grid;gap:14px}.acts{display:flex;justify-content:flex-end;ga
 <section class="col" id="labels" hidden></section></main></div>
 <footer><button class="ico skip" data-do="seek" aria-label="Back 10 seconds">−10</button><button class="play go" data-do="toggle" id="pp" aria-label="Play or pause">▶</button><button class="ico skip" data-do="seek" aria-label="Forward 10 seconds">+10</button><div class="now"><b id="nt"></b><div class="mut sm" id="na"></div></div><span class="mut sm skip">1:52</span><div class="bar"><i></i></div><span class="mut sm skip">5:30</span><button class="ico" data-do="dev" aria-label="Play on: computer">▭</button><button class="ico" data-do="dev" aria-label="Volume">◖))</button></footer>
 <div id="say" role="status"></div>
-<dialog id="dlg" aria-labelledby="dh"><form id="form"><h2 id="dh">New playlist</h2><label>Name<input id="nm" required maxlength="100" autocomplete="off"></label><span class="mut sm">Starts empty and is created in your Spotify right away.</span><div class="acts"><button type="button" data-do="cancel">Cancel</button><button class="new">Create</button></div></form></dialog>
+<dialog id="dlg" aria-labelledby="dh"><form id="form"><h2 id="dh">New playlist</h2><label>Name<input id="nm" required maxlength="100" autocomplete="off"></label><span class="mut sm">Starts empty and is created in your Spotify right away. New playlists are public on Spotify; you can make them private there.</span><div class="acts"><button type="button" data-do="cancel">Cancel</button><button class="new">Create</button></div></form></dialog>
 <script>{
 const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 let seed=7;const rnd=n=>(seed=(seed*16807)%2147483647)%n;
