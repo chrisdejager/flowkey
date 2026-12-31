@@ -212,7 +212,9 @@ flowchart LR
   Any other refusal is `SpotifyRefused` with its status and reason (`SpotifyJson::errorReason`, also in the call log). No call ever asks what plays. `main` has no key/BPM provider, so the fill step is skipped (door 10).
 - Changes are checked against the source first: Spotify ignores the snapshot id on a write (spike 2), so right before
   an insert, a remove or a move `PlaylistIndexSync::ensureCurrent` reads the playlist's items and compares them, in order, with
-  the index; when they differ it reloads the playlist and answers `409 playlist_changed`. The check and the write
+  the index. When they differ it can be her own last change that Spotify does not show yet (it can take about a second, so two quick moves would
+  meet it): it waits one second (`Sleeper`) and reads them once more (`index.source_was_late` in the log when they are equal then). When they still
+  differ it reloads the playlist and answers `409 playlist_changed`. The check and the write
   hold the playlist's lock (`PlaylistLock::holding`), so two changes to one playlist never pass the check together. Refresh on return
   (`syncOne`) compares the items too, not only the snapshot id, which Spotify caches for up to a minute after a change.
   The items are the tracks in order and the other entries with their positions, kinds and names.
@@ -578,7 +580,7 @@ sequenceDiagram
         Handler-->>Web: 409 playlist_changed / playlist_not_editable / playlist_holds_other_entries
     else allowed
         Handler->>Source: items(playlist ref) (PlaylistIndexSync.ensureCurrent)
-        opt the source's items differ from the index
+        opt the source's items differ from the index, also a second later
             Handler->>Source: snapshotOf and items (PlaylistIndexSync.syncOne)
             Handler->>Repo: save(playlist as the source has it)
             Handler-->>Web: 409 playlist_changed
@@ -681,7 +683,7 @@ open playlist is under "Recent" too, where they are right.
 
 `NewPlaylistComponent` makes the id once each time its dialog opens. Its dialog is the browser's own (`<dialog>`,
 `showModal`): that keeps the focus inside, closes on Escape and gives the focus back. She can close it while the playlist is
-being made; then the playlist comes in her lists but does not open, and when it fails the sidebar says so under the button. The page behind it takes no click until at least 600 ms after "Create", so a double-click
+being made; then the playlist comes in her lists but does not open, and when it fails the sidebar says so under the button, and the dialog when it is open again. The page behind it takes no click until at least 600 ms after "Create", so a double-click
 ends on the dialog. After a create the sidebar reads its list again (`PlaylistNavComponent.playlistCreated`).
 
 **An empty playlist** (`SetStore.empty`: no items and no other entries, and its items are known). One she may change shows
@@ -711,10 +713,14 @@ the page hands to the store are the shown ones; the store turns them into the AP
 - *Move* (`move`): the new order shows at once and every change waits (`changing`) for the answer; then the playlist is read
   again. The selected track, the candidate and the list on the right stay, and no matches load: it is the same track at
   another place. A refusal shows the source's order again with its message. A move to its own place sends nothing.
-- *A refresh or library read that ends meanwhile* is held until the drag, preview or move is over (`held`), so the list never
-  changes under her finger. A move waits for a refresh that is already on its way and sends the snapshot id that one brings.
+- *A refresh or library read asked for or answered meanwhile* is held until the drag, preview or change is over (`held`), so the list never
+  changes under her finger; so it is during an insert and a remove. A refresh is dropped then when the change was made or refused
+  as `playlist_changed` or `change_refused`: the API compared the playlist with Spotify itself. A move waits for a read that is already on
+  its way, and sends the snapshot id that one brings.
+- *A held read that found another list* makes the one on screen `outdated`: no change is sent on it, as the API would have the new list
+  already and could not tell (Spotify hands out a cached snapshot id for up to a minute). The store refuses it itself as `playlist_changed` and shows the new list.
 - *After a refused change* the selected track is looked up in the new list (`follow`), nearest to where it was, and its matches load again; when it is gone,
-  nothing is selected.
+  nothing is selected. A library read after it keeps the message and the candidate.
 - *Rows* are tracked by a key that goes along with the item (`rowKeys` in `playlist-rows.ts`), not by position or reference (a track can be in the playlist
   twice): the moved row keeps its element, and its handle the focus.
 - *The insert slots* are inside the row of the selected track, so they go along with it and a drop position counts tracks only.
@@ -1074,7 +1080,8 @@ From `plans/phase-2-spotify/02-architecture.md`, `03-program-design.md` and its 
    of her asking, and `messenger:consume` brings the loop, signals and restarts. No Messenger retries: a failed run
    is marked, and "Refresh" goes on from the index. Alternatives: an own worker, cron, a process started from PHP-FPM.
 5. **The check before every change**: right before an insert, a remove or a move the playlist's items are read and compared
-   with the index, as Spotify ignores the snapshot id (spike 2). One read (0.2–0.4 s) per change; trusting the index
+   with the index, as Spotify ignores the snapshot id (spike 2). One read (0.2–0.4 s) per change, a second one after a
+   second only when they differ; trusting the index
    could remove or move the wrong track after a change she made in Spotify.
 6. **Play in the playlist's context** (`context_uri` + `offset.uri`) for a track played from a playlist, so her
    transitions play and the playlist goes on (spike 4); a suggestion plays as a bare track.

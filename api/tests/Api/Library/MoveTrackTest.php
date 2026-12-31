@@ -155,6 +155,21 @@ final class MoveTrackTest extends ApiTestCase
     }
 
     #[Test]
+    public function two_moves_in_a_row_both_arrive_also_when_spotify_shows_the_first_one_late(): void
+    {
+        $this->service(FakeMusicSource::class)->showNextChangeLate();
+        $before = $this->sourceItems();
+
+        $this->move(5, 0);
+        self::assertResponseStatusCodeSame(204);
+        $this->move(6, 1, reference: $before[6]);
+
+        self::assertResponseStatusCodeSame(204);
+        self::assertSame([$before[5], $before[6], ...\array_slice($before, 0, 5)], $this->sourceItems());
+        $this->assertTheIndexEqualsTheSource();
+    }
+
+    #[Test]
     public function a_busy_source_answers_503_source_unavailable(): void
     {
         $this->service(FakeMusicSource::class)->busyNext();

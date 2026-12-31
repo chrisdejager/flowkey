@@ -452,6 +452,22 @@ final class FakeMusicSourceTest extends TestCase
         $this->assertLogged('fake_source.move', ['playlist' => 'flowing_2025', 'from' => $from, 'to' => $to, 'snapshot' => $snapshot->value]);
     }
 
+    #[Test]
+    public function shows_the_next_change_one_read_late_when_asked(): void
+    {
+        $tracks = fn (): array => array_map(static fn (SourceTrack $track): string => $track->reference->externalId, $this->source->items(self::flowing())->tracks);
+        $before = $tracks();
+        $this->source->showNextChangeLate();
+
+        $this->source->move(self::flowing(), new Position(0), new Position(1));
+        self::assertSame($before, $tracks());
+        $moved = $tracks();
+        self::assertSame([$before[1], $before[0]], \array_slice($moved, 0, 2));
+
+        $this->source->move(self::flowing(), new Position(0), new Position(1));
+        self::assertSame($before, $tracks(), 'only the one change');
+    }
+
     /** @return iterable<string, array{string, int, int, string}> */
     public static function movesSpotifyRefuses(): iterable
     {

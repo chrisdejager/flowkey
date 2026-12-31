@@ -10,6 +10,11 @@ interface CreateFailure {
   readonly requestId: string | null;
 }
 
+/** One that came after she closed its dialog: of which playlist, as she can be making another one by then. */
+interface MissedFailure extends CreateFailure {
+  readonly name: string;
+}
+
 /** The dialog stays at least this long after "Create": the second click of a double-click (500 ms by default) ends on it, not on the page. */
 const DIALOG_STAYS_MS = 600;
 /** A pasted tab, for one: the API refuses them in a name. */
@@ -22,8 +27,8 @@ const NO_NAME = 'A playlist name has 1 to 100 characters.';
  * is in Flowkey's index, also when its answer never came here. When Spotify's answer never came to Flowkey the index does not have it, and
  * a second try can make a second one: then the dialog says to look in Spotify first. The browser's own dialog keeps the focus
  * inside, closes on Escape and gives the focus back. She can close it while the playlist is being made: that cannot be
- * stopped, so it comes in her list, but does not open. When it then fails, the sidebar says so under the button, until she
- * dismisses it or opens the dialog again.
+ * stopped, so it comes in her list, but does not open. When it then fails, the sidebar says so under the button, with its name, until she
+ * dismisses it or opens the dialog again; a dialog that is open by then says it too, as nothing behind it is announced.
  */
 @Component({
   selector: 'app-new-playlist',
@@ -33,7 +38,7 @@ const NO_NAME = 'A playlist name has 1 to 100 characters.';
     @if (missed(); as failure) {
       <div class="alert missed" role="alert">
         <p>
-          {{ failure.message }}
+          “{{ failure.name }}”: {{ failure.message }}
           @if (failure.requestId; as requestId) {
             Request id: {{ requestId }}
           }
@@ -50,6 +55,14 @@ const NO_NAME = 'A playlist name has 1 to 100 characters.';
             [attr.aria-invalid]="failure()?.message === noName ? true : null" />
         </label>
         <p id="new-playlist-note" class="muted sub">Starts empty and is created in your Spotify right away. New playlists are public on Spotify; you can make them private there.</p>
+        @if (missed(); as failure) {
+          <p class="alert" role="alert">
+            “{{ failure.name }}”: {{ failure.message }}
+            @if (failure.requestId; as requestId) {
+              Request id: {{ requestId }}
+            }
+          </p>
+        }
         @if (failure(); as failure) {
           <p class="alert" role="alert">
             {{ failure.message }}
@@ -95,8 +108,7 @@ export class NewPlaylistComponent {
   protected readonly name = signal('');
   protected readonly busy = signal(false);
   protected readonly failure = signal<CreateFailure | null>(null);
-  /** Came after she closed its dialog. */
-  protected readonly missed = signal<CreateFailure | null>(null);
+  protected readonly missed = signal<MissedFailure | null>(null);
   /** Of the playlist this dialog makes: another one each time it opens. */
   private id = '';
 
@@ -131,7 +143,7 @@ export class NewPlaylistComponent {
         this.failure.set(failure);
         this.busy.set(false);
       } else {
-        this.missed.set(failure);
+        this.missed.set({ ...failure, name });
       }
       return;
     }

@@ -1,5 +1,5 @@
 import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
-import { ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, viewChild, viewChildren } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, viewChild, viewChildren } from '@angular/core';
 import { limitedText } from '../api/source-busy';
 import { PlaylistItem } from '../api/types';
 import { PlayButtonComponent } from '../player/play-button.component';
@@ -184,6 +184,7 @@ const SCROLL_STEP_PX = 10;
 export class SourcePlaylistComponent {
   protected readonly store = inject(SetStore);
   private readonly injector = inject(Injector);
+  private readonly destroyRef = inject(DestroyRef);
   /** Its items and other entries in Spotify's order: what the list shows, numbered as in Spotify. The rows keep their elements when a track moves. */
   protected readonly rows = computed(() => {
     const playlist = this.store.playlist();
@@ -269,10 +270,13 @@ export class SourcePlaylistComponent {
 
   /**
    * The focus left the handle. Not when only the row moved: then the handle has it back by now (`focusHandle`). Where she went can
-   * be in a row that goes back now, which takes the focus away: it gets it again.
+   * be in a row that goes back now, which takes the focus away: it gets it again. She can also have left the whole playlist.
    */
   protected leave(): void {
     setTimeout(() => {
+      if (this.destroyRef.destroyed) {
+        return;
+      }
       const move = this.store.moving();
       const now = document.activeElement;
       if (move !== null && !this.store.changing() && this.handles()[move.to]?.nativeElement !== now) {
@@ -307,8 +311,7 @@ export class SourcePlaylistComponent {
     const title = this.store.playlist()?.items[shownAt]?.title;
     const moving = this.store.move(move);
     this.focusHandle(row);
-    await moving;
-    if (this.store.changeError() === null && move.from !== move.to) {
+    if (await moving) {
       this.said.set(`${title} moved to place ${move.to + 1}.`);
     }
     this.focusHandle(row);
@@ -319,6 +322,9 @@ export class SourcePlaylistComponent {
    * moves in the page. Not when she put it somewhere else meanwhile.
    */
   private focusHandle(row: RowKey | undefined): void {
+    if (this.destroyRef.destroyed) {
+      return; // she went to another playlist while Spotify moved it
+    }
     afterNextRender(() => {
       const handle = this.handles()[this.store.rowKeys().indexOf(row ?? {})]?.nativeElement;
       if (handle !== undefined && (document.activeElement === document.body || document.activeElement === handle)) {

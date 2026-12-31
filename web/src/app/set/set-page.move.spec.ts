@@ -1,6 +1,7 @@
 import { CdkDrag, CdkDropList } from '@angular/cdk/drag-drop';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ErrorHandler } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
@@ -138,6 +139,49 @@ describe('SetPageComponent, moving a track', () => {
     expect(alert()).toBe('The playlist changed in Spotify. It now shows what Spotify has; try again. Request id: r-1');
     expect(said()).toBe('');
     expect(document.activeElement).toBe(handle('Iron'));
+  });
+
+  it('a refused move is not said to be made, also when she selects a track before its message is there', async () => {
+    await open();
+    root().querySelectorAll<HTMLButtonElement>('button.row')[0]?.click();
+    await fixture.whenStable();
+    http.expectOne('/api/playlists/p-1/items/0/suggestions').flush(suggestions([]));
+    await settle();
+
+    await drop(3, 0);
+    http.expectOne('/api/commands/move-track').flush({ error: 'playlist_changed', requestId: 'r-1' }, { status: 409, statusText: 'Conflict' });
+    await settle();
+    http.expectOne('/api/playlists/p-1').flush(set('Copper Ochre Warm Iron', 's2'));
+    await settle();
+    const stale = http.expectOne('/api/playlists/p-1/items/1/suggestions'); // the selected track is there now
+    root().querySelectorAll<HTMLButtonElement>('button.row')[2]?.click();
+    await settle();
+    http.expectOne('/api/playlists/p-1/items/2/suggestions').flush(suggestions([]));
+    stale.flush(suggestions([]));
+    await settle();
+
+    expect(alert()).toBe('');
+    expect(said()).toBe('');
+  });
+
+  it.each([
+    { name: 'a preview', off: () => press('ArrowUp') },
+    { name: 'a move', off: () => drop(3, 0) },
+  ])('she can leave the playlist during $name', async ({ off }) => {
+    const failed = vi.spyOn(TestBed.inject(ErrorHandler), 'handleError');
+    await open();
+    handle('Iron').focus();
+    await off();
+    const command = http.match('/api/commands/move-track')[0];
+
+    handle('Iron').blur();
+    fixture.destroy();
+    command?.flush(null, { status: 204, statusText: 'No Content' });
+    await new Promise((resolve) => setTimeout(resolve));
+    http.match('/api/playlists/p-1').forEach((read) => read.flush(set('Iron Ochre Warm Copper', 's2')));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+
+    expect(failed).not.toHaveBeenCalled(); // and Vitest fails the run on an error nothing catches (NG0911 came so)
   });
 
   it('leaves the focus where she put it meanwhile', async () => {

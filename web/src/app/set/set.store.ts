@@ -92,7 +92,9 @@ export class SetStore {
   private playlistsTarget: Load | null = null;
   /** She is dragging a track. */
   private dragging = false;
-  /** Reads asked for (on return to the app, the button, the index) while a correction was on its way or a track was off its place: they run after it. */
+  /** The list on screen when a read found another one that could not take its place yet: no change is sent on it (`tried`). */
+  private outdated: PlaylistDetail | null = null;
+  /** Reads asked for (on return to the app, the button, the index) while a correction or a change was on its way or a track was off its place: they run after it. */
   private readonly held = new Set<Sync>();
   /** Ends when the read on its way does, whatever came of it. */
   private syncDone: Promise<void> = Promise.resolve();
@@ -356,24 +358,20 @@ export class SetStore {
   /**
    * Moves a track, after a drag or a preview. The new order shows at once. The selected track, its matches and the candidate stay: they
    * do not depend on where a track is. A refusal shows the order Spotify has, with its message. A refresh on its way goes first:
-   * it can bring another snapshot id for the same tracks, and with the old one the API would refuse the move.
+   * it can bring another snapshot id for the same tracks, and with the old one the API would refuse the move. True when it was made.
    */
-  async move(move: Move): Promise<void> {
+  async move(move: Move): Promise<boolean> {
     const playlist = this.playlistState();
     const item = playlist?.items[move.from];
     if (!playlist || !item || move.from === move.to || this.changingState()) {
       this.cancelMove();
-      return;
+      return false;
     }
-    await this.change(
+    return this.change(
       playlist,
       async () => {
-        if (this.refreshingState()) {
-          await this.syncDone;
-        }
         const { snapshotId } = this.playlistState() ?? playlist;
         await this.api.moveTrack({ playlistId: playlist.id, snapshotId, ...move, source: item.source, reference: item.reference });
-        this.settle(move);
       },
       (shown, now) => this.keepSelected(shown, now),
       move,
@@ -384,7 +382,6 @@ export class SetStore {
   private settle(move: Move): void {
     this.playlistState.update((playlist) => playlist && withMove(playlist, move));
     this.keysState.update((keys) => moved(keys, move));
-    this.moveState.set(null);
     const selected = this.selectedState();
     if (selected !== null) {
       this.follow(positionAfter(selected, move));
@@ -463,6 +460,8 @@ export class SetStore {
       const now = this.playlistState();
       if (now && sameVersion(fresh, now)) {
         this.showVersion(fresh);
+      } else if (!sameList(fresh, shown)) {
+        this.outdated = shown;
       }
     } catch (failure: unknown) {
       this.refreshFailure.set({ requestId: requestIdOf(failure), retryAt: null }); // the list stays, as after a failed refresh
@@ -493,20 +492,18 @@ export class SetStore {
 
   private async sync(sync: Sync): Promise<void> {
     const playlist = this.playlistState();
-    if (playlist === null || this.refreshingState()) {
+    if (playlist === null || (sync === 'refresh' && this.refreshingState())) {
       return;
     }
-    if (this.correctingState() || this.offPlace()) {
+    if (this.refreshingState() || this.correctingState() || this.changingState() || this.offPlace()) {
       this.held.add(sync);
-      return;
-    }
-    if (this.changingState()) {
       return;
     }
     this.refreshingState.set(true);
     this.refreshFailure.set(null);
     this.syncDone = this.run(sync, playlist);
     await this.syncDone;
+    await this.runHeld();
   }
 
   private async run(sync: Sync, playlist: PlaylistDetail): Promise<void> {
@@ -534,38 +531,44 @@ export class SetStore {
    * Reads the playlist again. After a refresh the same version changes nothing: the same snapshot id, tracks, other
    * entries and editable flags (`sameVersion`); another version with the same tracks leaves the selection and its results.
    * After a library read its labels, keys and BPM can be others under the same version, so the results are loaded again.
-   * A track that is off its place holds the read back, unless it only brings another snapshot id for the same tracks.
+   * While a track is off its place or a change is on its way, the list on screen stays: then the read runs again after it, and
+   * only a new snapshot id for the same list counts at once. Another list makes the one on screen `outdated`.
    */
   private async reload(before: PlaylistDetail, sync: Sync): Promise<void> {
     const fresh = await this.api.playlist(before.id);
     // A change that ran meanwhile has put a newer playlist on screen: this answer is older, and its selection mapping would be wrong.
     if (this.playlistState() !== before) {
+      if (sync === 'reread') {
+        this.held.add(sync);
+      }
       return;
     }
-    const sameOrder = sameTracks(fresh, before);
-    if (this.offPlace() && (sync === 'reread' || !sameOrder)) {
-      this.held.add(sync);
+    if (this.offPlace() || this.changingState()) {
+      if (sameList(fresh, before)) {
+        this.playlistState.set({ ...before, snapshotId: fresh.snapshotId });
+      } else {
+        this.outdated = before;
+      }
+      if (sync === 'reread' || !sameList(fresh, before)) {
+        this.held.add(sync);
+      }
       return;
     }
-    if (sameOrder ? sync === 'refresh' && sameVersion(fresh, before) : this.changingState()) {
-      return; // nothing new, or a change on its way is about to put a newer playlist on screen
+    this.outdated = null;
+    if (sync === 'refresh' && sameVersion(fresh, before)) {
+      return;
     }
     this.showVersion(fresh);
     if (sync === 'refresh') {
       void this.recent.load(); // its track count under "Recent" can be another one now; after a library read the sidebar reads them itself
-      if (sameOrder) {
+      if (sameTracks(fresh, before)) {
         return;
       }
-    }
-    const selected = this.selectedState();
-    if (selected !== null) {
-      const place = placeIn(fresh, before, selected);
-      if (place === null) {
-        this.clearSelection();
-      } else {
-        await this.selectAt(place, true);
+      if (this.modeState() !== 'search') {
+        this.candidateState.set(null); // it matched in the list she had
       }
     }
+    await this.reselect(before, fresh);
     const openedId = this.openedIdState();
     if (sync === 'reread' && openedId !== null) {
       const detail = await this.api.playlist(openedId);
@@ -589,41 +592,66 @@ export class SetStore {
 
   /**
    * Sends a change, then shows the playlist as the source has it, in the failure case too. Then `then`, or after a
-   * failure the selected track stays selected (`keepSelected`), and then what was held back meanwhile. A refresh is
-   * not: the change compared the playlist with Spotify itself.
+   * failure the selected track stays selected (`keepSelected`), and then what was held back meanwhile; not a refresh when the
+   * change compared the playlist with Spotify itself. True when the change was made.
    */
-  private async change(playlist: PlaylistDetail, send: () => Promise<void>, then: AfterChange, move: Move | null = null): Promise<void> {
+  private async change(playlist: PlaylistDetail, send: () => Promise<void>, then: AfterChange, move: Move | null = null): Promise<boolean> {
     this.dragging = false;
     this.moveState.set(move);
     this.changingState.set(true);
     this.changeFailure.set(null);
-    let next = then;
-    try {
-      await send();
-    } catch (failure: unknown) {
-      this.moveState.set(null);
-      this.changeFailure.set({ code: errorCodeOf(failure), requestId: requestIdOf(failure), retryAt: retryAtOf(failure) });
-      next = (shown, now) => this.keepSelected(shown, now);
+    if (move !== null && this.refreshingState()) {
+      await this.syncDone;
     }
+    const failure = await this.tried(send);
+    this.changeFailure.set(failure);
+    if (move !== null && failure === null) {
+      this.settle(move);
+    }
+    this.moveState.set(null);
     const shown = this.playlistState() ?? playlist;
     await this.read(playlist.id);
     const now = this.playlistState() ?? shown;
     if (now !== shown && (move === null || !sameTracks(shown, now))) {
       this.versionState.update((version) => version + 1); // a move alone changes nothing about what the playlist holds
     }
+    if (failure === null || failure.code === 'playlist_changed' || failure.code === 'change_refused') {
+      this.held.delete('refresh');
+    }
     this.changingState.set(false);
-    await next(shown, now);
-    this.held.delete('refresh');
+    await (failure === null ? then(shown, now) : this.keepSelected(shown, now));
     void this.runHeld();
+    return failure === null;
   }
 
   /**
-   * The playlist that was read after a change can be another one than was on screen: the selected track is where it is
-   * now, and its results are loaded again, as they depend on what the playlist holds. The candidate stays, to try again.
+   * Sends it, unless the list on screen is `outdated`: its positions are not those of the API any more, and the snapshot id does not have to
+   * tell, as Spotify hands out a cached one for up to a minute. Then it is refused as the API does it. Null when it was made.
    */
+  private async tried(send: () => Promise<void>): Promise<ChangeFailure | null> {
+    if (this.playlistState() === this.outdated) {
+      return { code: 'playlist_changed', requestId: null, retryAt: null };
+    }
+    try {
+      await send();
+      return null;
+    } catch (failure: unknown) {
+      return { code: errorCodeOf(failure), requestId: requestIdOf(failure), retryAt: retryAtOf(failure) };
+    }
+  }
+
+  /** After a change that was not made: with the same tracks everything stays as it is. */
   private async keepSelected(shown: PlaylistDetail, now: PlaylistDetail): Promise<void> {
+    await (sameTracks(shown, now) ? this.loadUnanswered() : this.reselect(shown, now));
+  }
+
+  /**
+   * The playlist was read again: the selected track is where it is now, and its results are loaded again, as they depend on what
+   * the playlist holds. The candidate stays, and so does the message of a change that was refused, to try again.
+   */
+  private async reselect(shown: PlaylistDetail, now: PlaylistDetail): Promise<void> {
     const selected = this.selectedState();
-    if (selected !== null && !sameTracks(shown, now)) {
+    if (selected !== null) {
       const place = placeIn(now, shown, selected);
       if (place === null) {
         this.clearSelection();
@@ -833,8 +861,12 @@ export class SetStore {
  * alone does not tell: Spotify hands out a cached one for up to a minute after a change.
  */
 function sameVersion(a: PlaylistDetail, b: PlaylistDetail): boolean {
+  return a.snapshotId === b.snapshotId && sameList(a, b);
+}
+
+/** The same rows, which she may change or not as before. */
+function sameList(a: PlaylistDetail, b: PlaylistDetail): boolean {
   return (
-    a.snapshotId === b.snapshotId &&
     a.editable === b.editable &&
     a.holdsOtherEntries === b.holdsOtherEntries &&
     a.itemsKnown === b.itemsKnown &&

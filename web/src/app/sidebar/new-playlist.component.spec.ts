@@ -31,7 +31,8 @@ describe('NewPlaylistComponent', () => {
   const dialog = (): HTMLDialogElement => root().querySelector('dialog')!;
   const field = (): HTMLInputElement => root().querySelector('input')!;
   const making = (): string => words(root().querySelector('[role=status]'));
-  const alert = (): string => words(root().querySelector('dialog [role=alert]'));
+  const alerts = (): string[] => Array.from(root().querySelectorAll('dialog [role=alert]'), words);
+  const alert = (): string => alerts().join(' | ');
   const missed = (): string => words(root().querySelector(':scope > [role=alert] p'));
 
   async function settle(ms = 0): Promise<void> {
@@ -268,8 +269,10 @@ describe('NewPlaylistComponent', () => {
     const succeeding = sent();
 
     await refuse(failing, 409, 'change_refused');
-    expect(alert()).toBe('');
-    expect(missed()).toBe('Spotify refused to create the playlist. Request id: r-1'); // beside it, for when she is done here
+    // In the open dialog, as nothing behind it is announced, and in the sidebar for when she is done here.
+    expect(alerts()).toEqual(['“Friday”: Spotify refused to create the playlist. Request id: r-1']);
+    expect(missed()).toBe('“Friday”: Spotify refused to create the playlist. Request id: r-1');
+    expect(field().getAttribute('aria-invalid')).toBeNull();
     expect(words(root().querySelector('button[type=submit]'))).toBe('Creating…');
 
     await click('Close');
@@ -281,7 +284,7 @@ describe('NewPlaylistComponent', () => {
     expect(TestBed.inject(Router).url).toBe('/');
   });
 
-  it('closed before it fails: the sidebar says so with the text of the dialog, until she dismisses it', async () => {
+  it('closed before it fails: the sidebar says so with its name and the text of the dialog, until she dismisses it', async () => {
     await click('New playlist');
     await type('Friday');
     await submit();
@@ -289,7 +292,7 @@ describe('NewPlaylistComponent', () => {
     expect(missed()).toBe('');
 
     await refuse(sent(), 503, 'source_unavailable');
-    expect(missed()).toBe('Spotify is busy. The playlist may already be there: look in Spotify before you try again. Request id: r-1');
+    expect(missed()).toBe('“Friday”: Spotify is busy. The playlist may already be there: look in Spotify before you try again. Request id: r-1');
     expect(created).toBe(0);
 
     root().querySelector<HTMLButtonElement>('button[aria-label="Dismiss"]')!.click();

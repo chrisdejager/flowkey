@@ -40,12 +40,14 @@ use Psr\Log\LogLevel;
  * not looked up again, so a second run changes nothing, and a next step goes on where the last one stopped.
  *
  * A read waits out a busy source (its Retry-After, at most MAX_WAITS times per call and never longer than
- * MAX_WAIT_SECONDS at once) before it gives up; syncOne, which runs in her request, does not wait.
+ * MAX_WAIT_SECONDS at once) before it gives up; syncOne and ensureCurrent, which run in her request, do not wait it out.
  */
 final readonly class PlaylistIndexSync
 {
     public const int MAX_WAITS = 3;
     public const int MAX_WAIT_SECONDS = 60;
+    /** Spotify can take about this long to show a change in a playlist's items. */
+    public const int SHOWS_LATE_SECONDS = 1;
 
     public function __construct(
         private MusicSource $source,
@@ -217,8 +219,9 @@ final readonly class PlaylistIndexSync
 
     /**
      * Right before a change to the playlist in the source: its items there must be the index's, in order, as the source
-     * does not guard a change by its snapshot (Spotify ignores it, spike 2). When they differ, the playlist is reloaded
-     * (syncOne), so she sees it as it is, and the change is refused. A race between this check and the change remains;
+     * does not guard a change by its snapshot (Spotify ignores it, spike 2). When they differ, it can be her own last
+     * change that does not show yet (two quick moves), so they are read once more after SHOWS_LATE_SECONDS. When they still
+     * differ, the playlist is reloaded (syncOne), so she sees it as it is, and the change is refused. A race between this check and the change remains;
      * accepted for one DJ on her own set.
      *
      * @throws PlaylistChanged when the source's items differ from the index's
@@ -226,6 +229,12 @@ final readonly class PlaylistIndexSync
     public function ensureCurrent(Playlist $playlist): void
     {
         if ($this->matches($playlist, $this->sourceItems($playlist->reference()))) {
+            return;
+        }
+        $this->sleeper->sleep(self::SHOWS_LATE_SECONDS);
+        if ($this->matches($playlist, $this->sourceItems($playlist->reference()))) {
+            $this->logger->info('index.source_was_late', ['playlist' => $playlist->reference()->externalId]);
+
             return;
         }
 

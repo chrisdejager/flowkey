@@ -31,8 +31,8 @@ use Symfony\Component\Clock\NativeClock;
  * The music source of phase 1: a real adapter of the port, on a FakeSourceStore. Every call is logged at info
  * (fake_source.*), so a session's log shows what Spotify would have received. A change refuses what Spotify would
  * refuse (a playlist she cannot edit, a position past the end, an unknown track), and the next change when a test
- * asked for it (refuseNextChange). A test can make it busy for one call (busyNext), as Spotify is when rate limited, or
- * refuse her login for one call (refuseLoginNext), as Spotify does once she removed Flowkey's access. In its busy mode
+ * asked for it (refuseNextChange). A test can have the next change show late (showNextChangeLate), as Spotify does now
+ * and then, can make it busy for one call (busyNext), as Spotify is when rate limited, or refuse her login for one call (refuseLoginNext), as Spotify does once she removed Flowkey's access. In its busy mode
  * (FakeSourceState::$busyUntil, switched by flowkey:fake-source:busy) every call is busy until a moment, in every
  * process, as while Spotify blocks Flowkey: a preview shows a read that waits, and her actions refused meanwhile. Every
  * call counts in the window of the source's daily quota as Spotify's calls do (CallBudget), so a library read waits at
@@ -44,6 +44,9 @@ final class FakeMusicSource implements MusicSource
     private bool $busyNext = false;
     private ?\DateTimeImmutable $busyUntil = null;
     private bool $refuseLoginNext = false;
+    private bool $lateNext = false;
+    /** @var array<string, FakePlaylist> by id: the playlist as it was before a change that shows late */
+    private array $beforeLate = [];
 
     public function __construct(
         private readonly FakeSourceStore $store,
@@ -83,6 +86,12 @@ final class FakeMusicSource implements MusicSource
         $this->refuseLoginNext = true;
     }
 
+    /** Tests: the next change shows only from the second read of the playlist's items on, as Spotify can take a second to show one. */
+    public function showNextChangeLate(): void
+    {
+        $this->lateNext = true;
+    }
+
     public function playlistPage(int $offset): SourcePlaylistPage
     {
         $this->call('playlists', paced: true);
@@ -107,7 +116,8 @@ final class FakeMusicSource implements MusicSource
         $this->call('items', paced: true);
         self::assertOwn($playlist);
         $state = $this->store->load();
-        $entries = $state->playlist($playlist->externalId)->items;
+        $entries = ($this->beforeLate[$playlist->externalId] ?? $state->playlist($playlist->externalId))->items;
+        unset($this->beforeLate[$playlist->externalId]);
         $otherEntries = [];
         foreach ($entries as $position => $entry) {
             if (null !== $entry->other) {
@@ -307,6 +317,10 @@ final class FakeMusicSource implements MusicSource
         }
         if (!$playlist->editable) {
             throw new ChangeRefused(\sprintf('Playlist %s is not hers to change.', $playlist->id));
+        }
+        if ($this->lateNext) {
+            $this->lateNext = false;
+            $this->beforeLate[$playlist->id] = $playlist;
         }
     }
 

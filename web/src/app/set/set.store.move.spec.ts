@@ -75,7 +75,7 @@ describe('SetStore, moving a track', () => {
     expect(order()).toBe('ADBC');
     expect(store.changing()).toBe(true); // the next change needs the new snapshot
     readPlaylist().flush(set('ADBC', 's2'));
-    await moving;
+    expect(await moving).toBe(true);
 
     expect(order()).toBe('ADBC');
     expect(store.playlist()?.snapshotId).toBe('s2');
@@ -167,7 +167,7 @@ describe('SetStore, moving a track', () => {
   });
 
   it('dropped where it came from, or before there is a playlist, it sends nothing', async () => {
-    await store.move({ from: 0, to: 1 });
+    expect(await store.move({ from: 0, to: 1 })).toBe(false);
     await opened();
 
     await store.move({ from: 2, to: 2 });
@@ -758,24 +758,332 @@ describe('SetStore, moving a track', () => {
       expect(matches()).toEqual(['Match']);
     });
 
-    it('a move made on a list that a refresh finds changed is refused, and shows it', async () => {
+    /** What a read can find while a track is off its place, under the snapshot id on screen: Spotify hands out a cached one for up to a minute. */
+    const OTHER_LISTS = [
+      { name: 'another track in it', other: set('XABCD') },
+      { name: 'a local file in it', other: { ...set('ABCD'), editable: false, holdsOtherEntries: true, otherEntries: [{ sourcePosition: 4, kind: 'local_file', name: 'Intro', by: null } as const] } },
+      { name: 'one she may not change any more', other: { ...set('ABCD'), editable: false } },
+    ];
+
+    /** The change is refused here, without asking the API, and the list is read. */
+    async function refusedAsChanged(changing: Promise<unknown>, fresh: PlaylistDetail): Promise<void> {
+      await settled();
+      readPlaylist().flush(fresh);
+      await changing;
+      expect(store.changeError()).toEqual({ code: 'playlist_changed', requestId: null, retryAt: null });
+      expect(store.playlist()).toEqual(fresh);
+      expect(store.changing()).toBe(false);
+    }
+
+    /** She refreshes, and Spotify's answer comes while `off` has a track off its place. */
+    async function refreshFinds(other: PlaylistDetail, off: () => void): Promise<void> {
+      const refreshing = store.refresh();
+      http.expectOne(REFRESH).flush(null, NO_CONTENT);
+      await settled();
+      off();
+      readPlaylist().flush(other);
+      await refreshing;
+    }
+
+    it.each(OTHER_LISTS)('a move is not sent once a refresh found $name during the drag', async ({ other }) => {
+      await opened();
+      await refreshFinds(other, () => store.startDrag());
+      expect(order()).toBe('ABCD');
+      expect(store.playlist()?.editable).toBe(true); // the handle under her finger stays
+
+      const moving = store.move({ from: 3, to: 0 });
+      await refusedAsChanged(moving, other);
+
+      expect(await moving).toBe(false);
+    });
+
+    it('nor during a preview', async () => {
+      await opened();
+      await refreshFinds(set('XABCD'), () => store.previewMove({ from: 3, to: 0 }));
+
+      await refusedAsChanged(store.move({ from: 3, to: 0 }), set('XABCD'));
+    });
+
+    it('nor after the drop, while the move waits for it', async () => {
       await opened();
       const refreshing = store.refresh();
       http.expectOne(REFRESH).flush(null, NO_CONTENT);
       await settled();
 
       const moving = store.move({ from: 3, to: 0 });
-      readPlaylist().flush(set('XABCD', 's2'));
+      readPlaylist().flush(set('XABCD'));
       await refreshing;
-      await settled();
-      const command = sentMove();
-      expect(command.request.body).toMatchObject({ snapshotId: 's1', from: 3 });
-      command.flush({ error: 'playlist_changed', requestId: 'r-1' }, REFUSED);
-      await settled();
-      readPlaylist().flush(set('XABCD', 's2'));
-      await moving;
 
+      await refusedAsChanged(moving, set('XABCD'));
+    });
+
+    it('nor when a library read found it', async () => {
+      await opened();
+      await libraryRead();
+      store.startDrag();
+      readPlaylist().flush(set('XABCD'));
+      await settled();
+
+      await refusedAsChanged(store.move({ from: 3, to: 0 }), set('XABCD'));
+      readPlaylist().flush(set('XABCD')); // for the labels of the library read
+      await settled();
+    });
+
+    it.each([
+      { name: 'a removal', change: () => store.remove(1) },
+      { name: 'an insert', change: () => store.insert('below') },
+    ])('$name in a preview is not sent either', async ({ change }) => {
+      await opened();
+      await selected(3);
+      store.setCandidate(suggestion('Match', '9A', 117.02, 2025));
+      await refreshFinds(set('XABCD'), () => store.previewMove({ from: 3, to: 2 }));
+
+      const changing = change();
+      await settled();
+      readPlaylist().flush(set('XABCD'));
+      await settled();
+      matchesAt(4).flush(matched('For D'));
+      await changing;
+
+      expect(store.changeError()?.code).toBe('playlist_changed');
       expect(order()).toBe('XABCD');
+      expect(store.candidate()?.title).toBe('Match');
+    });
+
+    it('nor once the read for a BPM correction found another list', async () => {
+      await opened();
+      const correcting = store.correctBpm('rec-B', 2);
+      http.expectOne('/api/commands/correct-bpm').flush(null, NO_CONTENT);
+      await settled();
+      readPlaylist().flush(set('XABCD'));
+      await correcting;
+
+      await refusedAsChanged(store.move({ from: 3, to: 0 }), set('XABCD'));
+    });
+
+    it('it is sent when the next read finds the list on screen again', async () => {
+      await opened();
+      await refreshFinds(set('XABCD'), () => store.startDrag());
+      store.cancelMove();
+      http.expectOne(REFRESH).flush(null, NO_CONTENT);
+      await settled();
+      readPlaylist().flush(set('ABCD'));
+      await settled();
+
+      const moving = store.move({ from: 3, to: 0 });
+      await answered('DABC');
+
+      expect(await moving).toBe(true);
+    });
+
+    it('and after a refusal, on the list that came with it', async () => {
+      await opened();
+      await refreshFinds(set('XABCD'), () => store.startDrag());
+      await refusedAsChanged(store.move({ from: 3, to: 0 }), set('XABCD'));
+
+      const again = store.move({ from: 4, to: 0 });
+      await answered('DXABC');
+
+      expect(await again).toBe(true);
+    });
+
+    it('a move waits for a library read too, and goes on with its snapshot; the matches are read again after it', async () => {
+      await opened();
+      await selected(3);
+      await libraryRead();
+
+      const moving = store.move({ from: 3, to: 0 });
+      await settled();
+      http.expectNone('/api/commands/move-track');
+      readPlaylist().flush(set('ABCD', 's1-cached'));
+      await settled();
+      expect(order()).toBe('DABC');
+      const command = sentMove();
+      expect(command.request.body).toMatchObject({ snapshotId: 's1-cached' });
+      command.flush(null, NO_CONTENT);
+      await settled();
+      readPlaylist().flush(set('DABC', 's2'));
+      await moving;
+      await settled();
+      readPlaylist().flush(set('DABC', 's2'));
+      await settled();
+      matchesAt(0).flush(matched('With its new labels'));
+      await settled();
+
+      expect(matches()).toEqual(['With its new labels']);
+    });
+
+    describe('while an insert is refused', () => {
+      /** The insert is on its way, with the candidate "Match" below B. */
+      async function inserting(): Promise<{ readonly done: Promise<void>; readonly command: TestRequest }> {
+        const done = store.insert('below');
+        await settled();
+        return { done, command: http.expectOne('/api/commands/insert-track') };
+      }
+
+      /** After the refusal the library read runs: its matches show, the message and the candidate stay. */
+      async function rereadKeepsTheMessage(): Promise<void> {
+        await settled();
+        readPlaylist().flush(set('ABCD'));
+        await settled();
+        expect(matches()).toEqual(['Match']); // until the new ones are there
+        matchesAt(1).flush(matched('With its new labels'));
+        await settled();
+        expect(matches()).toEqual(['With its new labels']);
+        expect(store.changeError()?.code).toBe('change_refused');
+        expect(store.candidate()?.title).toBe('Match');
+      }
+
+      beforeEach(async () => {
+        await opened();
+        await selected(1);
+        store.setCandidate(suggestion('Match', '9A', 117.02, 2025));
+      });
+
+      it('a library read that ends meanwhile runs after it', async () => {
+        const { done, command } = await inserting();
+        await libraryRead();
+        command.flush({ error: 'change_refused', requestId: 'r-1' }, REFUSED);
+        await settled();
+        readPlaylist().flush(set('ABCD'));
+        await done;
+
+        await rereadKeepsTheMessage();
+      });
+
+      it('one that is answered meanwhile is read again after it', async () => {
+        await libraryRead();
+        const reread = readPlaylist();
+        const { done, command } = await inserting();
+        reread.flush(set('ABCD'));
+        await settled();
+        command.flush({ error: 'change_refused', requestId: 'r-1' }, REFUSED);
+        await settled();
+        readPlaylist().flush(set('ABCD'));
+        await done;
+
+        await rereadKeepsTheMessage();
+      });
+
+      it('one that is answered only after it is read again too', async () => {
+        await libraryRead();
+        const reread = readPlaylist();
+        const { done, command } = await inserting();
+        command.flush({ error: 'change_refused', requestId: 'r-1' }, REFUSED);
+        await settled();
+        readPlaylist().flush(set('ABCD'));
+        await done;
+        reread.flush(set('ABCD'));
+
+        await rereadKeepsTheMessage();
+      });
+    });
+
+    it('a refresh asked for during a change runs after it when Spotify could not be asked', async () => {
+      await opened();
+      const moving = store.move({ from: 3, to: 0 });
+      await store.refresh();
+      sentMove().flush({ error: 'source_unavailable', requestId: 'r-1' }, { status: 503, statusText: 'Unavailable' });
+      await settled();
+      readPlaylist().flush(set('ABCD'));
+      expect(await moving).toBe(false);
+
+      http.expectOne(REFRESH).flush(null, NO_CONTENT);
+      await settled();
+      readPlaylist().flush(set('ABCD'));
+      await settled();
+      expect(store.changeError()?.code).toBe('source_unavailable');
+    });
+
+    it.each(['playlist_changed', 'change_refused'])('after %s it does not: the API compared the playlist with Spotify itself', async (error) => {
+      await opened();
+      const moving = store.move({ from: 3, to: 0 });
+      await store.refresh();
+      sentMove().flush({ error, requestId: 'r-1' }, REFUSED);
+      await settled();
+      readPlaylist().flush(set('ABCD'));
+      await moving;
+      await settled(); // nothing more is asked
+    });
+
+    it('one asked for while her next drag is on, after the change, still runs', async () => {
+      await opened();
+      const selecting = store.select(3);
+      const old = matchesAt(3);
+      const moving = store.move({ from: 3, to: 0 });
+      await answered('DABC');
+      const matchesOfD = matchesAt(0); // the change is made, its matches are on their way
+      store.startDrag();
+      await store.refresh();
+      matchesOfD.flush(matched('For D'));
+      await moving;
+      old.flush(matched('Old'));
+      await selecting;
+
+      store.cancelMove();
+      http.expectOne(REFRESH).flush(null, NO_CONTENT);
+      await settled();
+      readPlaylist().flush(set('DABC', 's2'));
+      await settled();
+    });
+
+    it('one that only brings another snapshot during a drag is done: it does not run again', async () => {
+      await opened();
+      await refreshFinds(set('ABCD', 's1-cached'), () => store.startDrag());
+      store.cancelMove();
+      await settled();
+
+      const moving = store.move({ from: 3, to: 0 });
+      const command = sentMove();
+      expect(command.request.body).toMatchObject({ snapshotId: 's1-cached' });
+      command.flush(null, NO_CONTENT);
+      await settled();
+      readPlaylist().flush(set('DABC', 's2'));
+      await moving;
+    });
+
+    it('a list read for a BPM correction that only has another snapshot does not stop a move', async () => {
+      await opened();
+      const correcting = store.correctBpm('rec-B', 2);
+      http.expectOne('/api/commands/correct-bpm').flush(null, NO_CONTENT);
+      await settled();
+      readPlaylist().flush(set('ABCD', 's1-cached'));
+      await correcting;
+
+      const moving = store.move({ from: 3, to: 0 });
+      await answered('DABC');
+
+      expect(await moving).toBe(true);
+    });
+
+    it('a list read for a BPM correction before a move does not stop the next one', async () => {
+      await opened();
+      const correcting = store.correctBpm('rec-B', 2);
+      http.expectOne('/api/commands/correct-bpm').flush(null, NO_CONTENT);
+      await settled();
+      const beforeTheMove = readPlaylist();
+      const moving = store.move({ from: 3, to: 0 });
+      await answered('DABC');
+      await moving;
+      beforeTheMove.flush(set('ABCD'));
+      await correcting;
+
+      const next = store.move({ from: 1, to: 0 });
+      await answered('ADBC', 's3');
+
+      expect(await next).toBe(true);
+    });
+
+    it('a library read that ends during a refresh runs after it', async () => {
+      await opened();
+      const refreshing = store.refresh();
+      await libraryRead();
+      http.expectOne(REFRESH).flush(null, NO_CONTENT);
+      await settled();
+      readPlaylist().flush(set('ABCD'));
+      await settled();
+      readPlaylist().flush(set('ABCD'));
+      await refreshing;
       expect(store.refreshing()).toBe(false);
     });
 

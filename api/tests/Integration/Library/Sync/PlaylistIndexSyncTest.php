@@ -61,6 +61,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
     private TestHandler $sourceLog;
     private TestHandler $syncLog;
     private PlaylistIndexSync $sync;
+    private RecordingSleeper $sleeper;
     private UserId $user;
 
     protected function setUp(): void
@@ -69,6 +70,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
         $this->source = new InMemoryFakeSourceStore();
         $this->sourceLog = new TestHandler();
         $this->syncLog = new TestHandler();
+        $this->sleeper = new RecordingSleeper();
         $this->sync = $this->sync(new FakeAudioFeatureProvider($this->source));
         $this->user = UserId::fromString(TestUser::ID);
     }
@@ -480,6 +482,29 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
         $this->sync->ensureCurrent($this->indexed('set'));
 
         self::assertSame($before, $this->everything());
+        self::assertSame([], $this->sleeper->slept);
+    }
+
+    #[Test]
+    public function ensure_current_reads_once_more_a_second_later_as_spotify_can_show_her_last_change_late(): void
+    {
+        $this->source->save(new FakeSourceState([new FakePlaylist('set', 'Set', true, 's1', FakeSource::items(['a', 'b']))], [FakeSource::track('a'), FakeSource::track('b')]));
+        $this->sync->syncAll($this->user);
+        $before = $this->everything();
+        $reads = 0;
+        $late = $this->sourceWithItems(function (Reference $playlist, MusicSource $inner) use (&$reads): SourceItems {
+            $items = $inner->items($playlist);
+
+            return 1 === ++$reads ? new SourceItems(array_reverse($items->tracks), []) : $items;
+        });
+
+        $this->sync(new FakeAudioFeatureProvider($this->source), source: $late)->ensureCurrent($this->indexed('set'));
+
+        self::assertSame([1], $this->sleeper->slept);
+        self::assertSame(2, $reads);
+        self::assertSame($before, $this->everything());
+        self::assertSame([], $this->reloads());
+        self::assertTrue($this->syncLog->hasInfoThatContains('index.source_was_late'));
     }
 
     /** @return iterable<string, array{list<FakeItem>}> */
@@ -507,6 +532,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
         } catch (PlaylistChanged $changed) {
             self::assertSame(\sprintf('Playlist %s changed in the source; the index was reloaded.', $playlist->id()->toString()), $changed->getMessage());
         }
+        self::assertSame([1], $this->sleeper->slept, 'one wait, then it is changed');
 
         $tracks = array_values(array_filter($items, static fn (FakeItem $item): bool => null === $item->other));
         self::assertSame(array_map(static fn (FakeItem $item): string => $item->track, $tracks),
@@ -792,7 +818,7 @@ final class PlaylistIndexSyncTest extends DatabaseTestCase
             new DoctrineUnitOfWork($this->entityManager()),
             new Logger('sync', [$this->syncLog]),
             new MockClock(),
-            new RecordingSleeper(),
+            $this->sleeper,
             new DbalPlaylistLock($connection),
         );
     }
