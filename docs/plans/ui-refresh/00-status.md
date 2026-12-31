@@ -9,7 +9,7 @@ Mode: autopilot since 2026-12-31, all six slices, one after another on one branc
 (Chris). Runs in parallel with phase 3 (`../phase-3-key-bpm/`).
 
 ## Resume here
-Slices 1 to 4 are done; next: slice 5. Per slice: build, commit, independent review, fixes, one full run of `make quality INFECTION_BASE=<the commit
+Slices 1 to 5 are done; next: slice 6, then the wrap-up and the pull request. Per slice: build, commit, independent review, fixes, one full run of `make quality INFECTION_BASE=<the commit
 before the slice>` and `make e2e`, then check it off here with its log in `slices/`.
 
 ## Slices
@@ -19,7 +19,7 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - [x] 2. The Dusk look and a colour per key — [log](slices/02-dusk-look.md)
 - [x] 3. Search her library — [log](slices/03-search.md)
 - [x] 4. Create a playlist — [log](slices/04-create-playlist.md)
-- [ ] 5. Move a track
+- [x] 5. Move a track — [log](slices/05-move.md)
 - [ ] 6. Narrow screens and collapsing
 
 ## Decisions
@@ -47,3 +47,5 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - Assumed: searching ignores accents, apostrophe variants and punctuation around words; `ø` and `ß` are not folded.
 - For Chris, outside this work: what she types in "Search playlists" is in nginx's access log (`?q=`), which can be a
   playlist's name. It was so before; since slice 3 the same holds for what she types in the library search.
+- After the deploy: Chris moves two tracks quickly one after the other in a test playlist on their own account and looks
+  whether Spotify and Flowkey show the same order.
