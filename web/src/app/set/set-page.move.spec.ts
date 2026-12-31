@@ -147,6 +147,28 @@ describe('SetPageComponent, moving a track', () => {
     expect(said()).toBe('');
   });
 
+  it.each([
+    { name: 'the window got another width (she turned the screen)', during: () => (window.innerWidth = 844) },
+    { name: 'the playlist went out of sight', during: () => root().querySelector<HTMLElement>('section.left')!.style.setProperty('visibility', 'hidden') },
+  ])('dropped after $name, it goes back: the place under her finger is another one now', async ({ during }) => {
+    await open();
+    fixture.debugElement.queryAll(By.directive(CdkDrag))[3].triggerEventHandler('cdkDragStarted', {});
+    const width = window.innerWidth;
+    during();
+
+    fixture.debugElement.query(By.directive(CdkDropList)).triggerEventHandler('cdkDropListDropped', { previousIndex: 3, currentIndex: 0, event: new Event('touchend') });
+    await settle();
+    window.innerWidth = width;
+
+    expect(order()).toBe('Ochre Warm Copper Iron');
+    expect(said()).toBe('');
+    root().querySelector<HTMLButtonElement>('[aria-label="Refresh source playlist"]')!.click(); // no drag holds it back any more
+    http.expectOne('/api/commands/refresh-source-playlist').flush(null);
+    await settle();
+    http.expectOne('/api/playlists/p-1').flush(set('Ochre Warm Copper Iron'));
+    await settle();
+  });
+
   it('a refused move shows the order of Spotify and the message; the focus stays on the handle', async () => {
     await open();
     handle('Iron').focus();

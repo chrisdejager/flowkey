@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, inject, input, viewChild } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { SourceFooterComponent } from '../about/source-footer.component';
+import { IgnoreHeldEnterDirective } from '../ignore-held-enter.directive';
 import { IndexStore } from '../index/index.store';
 import { Screen } from '../screen';
 import { SessionStore } from '../session/session.store';
@@ -17,13 +18,13 @@ import { SidebarState } from './sidebar-state';
  */
 @Component({
   selector: 'app-sidebar',
-  imports: [RouterLink, RouterLinkActive, LibraryStatusComponent, NewPlaylistComponent, PlaylistNavComponent, SourceFooterComponent],
+  imports: [IgnoreHeldEnterDirective, RouterLink, RouterLinkActive, LibraryStatusComponent, NewPlaylistComponent, PlaylistNavComponent, SourceFooterComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <!-- tabindex: a tap on nothing in it does not take the focus out. -->
     <aside aria-label="Sidebar" tabindex="-1" [class.collapsed]="state.collapsed()" [class.over]="state.over()">
       <div class="brand">
-        <button #toggle type="button" class="btn ghost icon" [attr.aria-label]="label()" [title]="label()" (click)="state.toggle()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>@if (missesMessage()) {<span class="mark"></span>}</button>
+        <button #toggle type="button" class="btn ghost icon" appIgnoreHeldEnter [attr.aria-label]="label()" [title]="label()" (click)="state.toggle()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>@if (missesMessage()) {<span class="mark"></span>}</button>
         <span class="name">Flowkey</span>
       </div>
       <app-new-playlist [iconOnly]="state.collapsed()" (created)="playlists.playlistCreated()" (opened)="state.close()" />

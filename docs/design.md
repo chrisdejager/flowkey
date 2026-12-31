@@ -103,7 +103,7 @@ playlists only) and play button and its remove button, a suggestion or a found t
 play and remove buttons included, `--surface-hover` (a selected or candidate row keeps `--accent-bg`). There are no column
 headers: a key has its colour, a BPM its place. Only an opened playlist in mode Playlists is a table with a `thead`. Insert
 slots are a full-width dashed `--accent` button of `--touch-large` height or more, with "+ Insert here: <title>" in its middle, the title whole; for
-the first 400 ms after they came or moved they take no click, so a double-click on a row never inserts, and look the same.
+the first 400 ms after they came or moved they take no click, so a double-click on a row never inserts, and look the same. After an insert or a removal the list takes no click for 600 ms and looks the same too.
 
 The handle is a `button` of six dots in `--text-muted`, 28px wide (24px in a narrow column) and `--touch-large` high, `cursor: grab`,
 named "Move <title>"; no touch on it scrolls the page. It shows always, as a finger has no hover. Dragged, the row is
@@ -148,7 +148,7 @@ tracks Spotify keeps closed says "Spotify does not show Flowkey the tracks of th
 
 Under 1000px the frame is the same, without the sidebar beside it: the first line of every screen starts with the menu button (a
 `.btn.ghost.icon` ☰, "Open the sidebar"), which opens the sidebar over the page. The set screen has that button, the name (at most two lines, whole in its `title`), Refresh and a
-switch on `--surface-side` with two buttons, 700, the pressed one on `--accent-bg`: "Playlist" and "Matches 172" (the number of matches of the active mode, not in Search), or "First track".
+switch on `--surface-side` with two buttons, 700, the pressed one on `--accent-bg`: "Playlist" and "Matches 172" (the number of matches of the active mode, not in Search; an "!" in a `--danger` dot when they could not load), or "First track".
 Under it one column, over the whole width. Under 560px the switch has a line of its own. Under 560px wide, and on a window under 600px high, the right column scrolls as a whole, so the matches get
 the room of what is above them. The labels screen drops to one column under 560px.
 

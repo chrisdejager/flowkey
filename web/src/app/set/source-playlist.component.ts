@@ -1,8 +1,9 @@
 import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDragMove, CdkDropList } from '@angular/cdk/drag-drop';
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, viewChild, viewChildren } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, Injector, afterNextRender, computed, effect, inject, signal, untracked, viewChild, viewChildren } from '@angular/core';
 import { PlaylistItem } from '../api/types';
 import { PlayButtonComponent } from '../player/play-button.component';
 import { Screen } from '../screen';
+import { IgnoreHeldEnterDirective } from '../ignore-held-enter.directive';
 import { BpmComponent } from '../bpm/bpm.component';
 import { KeyComponent } from '../key/key.component';
 import { LabelChipsComponent } from './label-chips.component';
@@ -16,6 +17,8 @@ import { TrackOptionsComponent } from './track-options.component';
 const SLOT_PAUSE_MS = 400;
 /** How far the list scrolls per frame while she drags at its edge: a long playlist (60 tracks) in some five seconds. */
 const SCROLL_STEP_PX = 10;
+/** How long the list takes no click once an insert or a removal shows: longer than the pause in a double-click (500 ms by default), as in `SetPageComponent`. */
+const SHIELD_MS = 600;
 
 /**
  * The left column: the source playlist, one row per item (its name, length and Refresh are above the columns: the page), numbered as in Spotify; a click selects the track, and an editable playlist has a remove
@@ -23,11 +26,12 @@ const SCROLL_STEP_PX = 10;
  * slots sit directly above and below the selected track; new ones take no click for a moment (`slotsReady`). The rows scroll by themselves.
  * In an editable playlist every row starts with a handle: she drags it (Angular CDK; at its edges the list scrolls), or shows
  * the track at another place with the arrow keys on it; Enter moves it there, Escape or leaving the handle puts it back.
+ * After an insert or a removal another row can be under the pointer: for a moment the list takes no click, only the keyboard (`shield`).
  * An empty playlist says so in place of the rows, as does one whose tracks Spotify keeps closed.
  */
 @Component({
   selector: 'app-source-playlist',
-  imports: [BpmComponent, CdkDrag, CdkDragHandle, CdkDropList, KeyComponent, LabelChipsComponent, PlayButtonComponent, PlaylistAlertsComponent, TrackOptionsComponent],
+  imports: [BpmComponent, CdkDrag, CdkDragHandle, CdkDropList, IgnoreHeldEnterDirective, KeyComponent, LabelChipsComponent, PlayButtonComponent, PlaylistAlertsComponent, TrackOptionsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (store.playlist(); as playlist) {
@@ -63,7 +67,7 @@ const SCROLL_STEP_PX = 10;
           @let selected = item.position === store.selected();
           @let slots = playlist.editable && selected ? store.candidate() : null;
           <!-- The insert slots belong to the selected track, so they are in its row: they go along when it is dragged, and a place counts tracks only. -->
-          <li class="entry" cdkDrag cdkDragPreviewContainer="parent" [cdkDragDisabled]="!playlist.editable || store.changing()" (cdkDragStarted)="store.startDrag()" (cdkDragMoved)="dragged($event)" (cdkDragReleased)="draggedTo.set(null)">
+          <li class="entry" cdkDrag cdkDragPreviewContainer="parent" [cdkDragDisabled]="!playlist.editable || store.changing()" (cdkDragStarted)="startDrag()" (cdkDragMoved)="dragged($event)" (cdkDragReleased)="draggedTo.set(null)">
             @if (slots) {
               <div class="slot-row">
                 <button type="button" class="slot" [disabled]="store.changing()" [attr.aria-disabled]="slotsReady() ? null : true" [title]="slots.title" [attr.aria-label]="'Insert ' + slots.title + ' above ' + item.title"
@@ -76,7 +80,7 @@ const SCROLL_STEP_PX = 10;
                   (pointerdown)="grab(item)" (keydown)="key($event, item)" (blur)="leave()"><svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor" aria-hidden="true"><circle cx="2" cy="2" r="1.6"/><circle cx="8" cy="2" r="1.6"/><circle cx="2" cy="8" r="1.6"/><circle cx="8" cy="8" r="1.6"/><circle cx="2" cy="14" r="1.6"/><circle cx="8" cy="14" r="1.6"/></svg></button>
               }
               <app-play-button [track]="item" [playlistId]="playlist.id" />
-              <button #rowButton type="button" class="row" [class.selected]="selected" [attr.aria-pressed]="selected"
+              <button #rowButton type="button" class="row" appIgnoreHeldEnter [class.selected]="selected" [attr.aria-pressed]="selected"
                 (click)="store.select(item.position)">
                 <span class="number muted">{{ item.sourcePosition + 1 }}</span>
                 <span class="track"><span class="name"><span class="title" [title]="item.title">{{ item.title }}</span> <span class="artists muted" [title]="item.artists.join(', ')">{{ item.artists.join(', ') }}</span></span> <app-label-chips [labels]="item.labels" /></span>
@@ -210,6 +214,10 @@ export class SourcePlaylistComponent {
   private readonly list = viewChild<ElementRef<HTMLElement>>('list');
   /** How high on the screen she holds the track she drags; null when she drags none. */
   protected readonly draggedTo = signal<number | null>(null);
+  /** The width of the window when she started to drag. */
+  private dragWidth = 0;
+  /** On the clock of `performance.now()`. */
+  private shieldedUntil = 0;
 
   constructor() {
     effect((onCleanup) => {
@@ -221,6 +229,31 @@ export class SourcePlaylistComponent {
       const timer = setTimeout(() => this.slotsReady.set(true), SLOT_PAUSE_MS);
       onCleanup(() => clearTimeout(timer));
     });
+
+    // From the moment the new list shows, however long the answer took. Not after a move: no click of hers is on its way then.
+    let otherRows = false;
+    effect(() => {
+      if (this.store.changing()) {
+        otherRows = untracked(this.store.moving) === null;
+      } else if (otherRows) {
+        otherRows = false;
+        this.shieldedUntil = performance.now() + SHIELD_MS;
+      }
+    });
+    const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+    for (const type of ['mousedown', 'click'] as const) {
+      host.addEventListener(type, (event) => this.shield(event), { capture: true });
+    }
+  }
+
+  /** The second tap of a double-tap ends here, before a button in the list gets it, and leaves the focus where it is. A click of the keyboard (`detail` 0) goes on. */
+  private shield(event: MouseEvent): void {
+    if (event.detail > 0 && performance.now() < this.shieldedUntil) {
+      event.preventDefault();
+      if (event.type === 'click') {
+        event.stopPropagation();
+      }
+    }
   }
 
   /** The focus goes to the selected track, which has the insert slots around it. False when there is none. */
@@ -286,14 +319,27 @@ export class SourcePlaylistComponent {
     }
   }
 
-  /** The drop counts tracks, on screen. A cancelled touch (a call comes in, the browser takes over) puts it back. */
+  protected startDrag(): void {
+    this.dragWidth = window.innerWidth;
+    this.store.startDrag();
+  }
+
+  /**
+   * The drop counts tracks, on screen. A cancelled touch (a call comes in, the browser takes over) puts it back. So does a window that got another width
+   * while she dragged (she turned the screen), or a list that went out of sight: the CDK counts with the places the rows had before.
+   */
   protected dropped({ previousIndex, currentIndex, event }: CdkDragDrop<unknown>): void {
     const move = { from: this.store.moving()?.from ?? previousIndex, to: currentIndex };
-    if (event.type === 'touchcancel') {
+    if (event.type === 'touchcancel' || window.innerWidth !== this.dragWidth || this.outOfSight()) {
       this.store.cancelMove();
     } else {
       void this.move(move, previousIndex);
     }
+  }
+
+  private outOfSight(): boolean {
+    const list = this.list()?.nativeElement;
+    return list === undefined || getComputedStyle(list).visibility === 'hidden';
   }
 
   protected key(event: KeyboardEvent, item: PlaylistItem): void {

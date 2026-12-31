@@ -5,6 +5,7 @@ import { filter, map } from 'rxjs';
 import { SourceFooterComponent } from './about/source-footer.component';
 import { IndexStore } from './index/index.store';
 import { PlayerBarComponent } from './player/player-bar.component';
+import { IgnoreHeldEnterDirective } from './ignore-held-enter.directive';
 import { Screen } from './screen';
 import { SessionStore } from './session/session.store';
 import { MissedPlaylist, MissedPlaylistComponent } from './sidebar/missed-playlist.component';
@@ -21,7 +22,7 @@ const SETTLE_MS = 350;
  * focus goes into the sidebar and back to that button; Escape and a click beside it close it too. A bare screen (login: app.routes.ts) has only itself and the footer.
  */
 @Component({
-  imports: [RouterOutlet, MissedPlaylistComponent, PlayerBarComponent, SidebarComponent, SourceFooterComponent],
+  imports: [IgnoreHeldEnterDirective, RouterOutlet, MissedPlaylistComponent, PlayerBarComponent, SidebarComponent, SourceFooterComponent],
   selector: 'app-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(click)': 'beside($event)', '(document:keydown.escape)': 'escape($event)' },
@@ -44,7 +45,7 @@ const SETTLE_MS = 350;
       }
       <main #content id="content" tabindex="-1" [attr.inert]="behind">
         @if (at && !at.bare && window.narrow()) {
-          <button #menu type="button" class="menu btn ghost icon" [attr.aria-label]="menuLabel()" [title]="menuLabel()" (click)="sidebar.open()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>@if (index.error()) {<span class="mark"></span>}</button>
+          <button #menu type="button" class="menu btn ghost icon" appIgnoreHeldEnter [attr.aria-label]="menuLabel()" [title]="menuLabel()" (click)="sidebar.open()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>@if (index.error()) {<span class="mark"></span>}</button>
         }
         <router-outlet />
       </main>

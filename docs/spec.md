@@ -75,7 +75,8 @@ change the playlist, a handle to move it and a remove button; the playlist has i
 opens it over the page, and it closes again when she opens a playlist or Labels, with Escape or a tap beside it. The set
 screen shows one column at a time, with a switch "Playlist" / "Matches" that says how many matches the selected track has
 ("Playlist" / "First track" while the playlist is empty). Selecting a track stays with the playlist. Clicking a track in the matches
-makes it the candidate and brings her to the playlist with the insert slots in view; playing one does not. After the insert she stays there.
+makes it the candidate and brings her to the playlist with the insert slots in view; playing one does not, nor does a click in a playlist she may not change. After the insert she stays there.
+When the matches could not load, the switch shows a mark.
 Turning the screen or resizing the window keeps the selected track, the candidate, the mode and what she searched for.
 
 A player bar spans the bottom: title and artist, play/pause, −10 and +10 seconds, a progress bar she can click or

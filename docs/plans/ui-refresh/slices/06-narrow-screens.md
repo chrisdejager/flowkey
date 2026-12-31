@@ -20,6 +20,8 @@ Decisions for slice 6:
 2. **A second tap never lands on what took the place of the first.** After a pick a shield takes every tap for 600 ms (the one of the first track, slice 4), and slots
    that come into view wait their 400 ms again, also when they were there since she played the track. The sidebar takes no tap for its first 350 ms, and the page behind it none for
    half a second after it closed. Tried with pairs of taps 0 to 550 ms apart: nothing was inserted, removed or moved.
+   **After an insert or a removal the list takes no click for 600 ms, counted from the moment the new list shows**, on every width: with a quick answer the second tap on a slot could land on "×",
+   and a double-click on "×" removed two tracks (older than this slice). The keyboard does not wait, and the list scrolls. Not after a move: no click is on its way then.
 3. **After a pick the focus goes to the selected track**, not to a slot: Enter or Space held a moment too long would insert.
 4. **A pick in a playlist she may not change stays with the matches**: there are no slots to go to. The same for an empty one, which shows "First track".
 5. **The switch says how many matches there are** ("Matches 172"), for Suggestions and Playlists. Not in Search: that is not about the selected track.
@@ -30,7 +32,8 @@ Decisions for slice 6:
    mouse the rows are as they were.
 9. **On a phone the right column scrolls as a whole**: with the track, modes and filters fixed above it, 360x640 had room for one match.
 10. **Edge scrolling is our own.** The CDK starts it within 5% of the list's height, some 12px on a phone on its side; ours starts 40px from the edge.
-11. **Escape in a search field with text clears it and does no more**; the next one closes the sidebar.
+11. **A drag does not survive a turn of the screen.** Another window width at the drop, or a list that is out of sight by then, puts the track back, as a cancelled touch does.
+12. **Escape in a search field with text clears it and does no more**; the next one closes the sidebar.
 
 Deviations from Gate 3:
 
@@ -40,12 +43,21 @@ Deviations from Gate 3:
 - A setup file for the specs, `web/src/setup.testing.ts` (`angular.json`, `web/tools/stryker/vitest.config.mts`): jsdom has no `matchMedia`, so every spec gets a
   fresh wide window.
 
+Findings of the review, all fixed, each with a spec that failed first:
+
+- Turning the screen in the middle of a drag sent a wrong move (decision 11).
+- With a candidate the list jumped back to the selected track when another track was moved across it or removed above it. It follows the row now, not the position.
+- The second tap after an insert or a removal (decision 2).
+- Enter held down undid the pick, and opened and closed the sidebar (`IgnoreHeldEnterDirective`).
+- Matches that could not load were not visible from the playlist: the switch has a mark now.
+
 Known gaps:
 
 - Tried with touch emulation in Chromium and WebKit, not on a real iPhone or iPad. Safari's own bars, the notch and the keyboard over a field are only there. An older
   Safari may put the ⋯ menu in a wrong place: it is `position: fixed` inside a container for container queries.
 - A tap within 350 ms after the sidebar opens does nothing.
-- Turning the screen in the middle of a drag was not tried.
+- Two deliberate taps on the same spot, 650 to 800 ms apart, count as two: after a pick the second one can insert, after a removal it can remove the next track. The page has
+  visibly changed by then.
 - On 360x640 with an error in the bar and one above the playlist some 160px is left for the list.
 
 Proof, on the code of this commit (the full run comes after the review):

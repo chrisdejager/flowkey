@@ -61,6 +61,8 @@ const SHIELD_MS = 600;
             <button #toMatches type="button" [class.on]="shown() === 'matches'" [attr.aria-pressed]="shown() === 'matches'" (click)="view.set('matches')">
               @if (picksFirst()) {
                 First track
+              } @else if (matchesFailed()) {
+                Matches<span class="visually-hidden">, could not load</span> <span class="failed" aria-hidden="true">!</span>
               } @else {
                 Matches
                 @let count = store.matchCount();
@@ -150,6 +152,7 @@ const SHIELD_MS = 600;
     .switch button { flex: 1; min-height: var(--touch); padding: 0 var(--space-2); font: inherit; font-weight: 700; color: var(--text-muted); background: none; border: 0; border-radius: var(--radius-control); cursor: pointer; }
     .switch .on { color: var(--text); background: var(--accent-bg); }
     .switch .number { margin-left: 2px; font-size: var(--text-sm); font-weight: 600; }
+    .switch .failed { display: inline-block; width: 18px; margin-left: 6px; border-radius: var(--radius-pill); background: var(--danger); color: var(--surface-side); font-size: var(--text-sm); font-weight: 800; line-height: 18px; }
     .place { padding: 0 var(--space-1) var(--space-2); }
     app-playlist-alerts { flex: none; }
     app-playlist-alerts:has(p) { margin-bottom: var(--space-2); }
@@ -192,6 +195,10 @@ export class SetPageComponent implements OnInit {
   protected readonly picksFirst = computed(() => this.store.empty() && this.store.playlist()?.editable === true);
   /** There is a right column: a track to match, or a first one to pick. */
   protected readonly hasMatches = computed(() => this.picksFirst() || (this.store.playlist()?.itemsKnown === true && !this.store.empty()));
+  /** The active mode could not load anything for the selected track: the matches say more. */
+  protected readonly matchesFailed = computed(() => ({ suggestions: this.store.suggestionsError(), playlists: this.store.playlistsError(), search: null })[this.store.mode()] !== null);
+  /** The row of the selected track, wherever it goes. */
+  private readonly selectedRow = computed(() => this.store.rowKeys()[this.store.selected() ?? -1] ?? null);
   /** The column a narrow screen shows. A wide one shows both, and this waits for a narrow one. */
   protected readonly view = signal<'playlist' | 'matches'>('playlist');
   protected readonly shown = computed(() => (this.hasMatches() ? this.view() : 'playlist'));
@@ -229,6 +236,7 @@ export class SetPageComponent implements OnInit {
     effect(() => {
       if (!this.picksFirst() && this.picking) {
         this.picking = false;
+        untracked(() => this.shield()); // from now, however long the answer took
         afterNextRender(() => {
           if (document.activeElement === document.body) {
             this.focusShown();
@@ -236,12 +244,13 @@ export class SetPageComponent implements OnInit {
         }, { injector: this.injector });
       }
     });
-    // On a narrow screen the insert slots are in view when she comes to the playlist, and when she selects another track there.
+    // On a narrow screen the insert slots are in view when she comes to the playlist, and when she selects another track there. Not when the
+    // selected track only got another place (a move across it, a removal above it): she is looking at something else then.
     let wasHere = false;
     effect(() => {
       const isHere = this.screen.narrow() && this.shown() === 'playlist';
       const cameBack = isHere && !wasHere;
-      if (isHere && this.store.candidate() !== null && this.store.selected() !== null) {
+      if (isHere && this.store.candidate() !== null && this.selectedRow() !== null) {
         afterNextRender(() => this.source()?.showSlots(cameBack), { injector: this.injector });
       }
       wasHere = isHere;

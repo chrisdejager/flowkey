@@ -70,6 +70,7 @@ describe('SetPageComponent, an empty playlist', () => {
     pick(0).click();
     await settle();
     expect(shielded()).toBe(true);
+    await settle(500); // the pause after the matches show counts from the answer
     const request = http.expectOne('/api/commands/insert-track');
     expect(request.request.body).toEqual({ playlistId: 'p-1', snapshotId: 's1', position: 0, source: 'fake', reference: 'ref-Track A' });
     request.flush(null);
@@ -83,8 +84,9 @@ describe('SetPageComponent, an empty playlist', () => {
     expect(text('app-selected-track h2')).toBe('Track A');
     expect(text('nav.modes [aria-current=page]')).toBe('Suggestions');
     expect(root().querySelector('.slot')).toBeNull();
+    await settle(300);
     expect(shielded()).toBe(true);
-    await settle(700);
+    await settle(400);
     expect(shielded()).toBe(false);
   });
 

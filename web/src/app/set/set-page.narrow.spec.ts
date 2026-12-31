@@ -1,6 +1,8 @@
+import { CdkDrag, CdkDropList } from '@angular/cdk/drag-drop';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { PlaylistDetail } from '../api/types';
 import { PlayerStore } from '../player/player.store';
@@ -203,6 +205,72 @@ describe('SetPageComponent, on a narrow screen', () => {
     expect(slots()).toHaveLength(2);
     expect(scrolled.mock.contexts).toEqual([row(2).closest('li')]);
     expect(scrolled).toHaveBeenCalledWith({ block: 'nearest' });
+  });
+
+  it('with a candidate, the list stays where she scrolled it when another track is moved across the selected one or removed above it', async () => {
+    const tracks = [item(0, 'Warm Field'), item(1, 'Copper Wire'), item(2, 'Iron Bell')];
+    await open(playlist(tracks));
+    await click(mode('Search'));
+    http.expectOne('/api/playlists/p-1/library-tracks?q=').flush({ tracks: [found('Track P')], total: 1 });
+    await settle();
+    await click(row(1));
+    await show('Matches');
+    await click(root().querySelector('app-library-search button.choose'));
+    expect(scrolled).toHaveBeenCalledTimes(1);
+
+    fixture.debugElement.queryAll(By.directive(CdkDrag))[2].triggerEventHandler('cdkDragStarted', {});
+    fixture.debugElement.query(By.directive(CdkDropList)).triggerEventHandler('cdkDropListDropped', { previousIndex: 2, currentIndex: 0, event: new Event('touchend') });
+    await settle();
+    http.expectOne('/api/commands/move-track').flush(null);
+    await settle();
+    http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Iron Bell'), item(1, 'Warm Field'), item(2, 'Copper Wire')]));
+    await settle();
+    expect(row(2).getAttribute('aria-pressed')).toBe('true');
+    expect(scrolled).toHaveBeenCalledTimes(1);
+
+    root().querySelector<HTMLButtonElement>('button[aria-label="Remove Iron Bell"]')!.click();
+    http.expectOne('/api/commands/remove-track').flush(null);
+    await settle();
+    http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Warm Field'), item(1, 'Copper Wire')]));
+    await settle();
+    http.expectOne('/api/playlists/p-1/library-tracks?q=').flush({ tracks: [found('Track P')], total: 1 });
+    await settle();
+    expect(row(1).getAttribute('aria-pressed')).toBe('true');
+    expect(slots()).toHaveLength(2);
+    expect(scrolled).toHaveBeenCalledTimes(1);
+  });
+
+  it('Enter that she holds after a pick does not select the track it brought her to, which would drop the pick', async () => {
+    await open();
+    await select(1);
+    await show('Matches');
+    await click(suggested(0));
+
+    const enter = (repeat: boolean): boolean => row(1).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true }));
+
+    expect(enter(true)).toBe(false); // the browser makes no click of it
+    expect(enter(false)).toBe(true);
+  });
+
+  it('the switch says that the matches could not load, in both modes; selecting a track again takes it away', async () => {
+    await open();
+    const failed = { status: 500, statusText: 'Server Error' };
+    await click(row(1));
+    http.expectOne('/api/playlists/p-1/items/1/suggestions').flush({ error: 'internal', requestId: 'r-1' }, failed);
+    await settle();
+    expect(switchButtons()[1].textContent.replace(/\s+/g, ' ').trim()).toBe('Matches, could not load!');
+    expect(switchButtons()[1].querySelector('.failed')?.getAttribute('aria-hidden')).toBe('true');
+
+    await click(mode('Playlists'));
+    expect(words(switchButtons()[1])).toBe('Matches');
+    http.expectOne('/api/playlists/p-1/items/1/playlists').flush({ error: 'internal', requestId: 'r-2' }, failed);
+    await settle();
+    expect(switchButtons()[1].querySelector('.failed')).not.toBeNull();
+
+    await click(row(0));
+    expect(switchButtons()[1].querySelector('.failed')).toBeNull();
+    http.expectOne('/api/playlists/p-1/items/0/playlists').flush([]);
+    await settle();
   });
 
   it('in a playlist she may not change a pick stays with the matches: there is no place to insert it', async () => {

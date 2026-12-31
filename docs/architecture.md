@@ -708,21 +708,24 @@ On a narrow screen `SetPageComponent.view` says which column shows. Both are alw
 - *The second tap of a double-tap* would land on what took the place of the first: a slot, "×", play. So the shield of the first track (below) is over the columns for 600 ms after a pick,
   and slots that come into view wait their 400 ms again, also when they were there since she played the track. The sidebar takes no click for its first 350 ms, and what is
   behind it none for half a second after it closed.
+- *Enter that she holds* clicks again and again. `IgnoreHeldEnterDirective` ignores that on the rows of the source playlist, where it would drop the pick that brought her there, and on the
+  buttons that open, close and collapse the sidebar.
 - *What went wrong with the playlist* (`PlaylistAlertsComponent`) shows above the matches too, while those have the screen.
 
 **An empty playlist** (`SetStore.empty`: no items and no other entries, and its items are known). One she may change shows
 "Pick a first track" in place of the matches: `LibrarySearchComponent` again, but `SetPageComponent` sends a pick to
 `SetStore.insertFirst`, which inserts it at position 0, selects it and goes to mode Suggestions; playing a found track only
 plays it. A read-only one only says that it is empty. The found tracks give way to the matches at the same place, so while the first track is
-on its way, and at least 600 ms after the pick, a shield over the two columns takes the clicks: the second click of a
-double-click does nothing. The focus was on the found track; it goes on to the new row. Removing the last track leads back here.
+on its way, and for 600 ms after the pick and after the answer, a shield over the two columns takes the clicks: the second click of a
+double-click does nothing. The focus was on the found track; it goes on to the new row, or, on a narrow screen, where the matches show, to the switch. Removing the last track leads back here.
 
 **The modes of the set screen** (`SetStore.mode`). Suggestions and Playlists are about the selected track, so selecting
 another one loads them again and drops the candidate. Search (`LibrarySearchComponent`) is about her whole library: it works
 before she selects a track too, and there the candidate stays when she selects one, so she can find a track first and then
 the place for it. So there a click on a row can put the insert slots under the pointer, as picking a candidate can in any
 mode; the second click of a double-click must not insert. `SourcePlaylistComponent` therefore lets slots that just came or
-moved take no click for 400 ms (`aria-disabled`, no other look), nor the second click of a slower double-click. After an insert
+moved take no click for 400 ms (`aria-disabled`, no other look), nor the second click of a slower double-click. After an insert or a removal other rows
+stand under the pointer, so the list takes no click for 600 ms from the moment it shows them; the keyboard does not wait. After an insert
 the candidate goes, unless she picked another one meanwhile. What it finds is `LibrarySearchStore`'s, one per search: it waits 200 ms after her last key, and only
 the answer to the latest search counts. It searches again whenever the source playlist on screen is another
 version (`SetStore.version`: an insert, a removal, a refresh, a corrected BPM; not a move, which changes nothing about what is in it), so "in set" stays right. The component only reports what she picks; `SetPageComponent` makes it the
@@ -748,6 +751,8 @@ the page hands to the store are the shown ones; the store turns them into the AP
 - *Rows* are tracked by a key that goes along with the item (`rowKeys` in `playlist-rows.ts`), not by position or reference (a track can be in the playlist
   twice): the moved row keeps its element, and its handle the focus.
 - *The insert slots* are inside the row of the selected track, so they go along with it and a drop position counts tracks only.
+- *A drop that counts for nothing* (`cancelMove`): a cancelled touch, a window that got another width since the drag started (she turned the screen: the CDK still counts with the old
+  places of the rows), a list that went out of sight.
 - *At an edge of the list* she scrolls it while she drags (`edgeScroll` in `moving.ts`): within 40px inside it. The CDK's own does that within 5% of the list's height, some 12px on a phone on its side.
 
 **The look** (`docs/design.md`): tokens in `web/src/styles.css`; a key shows through `KeyComponent` everywhere, on the colour

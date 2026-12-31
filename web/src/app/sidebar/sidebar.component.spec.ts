@@ -132,6 +132,18 @@ describe('SidebarComponent, in the shell', () => {
     expect(document.activeElement).toBe(menu());
   });
 
+  it('Enter that she holds on the menu button does not close it again, nor collapse and expand it on a wide screen', async () => {
+    await start();
+    const held = (on: Element): boolean => !on.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true }));
+    expect(held(named('Collapse the sidebar', aside())!)).toBe(true); // the browser makes no click of it
+
+    resizeTo('narrow');
+    await settle();
+    expect(held(menu())).toBe(true);
+    await click(menu());
+    expect(held(named('Close the sidebar', aside())!)).toBe(true);
+  });
+
   it('closes by a click beside it, and with Escape', async () => {
     resizeTo('narrow');
     await start();
