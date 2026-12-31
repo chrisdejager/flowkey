@@ -13,8 +13,8 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
 
 /**
  * "Spotify blocks Flowkey until …", shared by every process: Spotify's rate limit is per app, not per user, so a 429
- * the worker meets blocks her actions in the php container too. A 429 stores the moment it names (its Retry-After, or
- * 30 s when it names none) in the pool `spotify.block_cache` (config/packages/cache.yaml: the doctrine_dbal adapter,
+ * the worker meets blocks the DJ's actions in the php container too. A 429 stores the moment it names (its Retry-After,
+ * or 30 s when it names none) in the pool `spotify.block_cache` (config/packages/cache.yaml: the doctrine_dbal adapter,
  * table cache_items, made by a migration); until then SpotifyApi sends nothing (check), so Flowkey's own calls never
  * make a block longer. Once the moment has passed the pool no longer hands it out (its row stays until the next block
  * replaces it). A shorter block does not end a longer one; the read and the save are not atomic, so two 429s at the

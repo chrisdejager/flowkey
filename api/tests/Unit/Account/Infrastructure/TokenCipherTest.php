@@ -20,10 +20,10 @@ final class TokenCipherTest extends TestCase
     {
         $cipher = new TokenCipher(['k1' => self::OLD_KEY], 'k1');
 
-        $sealed = $cipher->encrypt('BQD-her-access-token');
+        $sealed = $cipher->encrypt('BQD-dj-access-token');
 
-        self::assertStringNotContainsString('her-access-token', $sealed);
-        self::assertSame('BQD-her-access-token', $cipher->decrypt($sealed));
+        self::assertStringNotContainsString('dj-access-token', $sealed);
+        self::assertSame('BQD-dj-access-token', $cipher->decrypt($sealed));
     }
 
     #[Test]

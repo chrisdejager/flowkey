@@ -2,7 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 
 /**
  * The request id of a failed API call, from the error body or else the X-Request-Id header (nginx sets it even
- * when PHP never answered), so she can pass it on and the logs find the request (docs/debugging.md).
+ * when PHP never answered), so the DJ can pass it on and the logs find the request (docs/debugging.md).
  */
 export function requestIdOf(failure: unknown): string | null {
   if (!(failure instanceof HttpErrorResponse)) {

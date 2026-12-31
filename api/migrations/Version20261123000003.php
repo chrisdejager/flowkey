@@ -8,7 +8,8 @@ use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
 
 /**
- * Slice 5: her labels and the playlists that feed them. Data model: docs/plans/phase-1-interaction/02-architecture.md.
+ * Slice 5: the DJ's labels and the playlists that feed them. Data model:
+ * docs/plans/phase-1-interaction/02-architecture.md.
  */
 final class Version20261123000003 extends AbstractMigration
 {
@@ -28,7 +29,7 @@ final class Version20261123000003 extends AbstractMigration
                 version integer NOT NULL DEFAULT 1
             )
             SQL);
-        // "Flowing" and "flowing" are one label to her.
+        // "Flowing" and "flowing" are one label to the DJ.
         $this->addSql('CREATE UNIQUE INDEX label_user_name ON label (user_id, lower(name))');
 
         // A playlist can feed several labels; deleting either end removes the link. Its own id like playlist_item, so

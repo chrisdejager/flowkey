@@ -6,7 +6,7 @@ import { PlaylistDetail } from '../api/types';
 import { SetPageComponent } from './set-page.component';
 import { NO_RECENT, found, item, playlist, suggestions, words } from './set.testing';
 
-/** The set page on an empty playlist: "Pick a first track" from her library (US11). */
+/** The set page on an empty playlist: "Pick a first track" from the DJ's library (US11). */
 describe('SetPageComponent, an empty playlist', () => {
   let fixture: ComponentFixture<SetPageComponent>;
   let http: HttpTestingController;
@@ -51,7 +51,7 @@ describe('SetPageComponent, an empty playlist', () => {
     expect(shielded()).toBe(false);
   }
 
-  it('says so on the left, and searches her library on the right in place of the matches', async () => {
+  it('says so on the left, and searches their library on the right in place of the matches', async () => {
     await openEmpty();
 
     expect(text('.count')).toBe('0 tracks');
@@ -92,7 +92,7 @@ describe('SetPageComponent, an empty playlist', () => {
 
   it.each([
     ['on nothing', null],
-    ['where she put it meanwhile', 'button[aria-label="Refresh source playlist"]'],
+    ['where the DJ put it meanwhile', 'button[aria-label="Refresh source playlist"]'],
   ])('the focus goes to the new row when it is %s once the found track is gone', async (_, elsewhere) => {
     await openEmpty();
     document.body.append(root());

@@ -8,7 +8,7 @@ use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 
 /**
- * Removes everything of the fake source from the database, so the fixtures never mix with her real library: the
+ * Removes everything of the fake source from the database, so the fixtures never mix with the DJ's real library: the
  * users who only ever logged in on fakes with all their rows, every row of source `fake`, and the recordings (with
  * their key/BPM) that no source knows any more. Idempotent: a second run finds nothing. Run on every start that is not
  * on fakes (docker/php/prod-entrypoint.sh → PurgeFakeDataCommand). It crosses the contexts on purpose, as plain SQL

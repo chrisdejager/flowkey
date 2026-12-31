@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Library\Infrastructure\Fake;
 
 /**
- * The fake source's state in one JSON file (var/fake-source/state.json), so the app she tries survives restarts and
+ * The fake source's state in one JSON file (var/fake-source/state.json), so the app the DJ tries survives restarts and
  * its changes persist. Written whole to a temporary file and renamed into place, so a reader never sees half a file.
  * A change (load, change, save) holds an exclusive flock on a lock file next to it, so two changes never overwrite
  * each other. Fine for one DJ; wrong for anything concurrent (program design, least confident decision 5).

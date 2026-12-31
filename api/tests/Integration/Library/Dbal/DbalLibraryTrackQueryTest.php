@@ -14,12 +14,13 @@ use App\Shared\Domain\UserId;
 use App\Tests\Integration\DatabaseTestCase;
 use App\Tests\Support\FakeSource;
 use App\Tests\Support\TestUser;
+use App\Tests\Support\Worker;
 use PHPUnit\Framework\Attributes\Test;
 
 final class DbalLibraryTrackQueryTest extends DatabaseTestCase
 {
     #[Test]
-    public function a_track_of_her_playlist_as_she_sees_it(): void
+    public function a_track_of_the_djs_playlist_as_the_dj_sees_it(): void
     {
         $this->given(['set' => ['copper']]);
 
@@ -27,7 +28,7 @@ final class DbalLibraryTrackQueryTest extends DatabaseTestCase
     }
 
     #[Test]
-    public function with_her_bpm_correction(): void
+    public function with_the_djs_bpm_correction(): void
     {
         $this->given(['set' => ['copper']]);
         $this->connection()->insert('bpm_correction', ['user_id' => TestUser::ID, 'recording_id' => $this->recordingOf('copper'), 'factor' => 2.0]);
@@ -52,7 +53,7 @@ final class DbalLibraryTrackQueryTest extends DatabaseTestCase
     }
 
     #[Test]
-    public function a_liked_song_is_in_her_library(): void
+    public function a_liked_song_is_in_the_djs_library(): void
     {
         $this->given([], liked: ['copper']);
 
@@ -60,7 +61,7 @@ final class DbalLibraryTrackQueryTest extends DatabaseTestCase
     }
 
     #[Test]
-    public function a_reference_she_does_not_have_is_none(): void
+    public function a_reference_the_dj_does_not_have_is_none(): void
     {
         $this->given(['set' => ['copper']]);
 
@@ -69,7 +70,7 @@ final class DbalLibraryTrackQueryTest extends DatabaseTestCase
     }
 
     #[Test]
-    public function a_track_only_in_someone_else_s_playlist_is_not_in_her_library(): void
+    public function a_track_only_in_someone_else_s_playlist_is_not_in_the_djs_library(): void
     {
         $this->given(['theirs' => ['copper']]);
         $this->connection()->insert('app_user', ['id' => self::OTHER_USER, 'display_name' => 'Other DJ']);
@@ -94,7 +95,7 @@ final class DbalLibraryTrackQueryTest extends DatabaseTestCase
 
     /**
      * @param array<string, list<string>> $playlists by id
-     * @param list<string>                $liked     her Liked songs
+     * @param list<string>                $liked     the DJ's Liked songs
      */
     private function given(array $playlists, array $liked = []): void
     {
@@ -112,5 +113,6 @@ final class DbalLibraryTrackQueryTest extends DatabaseTestCase
             FakeSource::items($liked),
         ));
         $sync->syncAll(TestUser::id());
+        Worker::run(self::getContainer());
     }
 }

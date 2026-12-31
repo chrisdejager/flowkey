@@ -19,7 +19,7 @@ final class InsertTrackTest extends ApiTestCase
 {
     private const string SET = 'Perjantaitanssit 21.11.2026';
     private const string SET_ID = 'perjantaitanssit_21_11_2026';
-    private const string BASALT_CHOIR = 'En4g7xwXRfYqPjzGOVHUxw'; // the reference in her Liked songs
+    private const string BASALT_CHOIR = 'En4g7xwXRfYqPjzGOVHUxw'; // the reference in the DJ's Liked songs
     private const string COPPER_WIRE = 'KcoOA5EFSjtqYbKw7wKboX';
 
     protected function setUp(): void
@@ -68,7 +68,7 @@ final class InsertTrackTest extends ApiTestCase
     }
 
     #[Test]
-    public function a_playlist_she_cannot_edit_answers_409_playlist_not_editable(): void
+    public function a_playlist_the_dj_cannot_edit_answers_409_playlist_not_editable(): void
     {
         $this->insert(0, playlist: 'Afterglow favourites');
 
@@ -79,8 +79,8 @@ final class InsertTrackTest extends ApiTestCase
     #[Test]
     public function refused_change_answers_409_and_the_index_equals_the_source(): void
     {
-        // A new snapshot id with the same tracks (she changed the description in Spotify): the check before the change
-        // passes, the reload after the refusal takes the snapshot over.
+        // A new snapshot id with the same tracks (the DJ changed the description in Spotify): the check before the
+        // change passes, the reload after the refusal takes the snapshot over.
         $this->service(FakeSourceStore::class)->change(static function (FakeSourceState $state): FakeSourceState {
             $set = $state->playlist(self::SET_ID);
 
@@ -100,7 +100,7 @@ final class InsertTrackTest extends ApiTestCase
     #[Test]
     public function a_playlist_changed_in_spotify_meanwhile_is_reloaded_and_answers_409_playlist_changed(): void
     {
-        // She removed the first track in Spotify; Spotify still hands out the old snapshot id (its cached minute).
+        // The DJ removed the first track in Spotify; Spotify still hands out the old snapshot id (its cached minute).
         $this->changeTheSetBehindTheAppsBack(static fn (FakePlaylist $set): array => \array_slice($set->items, 1));
         $before = $this->sourceItems();
 
@@ -108,7 +108,7 @@ final class InsertTrackTest extends ApiTestCase
 
         self::assertResponseStatusCodeSame(409);
         self::assertSame('playlist_changed', $this->json()['error']);
-        self::assertSame($before, $this->sourceItems(), 'nothing inserted at a position she did not see');
+        self::assertSame($before, $this->sourceItems(), 'nothing inserted at a position the DJ did not see');
         $this->assertTheIndexEqualsTheSource();
     }
 

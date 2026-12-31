@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace App\Library\Domain;
 
 /**
- * How she corrects a BPM that is half or double the real one (spec, US10): kept as this factor, never as a new BPM,
+ * How the DJ corrects a BPM that is half or double the real one (spec, US10): kept as this factor, never as a new BPM,
  * so it still holds when the provider's BPM is fetched again. The corrected BPM is the provider's times the factor, used
  * everywhere a BPM shows and in matching; the read models multiply in SQL (Infrastructure\Dbal\Query\CorrectedBpm).
  */
 enum BpmFactor
 {
-    /** The factor of a BPM she did not correct: what the command sends to take a correction away. */
+    /** The factor of a BPM the DJ did not correct: what the command sends to take a correction away. */
     public const float NONE = 1.0;
 
     case Half;

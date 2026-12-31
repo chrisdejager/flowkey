@@ -9,7 +9,7 @@ use App\Library\Application\Query\LabelsQuery;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-/** The labels screen: her labels with the playlists that feed them. */
+/** The labels screen: the DJ's labels with the playlists that feed them. */
 #[Route('/api/labels', name: 'list_labels', methods: ['GET'])]
 final readonly class ListLabelsController
 {

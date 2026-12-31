@@ -15,8 +15,8 @@ use Symfony\Component\HttpKernel\KernelEvents;
 
 /**
  * Turns every exception under /api/ into JSON: {"error": "<code>", "requestId": "<id>"}; a SourceBusy that names the
- * moment the source can answer again adds it as "retryAt" (ISO 8601, UTC, rounded up to the second), so she sees until
- * when Spotify blocks Flowkey.
+ * moment the source can answer again adds it as "retryAt" (ISO 8601, UTC, rounded up to the second), so the DJ sees
+ * until when Spotify blocks Flowkey.
  *
  * Two steps around Symfony's own ErrorListener (it logs at priority 0 and renders HTML at -128):
  * - onRefusal (10): exceptions in a context's ErrorCodeMap are normal refusals (a stale snapshot). They are answered

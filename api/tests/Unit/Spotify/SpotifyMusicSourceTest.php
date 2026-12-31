@@ -47,9 +47,9 @@ final class SpotifyMusicSourceTest extends TestCase
     }
 
     #[Test]
-    public function a_page_of_her_playlists_comes_in_one_call_editable_when_hers_or_collaborative(): void
+    public function a_page_of_the_djs_playlists_comes_in_one_call_editable_when_the_djs_or_collaborative(): void
     {
-        // Her id at Spotify comes from her stored account: no call to /me per page.
+        // The DJ's id at Spotify comes from their stored account: no call to /me per page.
         $source = $this->source(['playlists-1']);
 
         $page = $source->playlistPage(0);
@@ -83,7 +83,7 @@ final class SpotifyMusicSourceTest extends TestCase
     #[Test]
     public function an_empty_entry_is_skipped_and_an_empty_name_kept(): void
     {
-        $playlist = ['collaborative' => false, 'id' => 'p1', 'name' => '', 'owner' => ['id' => 'her-spotify-id'], 'snapshot_id' => 's1', 'items' => ['total' => 0]];
+        $playlist = ['collaborative' => false, 'id' => 'p1', 'name' => '', 'owner' => ['id' => 'dj-spotify-id'], 'snapshot_id' => 's1', 'items' => ['total' => 0]];
         $source = $this->source([SpotifyTesting::json(['items' => [null, $playlist], 'next' => null, 'total' => 2])]);
 
         $playlists = $source->playlistPage(0)->playlists;
@@ -160,7 +160,7 @@ final class SpotifyMusicSourceTest extends TestCase
     }
 
     #[Test]
-    public function liked_songs_come_from_her_saved_tracks(): void
+    public function liked_songs_come_from_the_djs_saved_tracks(): void
     {
         $source = $this->source(['liked-songs']);
 
@@ -192,7 +192,7 @@ final class SpotifyMusicSourceTest extends TestCase
         self::assertSame(['{"name":"Friday 9.1.2027"}'], $this->bodies, 'Spotify ignores `public: false`');
         $logged = json_encode($this->log->getRecords(), \JSON_THROW_ON_ERROR);
         self::assertStringContainsString('me\/playlists', $logged);
-        self::assertStringNotContainsString('Friday', $logged, 'her name for it stays out of the logs');
+        self::assertStringNotContainsString('Friday', $logged, 'their name for it stays out of the logs');
     }
 
     #[Test]
@@ -248,7 +248,7 @@ final class SpotifyMusicSourceTest extends TestCase
     public static function refusedChanges(): iterable
     {
         yield 'a position past the end' => [400];
-        yield 'not hers' => [403];
+        yield 'not theirs' => [403];
         yield 'gone' => [404];
     }
 
@@ -338,6 +338,6 @@ final class SpotifyMusicSourceTest extends TestCase
             $answer = array_shift($answers) ?? throw new \LogicException('No answer left for '.$url);
 
             return \is_string($answer) ? SpotifyTesting::json($answer) : $answer;
-        }, $this->log), SpotifyTesting::accessTokens(accountId: 'her-spotify-id'));
+        }, $this->log), SpotifyTesting::accessTokens(accountId: 'dj-spotify-id'));
     }
 }

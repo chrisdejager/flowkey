@@ -21,7 +21,7 @@ final class CreatePlaylistTest extends ApiTestCase
     private const string OTHER_ID = '0193a0f0-0000-7000-8000-00000000c002';
     private const string OTHER_USER = '019ab0c0-0000-7000-8000-0000000000ff';
     private const string NAME = 'Friday 9.1.2027';
-    private const string BASALT_CHOIR = 'En4g7xwXRfYqPjzGOVHUxw'; // the reference in her Liked songs
+    private const string BASALT_CHOIR = 'En4g7xwXRfYqPjzGOVHUxw'; // the reference in the DJ's Liked songs
 
     protected function setUp(): void
     {
@@ -31,7 +31,7 @@ final class CreatePlaylistTest extends ApiTestCase
     }
 
     #[Test]
-    public function create_answers_204_and_an_empty_playlist_is_in_the_source_and_in_her_library(): void
+    public function create_answers_204_and_an_empty_playlist_is_in_the_source_and_in_the_djs_library(): void
     {
         $this->create(self::ID, '  '.self::NAME.' ');
 
@@ -143,7 +143,7 @@ final class CreatePlaylistTest extends ApiTestCase
     }
 
     #[Test]
-    public function her_name_for_it_is_in_no_log_line_whether_it_is_made_refused_busy_or_fails(): void
+    public function the_djs_name_for_it_is_in_no_log_line_whether_it_is_made_refused_busy_or_fails(): void
     {
         $log = $this->logOfEveryChannel();
         $source = $this->service(FakeMusicSource::class);

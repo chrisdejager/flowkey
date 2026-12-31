@@ -5,7 +5,7 @@ const COLLAPSED_KEY = 'flowkey.sidebar-collapsed';
 
 /**
  * How the sidebar shows. On a wide screen it is beside the page, whole or collapsed to its icons, which this browser
- * remembers. On a narrow one it is closed until she opens it over the page, whole; it closes again when the screen gets wide.
+ * remembers. On a narrow one it is closed until the DJ opens it over the page, whole; it closes again when the screen gets wide.
  */
 @Injectable({ providedIn: 'root' })
 export class SidebarState {
@@ -38,7 +38,7 @@ export class SidebarState {
     try {
       localStorage.setItem(COLLAPSED_KEY, String(this.collapsedState()));
     } catch {
-      // Storage full or blocked: it stays as she put it until she leaves.
+      // Storage full or blocked: it stays as the DJ put it until the DJ leaves.
     }
   }
 }

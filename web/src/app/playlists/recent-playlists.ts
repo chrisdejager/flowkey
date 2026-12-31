@@ -6,8 +6,9 @@ const RECENT_KEY = 'flowkey.recent-playlists';
 const RECENT_MAX = 10;
 
 /**
- * The playlists she opened last, most recent first: "Recent" in the sidebar, and where `/` goes on. Their ids are kept
- * in this browser only (a two-way door); what they are called and hold comes from the server each time one is opened.
+ * The playlists the DJ opened last, most recent first: "Recent" in the sidebar, and where `/` goes on. Their ids are
+ * kept in this browser only (a two-way door); what they are called and hold comes from the server each time one is
+ * opened.
  */
 @Injectable({ providedIn: 'root' })
 export class RecentPlaylists {
@@ -19,7 +20,7 @@ export class RecentPlaylists {
   private latest: object | null = null;
 
   readonly ids = this.idsState.asReadonly();
-  /** Those of `ids` that are still hers, as last read; one that is gone is left out. */
+  /** Those of `ids` that are still the DJ's, as last read; one that is gone is left out. */
   readonly playlists = this.playlistsState.asReadonly();
   /** False until the first read of `playlists` has ended, also when it failed: an empty list says nothing before that. */
   readonly known = this.knownState.asReadonly();
@@ -28,7 +29,7 @@ export class RecentPlaylists {
     void this.load();
   }
 
-  /** She opened this playlist, or it changed while open: it goes first, and all are read again for their track counts. */
+  /** The DJ opened this playlist, or it changed while open: it goes first, and all are read again for their track counts. */
   remember(id: string): void {
     // The stored ones first, for another tab's; then this tab's own, for a browser that keeps nothing.
     const ids = [...new Set([id, ...storedIds(), ...this.idsState()])].slice(0, RECENT_MAX);
@@ -41,7 +42,7 @@ export class RecentPlaylists {
     void this.load();
   }
 
-  /** Reads the playlists again. A failure keeps what is shown: the sidebar has all her playlists as well. */
+  /** Reads the playlists again. A failure keeps what is shown: the sidebar has all the DJ's playlists as well. */
   async load(): Promise<void> {
     const ids = this.idsState();
     if (ids.length === 0) {

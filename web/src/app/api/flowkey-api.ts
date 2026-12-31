@@ -39,12 +39,12 @@ export const PLAYLIST_PAGE_SIZE = 20;
 export class FlowkeyApi {
   private readonly http = inject(HttpClient);
 
-  /** A page of her playlists whose name holds the query (all for ''), in her library's order, from the offset on. */
+  /** A page of the DJ's playlists whose name holds the query (all for ''), in their library's order, from the offset on. */
   playlists(query: string, offset: number, limit: number = PLAYLIST_PAGE_SIZE): Promise<PlaylistPage> {
     return firstValueFrom(this.http.get<PlaylistPage>('/api/playlists', { params: { q: query, offset, limit } }));
   }
 
-  /** Her playlists with these ids (at most 20), in that order; an id that is not one of hers is left out. */
+  /** The DJ's playlists with these ids (at most 20), in that order; an id that is not one of theirs is left out. */
   async playlistsById(ids: readonly string[]): Promise<readonly PlaylistSummary[]> {
     return (await firstValueFrom(this.http.get<PlaylistPage>('/api/playlists', { params: { ids: ids.join(',') } }))).items;
   }
@@ -64,7 +64,7 @@ export class FlowkeyApi {
     );
   }
 
-  /** The tracks of her library whose title and artists hold every word of the query ('' for her newest finds), for this playlist. */
+  /** The tracks of the DJ's library whose title and artists hold every word of the query ('' for their newest finds), for this playlist. */
   libraryTracks(playlistId: string, query: string): Promise<FoundTracks> {
     return firstValueFrom(this.http.get<FoundTracks>(`/api/playlists/${encodeURIComponent(playlistId)}/library-tracks`, { params: { q: query } }));
   }
@@ -121,12 +121,12 @@ export class FlowkeyApi {
     await firstValueFrom(this.http.post('/api/auth/logout', {}));
   }
 
-  /** Her latest library read; 404 before the first. */
+  /** The DJ's latest library read; 404 before the first. */
   libraryRead(): Promise<LibraryReadStatus> {
     return firstValueFrom(this.http.get<LibraryReadStatus>('/api/sync'));
   }
 
-  /** Queues a read of her whole library (none when one is on its way); answers 204 at once, libraryRead() follows it. */
+  /** Queues a read of the DJ's whole library (none when one is on its way); answers 204 at once, libraryRead() follows it. */
   async refreshIndex(): Promise<void> {
     await firstValueFrom(this.http.post('/api/commands/refresh-index', {}));
   }
@@ -153,12 +153,12 @@ export class FlowkeyApi {
     await firstValueFrom(this.http.post('/api/commands/resume', {}));
   }
 
-  /** What Spotify plays now: asked once at her moment (focus back, the end of a track), never on a timer. */
+  /** What Spotify plays now: asked once at the DJ's moment (focus back, the end of a track), never on a timer. */
   player(reason: SyncReason): Promise<PlayerSnapshot> {
     return firstValueFrom(this.http.get<PlayerSnapshot>('/api/player', { params: { reason } }));
   }
 
-  /** Her devices: asked once each time she opens the device menu; empty when no Spotify app is open. */
+  /** The DJ's devices: asked once each time the DJ opens the device menu; empty when no Spotify app is open. */
   devices(): Promise<readonly ListedDevice[]> {
     return firstValueFrom(this.http.get<readonly ListedDevice[]>('/api/player/devices'));
   }

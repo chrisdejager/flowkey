@@ -15,7 +15,7 @@ use Symfony\Component\Messenger\Stamp\SentStamp;
 /**
  * Logs every command: name, payload, duration and outcome. Together with the request id, one log line is enough
  * to replay the command (curl, or a test). A command routed to a transport (ReadLibrary) is logged as queued where
- * it is sent, and as handled by the worker. A property marked #[NotLogged] (the name of her playlist) stays out.
+ * it is sent, and as handled by the worker. A property marked #[NotLogged] (the name of the DJ's playlist) stays out.
  */
 final readonly class CommandLoggingMiddleware implements MiddlewareInterface
 {

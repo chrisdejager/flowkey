@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, input, model, output } from '@angular/core';
 
-/** The search field of every search (the sidebar, linking playlists to a label, her library): Enter reports, Escape and the button in it clear. */
+/** The search field of every search (the sidebar, linking playlists to a label, the DJ's library): Enter reports, Escape and the button in it clear. */
 @Component({
   selector: 'app-search-field',
   changeDetection: ChangeDetectionStrategy.OnPush,

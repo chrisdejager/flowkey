@@ -10,8 +10,8 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
- * Starts the login: a new state (against forged callbacks) and PKCE verifier go into her session, and her browser to
- * the source's login page, which sends her back to /api/auth/callback (CallbackAuthenticator).
+ * Starts the login: a new state (against forged callbacks) and PKCE verifier go into the DJ's session, and their
+ * browser to the source's login page, which sends the DJ back to /api/auth/callback (CallbackAuthenticator).
  */
 #[Route('/api/auth/login', name: 'api_auth_login', methods: ['GET'])]
 final readonly class LoginController

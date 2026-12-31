@@ -8,9 +8,9 @@ use App\Shared\Domain\UserId;
 
 /**
  * Who this request or library read is for. Set once from the outside (the session by ActingUserSubscriber, the run by
- * ReadLibraryHandler) and read by the ports that act for her, so no handler passes a user around by hand. It also says
- * whether the calls made now belong to a library read (actAsLibraryRead): only those count against the reads' daily
- * ceiling (Shared\Infrastructure\CallBudget); her own actions never do.
+ * ReadLibraryHandler) and read by the ports that act for the DJ, so no handler passes a user around by hand. It also
+ * says whether the calls made now belong to a library read (actAsLibraryRead): only those count against the reads'
+ * daily ceiling (Shared\Infrastructure\CallBudget); the DJ's own actions never do.
  */
 final class ActingUser
 {
@@ -23,7 +23,7 @@ final class ActingUser
         $this->libraryRead = false;
     }
 
-    /** A library read acts for her: until forget(), the source's calls are the read's. */
+    /** A library read acts for the DJ: until forget(), the source's calls are the read's. */
     public function actAsLibraryRead(UserId $user): void
     {
         $this->user = $user;

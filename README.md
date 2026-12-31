@@ -8,8 +8,7 @@ playlist; every change lands in Spotify immediately. It works on a laptop, a tab
 Spotify is the first music source; other streaming services will follow. Flowkey's model does not depend on one
 service: a track, its key, BPM and labels are its own, and each service gets an adapter of its own.
 
-- Try it: the demo at [demo-flowkey.chrisdejager.nl](https://demo-flowkey.chrisdejager.nl), a made-up library that
-  goes back every night. It runs the latest release.
+- Try it: run it locally (below); it starts with a made-up library and needs no Spotify account.
 - What it does: [`docs/spec.md`](docs/spec.md)
 - Where it is going: [`docs/roadmap.md`](docs/roadmap.md)
 - How we work on it: [`AGENTS.md`](AGENTS.md)
@@ -37,9 +36,9 @@ login `make` builds it locally. See [`docs/external/`](docs/external/README.md).
 ## Run your own
 
 Flowkey runs on any server with Docker: plain `docker compose` with a release's `compose.deploy.yml` and its images
-(`ghcr.io/chrisdejager/flowkey-prod-php:v0.2.0` and `-prod-nginx`, or built from that tag), behind an HTTPS proxy of
+(`ghcr.io/chrisdejager/flowkey-prod-*`, or built from that release), behind an HTTPS proxy of
 your own. For Spotify you bring your own Spotify app: in Development Mode an app lets up to 5 Spotify accounts log in
-and has a daily quota of its own. Step by step: [`docs/deploy.md`, *Running your own*](docs/deploy.md#running-your-own).
+and has a daily quota of its own. Step by step: [`docs/deploy.md`](docs/deploy.md).
 
 ## Data
 
@@ -53,7 +52,7 @@ Copyright © 2026 Chris de Jager. Flowkey is free software under the GNU Affero 
 others over a network must offer them the source of that version too. Flowkey does that itself: "Source code" on
 every screen opens the commit that runs (`FLOWKEY_SOURCE_URL`, [`docs/deploy.md`](docs/deploy.md)).
 
-A commercial licence without these terms is available on request (dual licensing): ask Chris de Jager
+A commercial licence without these terms is available on request (dual licensing): ask the copyright holder
 ([github.com/chrisdejager](https://github.com/chrisdejager)).
 
 Pull requests are not accepted for now; issues are welcome ([`CONTRIBUTING.md`](CONTRIBUTING.md)).

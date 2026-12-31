@@ -26,7 +26,7 @@ getTestBed().initTestEnvironment(BrowserTestingModule, platformBrowserTesting(),
   errorOnUnknownProperties: true,
 });
 
-// Mutation testing runs unit specs only (Chris, 2026-12-30). A spec that renders a component is not one: fail here, so
+// Mutation testing runs unit specs only (2026-12-30). A spec that renders a component is not one: fail here, so
 // it is excluded in vitest.config.mts instead of killing mutants. RouterTestingHarness comes through here too.
 TestBed.createComponent = () => {
   throw new Error('This spec renders a component, so it is not a unit spec: exclude it in tools/stryker/vitest.config.mts.');

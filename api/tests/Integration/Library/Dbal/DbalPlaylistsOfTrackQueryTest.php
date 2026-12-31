@@ -19,6 +19,7 @@ use App\Library\Infrastructure\Fake\FakeSourceStore;
 use App\Tests\Support\TestUser;
 use App\Tests\Integration\DatabaseTestCase;
 use App\Tests\Support\FakeSource;
+use App\Tests\Support\Worker;
 use PHPUnit\Framework\Attributes\Test;
 
 final class DbalPlaylistsOfTrackQueryTest extends DatabaseTestCase
@@ -58,7 +59,7 @@ final class DbalPlaylistsOfTrackQueryTest extends DatabaseTestCase
     }
 
     #[Test]
-    public function the_position_she_sees_counts_the_other_entries_before_the_track(): void
+    public function the_position_the_dj_sees_counts_the_other_entries_before_the_track(): void
     {
         $this->given(['set' => ['a'], 'with_intro' => ['b', 'a', 'a']], otherEntries: ['with_intro' => [0, 2]]);
 
@@ -139,5 +140,6 @@ final class DbalPlaylistsOfTrackQueryTest extends DatabaseTestCase
             [],
         ));
         $sync->syncAll($this->user);
+        Worker::run(self::getContainer());
     }
 }

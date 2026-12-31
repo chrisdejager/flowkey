@@ -7,10 +7,10 @@ namespace App\Library\Infrastructure\Fake;
 use App\Library\Application\Port\OtherEntryKind;
 
 /**
- * One entry of a playlist or of Liked songs in the fake source: which track, and when she added it. An entry can also
- * be no track of the source, as in Spotify: a local file (a file on her computer that Spotify plays in her app), an
- * episode, or a track Spotify removed (unavailable). Such an other entry holds a position in the playlist and is left
- * out of its items and of Liked songs.
+ * One entry of a playlist or of Liked songs in the fake source: which track, and when the DJ added it. An entry can
+ * also be no track of the source, as in Spotify: a local file (a file on the DJ's computer that Spotify plays in their
+ * app), an episode, or a track Spotify removed (unavailable). Such an other entry holds a position in the playlist and
+ * is left out of its items and of Liked songs.
  */
 final readonly class FakeItem
 {

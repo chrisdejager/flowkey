@@ -25,7 +25,7 @@ final readonly class RemoveFakeSourceItemCommand
     public function __invoke(
         SymfonyStyle $io,
         #[Argument('The playlist\'s id in the fake source, e.g. perjantaitanssit_21_11_2026')] string $playlist,
-        #[Argument('The position as she sees it, from 1')] int $position,
+        #[Argument('The position as the DJ sees it, from 1')] int $position,
     ): int {
         $count = \count($this->store->load()->playlist($playlist)->items);
         if ($position < 1 || $position > $count) {

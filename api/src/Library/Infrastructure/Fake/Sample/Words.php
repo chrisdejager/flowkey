@@ -7,7 +7,7 @@ namespace App\Library\Infrastructure\Fake\Sample;
 /**
  * Word lists for the made-up library: invented syllables for names, plain English and Finnish words for titles and
  * playlists. No real artist, title or playlist name is picked from here; a built name can still match a real one by
- * accident (that does not matter, Chris 2026-12-20), so nothing in the library claims to be real.
+ * accident (that does not matter, 2026-12-20), so nothing in the library claims to be real.
  */
 final class Words
 {
@@ -96,7 +96,7 @@ final class Words
         'a major', 'e major',
     ];
 
-    /** Names of playlists other curators made, which she follows or got shared (read-only). */
+    /** Names of playlists other curators made, which the DJ follows or got shared (read-only). */
     public const array CURATED = [
         'Barefoot wave', 'Sacred movement sundays', 'Night river journey', 'Organic house finds', 'Deep forest journey',
         'Sunday morning sanctuary', 'Handpan and voice', 'Slow motion tribal', 'Cacao ceremony vol 2', 'Breathwork waves',

@@ -11,7 +11,7 @@ const EDGE_PX = 40;
 /** How far outside the list, as a part of its height: up to there the CDK still finds a new place for the track. */
 const OUTSIDE = 0.05;
 
-/** Which way the list scrolls while she drags at this height on the screen: -1 up, 1 down, 0 not. */
+/** Which way the list scrolls while the DJ drags at this height on the screen: -1 up, 1 down, 0 not. */
 export function edgeScroll(y: number, { top, bottom }: { readonly top: number; readonly bottom: number }): -1 | 0 | 1 {
   const outside = (bottom - top) * OUTSIDE;
   if (y < top - outside || y > bottom + outside) {
@@ -41,7 +41,7 @@ function movedPositions(position: number, move: Move): readonly number[] {
   return moved([...Array(Math.max(position, move.from, move.to) + 1).keys()], move);
 }
 
-/** The playlist with one of its tracks moved. For a playlist she may change: it has no other entries, so both positions of an item are the same. */
+/** The playlist with one of its tracks moved. For a playlist the DJ may change: it has no other entries, so both positions of an item are the same. */
 export function withMove(playlist: PlaylistDetail, move: Move): PlaylistDetail {
   return { ...playlist, items: moved(playlist.items, move).map((item, position) => ({ ...item, position, sourcePosition: position })) };
 }

@@ -10,8 +10,8 @@ use App\Library\Domain\PlaylistId;
 use App\Shared\Domain\UserId;
 
 /**
- * A name she defines to classify tracks (Flowing, Staccato, …), fed by one or more of her playlists: a track has the
- * label when it is in one of them. Only the links live here; which tracks that makes is the read side's join.
+ * A name the DJ defines to classify tracks (Flowing, Staccato, …), fed by one or more of their playlists: a track has
+ * the label when it is in one of them. Only the links live here; which tracks that makes is the read side's join.
  */
 final class Label
 {
@@ -34,7 +34,7 @@ final class Label
     ) {
     }
 
-    /** @param int $sortOrder her place among the labels, 0 first */
+    /** @param int $sortOrder the DJ's place among the labels, 0 first */
     public static function create(LabelId $id, UserId $user, LabelName $name, int $sortOrder): self
     {
         if ($sortOrder < 0) {

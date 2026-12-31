@@ -1,4 +1,4 @@
-# Slice 5 — Playing in her Spotify app
+# Slice 5 — Playing in the DJ's Spotify app
 
 Log of the steps, decisions and proofs. The checklist lives in `../00-status.md`; plan in `../04-slices.md`, entry 5.
 Spec: US7 (control Spotify from the app) on Spotify, with the transitions of the playlist a track is played from
@@ -10,15 +10,15 @@ commands) are in the login's scopes since slice 2 (`SpotifyIdentityProvider::SCO
 
 - [x] 5a. Playing in a playlist. `POST /api/commands/play` takes an optional `playlistId` (`CommandBody::optionalUuid`:
   left out or `null` is none, anything else must be a UUID). `PlayController` looks the playlist up with the new
-  `PlaylistsQuery::reference(user, id)` (`DbalPlaylistsQuery`: her playlists only, else `UnknownPlaylist`, `404
+  `PlaylistsQuery::reference(user, id)` (`DbalPlaylistsQuery`: the DJ's playlists only, else `UnknownPlaylist`, `404
   unknown_playlist`) and hands its source and external id to `Play` (`contextSource`, `contextReference`).
   `PlayHandler` makes them a `PlaylistContext` (new in `Playback\Domain`: source and id, neither empty) and
   `Player::play(track, at, ?in)` gets it. `FakePlayer` logs it (`fake_player.play` with `playlist`) and keeps it for
   tests (`playedIn()`). The architecture test now lets Playback's UI layer read Library, as Gate 3's
   `PlayController` does; Playback's domain, application and infrastructure still know nothing of Library. Tests:
-  `PlayTest` (the context of a sample playlist, `404` for an id not in her index, `400` for a `playlistId` that is
+  `PlayTest` (the context of a sample playlist, `404` for an id not in the DJ's index, `400` for a `playlistId` that is
   no UUID, none without one), `UserSeparationTest` (the other user's playlist id: `404`), `DbalPlaylistsQueryTest`
-  (her playlist's reference; another user's is unknown), `FakePlayerTest`, `PositionMsTest` (the context's
+  (their playlist's reference; another user's is unknown), `FakePlayerTest`, `PositionMsTest` (the context's
   invariants), `DomainIsPlainPhpTest`, the Behat scenario "Play a track from the source playlist" (now also "it plays
   as part of the source playlist, so my transitions follow").
 - [x] 5b. `SpotifyPlayer`. `play` sends `PUT /me/player/play` with `{context_uri: "spotify:playlist:<id>", offset:
@@ -48,7 +48,7 @@ commands) are in the login's scopes since slice 2 (`SpotifyIdentityProvider::SCO
   (`fake_player.play` with its playlist, a player `404`, the three log lines of a woken app), `docs/deploy.md` (`main`
   plays now).
 - [x] 5e. Review fixes.
-  - A `403` on pause is done: Spotify is paused already (she paused it outside Flowkey while the bar played), and
+  - A `403` on pause is done: Spotify is paused already (the DJ paused it outside Flowkey while the bar played), and
     before, every pause click answered `500` with the bar stuck on "playing". It cannot be a missing Premium, since
     play would have been refused first. A `403` on play or seek stays a refusal. Test: `SpotifyPlayerTest`.
   - Spotify's reason is read: `SpotifyRefused::$reason` from the body's `error.reason` (`SpotifyJson::errorReason`,
@@ -57,8 +57,8 @@ commands) are in the login's scopes since slice 2 (`SpotifyIdentityProvider::SCO
     API reference lists the player's error reasons (`NO_ACTIVE_DEVICE`, `PREMIUM_REQUIRED`, `UNKNOWN`, …); the
     spikes did not record one. Tests: `SpotifyPlayerTest`, `SpotifyApiTest`, `SpotifyJsonTest`.
   - `PlayerStore`'s comment and the end-of-track test no longer said honestly what Spotify does at the end of a
-    track; replaced by the next item (Chris's decision).
-  - The end of a track (Chris, 2026-12-16). `PlayerState` gets `ended`: when the bar's clock reaches the duration,
+    track; replaced by the next item (the maintainer's decision).
+  - The end of a track (2026-12-16). `PlayerState` gets `ended`: when the bar's clock reaches the duration,
     the track stays at its end, the clock stops, ±10 and seek do nothing, and play/pause plays it again from 0:00 in
     its playlist when it had one; losing and getting back focus leave it ended (the message is still cleared). The
     bar greys title, progress and time, says "Played to its end", and keeps the main button in full colour with a
@@ -88,10 +88,10 @@ commands) are in the login's scopes since slice 2 (`SpotifyIdentityProvider::SCO
   context reference without a source is `InvalidValue`, not a silently bare play. The controller always sets both or
   neither.
 
-- **The bar at the end of a track** (Chris, 2026-12-16): after the end the app does not know what Spotify plays (a
-  track played in a playlist goes on with her next track, one on its own stops), so the bar is greyed with the track
-  still shown, never claims playing or stopped, and its play button plays the track again from the start, in the same
-  playlist. The same for every end of a track, playlist or suggestion. Focus back does not turn an ended bar into
+- **The bar at the end of a track** (2026-12-16): after the end the app does not know what Spotify plays (a
+  track played in a playlist goes on with the DJ's next track, one on its own stops), so the bar is greyed with the
+  track still shown, never claims playing or stopped, and its play button plays the track again from the start, in the
+  same playlist. The same for every end of a track, playlist or suggestion. Focus back does not turn an ended bar into
   "Stopped": it would claim what the app does not know.
 
 ## Deviations from Gate 3
@@ -101,7 +101,7 @@ commands) are in the login's scopes since slice 2 (`SpotifyIdentityProvider::SCO
   (`Library`'s queries, `CurrentUser`, `PlaylistId`), and `docs/architecture.md` says so. `PlayController` reads the user with `Library`'s `CurrentUser`,
   as the other readers of `Library`'s queries do.
 - New: `SpotifyApi::put`, `CommandBody::optionalUuid`, `FakePlayer::playedIn()`, `SpotifyRefused::$reason`,
-  `SpotifyJson::errorReason`, the player state `ended` and `player-labels.ts` (Chris's decision on the end of a
+  `SpotifyJson::errorReason`, the player state `ended` and `player-labels.ts` (the maintainer's decision on the end of a
   track, after Gate 3).
 - The device retry applies to play only (*Decisions*); Gate 3's test plan listed "pause and seek paths" without saying
   whether they retry.
@@ -115,14 +115,14 @@ commands) are in the login's scopes since slice 2 (`SpotifyIdentityProvider::SCO
 
 ## Known gaps
 
-- **Device order.** Which device wakes is Spotify's order of her devices: with Spotify open but idle on her laptop and
-  her phone, the track can start on the phone. Decision 8 says the first device. The playback spike preferred an
-  active device, then a `Computer`; that would be a small later change if it matters to her.
+- **Device order.** Which device wakes is Spotify's order of the DJ's devices: with Spotify open but idle on their
+  laptop and their phone, the track can start on the phone. Decision 8 says the first device. The playback spike
+  preferred an active device, then a `Computer`; that would be a small later change if it matters to the DJ.
 - **Duplicate tracks (`offset.uri`).** A track played from a playlist that holds it twice starts at its first copy,
   so the transitions after the first copy play. A later option: send `offset.position` for a playlist without other
   entries (there the index's positions are Spotify's; with other entries they differ, slice 4), keeping `offset.uri`
   for the rest.
-- **A track no longer in the Spotify playlist** (she removed it there, the index has not seen it yet): Spotify's
+- **A track no longer in the Spotify playlist** (the DJ removed it there, the index has not seen it yet): Spotify's
   answer to an `offset.uri` outside the context is not known from the spikes; unless its reason is
   `NO_ACTIVE_DEVICE`, it is a `500` with the reason in the log. Refresh on return makes this rare.
 - **A `403` on play** (no Premium, `PREMIUM_REQUIRED`) or on seek is `SpotifyRefused`: `500`, the player bar's
@@ -145,7 +145,7 @@ Mermaid 21 diagrams in 41 files parse. `make e2e` on dbb5454: 2 of 2 passed. The
 After the review fixes 1–6: the full run on 600a083 found one escaped mutant (`status >= 400` in `SpotifyCallLog`,
 killed by a test in 03d5d22); the full run on 03d5d22 was green (PHPUnit 738 tests, 7234 assertions; CRAP all 609
 methods below 10; Infection 272 killed, MSI 100%; Behat 15 scenarios, 67 steps; Vitest 389 tests; Stryker 100%;
-`make e2e` 2 of 2). Chris's decision on the end of a track came after that run.
+`make e2e` 2 of 2). The maintainer's decision on the end of a track came after that run.
 
 Final full run on commit 4e1bf08 (after the review fixes and the end of a track), `make quality
 INFECTION_BASE=31bd7a1`, caches cleared first: PHPStan max, no errors; PHPUnit 738 tests, 7234 assertions; CRAP all

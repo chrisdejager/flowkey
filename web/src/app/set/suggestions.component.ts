@@ -10,9 +10,9 @@ import { SetStore } from './set.store';
  * Mode Suggestions: the matches of the selected track, one row each, newest found first. On top the multi-select label filter,
  * then one line that says how many matches are left and how they were chosen, with the sort choice.
  * A click on a match makes it the candidate without playing it; its play button plays it and makes it the candidate too.
- * While none of her tracks has a key and BPM (`IndexStore.noKeyOrBpm`) nothing can match: for a selected track a notice
- * says so instead, and `SetStore` asks for no suggestions. Before a selection nothing shows here, as always. The matches
- * scroll under the filters and that line.
+ * While none of the DJ's tracks has a key and BPM (`IndexStore.noKeyOrBpm`) nothing can match: for a selected track a
+ * notice says so instead, and `SetStore` asks for no suggestions. Before a selection nothing shows here, as always. The
+ * matches scroll under the filters and that line.
  */
 @Component({
   selector: 'app-suggestions',
@@ -80,7 +80,7 @@ import { SetStore } from './set.store';
     :host > * { flex: none; }
     .notice { margin: var(--space-3) var(--space-4); padding: var(--space-4); line-height: 1.5; background: var(--surface-raised); }
     .controls { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4) var(--space-2); border-bottom: 1px solid var(--border); }
-    /* Two rows of labels and the edge of a third, so she sees that there are more; the padding keeps the focus ring whole. */
+    /* Two rows of labels and the edge of a third, so the DJ sees that there are more; the padding keeps the focus ring whole. */
     .filters { display: flex; flex-wrap: wrap; gap: 6px; max-height: 96px; margin: -4px; padding: 4px; overflow-y: auto; }
     .filter { font: inherit; font-size: var(--text-md); font-weight: 600; min-height: 36px; padding: 0 var(--space-3); border-radius: var(--radius-pill); border: 1px solid var(--border-control); background: transparent; color: var(--text); cursor: pointer; }
     .filter:hover { background: var(--surface-hover); }
@@ -103,7 +103,7 @@ export class SuggestionsComponent {
     { value: 'release', label: 'Newest release' },
     { value: 'bpm', label: 'Closest BPM' },
   ];
-  /** She clicked a match, which is the candidate now. */
+  /** The DJ clicked a match, which is the candidate now. */
   readonly picked = output();
   protected readonly summary = matchSummary;
   protected readonly relation = keyRelation;

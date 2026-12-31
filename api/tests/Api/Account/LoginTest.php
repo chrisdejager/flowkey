@@ -26,7 +26,7 @@ final class LoginTest extends ApiTestCase
     }
 
     #[Test]
-    public function login_sends_her_to_the_source_with_a_state_and_a_pkce_challenge(): void
+    public function login_sends_the_dj_to_the_source_with_a_state_and_a_pkce_challenge(): void
     {
         $this->client->request('GET', '/api/auth/login');
 
@@ -47,12 +47,12 @@ final class LoginTest extends ApiTestCase
     }
 
     #[Test]
-    public function the_first_login_makes_her_user_keeps_her_logged_in_and_queues_the_read_of_her_library(): void
+    public function the_first_login_makes_the_djs_user_keeps_the_djs_logged_in_and_queues_the_read_of_the_djs_library(): void
     {
         $this->logInThroughTheSource();
 
         self::assertResponseRedirects('/');
-        self::assertNotNull($this->client->getCookieJar()->get('REMEMBERME'), 'logged in until she logs out');
+        self::assertNotNull($this->client->getCookieJar()->get('REMEMBERME'), 'logged in until the DJ logs out');
         $connection = $this->service(Connection::class);
         self::assertSame([['display_name' => 'Test DJ', 'source' => 'fake', 'external_id' => 'fake-dj']], $connection->fetchAllAssociative(
             'SELECT u.display_name, a.source, a.external_id FROM app_user u JOIN source_account a ON a.user_id = u.id'));
@@ -65,7 +65,7 @@ final class LoginTest extends ApiTestCase
     }
 
     #[Test]
-    public function a_second_login_is_the_same_user_and_reads_nothing_once_her_library_was_read(): void
+    public function a_second_login_is_the_same_user_and_reads_nothing_once_the_djs_library_was_read(): void
     {
         $this->logInThroughTheSource();
         Worker::run(static::getContainer());
@@ -81,7 +81,7 @@ final class LoginTest extends ApiTestCase
     }
 
     #[Test]
-    public function when_the_source_no_longer_accepts_her_login_she_logs_in_again_reads_again_and_keeps_her_labels(): void
+    public function when_the_source_no_longer_accepts_the_djs_login_the_dj_logs_in_again_reads_again_and_keeps_the_djs_labels(): void
     {
         $this->service(FakeSourceStore::class)->save(new FakeSourceState(
             [new FakePlaylist('set', 'The set', true, 'snap-1', FakeSource::items(['t1']))], [FakeSource::track('t1')], [],
@@ -92,7 +92,7 @@ final class LoginTest extends ApiTestCase
         self::assertResponseStatusCodeSame(204);
         $set = $this->service(Connection::class)->fetchOne("SELECT id FROM playlist WHERE name = 'The set'");
 
-        // She removed Flowkey's access in her Spotify account: a request that asks the source goes to the login screen ...
+        // The DJ removed Flowkey's access in their Spotify account: a request that asks the source goes to the login screen ...
         $this->service(FakeMusicSource::class)->refuseLoginNext();
         $this->client->jsonRequest('POST', '/api/commands/refresh-source-playlist', ['playlistId' => $set]);
         self::assertResponseStatusCodeSame(401);
@@ -117,7 +117,7 @@ final class LoginTest extends ApiTestCase
     }
 
     #[Test]
-    public function tokens_sealed_with_a_key_that_is_gone_do_not_stop_her_logging_in_again(): void
+    public function tokens_sealed_with_a_key_that_is_gone_do_not_stop_the_djs_logging_in_again(): void
     {
         $this->logInThroughTheSource();
         $connection = $this->service(Connection::class);
@@ -129,7 +129,7 @@ final class LoginTest extends ApiTestCase
         $this->logInThroughTheSource();
 
         self::assertResponseRedirects('/');
-        self::assertSame([$user], $connection->fetchFirstColumn('SELECT user_id FROM source_account'), 'the same user, with her labels');
+        self::assertSame([$user], $connection->fetchFirstColumn('SELECT user_id FROM source_account'), 'the same user, with their labels');
         $this->client->request('GET', '/api/me');
         self::assertResponseIsSuccessful();
     }
@@ -144,7 +144,7 @@ final class LoginTest extends ApiTestCase
     }
 
     #[Test]
-    public function the_remember_me_cookie_logs_her_in_without_a_session(): void
+    public function the_remember_me_cookie_logs_the_dj_in_without_a_session(): void
     {
         $this->logInThroughTheSource();
         self::assertNotNull($this->client->getCookieJar()->get('MOCKSESSID'));
@@ -228,11 +228,11 @@ final class LoginTest extends ApiTestCase
         self::assertNull($this->client->getCookieJar()->get('REMEMBERME'));
         $this->client->request('GET', '/api/me');
         self::assertResponseStatusCodeSame(401);
-        self::assertSame(1, $this->service(Connection::class)->fetchOne('SELECT count(*) FROM source_account'), 'her account stays');
+        self::assertSame(1, $this->service(Connection::class)->fetchOne('SELECT count(*) FROM source_account'), 'their account stays');
     }
 
     #[Test]
-    public function a_remember_me_cookie_copied_before_the_logout_no_longer_logs_her_in(): void
+    public function a_remember_me_cookie_copied_before_the_logout_no_longer_logs_the_dj_in(): void
     {
         $this->logInThroughTheSource();
         $copy = $this->client->getCookieJar()->get('REMEMBERME');
@@ -248,7 +248,7 @@ final class LoginTest extends ApiTestCase
     }
 
     #[Test]
-    public function a_logout_ends_her_session_on_another_device_too(): void
+    public function a_logout_ends_the_djs_session_on_another_device_too(): void
     {
         $this->logInThroughTheSource();
         $laptop = $this->client->getCookieJar()->get('MOCKSESSID');
@@ -294,7 +294,7 @@ final class LoginTest extends ApiTestCase
         self::assertResponseIsSuccessful();
     }
 
-    /** The login, and the callback the source sends her back to: with the code the fake hands out, or another. */
+    /** The login, and the callback the source sends the DJ back to: with the code the fake hands out, or another. */
     private function logInThroughTheSource(?string $code = null): void
     {
         $this->client->request('GET', '/api/auth/login');

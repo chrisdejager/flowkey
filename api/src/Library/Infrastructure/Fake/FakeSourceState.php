@@ -7,9 +7,9 @@ namespace App\Library\Infrastructure\Fake;
 use App\Library\Application\Port\OtherEntryKind;
 
 /**
- * Everything the fake source holds, in the shape it is stored in (JsonFileFakeSourceStore): her playlists, her Liked
- * songs and the details of every track in them. Seeded from the fixtures by ExportifyImporter. $busyUntil is its busy
- * mode (flowkey:fake-source:busy): until then every call is busy, as Spotify is while it blocks Flowkey.
+ * Everything the fake source holds, in the shape it is stored in (JsonFileFakeSourceStore): the DJ's playlists, their
+ * Liked songs and the details of every track in them. Seeded from the fixtures by ExportifyImporter. $busyUntil is its
+ * busy mode (flowkey:fake-source:busy): until then every call is busy, as Spotify is while it blocks Flowkey.
  */
 final readonly class FakeSourceState
 {
@@ -55,7 +55,7 @@ final readonly class FakeSourceState
         );
     }
 
-    /** This state with a new playlist on top of her library: the newest first. */
+    /** This state with a new playlist on top of the DJ's library: the newest first. */
     public function withNewPlaylist(FakePlaylist $playlist): self
     {
         return new self([$playlist, ...$this->playlists], $this->tracks, $this->likedSongs, $this->busyUntil);

@@ -2,8 +2,8 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 import { BpmFactor } from '../api/types';
 
 /**
- * A BPM as every list shows it: rounded, a dash when unknown. One she corrected carries a small, quiet marker, a dot,
- * that says (as its title and to a screen reader) by what and from what.
+ * A BPM as every list shows it: rounded, a dash when unknown. One the DJ corrected carries a small, quiet marker, a
+ * dot, that says (as its title and to a screen reader) by what and from what.
  */
 @Component({
   selector: 'app-bpm',
@@ -15,7 +15,7 @@ import { BpmFactor } from '../api/types';
   `,
 })
 export class BpmComponent {
-  /** Corrected by her factor; null when unknown. */
+  /** Corrected by the DJ's factor; null when unknown. */
   readonly bpm = input.required<number | null>();
   readonly factor = input.required<BpmFactor>();
 

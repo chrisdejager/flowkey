@@ -1,7 +1,7 @@
 # Follow-up slice F1 — See the block
 
 Log of slice 1 of the follow-up plan [05-followup-large-libraries.md](../05-followup-large-libraries.md) (approved by
-Chris on 2026-12-19, built in autopilot). Why: on `main` Spotify answered every call `429` with reason `QUOTA_EXCEEDED`
+the maintainer on 2026-12-19, built in autopilot). Why: on `main` Spotify answered every call `429` with reason `QUOTA_EXCEEDED`
 for over an hour, for every user (the limit is per app); Flowkey kept calling, never logged `Retry-After`, and the web
 showed a general error. Built in the git worktree `../flowkey-slice` on `slice/f1-see-the-block`
 (`docs/debugging.md`, *A slice in a git worktree*).
@@ -20,9 +20,9 @@ Backend (`api/`):
   (`config/packages/cache.yaml`, Symfony's `doctrine_dbal` adapter on the app's own connection: shared by `php` and
   `worker`, no new service, no new dependency). Before every call (`get`, `send`, `put`, every page of a list)
   `SpotifyApi` asks it first: during a block the call is `SourceBusy` with the seconds left (rounded up) and `retryAt`,
-  without a request and without refreshing her token, so Flowkey's own calls never make a block longer. A shorter block
-  does not end a longer one (php and worker can meet 429s at once). The item expires at the block's end: the adapter
-  then no longer hands it out, but its row stays in `cache_items` until the next block replaces it. Logs:
+  without a request and without refreshing the DJ's token, so Flowkey's own calls never make a block longer. A shorter
+  block does not end a longer one (php and worker can meet 429s at once). The item expires at the block's end: the
+  adapter then no longer hands it out, but its row stays in `cache_items` until the next block replaces it. Logs:
   `spotify.blocked` (`until`, `seconds`, `default`) when a block is stored, `spotify.call_skipped` (`call`,
   `blocked_until`) per call held back.
 - **Table `cache_items`**: migration `Version20261219000001`, the columns of the adapter's own `createTable()` on
@@ -41,7 +41,7 @@ Backend (`api/`):
 Frontend (`web/`):
 
 - `api/source-busy.ts`: `retryAtOf(failure)` (the `retryAt` of a `source_unavailable` error, or null) and
-  `limitedText(retryAt)`: "Spotify is limiting Flowkey right now; try again after 14:30." in her local time.
+  `limitedText(retryAt)`: "Spotify is limiting Flowkey right now; try again after 14:30." in the DJ's local time.
 - `SetStore` (insert, remove, the source playlist's refresh) and `PlayerStore` (play, pause, seek) keep `retryAt` on
   their failures; the source playlist and the player bar show the limit text with it, and their existing texts
   without it ("Spotify is busy. Try again in a moment.", "Could not refresh the playlist.", "Could not control
@@ -60,14 +60,14 @@ what a block looks like in the log, how to see its end in `cache_items`, how to 
   with that `retryAt`. `spotify.call` still logs only what Spotify sent (no `retry_after`); `spotify.blocked` says
   `"default": true`.
 - **`retryAt` only when there is a moment.** A 5xx without the header, or an unreachable Spotify, keeps the old 503
-  without `retryAt` (its `retryAfterSeconds` of 1 is a guess, not a moment to show her).
+  without `retryAt` (its `retryAfterSeconds` of 1 is a guess, not a moment to show the DJ).
 - **Moments are rounded up to a whole second** where they are stored (`SpotifyBlock`) and where they are named (the
   503), so the log, the cache and the 503 agree, and a retry at the second named never meets the block (review: the
   block ending at 14:30:00.6 while the 503 said 14:30:00).
-- **The time is rounded up to the minute** (14:30:20 → "14:31"), so the time she reads is never early; **the date is
+- **The time is rounded up to the minute** (14:30:20 → "14:31"), so the time the DJ reads is never early; **the date is
   added when the moment is not today** ("14:30 on 20 Dec"): a daily quota (the plan's *Open* question) would otherwise
   say a time that has already passed today.
-- **The block is checked before her token is read**, so a block also holds back a token refresh it would need
+- **The block is checked before the DJ's token is read**, so a block also holds back a token refresh it would need
   (`SpotifyApiTest::a_block_holds_back_the_refresh_of_an_expired_token_too`).
 
 ## Deviations from the plan

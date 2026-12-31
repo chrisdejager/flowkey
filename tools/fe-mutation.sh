@@ -7,7 +7,7 @@
 #
 # Logic is a .ts without template: / templateUrl:. Only the unit specs run (web/tools/stryker/vitest.config.mts), and
 # every mutant they reach must be killed (web/tools/stryker/check.mjs); a mutant they do not reach is not asked for, nor
-# are screen components mutated (Chris, 2026-12-30). Runs incrementally; pass --force to rerun every mutant.
+# are screen components mutated (2026-12-30). Runs incrementally; pass --force to rerun every mutant.
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 

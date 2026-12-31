@@ -12,7 +12,7 @@ import { NO_RECENT, found, item, playlist, slotsReady, suggestion, suggestions, 
 
 /**
  * The set page on a narrow screen: the playlist or its matches, one at a time. jsdom lays nothing out, so which column is out of sight is
- * the class that hides it; what she sees is in web/e2e/phone.spec.ts.
+ * the class that hides it; what the DJ sees is in web/e2e/phone.spec.ts.
  */
 describe('SetPageComponent, on a narrow screen', () => {
   let fixture: ComponentFixture<SetPageComponent>;
@@ -59,7 +59,7 @@ describe('SetPageComponent, on a narrow screen', () => {
     await settle();
   }
 
-  /** She selects a track, and its matches are there. */
+  /** The DJ selects a track, and its matches are there. */
   async function select(at: number, titles: readonly string[] = ['Track D', 'Track E']): Promise<void> {
     await click(row(at));
     http.expectOne(`/api/playlists/p-1/items/${at}/suggestions`).flush(suggestions(titles.map((title) => suggestion(title, '8A', 112, 2024))));
@@ -105,7 +105,7 @@ describe('SetPageComponent, on a narrow screen', () => {
     expect(words(switchButtons()[1])).toBe('Matches');
   });
 
-  it('a suggestion she picks brings her to the insert slots; no second tap lands on anything there', async () => {
+  it('a suggestion the DJ picks brings the DJ to the insert slots; no second tap lands on anything there', async () => {
     await open();
     await select(1);
     await show('Matches');
@@ -125,7 +125,7 @@ describe('SetPageComponent, on a narrow screen', () => {
     expect(shielded()).toBe(false);
   });
 
-  it('after the insert she stays with the playlist, with the inserted track in view and the focus on it', async () => {
+  it('after the insert the DJ stays with the playlist, with the inserted track in view and the focus on it', async () => {
     await open();
     await select(1);
     await show('Matches');
@@ -148,7 +148,7 @@ describe('SetPageComponent, on a narrow screen', () => {
     expect(document.activeElement).toBe(row(2));
   });
 
-  it('playing a match stays with the matches; the slots it brought take no click when she comes to the playlist, for a moment', async () => {
+  it('playing a match stays with the matches; the slots it brought take no click when the DJ comes to the playlist, for a moment', async () => {
     await open();
     await select(1);
     await show('Matches');
@@ -161,7 +161,7 @@ describe('SetPageComponent, on a narrow screen', () => {
     await slotsReady(root());
     expect(slots()[0].getAttribute('aria-disabled')).toBeNull();
 
-    // The same track, picked: it is the candidate already, and only the switch puts its slots under her finger.
+    // The same track, picked: it is the candidate already, and only the switch puts its slots under the DJ's finger.
     await click(suggested(0));
     expect(shown()).toBe('Playlist');
     expect(slots()[0].getAttribute('aria-disabled')).toBe('true');
@@ -169,7 +169,7 @@ describe('SetPageComponent, on a narrow screen', () => {
     expect(slots()[0].getAttribute('aria-disabled')).toBeNull();
   });
 
-  it('a track of an opened playlist brings her there too', async () => {
+  it('a track of an opened playlist brings the DJ there too', async () => {
     await open();
     await select(1);
     await click(mode('Playlists'));
@@ -186,7 +186,7 @@ describe('SetPageComponent, on a narrow screen', () => {
     expect(slots().map(words)).toEqual(['+ Insert here: Track Q', '+ Insert here: Track Q']);
   });
 
-  it('a found track without a selected one says there what to do; once she selects one, its slots are in view', async () => {
+  it('a found track without a selected one says there what to do; once the DJ selects one, its slots are in view', async () => {
     await open();
     await click(mode('Search'));
     http.expectOne('/api/playlists/p-1/library-tracks?q=').flush({ tracks: [found('Track P')], total: 1 });
@@ -207,7 +207,7 @@ describe('SetPageComponent, on a narrow screen', () => {
     expect(scrolled).toHaveBeenCalledWith({ block: 'nearest' });
   });
 
-  it('with a candidate, the list stays where she scrolled it when another track is moved across the selected one or removed above it', async () => {
+  it('with a candidate, the list stays where the DJ scrolled it when another track is moved across the selected one or removed above it', async () => {
     const tracks = [item(0, 'Warm Field'), item(1, 'Copper Wire'), item(2, 'Iron Bell')];
     await open(playlist(tracks));
     await click(mode('Search'));
@@ -240,7 +240,7 @@ describe('SetPageComponent, on a narrow screen', () => {
     expect(scrolled).toHaveBeenCalledTimes(1);
   });
 
-  it('Enter that she holds after a pick does not select the track it brought her to, which would drop the pick', async () => {
+  it('Enter that the DJ holds after a pick does not select the track it brought the DJ to, which would drop the pick', async () => {
     await open();
     await select(1);
     await show('Matches');
@@ -273,7 +273,7 @@ describe('SetPageComponent, on a narrow screen', () => {
     await settle();
   });
 
-  it('in a playlist she may not change a pick stays with the matches: there is no place to insert it', async () => {
+  it('in a playlist the DJ may not change a pick stays with the matches: there is no place to insert it', async () => {
     await open(playlist([item(0, 'Warm Field'), item(1, 'Copper Wire')], false));
     await select(1);
     await show('Matches');
@@ -284,7 +284,7 @@ describe('SetPageComponent, on a narrow screen', () => {
     expect(shielded()).toBe(false);
   });
 
-  it('an empty playlist offers "First track"; the one she picks shows its matches', async () => {
+  it('an empty playlist offers "First track"; the one the DJ picks shows its matches', async () => {
     await open(playlist([]));
     http.expectOne('/api/playlists/p-1/library-tracks?q=').flush({ tracks: [found('Track A')], total: 1 });
     await settle();
@@ -307,7 +307,7 @@ describe('SetPageComponent, on a narrow screen', () => {
     expect(document.activeElement).toBe(switchButtons()[1]);
   });
 
-  it('has no switch where there are no matches: an empty playlist she may not change', async () => {
+  it('has no switch where there are no matches: an empty playlist the DJ may not change', async () => {
     await open(playlist([], false));
 
     expect(root().querySelector('.switch')).toBeNull();
@@ -330,7 +330,7 @@ describe('SetPageComponent, on a narrow screen', () => {
     expect(words(root().querySelector('app-source-playlist [role=alert]'))).toBe('Could not refresh the playlist. Request id: r-1');
   });
 
-  it('"from <playlist>" of the player bar, for the playlist that is open, brings her to its track', async () => {
+  it('"from <playlist>" of the player bar, for the playlist that is open, brings the DJ to its track', async () => {
     await open();
     await select(0);
     await show('Matches');
@@ -344,7 +344,7 @@ describe('SetPageComponent, on a narrow screen', () => {
     expect(row(2).getAttribute('aria-pressed')).toBe('true');
   });
 
-  it('a screen that gets wide and narrow again keeps what she was doing', async () => {
+  it('a screen that gets wide and narrow again keeps what the DJ was doing', async () => {
     await open();
     await click(mode('Search'));
     http.expectOne('/api/playlists/p-1/library-tracks?q=').flush({ tracks: [found('Track P')], total: 1 });

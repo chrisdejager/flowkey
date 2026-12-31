@@ -9,7 +9,7 @@ and the nightly sync (phase 3) get no design here, only the one-way door that ke
 
 ```mermaid
 flowchart LR
-    dj([DJ in her browser])
+    dj([DJ in their browser])
     edge[host nginx on the VPS<br/>compose-deploy: HTTPS]
     subgraph compose[docker compose, on the VPS and locally]
         web[web<br/>Angular 22]
@@ -44,7 +44,7 @@ flowchart LR
   The nightly sync of phase 3 dispatches the same message, from Symfony Scheduler or cron.
 - **The web app** gets two screens before the set screen: login and "Reading your Spotify library". It asks
   `GET /api/me` at start: no session → login, library not read yet → the waiting screen, else the app.
-- **Basic auth** stays off (Chris, 2026-12-10); the Spotify login is the way in, and Spotify's tester list (at most 5)
+- **Basic auth** stays off (2026-12-10); the Spotify login is the way in, and Spotify's tester list (at most 5)
   is the list of who can log in.
 
 ## Domain map
@@ -106,7 +106,7 @@ not_logged_in` without a session.
 | `POST /api/commands/refresh-index` | **Changed:** queues a library read and answers `204` at once; a second request while one is queued or running is a no-op |
 | `POST /api/commands/refresh-source-playlist` | **Changed:** compares the item order too, not only the snapshot id (spike: the snapshot id is cached for up to a minute) |
 | `POST /api/commands/insert-track` / `remove-track` | **Changed:** check the playlist in Spotify right before the write (flow below). New refusal `503 source_unavailable` when Spotify rate-limits or fails |
-| `POST /api/commands/play` | **Changed:** `{source, reference, positionMs, playlistId?}`: with `playlistId` the track plays in that playlist, so her transitions play |
+| `POST /api/commands/play` | **Changed:** `{source, reference, positionMs, playlistId?}`: with `playlistId` the track plays in that playlist, so the DJ's transitions play |
 
 ## Data
 
@@ -125,7 +125,7 @@ erDiagram
     source_account {
         uuid user_id PK "FK app_user"
         text source PK "spotify, fake"
-        text external_id "unique with source: her Spotify user id"
+        text external_id "unique with source: the DJ's Spotify user id"
         bytea refresh_token "encrypted: key id + nonce + ciphertext"
         bytea access_token "encrypted, the same way"
         timestamptz access_token_expires_at
@@ -178,7 +178,7 @@ fake source again at start, as now.
 
 ## Flow
 
-The new main path: her first login and the first read of her library.
+The new main path: the DJ's first login and the first read of their library.
 
 ```mermaid
 sequenceDiagram
@@ -192,7 +192,7 @@ sequenceDiagram
     participant Worker as worker (messenger:consume)
     participant Sync as PlaylistIndexSync
 
-    DJ->>Web: opens flowkey.chrisdejager.nl
+    DJ->>Web: opens flowkey.example.com
     Web->>Auth: GET /api/me
     Auth-->>Web: 401 not_logged_in
     Web->>DJ: login screen
@@ -212,7 +212,7 @@ sequenceDiagram
     Web->>Auth: GET /api/me
     Auth-->>Web: library reading
     Web->>DJ: "Reading your Spotify library"
-    Worker->>DB: ReadLibrary(runId) from the Doctrine transport, acting user = hers
+    Worker->>DB: ReadLibrary(runId) from the Doctrine transport, acting user = theirs
     Worker->>Sync: syncAll(user, progress), in steps of about a minute
     loop every playlist (about 1,500)
         Sync->>Spotify: items when the snapshot changed (429: wait Retry-After)
@@ -228,10 +228,10 @@ sequenceDiagram
 
 **Insert and remove** keep the phase 1 flow, with one step before the write: the handler reads the playlist's items
 from Spotify and compares their order with the index. When they differ, it reloads the playlist (`syncOne`) and
-answers `409 playlist_changed`, so she sees the playlist as it is and tries again (Gate 1 rule). Then the write:
+answers `409 playlist_changed`, so the DJ sees the playlist as it is and tries again (Gate 1 rule). Then the write:
 insert with `position`, remove with a top-level `positions: [i]` (never by uri alone: that removes every copy). The
 snapshot id the write returns is stored; it is never read back right after a write (cached for up to a minute). A
-race between the check and the write remains; accepted for one DJ on her own set (spike 2).
+race between the check and the write remains; accepted for one DJ on their own set (spike 2).
 
 **Refresh on return** (`refresh-source-playlist`) reads the items and compares snapshot id and order; it reloads when
 either differs. One request for a set of 30 tracks.
@@ -274,12 +274,12 @@ screen. A worker run for that user ends `failed` with `error = login_required`; 
    logs in again after a disconnect getting the same labels. Cheapest form: one table, one row per user now.
 2. **Tokens encrypted with a key id.** Ciphertext carries the id of the key it was made with, so a key can be
    rotated without losing logins (decision 2026-12-10). Protects: rotating a leaked key. Cheapest form: one key now.
-3. **Global recordings shared between users.** Chris and she share recordings and their source references; a
+3. **Global recordings shared between users.** the maintainer and the DJ share recordings and their source references; a
    recording found by both is one row. Already door 2 of phase 1; phase 2 is the first time two users fill it, so the
    recording resolver must treat another user's recording as found, not as new.
 4. **No "not found" without a provider.** Key/BPM rows with `status = not_found` are never asked again (phase 1, door
    4). On `main` phase 2 has no provider, so the fill step is skipped, not run against an empty provider; otherwise
-   her whole library would be stored as "not found" before phase 3. Protects: phase 3 filling every recording.
+   the DJ's whole library would be stored as "not found" before phase 3. Protects: phase 3 filling every recording.
 5. **Library reads as runs in the database**, not as a process the web waits on. Protects: the nightly sync of phase 3
    (the same queue, `trigger = nightly`) and resuming after a crash or a deploy mid-read.
 
@@ -295,10 +295,10 @@ Two-way doors: the auth routes, the remember-me lifetime, the 2 s progress poll,
    on Spotify. Spotify needs every redirect URI registered, and preview hosts change per branch. Alternative: one
    registered callback on `main` that hands logins on to previews, which is a login relay to build and secure.
 3. **Symfony Security**: one firewall over `/api`, a custom authenticator for the callback, remember-me for "logged in
-   until she logs out" (a signed cookie, one year, so a deploy does not log her out), logout on `POST`. CSRF: the
+   until the DJ logs out" (a signed cookie, one year, so a deploy does not log the DJ out), logout on `POST`. CSRF: the
    session cookie is `SameSite=Lax` and commands only accept `application/json`, which a cross-site form cannot send.
    Alternative: our own session cookie and middleware, which is the same code without the framework's tests.
-4. **Library reads go through Messenger async** (Chris, 2026-12-15; AGENTS.md updated): `ReadLibrary` is routed to a
+4. **Library reads go through Messenger async** (2026-12-15; AGENTS.md updated): `ReadLibrary` is routed to a
    Doctrine transport, a `worker` container runs `messenger:consume sync --time-limit=3600 --memory-limit=128M` with
    `restart: unless-stopped`, and a `stop_grace_period` longer than one step. All other commands stay synchronous. The
    industry standard for jobs a user starts, and `messenger:consume` brings the loop, the signal handling and the
@@ -310,27 +310,27 @@ Two-way doors: the auth routes, the remember-me lifetime, the 2 s progress poll,
 5. **The fill step needs a configured provider** (door 4): `AudioFeatureFill` runs only when an `AudioFeatureProvider`
    is wired; `main` wires none in phase 2. The header keeps saying "0 of n tracks with key/BPM" (Gate 1).
 6. **Flowkey checks the playlist before every change** by re-reading its items (spike 2: Spotify ignores the snapshot
-   id). Costs one request (0.2–0.4 s) per change. Alternative: trust the index, which lets a change she made in
+   id). Costs one request (0.2–0.4 s) per change. Alternative: trust the index, which lets a change the DJ made in
    Spotify a minute ago send a removal to the wrong track.
 7. **Play in the playlist's context** when the track is played from a playlist (the source playlist or an opened
-   one): `context_uri` + `offset.uri`, so her custom transitions play (spike 4). A suggestion not in the set yet plays
-   as a bare track.
-8. **No active device**: on Spotify's `404 NO_ACTIVE_DEVICE` the adapter asks for her devices once and, when there is
-   one, retries on it; otherwise `409 no_active_device` as in phase 1. An open but idle Spotify app is the common
+   one): `context_uri` + `offset.uri`, so the DJ's custom transitions play (spike 4). A suggestion not in the set yet
+   plays as a bare track.
+8. **No active device**: on Spotify's `404 NO_ACTIVE_DEVICE` the adapter asks for the DJ's devices once and, when there
+   is one, retries on it; otherwise `409 no_active_device` as in phase 1. An open but idle Spotify app is the common
    case. This is no polling: one extra call only after a refusal.
 9. **One user per worker run, one run at a time.** About 1,500 playlists: one list call per 50, one items call per
-   changed playlist per 100 items, Liked songs per 50; a first read of her library is a few thousand calls, minutes at
-   0.2–0.4 s each. Two users never read at once, which keeps under the app-wide rate limit.
+   changed playlist per 100 items, Liked songs per 50; a first read of the DJ's library is a few thousand calls, minutes
+   at 0.2–0.4 s each. Two users never read at once, which keeps under the app-wide rate limit.
 10. **Logout keeps the tokens and data.** Deleting them is the "disconnect with deletion within 5 days" of a later
     phase (Gate 1 input 4).
 11. **`docs/architecture.md` is created from phase 1's Gate 2 doc** at the start of phase 2: phase 1 kept its
     `02-architecture.md` current and never brought it over. Phase 2's slices then update `docs/architecture.md`.
 
 ### Least confident
-1. Decision 2: previews without Spotify. If Chris wants to try a branch on real Spotify before it merges, that needs
+1. Decision 2: previews without Spotify. If the maintainer wants to try a branch on real Spotify before it merges, that needs
    the relay or a local stack with an own `.env.local`.
 2. Decision 4: the worker container must be started and stopped by compose-deploy like the others (to check
    against compose-deploy's README in slice 1), and its steps must stay short enough for a deploy to wait for.
 3. Per-environment variables on the server: `main` needs `FLOWKEY_SOURCE=spotify` and the vault key, previews must not
    get them. Whether compose-deploy's config takes per-environment `.env` files is to check in slice 1.
-4. Decision 8: the device retry is a guess at the common case; without it she presses play in Spotify first.
+4. Decision 8: the device retry is a guess at the common case; without it the DJ presses play in Spotify first.

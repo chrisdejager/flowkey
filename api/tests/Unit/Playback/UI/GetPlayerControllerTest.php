@@ -35,7 +35,7 @@ use Symfony\Component\HttpFoundation\Request;
 
 /**
  * The `player.synced` line says what Spotify played, whatever the bar is answered; the playlist it plays from is one of
- * hers or none, whatever the context (the API test covers the rest).
+ * the DJ's or none, whatever the context (the API test covers the rest).
  */
 final class GetPlayerControllerTest extends TestCase
 {
@@ -55,7 +55,7 @@ final class GetPlayerControllerTest extends TestCase
     /** @param array{id: string, name: string}|null $playlist */
     #[Test]
     #[DataProvider('contexts')]
-    public function it_plays_from_her_playlist_only(?PlaylistContext $in, bool $inAnotherContext, ?array $playlist): void
+    public function it_plays_from_the_djs_playlist_only(?PlaylistContext $in, bool $inAnotherContext, ?array $playlist): void
     {
         $now = new NowPlaying(new PlayingItem(new TrackReference('fake', 'copper'), '', [], 0), new PositionMs(1), true, $in, $inAnotherContext);
         $controller = new GetPlayerController(new GetPlayerHandler(self::playing($now)), self::library(), self::playlists(), self::user(), new Logger('test'));
@@ -68,8 +68,9 @@ final class GetPlayerControllerTest extends TestCase
     }
 
     /**
-     * What the bar is answered: her view of a track of hers; Spotify's title, artists and duration for a track not in
-     * her library, and for an episode or a local file (no reference); nothing at or past the end of the duration it shows.
+     * What the bar is answered: the DJ's view of a track of theirs; Spotify's title, artists and duration for a track
+     * not in the DJ's library, and for an episode or a local file (no reference); nothing at or past the end of the
+     * duration it shows.
      *
      * @param array<string, mixed>|null $track
      */
@@ -90,26 +91,26 @@ final class GetPlayerControllerTest extends TestCase
     /** @return iterable<string, array{PlayingItem, int, string, array<string, mixed>|null}> */
     public static function answers(): iterable
     {
-        $hers = ['source' => 'fake', 'reference' => 'copper', 'title' => 'Copper Wire', 'artists' => ['Nordvik Collective'], 'durationMs' => 200000, 'inLibrary' => true,
+        $own = ['source' => 'fake', 'reference' => 'copper', 'title' => 'Copper Wire', 'artists' => ['Nordvik Collective'], 'durationMs' => 200000, 'inLibrary' => true,
             'recordingId' => 'rec-1', 'key' => '8A', 'bpm' => 104, 'bpmFactor' => 1];
-        $notHers = new PlayingItem(new TrackReference('fake', 'not-hers'), 'Sunday Bells', ['Ama Lindqvist', 'Oro'], 305000);
-        $notHersView = ['source' => 'fake', 'reference' => 'not-hers', 'title' => 'Sunday Bells', 'artists' => ['Ama Lindqvist', 'Oro'], 'durationMs' => 305000, 'inLibrary' => false];
+        $notOwn = new PlayingItem(new TrackReference('fake', 'not-the-djs'), 'Sunday Bells', ['Ama Lindqvist', 'Oro'], 305000);
+        $notOwnView = ['source' => 'fake', 'reference' => 'not-the-djs', 'title' => 'Sunday Bells', 'artists' => ['Ama Lindqvist', 'Oro'], 'durationMs' => 305000, 'inLibrary' => false];
         $episode = new PlayingItem(null, 'Morning talk', ['Dance Radio'], 1800000);
-        yield 'hers, as she sees it (whatever Spotify calls it)' => [new PlayingItem(new TrackReference('fake', 'copper'), 'Copper (edit)', [], 1), 1, 'playing', $hers];
-        yield 'hers, a moment before its end' => [new PlayingItem(new TrackReference('fake', 'copper'), '', [], 0), 199999, 'playing', $hers];
-        yield 'hers, at its end' => [new PlayingItem(new TrackReference('fake', 'copper'), '', [], 0), 200000, 'nothing', null];
-        yield 'not in her library, as Spotify gives it' => [$notHers, 1, 'playing', $notHersView];
-        yield 'not in her library, a moment before its end' => [$notHers, 304999, 'playing', $notHersView];
-        yield 'not in her library, at its end' => [$notHers, 305000, 'nothing', null];
+        yield 'theirs, as the DJ sees it (whatever Spotify calls it)' => [new PlayingItem(new TrackReference('fake', 'copper'), 'Copper (edit)', [], 1), 1, 'playing', $own];
+        yield 'theirs, a moment before its end' => [new PlayingItem(new TrackReference('fake', 'copper'), '', [], 0), 199999, 'playing', $own];
+        yield 'theirs, at its end' => [new PlayingItem(new TrackReference('fake', 'copper'), '', [], 0), 200000, 'nothing', null];
+        yield 'not in their library, as Spotify gives it' => [$notOwn, 1, 'playing', $notOwnView];
+        yield 'not in their library, a moment before its end' => [$notOwn, 304999, 'playing', $notOwnView];
+        yield 'not in their library, at its end' => [$notOwn, 305000, 'nothing', null];
         yield 'an episode, without a reference' => [$episode, 1, 'playing',
             ['source' => null, 'reference' => null, 'title' => 'Morning talk', 'artists' => ['Dance Radio'], 'durationMs' => 1800000, 'inLibrary' => false]];
-        yield 'no duration (Spotify always says one): at its end' => [new PlayingItem(new TrackReference('fake', 'not-hers'), '', [], 0), 0, 'nothing', null];
+        yield 'no duration (Spotify always says one): at its end' => [new PlayingItem(new TrackReference('fake', 'not-the-djs'), '', [], 0), 0, 'nothing', null];
     }
 
-    /** A track not in her library and a local file play from her playlist as one of hers does. */
+    /** A track not in the DJ's library and a local file play from their playlist as one of theirs does. */
     #[Test]
-    #[DataProvider('notHers')]
-    public function what_is_not_hers_plays_from_her_playlist_too(PlayingItem $item): void
+    #[DataProvider('notOwn')]
+    public function what_is_not_the_djs_plays_from_the_djs_playlist_too(PlayingItem $item): void
     {
         $now = new NowPlaying($item, new PositionMs(1), false, new PlaylistContext('fake', 'flowing'));
         $controller = new GetPlayerController(new GetPlayerHandler(self::playing($now)), self::library(), self::playlists(), self::user(), new Logger('test'));
@@ -122,9 +123,9 @@ final class GetPlayerControllerTest extends TestCase
     }
 
     /** @return iterable<string, array{PlayingItem}> */
-    public static function notHers(): iterable
+    public static function notOwn(): iterable
     {
-        yield 'a track not in her library' => [new PlayingItem(new TrackReference('fake', 'not-hers'), 'Sunday Bells', ['Ama Lindqvist'], 305000)];
+        yield 'a track not in their library' => [new PlayingItem(new TrackReference('fake', 'not-the-djs'), 'Sunday Bells', ['Ama Lindqvist'], 305000)];
         yield 'a local file' => [new PlayingItem(null, 'mix-intro.mp3', [], 60000)];
     }
 
@@ -134,13 +135,13 @@ final class GetPlayerControllerTest extends TestCase
     public function the_bar_is_told_whether_the_device_takes_a_volume(?VolumePercent $volume, array $view): void
     {
         $now = new NowPlaying(new PlayingItem(new TrackReference('fake', 'copper'), '', [], 0), new PositionMs(1), true, null,
-            device: new Device('d-1', 'Her device', DeviceKind::Phone, true, true, $volume));
+            device: new Device('d-1', 'Their device', DeviceKind::Phone, true, true, $volume));
         $controller = new GetPlayerController(new GetPlayerHandler(self::playing($now)), self::library(), self::playlists(), self::user(), new Logger('test'));
 
         $body = json_decode((string) $controller(new Request(['reason' => 'focus']))->getContent(), true, flags: \JSON_THROW_ON_ERROR);
 
         self::assertIsArray($body);
-        self::assertSame(['id' => 'd-1', 'name' => 'Her device', 'kind' => 'phone'] + $view, $body['device']);
+        self::assertSame(['id' => 'd-1', 'name' => 'Their device', 'kind' => 'phone'] + $view, $body['device']);
     }
 
     /** @return iterable<string, array{VolumePercent|null, array<string, mixed>}> */
@@ -176,27 +177,27 @@ final class GetPlayerControllerTest extends TestCase
     /** @return iterable<string, array{PlaylistContext|null, bool, array{id: string, name: string}|null}> */
     public static function contexts(): iterable
     {
-        yield 'her playlist' => [new PlaylistContext('fake', 'flowing'), false, ['id' => 'p-1', 'name' => 'Flowing 2025']];
-        yield 'a playlist that is not hers' => [new PlaylistContext('fake', 'theirs'), false, null];
-        yield 'her playlist\'s id in another source' => [new PlaylistContext('radio', 'flowing'), false, null];
-        yield 'an album, an artist or her Liked songs' => [null, true, null];
+        yield 'their playlist' => [new PlaylistContext('fake', 'flowing'), false, ['id' => 'p-1', 'name' => 'Flowing 2025']];
+        yield 'a playlist that is not theirs' => [new PlaylistContext('fake', 'theirs'), false, null];
+        yield 'their playlist\'s id in another source' => [new PlaylistContext('radio', 'flowing'), false, null];
+        yield 'an album, an artist or their Liked songs' => [null, true, null];
         yield 'on its own' => [null, false, null];
     }
 
     /** @return iterable<string, array{NowPlaying|null, array<string, mixed>}> */
     public static function played(): iterable
     {
-        $hers = new PlayingItem(new TrackReference('fake', 'copper'), '', [], 0);
+        $own = new PlayingItem(new TrackReference('fake', 'copper'), '', [], 0);
         $episode = new PlayingItem(null, 'Morning talk', ['Dance Radio'], 1800000);
         yield 'nothing' => [null, ['state' => 'nothing', 'in_library' => null, 'context' => 'none']];
-        yield 'in a playlist' => [new NowPlaying($hers, new PositionMs(1), true, new PlaylistContext('fake', 'flowing')),
+        yield 'in a playlist' => [new NowPlaying($own, new PositionMs(1), true, new PlaylistContext('fake', 'flowing')),
             ['state' => 'playing', 'in_library' => true, 'context' => 'playlist']];
-        yield 'paused in an album' => [new NowPlaying($hers, new PositionMs(1), false, null, true), ['state' => 'paused', 'in_library' => true, 'context' => 'other']];
-        yield 'on its own' => [new NowPlaying($hers, new PositionMs(1), true, null), ['state' => 'playing', 'in_library' => true, 'context' => 'none']];
-        yield 'past its end: the bar is answered nothing' => [new NowPlaying($hers, new PositionMs(200000), true, null),
+        yield 'paused in an album' => [new NowPlaying($own, new PositionMs(1), false, null, true), ['state' => 'paused', 'in_library' => true, 'context' => 'other']];
+        yield 'on its own' => [new NowPlaying($own, new PositionMs(1), true, null), ['state' => 'playing', 'in_library' => true, 'context' => 'none']];
+        yield 'past its end: the bar is answered nothing' => [new NowPlaying($own, new PositionMs(200000), true, null),
             ['state' => 'playing', 'in_library' => true, 'context' => 'none']];
         yield 'an episode' => [new NowPlaying($episode, new PositionMs(1), true, null, true), ['state' => 'playing', 'in_library' => false, 'context' => 'other']];
-        yield 'on her phone' => [new NowPlaying($hers, new PositionMs(1), true, null, device: new Device('phone-2', 'Her phone', DeviceKind::Phone, true, true, null)),
+        yield 'on their phone' => [new NowPlaying($own, new PositionMs(1), true, null, device: new Device('phone-2', 'DJ phone', DeviceKind::Phone, true, true, null)),
             ['state' => 'playing', 'in_library' => true, 'context' => 'none']];
     }
 
@@ -243,7 +244,7 @@ final class GetPlayerControllerTest extends TestCase
         };
     }
 
-    /** Her library holds copper, 200 s long. */
+    /** The DJ's library holds copper, 200 s long. */
     private static function library(): LibraryTrackQuery
     {
         return new class implements LibraryTrackQuery {
@@ -254,7 +255,7 @@ final class GetPlayerControllerTest extends TestCase
         };
     }
 
-    /** Her playlists: flowing, of the fake source. Not $asked: a question about one fails the test. */
+    /** The DJ's playlists: flowing, of the fake source. Not $asked: a question about one fails the test. */
     private static function playlists(bool $asked = true): PlaylistsQuery
     {
         return new class($asked) implements PlaylistsQuery {
@@ -282,9 +283,9 @@ final class GetPlayerControllerTest extends TestCase
                 if (!$this->asked) {
                     throw new \LogicException('not asked');
                 }
-                $hers = TestUser::ID === $user->toString() && 'fake' === $source && 'flowing' === $externalId;
+                $own = TestUser::ID === $user->toString() && 'fake' === $source && 'flowing' === $externalId;
 
-                return $hers ? new PlaylistSummary('p-1', 'Flowing 2025', 4, true) : null;
+                return $own ? new PlaylistSummary('p-1', 'Flowing 2025', 4, true) : null;
             }
         };
     }

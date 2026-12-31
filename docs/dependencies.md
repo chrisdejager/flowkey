@@ -9,6 +9,7 @@ pinned exactly in its manifest, so an update is always a visible, reviewed chang
 | Frontend | `web/package.json` | `web/package-lock.json` | `web` container |
 | Mermaid check | `tools/docs-check/package.json` | `tools/docs-check/package-lock.json` | `web` container, `-w /tools/docs-check` |
 | PHP image | `docker/php/Dockerfile` | the image tag (a hash of `docker/php/`) | built in CI, see `make php-image` |
+| Analyser image | `docker/analyser/requirements.txt` (Essentia, NumPy, soundfile and theirs, all pinned; base `python:3.13-slim`) | the same file: installed with `--no-deps` | `analyser` container, built by `make analyser-image` |
 
 ## Update a package
 
@@ -16,6 +17,10 @@ pinned exactly in its manifest, so an update is always a visible, reviewed chang
    - backend: `docker compose exec php composer update <vendor/package> --with-dependencies`;
    - frontend: `docker compose exec web npm install <package>@<version> --save-exact`;
    - Mermaid check: the same with `-w /tools/docs-check`.
+   - analyser: change the version in `docker/analyser/requirements.txt` and every package it now pulls in (`docker run
+     --rm flowkey-analyser:local pip freeze` after a build without `--no-deps` shows them), then `make analyser-image`
+     and the analyser's test (`--filter AnalyserTest`). A new Essentia can give other keys and BPMs: check it on the
+     spike's previews and give the origin a new version (`DeezerPreviewSource`, `deezer_preview/essentia-2`).
 2. Read what came along. Symfony Flex may add recipe files (config, folders): keep only what the app uses and
    leave the package's entry in `api/symfony.lock`, or Flex adds the files again (slice 2 removed the
    `symfony/translation` recipe that Behat brought in). No generated agent-instruction files (AGENTS.md).
@@ -31,7 +36,8 @@ Angular, PHP, PostgreSQL) is a plan of its own.
 
 `make audit` runs `composer audit --locked` (backend) and `npm audit` (frontend) against the lock files, in
 throw-away containers, so it needs no running stack. Both always run, so one report shows everything; it fails when
-either finds an advisory. It needs the internet and can turn red without a change of ours, so it is not part of
+either finds an advisory. It does not cover the analyser's Python packages, which make no network calls and get only the
+bytes Flowkey sends; their versions move only with a reviewed change of `requirements.txt`. It needs the internet and can turn red without a change of ours, so it is not part of
 `make quality`: run it before a release and after every update.
 
 When it is red: update the affected package as above. When the fix is in a dependency of a dependency that has no

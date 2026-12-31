@@ -11,9 +11,9 @@ in the git worktree `../flowkey-slice` on `slice/player-sync`, from `a1dcdcf`.
 2. **Spotify adapter**. `setVolume()` is `PUT me/player/volume?volume_percent=<n>` without a body; `403` with the reason
    `VOLUME_CONTROL_DISALLOW` is `VolumeNotAllowed`, `404 NO_ACTIVE_DEVICE` stays `NoActiveDevice` (no wake-up, as pause,
    seek and resume), any other refusal stays `SpotifyRefused`.
-3. **Fake player**. The laptop keeps the volume she sets (`FakePlayerState::volume`, from `FIRST_VOLUME` 70; `VERSION`
-   3), also across instances and after the music went to the phone and back; `devices()` and `now()` report it. On a
-   device that sets its own volume (the phone) it logs `fake_player.refused` (`volume_not_allowed`) and throws
+3. **Fake player**. The laptop keeps the volume the DJ sets (`FakePlayerState::volume`, from `FIRST_VOLUME` 70;
+   `VERSION` 3), also across instances and after the music went to the phone and back; `devices()` and `now()` report
+   it. On a device that sets its own volume (the phone) it logs `fake_player.refused` (`volume_not_allowed`) and throws
    `VolumeNotAllowed`, as Spotify refuses it; without an active device it is `NoActiveDevice` like every command. An
    accepted volume logs `fake_player.volume` (`percent`). A volume before anything played plays nothing. The state's
    copies go through two new helpers, `played()` and `atVolume()`; `FakePlayer::current()` is the state or "nothing
@@ -26,16 +26,16 @@ in the git worktree `../flowkey-slice` on `slice/player-sync`, from `a1dcdcf`.
    `SetVolumeCommand`, `FlowkeyApi.setVolume()`. `PlayerStore.setVolume(percent)`: nothing without a device or on one
    that sets its own volume; one command at a time with the others (`attempt()`, it does not change what plays, so a
    question on its way stays); accepted, the bar's device holds the new volume and `deviceChoice` is replaced, so an
-   answer to a question asked before keeps the volume she set; refused, the device keeps its volume and the error
+   answer to a question asked before keeps the volume the DJ set; refused, the device keeps its volume and the error
    shows. *Changed by review fixes 1, 3 and 4*: the newest volume wins, the device is matched by id, and
    `volume_not_allowed` marks it as setting its own volume. New
    `VolumePopupComponent` (the speaker button and its vertical slider): labelled and titled "Volume <n>%"; the slider
-   at the device's volume with the number under it, the focus on it when it opens; the number follows her hand while
-   she drags (`input`), the volume goes once when she lets go (`change`), then the slider shows the device's volume
-   (hers when accepted, the old one when refused); a newer answer moves it, not while she drags; disabled and closed
-   without a device ("Volume"), on a device that sets its own volume ("This device sets its own volume", label and
-   title) and with the frozen bar; Escape (focus back on the button), Tab and a click outside close it. The bar shows
-   it in `.tools` after the device button, and the `volume_not_allowed` alert.
+   at the device's volume with the number under it, the focus on it when it opens; the number follows the DJ's hand
+   while the DJ drags (`input`), the volume goes once when the DJ lets go (`change`), then the slider shows the device's
+   volume (theirs when accepted, the old one when refused); a newer answer moves it, not while the DJ drags; disabled
+   and closed without a device ("Volume"), on a device that sets its own volume ("This device sets its own volume",
+   label and title) and with the frozen bar; Escape (focus back on the button), Tab and a click outside close it. The
+   bar shows it in `.tools` after the device button, and the `volume_not_allowed` alert.
 6. **e2e** (`web/e2e/set.spec.ts`): "play, then choose another device" checks that on "Fake phone" the volume button
    ("This device sets its own volume") is disabled.
 7. **Docs**: `docs/architecture.md` (the Spotify adapter, the `Playback` row, the endpoint row, the bar's volume
@@ -76,13 +76,14 @@ The review asked for changes; the other deviations were accepted and the Spotify
    (`volumeWanted`) and sends it in a loop (`sendVolumes`) once the volume on its way, or another command
    (`attempt()` now calls the waiting `idle` callbacks when it is done), is answered. Every `setVolume` of one run
    resolves when no volume waits any more. A refusal drops what waits; a device that came to set its own volume
-   meanwhile gets nothing. `attempt()` answers the failure (or null). The popup keeps the thumb where she put it until
-   that run is answered, and where she dragged on after letting go. Specs: five releases before the first answer →
-   exactly two requests, 71 and 75, the slider at 75 throughout; a volume set while a pause was out goes after it;
-   nothing more after a refusal; a new run after the last one. Failed first in the store spec (3 of the 4 new store
+   meanwhile gets nothing. `attempt()` answers the failure (or null). The popup keeps the thumb where the DJ put it
+   until that run is answered, and where the DJ dragged on after letting go. Specs: five releases before the first
+   answer → exactly two requests, 71 and 75, the slider at 75 throughout; a volume set while a pause was out goes after
+   it; nothing more after a refusal; a new run after the last one. Failed first in the store spec (3 of the 4 new store
    specs, with fix 3).
-2. **Closing forgets a drag she did not let go of** (Escape, Tab, the button, a click outside, the frozen bar), through
-   one `close()`; a volume on its way keeps the thumb until it is answered. Specs (the closing ones failed first).
+2. **Closing forgets a drag the DJ did not let go of** (Escape, Tab, the button, a click outside, the frozen bar),
+   through one `close()`; a volume on its way keeps the thumb until it is answered. Specs (the closing ones failed
+   first).
 3. **The accepted volume goes to the device with the same id** (`deviceVolume`), on the current device object, so a
    same-id answer landing meanwhile no longer drops it. Spec.
 4. **`409 volume_not_allowed` marks the device** (same id) as `takesVolume: false, volumePercent: null`: the button greys
@@ -93,7 +94,7 @@ The review asked for changes; the other deviations were accepted and the Spotify
    its own volume, e.g. a `track_end` answer naming a phone): `VolumePopupComponent.focusLost` → the bar calls
    `DeviceMenuComponent.focus()`. Not when the window lost focus (the bar froze). Spec in the bar (failed first).
 
-Decisions in the fixes: a refusal drops what waits (the next would most likely be refused too; she can set it again).
+Decisions in the fixes: a refusal drops what waits (the next would most likely be refused too; the DJ can set it again).
 The store's guard "no device or none that takes a volume" moved into the loop (a separate guard in `setVolume` was an
 equivalent mutant). `deviceVolume` reads the bar's device with `!`: once known, it is never cleared.
 

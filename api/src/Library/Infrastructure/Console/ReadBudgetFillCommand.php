@@ -14,8 +14,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 /**
  * Plays a day of calls: the window of the last 24 hours is filled up to the reads' ceiling with calls that leave it
  * after $seconds (CallBudget::fill), so a library read waits for the budget until then, on the fake source as on
- * Spotify (docs/debugging.md, *The daily budget*). Her own actions go on meanwhile. Only on the fake source: on Spotify
- * it would fill the real window and hold her reads back for nothing.
+ * Spotify (docs/debugging.md, *The daily budget*). The DJ's own actions go on meanwhile. Only on the fake source: on
+ * Spotify it would fill the real window and hold the DJ's reads back for nothing.
  */
 #[AsCommand('flowkey:read-budget:fill', 'Use up the library reads\' daily budget for some seconds, so a read waits for it')]
 final readonly class ReadBudgetFillCommand

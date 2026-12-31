@@ -15,7 +15,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
- * Play a track from a position, with `playlistId` in that playlist of hers: 204, 404 unknown_playlist, or 409
+ * Play a track from a position, with `playlistId` in that playlist of the DJ's: 204, 404 unknown_playlist, or 409
  * no_active_device. Playback knows nothing of Library, so the playlist's source reference is looked up here.
  */
 #[Route('/api/commands/play', name: 'play', methods: ['POST'])]

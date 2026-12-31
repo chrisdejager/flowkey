@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Shared\Infrastructure;
 
 use App\Account\Application\Port\IdentityProvider;
-use App\Library\Application\Port\AudioFeatureProvider;
 use App\Library\Application\Port\MusicSource;
 use App\Playback\Application\Port\Player;
 use Psr\Container\ContainerInterface;
@@ -39,14 +38,6 @@ final readonly class SourceAdapters
     public function identityProvider(): IdentityProvider
     {
         return $this->adapter('identity_provider', IdentityProvider::class);
-    }
-
-    /** Null where no key/BPM provider is wired: the sync then fills nothing (one-way door 4). */
-    public function audioFeatureProvider(): ?AudioFeatureProvider
-    {
-        $id = $this->source.'.audio_feature_provider';
-
-        return $this->locator->has($id) ? $this->adapter('audio_feature_provider', AudioFeatureProvider::class) : null;
     }
 
     /** Whether this environment runs on the fake source: test data, and the banner that says so. */

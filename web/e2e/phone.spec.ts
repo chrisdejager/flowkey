@@ -24,7 +24,7 @@ test('on a phone: open a playlist from the sidebar, select a track, pick a match
   await expect(close).toBeFocused();
   await menu.focus();
   await expect(close).toBeFocused();
-  await page.waitForTimeout(500); // as long as she takes to look: a tap within 350 ms counts as the second one of a double-tap on the menu button
+  await page.waitForTimeout(500); // as long as the DJ takes to look: a tap within 350 ms counts as the second one of a double-tap on the menu button
   await page.touchscreen.tap(380, 300);
   await expect(sidebar).toBeHidden();
   await expect(menu).toBeFocused();

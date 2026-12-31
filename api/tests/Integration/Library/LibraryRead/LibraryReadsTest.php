@@ -127,7 +127,7 @@ final class LibraryReadsTest extends DatabaseTestCase
     }
 
     #[Test]
-    public function the_worker_reads_her_whole_library_and_marks_the_read_done(): void
+    public function the_worker_reads_the_djs_whole_library_and_marks_the_read_done(): void
     {
         $this->givenASource();
         $this->queue('first_login');
@@ -157,7 +157,7 @@ final class LibraryReadsTest extends DatabaseTestCase
     }
 
     #[Test]
-    public function after_a_read_stopped_for_her_login_the_next_login_reads_again_what_she_asked_for(): void
+    public function after_a_read_stopped_for_the_djs_login_the_next_login_reads_again_what_the_dj_asked_for(): void
     {
         $this->givenASource();
         $this->queue('first_login');

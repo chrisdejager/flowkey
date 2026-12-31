@@ -21,7 +21,7 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * US10 on a small fake source: the source playlist "Perjantaitanssit 42" holds the selected track, and "Flowing 2026"
- * the track she corrects. The second Given builds the source and indexes it; then everything goes through the API as
+ * the track the DJ corrects. The second Given builds the source and indexes it; then everything goes through the API as
  * the set page does: the suggestions for the selected track, and correct-bpm with the recording id the playlist hands out.
  */
 final class BpmCorrectionContext implements Context

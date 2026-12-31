@@ -1,6 +1,6 @@
 # Follow-up slice O1 — Licence and source link
 
-Log of slice O1, the plan [10-followup-open-source.md](../10-followup-open-source.md) (approved by Chris on
+Log of slice O1, the plan [10-followup-open-source.md](../10-followup-open-source.md) (approved by the maintainer on
 2026-12-21, built in autopilot). Why: Flowkey goes public under AGPL-3.0, and the AGPL's section 13 asks every server
 that runs it to offer its users the source of the version it runs. Built in the git worktree `../flowkey-slice` on
 `slice/o1-licence`, from `eefa5a4`.
@@ -13,9 +13,9 @@ that runs it to offer its users the source of the version it runs. Built in the 
   - SPDX id `AGPL-3.0-only` in `api/composer.json` (was `proprietary`) and `web/package.json` (still `"private": true`,
     so it is never published to npm); `web/package-lock.json` carries it in its root entry (`npm install
     --package-lock-only`). `composer.lock` does not hold the licence, so it is unchanged.
-  - README: a *Licence* section (copyright Chris de Jager, AGPL-3.0-only, what it asks of whoever runs a changed
+  - README: a *Licence* section (copyright the maintainer, AGPL-3.0-only, what it asks of whoever runs a changed
     Flowkey, the source link, a commercial licence on request, no pull requests for now).
-  - `CONTRIBUTING.md`: no pull requests from others for now (the copyright stays his, so he alone can license all of
+  - `CONTRIBUTING.md`: no pull requests from others for now (the copyright stays theirs, so they alone can license all of
     it), issues welcome, a CLA first if that changes. No licence header per file.
 - **`GET /api/about`** (`Shared\UI\Http\AboutController`): `{sourceUrl, commit}` from `FLOWKEY_SOURCE_URL` (default
   `https://github.com/chrisdejager/flowkey`) and `FLOWKEY_COMMIT` (default `local`), both in `api/.env`, wired in
@@ -43,7 +43,7 @@ that runs it to offer its users the source of the version it runs. Built in the 
   already holds the HTTP-level parts (`JsonOnlySubscriber`, `ApiExceptionSubscriber`); the controller sits in
   `UI/Http`, as the other contexts' controllers do. The architecture test stays green.
 - **The footer loads its own data**, in its constructor, not through a store: one request per page load, read by
-  nothing else. A failure is swallowed (no footer, no global error): the link is an offer, not something she needs to
+  nothing else. A failure is swallowed (no footer, no global error): the link is an offer, not something the DJ needs to
   work, and the page should not show an error for it.
 - **The footer comes last, after the player bar.** The player bar is sticky at the bottom; the footer sits under it
   in the page flow, so it shows at the end of a page and never covers the controls. `main + app-player-bar` stays as
@@ -56,8 +56,8 @@ that runs it to offer its users the source of the version it runs. Built in the 
   `<sourceUrl>/tree/v0.2.0`, which GitHub resolves; the spec covers it.
 - **No escaping of the commit.** It comes from trusted configuration (a sha or a tag); `encodeURIComponent` would
   break a tag with a slash.
-- **The README asks for a commercial licence through Chris's GitHub profile.** The repository has no contact address
-  of his, and I did not want to put one in without asking.
+- **The README asks for a commercial licence through the maintainer's GitHub profile.** The repository has no contact address
+  of theirs, and I did not want to put one in without asking.
 
 ## How `LICENSE` was checked
 

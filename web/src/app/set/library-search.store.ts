@@ -4,12 +4,12 @@ import { requestIdOf } from '../api/request-id';
 import { FoundTracks } from '../api/types';
 import { Failure } from './set.store';
 
-/** How long after her last key a search asks the API. */
+/** How long after the DJ's last key a search asks the API. */
 export const SEARCH_PAUSE_MS = 200;
 
 /**
- * A search in her whole library for a playlist. What was found stays until the answer to a newer search is there, and
- * only the answer to the latest one counts. Provided per search (LibrarySearchComponent).
+ * A search in the DJ's whole library for a playlist. What was found stays until the answer to a newer search is there,
+ * and only the answer to the latest one counts. Provided per search (LibrarySearchComponent).
  */
 @Injectable()
 export class LibrarySearchStore implements OnDestroy {
@@ -27,8 +27,8 @@ export class LibrarySearchStore implements OnDestroy {
   readonly error = this.failure.asReadonly();
 
   /**
-   * Another query waits for her last key. The first search does not, nor does the same query again: then the playlist
-   * changed, so the marks of what it holds do too, or she tries again.
+   * Another query waits for the DJ's last key. The first search does not, nor does the same query again: then the
+   * playlist changed, so the marks of what it holds do too, or the DJ tries again.
    */
   search(playlistId: string, query: string): void {
     const typing = this.wanted !== null && this.wanted !== query;

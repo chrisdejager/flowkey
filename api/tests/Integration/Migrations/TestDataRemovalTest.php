@@ -7,8 +7,8 @@ namespace App\Tests\Integration\Migrations;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
- * Version20261215000001 on a database as phase 1 left it: the seeded user, her fake library and labels go, and so do
- * the recordings left without a reference; what another source holds stays.
+ * Version20261215000001 on a database as phase 1 left it: the seeded user, the DJ's fake library and labels go, and so
+ * do the recordings left without a reference; what another source holds stays.
  */
 final class TestDataRemovalTest extends MigrationTestCase
 {

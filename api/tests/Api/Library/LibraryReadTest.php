@@ -9,11 +9,11 @@ use App\Tests\Support\TestUser;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\Test;
 
-/** GET /api/sync: her latest library read, with its progress, which the reading screen and "Refresh" show. */
+/** GET /api/sync: the DJ's latest library read, with its progress, which the reading screen and "Refresh" show. */
 final class LibraryReadTest extends ApiTestCase
 {
     #[Test]
-    public function a_read_on_its_way_shows_the_playlists_read_of_all_and_whether_her_liked_songs_are_read(): void
+    public function a_read_on_its_way_shows_the_playlists_read_of_all_and_whether_the_djs_liked_songs_are_read(): void
     {
         $this->givenARead("'running', 1503, 1503, 612, false, now(), null, null");
 
@@ -25,7 +25,7 @@ final class LibraryReadTest extends ApiTestCase
     }
 
     #[Test]
-    public function before_the_first_step_listed_her_playlists_the_total_is_not_known(): void
+    public function before_the_first_step_listed_the_djs_playlists_the_total_is_not_known(): void
     {
         $this->givenARead("'queued', null, 0, 0, false, now(), null, null");
 
@@ -36,7 +36,7 @@ final class LibraryReadTest extends ApiTestCase
     }
 
     #[Test]
-    public function while_it_lists_her_playlists_it_shows_how_many_are_listed_so_far(): void
+    public function while_it_lists_the_djs_playlists_it_shows_how_many_are_listed_so_far(): void
     {
         $this->givenARead("'running', null, 2350, 0, false, now(), null, null");
 
@@ -47,7 +47,7 @@ final class LibraryReadTest extends ApiTestCase
     }
 
     #[Test]
-    public function a_read_that_has_not_moved_for_ten_minutes_shows_as_failed_so_she_can_try_again(): void
+    public function a_read_that_has_not_moved_for_ten_minutes_shows_as_failed_so_the_dj_can_try_again(): void
     {
         // The next request takes it over (QueueLibraryRead); until then the screens offer "Try again".
         $this->givenARead("'running', 3, 3, 1, false, date_trunc('second', now()) - interval '601 seconds', null, null");

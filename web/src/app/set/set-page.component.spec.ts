@@ -177,7 +177,7 @@ describe('SetPageComponent', () => {
     await loading;
   }
 
-  it('while none of her tracks has a key and BPM, says suggestions are coming for the selected track, and asks for none', async () => {
+  it('while none of their tracks has a key and BPM, says suggestions are coming for the selected track, and asks for none', async () => {
     await indexStatus(0);
     await open();
 
@@ -187,7 +187,7 @@ describe('SetPageComponent', () => {
     await settle();
 
     expect(text('app-selected-track')).toBe('Lantern Steps #2 · Nordvik Collective Key – BPM –');
-    // As she reads it: the text as the page has it, so a lost space between the parts shows.
+    // As the DJ reads it: the text as the page has it, so a lost space between the parts shows.
     expect(root().querySelector('app-suggestions [role=note]')?.textContent.replace(/\s+/g, ' ').trim()).toBe(
       'Suggestions by key and BPM are coming. Your tracks have no key and BPM yet; the next update adds them. Until then, Playlists shows every earlier set this track was in.',
     );
@@ -195,7 +195,7 @@ describe('SetPageComponent', () => {
     http.expectNone('/api/playlists/p-1/items/1/suggestions');
   });
 
-  it('with some of her tracks having a key and BPM, shows the suggestions as before and no notice', async () => {
+  it('with some of their tracks having a key and BPM, shows the suggestions as before and no notice', async () => {
     await indexStatus(2);
     await open();
     await select(2, suggestions([suggestion('Iron Lattice', '9A', 117.02, 2025)]));
@@ -224,7 +224,7 @@ describe('SetPageComponent', () => {
     expect(text('app-suggestions [role=alert]')).toBe('Could not load the suggestions.');
   });
 
-  /** The source playlist as she reads it: rows and insert slots in order. */
+  /** The source playlist as the DJ reads it: rows and insert slots in order. */
   const left = (): string[] => all('app-source-playlist :is(.item, .slot-row)');
   const slots = (): HTMLButtonElement[] => Array.from(root().querySelectorAll<HTMLButtonElement>('app-source-playlist button.slot'));
   const suggestionButtons = (): HTMLButtonElement[] => Array.from(root().querySelectorAll<HTMLButtonElement>('app-suggestions button.choose'));
@@ -460,7 +460,7 @@ describe('SetPageComponent', () => {
       'Iron Lattice Mika Holm, Lune Key 9A +1 BPM 117 +6 Found 2025 Released rel. 2024',
     ]);
     expect(all('app-suggestions .chip')).toEqual(['Flowing']);
-    // her second label takes the second colour; Lyrisch, her first, the first
+    // the DJ's second label takes the second colour; Lyrisch, their first, the first
     expect(root().querySelector('app-suggestions .chip')?.classList.contains('chip-1')).toBe(true);
     expect(root().querySelector('app-selected-track .chip:last-child')?.classList.contains('chip-0')).toBe(true);
   });
@@ -486,7 +486,7 @@ describe('SetPageComponent', () => {
   const pills = (): HTMLButtonElement[] => Array.from(root().querySelectorAll<HTMLButtonElement>('app-suggestions .filter'));
   const sortSelect = (): HTMLSelectElement => root().querySelector<HTMLSelectElement>('app-suggestions select')!;
 
-  it('lists her labels in her order as filter buttons and the three sorts, newest found chosen', async () => {
+  it('lists their labels in their order as filter buttons and the three sorts, newest found chosen', async () => {
     await open();
     await select(2, suggestions([suggestion('Iron Lattice', '9A', 117.02, 2025)]));
 

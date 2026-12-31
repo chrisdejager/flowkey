@@ -24,8 +24,8 @@ final readonly class DbalPlaylistsQuery implements PlaylistsQuery
 
     public function page(UserId $user, string $search, int $offset, int $limit): PlaylistPage
     {
-        // Her library's order (source_position), playlists no read placed yet last by name. position() takes the search
-        // literally, where LIKE would read % and _ as wildcards.
+        // The DJ's library's order (source_position), playlists no read placed yet last by name. position() takes the
+        // search literally, where LIKE would read % and _ as wildcards.
         $where = 'user_id = :user AND position(lower(:search) IN lower(name)) > 0';
         $parameters = ['user' => $user->toString(), 'search' => $search];
         /** @var list<array{id: string, name: string, track_count: int, editable: bool}> $rows */

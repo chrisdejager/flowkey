@@ -18,15 +18,16 @@ in the git worktree `../flowkey-slice` on `slice/player-sync`, from `79fb4e0`.
    before anything was played, and knows only the reference (title, artists, duration empty). The test hooks stay.
    `forgetAll()` clears the pool; `DemoReset` calls it after the seed (`DemoResetCommandTest`).
 3. **Library read model** (`DbalLibraryTrackQueryTest`). `LibraryTrackQuery::byReference(user, source, externalId):
-   ?LibraryTrack` + `DbalLibraryTrackQuery`: the recording of that reference with her key and corrected BPM, only when
-   the reference is among her Liked songs or playlist items (`PoolReferences::placesOf`, the per-reference form of the
-   pool, in an `EXISTS`).
+   ?LibraryTrack` +
+   `DbalLibraryTrackQuery`: the recording of that reference with the DJ's key and corrected BPM, only when the reference
+   is among their Liked songs or playlist items (`PoolReferences::placesOf`, the per-reference form of the pool, in an
+   `EXISTS`).
 4. **The endpoint** (`GetPlayerTest`). `GET /api/player?reason=focus|track_end` → `GetPlayerController`: Playback's
-   `GetPlayerHandler` (`now()`), then Library's `LibraryTrackQuery` for her view; `PlayerView::of` answers `nothing`
-   for no item, an item that is no track of her library, or a position at or past the track's duration (the fake's end
-   of track). `{state, positionMs, track, playlist: null, device: null}`; `track` = `PlayerTrackView` (`source`,
-   `reference`, `title`, `artists`, `durationMs`, `inLibrary: true`, `recordingId`, `key`, `bpm`, `bpmFactor`). One
-   `player.synced` line per question (`reason`, `state`, `in_library`, `context`, `device_kind`).
+   `GetPlayerHandler` (`now()`), then Library's `LibraryTrackQuery` for the DJ's view; `PlayerView::of` answers
+   `nothing` for no item, an item that is no track of their library, or a position at or past the track's duration (the
+   fake's end of track). `{state, positionMs, track, playlist: null, device: null}`; `track` = `PlayerTrackView`
+   (`source`, `reference`, `title`, `artists`, `durationMs`, `inLibrary: true`, `recordingId`, `key`, `bpm`,
+   `bpmFactor`). One `player.synced` line per question (`reason`, `state`, `in_library`, `context`, `device_kind`).
 5. **Behat** (`player.feature`): "Back from Spotify, the bar shows what plays" on a mocked clock.
 6. **Web** (`player.store.spec.ts`, `player-bar.component.spec.ts`, `player-labels.spec.ts`). `FlowkeyApi.player(reason)`,
    types `PlayerSnapshot`, `SyncedTrack`, `SyncReason`. In `PlayerStore`, focus back is `sync('focus')`: state
@@ -51,7 +52,7 @@ in the git worktree `../flowkey-slice` on `slice/player-sync`, from `79fb4e0`.
   only this pool, the user id alone is the key, and tests start empty (`cache_items` is truncated per test). This also
   settles Gate 3 *Least confident* 2 (a second php container would share it too).
 - **Whose player**: `FakePlayer` reads the user from `Shared\Application\ActingUser`, as the other ports that act for
-  her do.
+  the DJ's do.
 - **`400 invalid_query`, not `invalid_command`**, for a bad `reason`: the project's code for a bad query string
   (`InvalidQuery`, as suggestions and playlists answer).
 - **`GetPlayerController` takes `GetPlayerHandler`, not `Player`**: the plan lists both; AGENTS.md says a `GET` goes to
@@ -59,12 +60,12 @@ in the git worktree `../flowkey-slice` on `slice/player-sync`, from `79fb4e0`.
 - **Shape kept for later slices**: `NowPlaying` has no `device` yet (P6 adds the argument); `PlayerView::$playlist` and
   `$device` are typed `null`, the web's `PlayerSnapshot.playlist` / `.device` likewise. `SpotifyPlayer` already maps
   episodes, local files and the playlist context (the plan's `SpotifyPlayerTest` rows), so P3 and P4 do not touch it.
-- **A track not in her library answers `nothing` for now** (log: `in_library: false`): P1 is "a track of her library
-  only", and the web has no `inLibrary: false` yet. P4 changes that one branch in `PlayerView::of`.
+- **A track not in the DJ's library answers `nothing` for now** (log: `in_library: false`): P1 is "a track of their
+  library only", and the web has no `inLibrary: false` yet. P4 changes that one branch in `PlayerView::of`.
 - **The log says what Spotify played** (Gate 2, *Logs and the metric*): `state` as Spotify reports it (a track not in
-  her library or past its end logs `playing` while the bar is answered `nothing`), `context` from `NowPlaying`:
+  the DJ's library or past its end logs `playing` while the bar is answered `nothing`), `context` from `NowPlaying`:
   `playlist`, `other` (another context: `NowPlaying::$inAnotherContext`, set by `SpotifyPlayer` for an album, an
-  artist, her Liked songs; the fake knows only playlists) or `none`. `NowPlaying` gained that flag (default false).
+  artist, their Liked songs; the fake knows only playlists) or `none`. `NowPlaying` gained that flag (default false).
 - **Only a change of focus asks**: the store skips the focus effect's first run, so the app's start sends no question
   (the product speaks of focus coming *back*). Cost to change: one `if`.
 - **An ended bar asks too, and looks `checking` meanwhile**; nothing or no answer leaves it ended. (Item 5: "an ended
@@ -73,7 +74,7 @@ in the git worktree `../flowkey-slice` on `slice/player-sync`, from `79fb4e0`.
   decides; if the answer came first, the command's result applies (it is the later news). **A command sent while the
   bar checks** (a row's play button) drops the check when it is accepted: it is the later news.
 - **The synced track keeps the bar's `playlistId` when it is the same track** (same source and reference), so pause →
-  play after a focus plays on in her playlist; another track has none until P3 fills the snapshot's `playlist`.
+  play after a focus plays on in the DJ's playlist; another track has none until P3 fills the snapshot's `playlist`.
 - **`FlowkeyApi.player()` returns a Promise**, like every other call of the client (the plan wrote `Observable`).
 - **"Paused" shows for any paused bar**, also one paused in Flowkey (design: "Paused" on the right).
 - **The Behat step says "a minute in"**, not "at 1:00": Behat's turnip patterns read `:00` as a placeholder.

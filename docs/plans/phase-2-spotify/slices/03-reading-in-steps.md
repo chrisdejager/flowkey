@@ -2,14 +2,14 @@
 
 Log of the steps, decisions and proofs. The checklist lives in `../00-status.md`; plan in `../04-slices.md`, entry 3.
 Spec: the behaviour rules of `../01-product.md` on the first read ("the waiting screen shows how many playlists are
-done; closing the page does not stop it") and "Refresh" ("she can keep working meanwhile"); mockup
+done; closing the page does not stop it") and "Refresh" ("the DJ can keep working meanwhile"); mockup
 `../mockups/first-sync.html`. Every test runs on fakes; no test calls Spotify. Built in the git worktree
 `../flowkey-slice` on `slice/03-reading-in-steps` (`docs/debugging.md`, *A slice in a git worktree*).
 
 - [x] 3a. A read keeps its progress and when it last moved; a stalled read is taken over (slice 1 review, item 4).
-  `LibraryRead` gets `playlistsTotal` (null until a step listed her playlists), `playlistsDone`, `likedSongsDone` and
-  `updatedAt` (set at `queued`, every `started`, every progress call, `done` and `failed`): `listed(n, now)` sets the
-  total and keeps the count at most n (she deleted a playlist meanwhile), `playlistsRead(count, now)` keeps the
+  `LibraryRead` gets `playlistsTotal` (null until a step listed the DJ's playlists), `playlistsDone`, `likedSongsDone`
+  and `updatedAt` (set at `queued`, every `started`, every progress call, `done` and `failed`): `listed(n, now)` sets
+  the total and keeps the count at most n (the DJ deleted a playlist meanwhile), `playlistsRead(count, now)` keeps the
   maximum, capped at the total (a next step walks the read playlists again, unchanged), `likedSongsRead(now)`; a
   finished read refuses all three (`ReadFinished`). `hasStalled(now)`: queued or running and not moved for more than
   `STALLS_AFTER_SECONDS` (600: longer than a step with its waits and than the transport's 5-minute
@@ -22,16 +22,16 @@ done; closing the page does not stop it") and "Refresh" ("she can keep working m
   progress, the 600 s boundary, queued stalls too, finished never), `DoctrineLibraryReadRepositoryTest` (progress
   round trip, `active`), `LibraryReadsTest` (9 minutes: no-op; 11 minutes: taken over, two messages; the old message
   does nothing and the new read reads the library).
-- [x] 3b. Reading in steps. `PlaylistIndexSync::readStep(user, ReadProgress, until): bool` lists her playlists
+- [x] 3b. Reading in steps. `PlaylistIndexSync::readStep(user, ReadProgress, until): bool` lists the DJ's playlists
   (`listed`), walks them in order, skipping the current ones, reads the changed ones and reports
   `playlistsRead(n)` after each playlist's own transaction; it stops at the deadline only once it has read something
   anew, after the playlist it is on, so every step moves on (a re-walk of read playlists never stops it), and stops
-  before her Liked songs the same way; the last step reads Liked songs (`likedSongsRead`) and the fill, and answers
+  before their Liked songs the same way; the last step reads Liked songs (`likedSongsRead`) and the fill, and answers
   true. `syncAll` stays for the console's foreground read (`NoReadProgress`), on the same walk without a deadline.
   A busy source (`SourceBusy`) is waited out in a read through the new port `Sleeper` (`SystemSleeper`: `sleep()`):
   its `Retry-After`, at most three times per call (`playlists`, `items`, `likedSongs`), never more than 60 s at once
-  (`index.source_busy` with `retry_after`, `wait`), then `SourceBusy` goes on. `syncOne` (her request) does not wait.
-  `ReadLibraryHandler` runs one step: `started`, `readStep` with a deadline of `$stepSeconds` (60) and a
+  (`index.source_busy` with `retry_after`, `wait`), then `SourceBusy` goes on. `syncOne` (the DJ's request) does not
+  wait. `ReadLibraryHandler` runs one step: `started`, `readStep` with a deadline of `$stepSeconds` (60) and a
   `LibraryReadProgress` that loads the read, moves it and saves it per report (the unit of work is cleared per
   playlist), then queues the next `ReadLibrary` for the run (`library_read.step`: playlists done of all, Liked songs)
   or marks it done (`library_read.done`: trigger, playlists, seconds). A failing step marks the run `failed` with
@@ -51,10 +51,10 @@ done; closing the page does not stop it") and "Refresh" ("she can keep working m
   over and read the library.
 - [x] 3c. The screens. The reading screen shows a progress bar (`aria-label="Playlists read"`) and "612 of 1,503
   playlists" with "Liked songs: to do" / "done" (`aria-live="polite"`), a bar without a value and "Listing your
-  playlists…" until her playlists are listed, as the mockup, in place of the spinner. `IndexStore.read` is the latest
-  answer of the read a refresh follows (null otherwise), and `IndexStore.load()` follows a read already on its way
-  when the app loads (after a reload); the header shows "Reading 612 of 1,503 playlists" with a 96px
-  bar (or "Reading your library…") between `Labels` and `Refresh` while she keeps working. Tests:
+  playlists…" until the DJ's playlists are listed, as the mockup, in place of the spinner. `IndexStore.read` is the
+  latest answer of the read a refresh follows (null otherwise), and `IndexStore.load()` follows a read already on its
+  way when the app loads (after a reload); the header shows "Reading 612 of 1,503 playlists" with a 96px
+  bar (or "Reading your library…") between `Labels` and `Refresh` while the DJ keeps working. Tests:
   `reading-page.component.spec.ts` (numbers and bar, every 2 s; no value before the listing and before the first
   answer; the bar gone on a failure), `index.store.spec.ts` + (`read` follows, null before and after),
   `app.spec.ts` + (the header's progress). Screenshots of both on the dev stack checked against the mockup.
@@ -94,11 +94,12 @@ done; closing the page does not stop it") and "Refresh" ("she can keep working m
 
 ## Assumptions
 
-- "Liked songs: to do" before they are read (the mockup shows only "done"); her Liked songs come after the playlists.
+- "Liked songs: to do" before they are read (the mockup shows only "done"); the DJ's Liked songs come after the
+  playlists.
 - Every failed read shows the same text ("Reading your library did not work." / "Could not refresh the index."), also
   `source_busy` and `stalled`: the code is in `GET /api/sync` and the logs for debugging.
-- `STALLS_AFTER_SECONDS` 600 and the 60 s step are the two-way doors of Gate 2; a first read of her real library will
-  show whether the step should grow (Gate 3, *Least confident* 3).
+- `STALLS_AFTER_SECONDS` 600 and the 60 s step are the two-way doors of Gate 2; a first read of the DJ's real library
+  will show whether the step should grow (Gate 3, *Least confident* 3).
 
 ## Known gaps
 
@@ -109,7 +110,7 @@ done; closing the page does not stop it") and "Refresh" ("she can keep working m
   the step it was on is handed to the next worker after `redeliver_timeout` (5 minutes). The read goes on where the
   index stopped, as the slice asks ("a deploy only pauses it"). With `pcntl` in `docker/php/Dockerfile` the worker
   would stop between steps and the next one would go on at once; that is a change to the image (both stages), so a
-  question for Chris, not taken here.
+  question for the maintainer, not taken here.
 - **One worker only.** A step can run longer than the 300 s `redeliver_timeout`: up to three waits of 60 s on the
   listing, the 60 s budget, then up to three waits on each call of the last playlist. A second worker replica would
   then be handed the same step again and read the same run twice. Written in `docs/architecture.md` and at the worker
@@ -141,7 +142,7 @@ The reviewer approved with minor findings; what was done (commits "Phase 2 slice
    followed to the end, no double follow with a refresh; `app.spec.ts`: the header after a reload). The gap is gone.
 5. Docs: one worker replica (`docs/architecture.md`, `compose.deploy.yml`), the comment on `STALLS_AFTER_SECONDS`, and
    two known gaps (no version on `LibraryRead`; phase 3's fill without a deadline). The `pcntl` gap stays, a question
-   for Chris.
+   for the maintainer.
 
 ## Proof
 

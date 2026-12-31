@@ -10,13 +10,13 @@ use App\Library\Domain\LabelId;
 /**
  * The labels of a recording, in SQL and back (architecture, Data: query outlines): a recording has a label when it is
  * in one of the label's playlists, under any of its source references. Shared by the playlist, the
- * suggestions and the search in her library.
+ * suggestions and the search in the DJ's library.
  */
 final class RecordingLabels
 {
     /**
      * A select column "labels" for a query that has the recording as `r` and the user as :user: a JSON array of
-     * [id, name] in her label order, [] when there are none.
+     * [id, name] in the DJ's label order, [] when there are none.
      */
     public const string COLUMN = <<<'SQL'
         (SELECT coalesce(json_agg(json_build_array(l.id, l.name) ORDER BY l.sort_order, l.id), '[]'::json)

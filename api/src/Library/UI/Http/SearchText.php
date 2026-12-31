@@ -7,7 +7,7 @@ namespace App\Library\UI\Http;
 use App\Shared\UI\InvalidQuery;
 use Symfony\Component\HttpFoundation\Request;
 
-/** The text she searches for, in the query parameter `q` of every endpoint that searches; '' without one. */
+/** The text the DJ searches for, in the query parameter `q` of every endpoint that searches; '' without one. */
 final class SearchText
 {
     /** Valid UTF-8 without a NUL byte, which the database refuses or cuts at; anything else answers 400 invalid_query. */

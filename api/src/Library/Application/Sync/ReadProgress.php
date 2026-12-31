@@ -8,13 +8,13 @@ use App\Library\Application\Port\SourcePlaylist;
 use App\Library\Application\Port\SourcePlaylistPage;
 
 /**
- * Where a library read is (PlaylistIndexSync::readStep), so her next step goes on from there and she sees how far it is:
- * first the listing of her playlists, kept page by page, then the playlists of that listing read one by one, then her
- * Liked songs. A read lists her playlists once.
+ * Where a library read is (PlaylistIndexSync::readStep), so the DJ's next step goes on from there and the DJ sees how far it is:
+ * first the listing of the DJ's playlists, kept page by page, then the playlists of that listing read one by one, then
+ * their Liked songs. A read lists the DJ's playlists once.
  */
 interface ReadProgress
 {
-    /** Where the listing of her playlists goes on in the source (0 at the start); null once it is whole. */
+    /** Where the listing of the DJ's playlists goes on in the source (0 at the start); null once it is whole. */
     public function listingOffset(): ?int;
 
     /** A page of the listing came: it is kept, with where the next page starts; the last page makes the listing whole. */

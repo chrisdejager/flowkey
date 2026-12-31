@@ -11,10 +11,10 @@ import { PlaylistNavComponent } from './playlist-nav.component';
 import { SidebarState } from './sidebar-state';
 
 /**
- * The sidebar, on every screen after login (App): a new playlist, her playlists, Labels, her library, who is signed in, and the links
+ * The sidebar, on every screen after login (App): a new playlist, the DJ's playlists, Labels, their library, who is signed in, and the links
  * the licence and the key and BPM source ask for. Only the list of playlists scrolls, so the rest stays in reach
  * (on a low window the sidebar scrolls as a whole). Its own button collapses it to its icons: New playlist and Labels. On a
- * narrow screen it slides in over the page, and closes when she opens a playlist or Labels (`SidebarState`; App has the button that opens it).
+ * narrow screen it slides in over the page, and closes when the DJ opens a playlist or Labels (`SidebarState`; App has the button that opens it).
  */
 @Component({
   selector: 'app-sidebar',
@@ -76,7 +76,7 @@ import { SidebarState } from './sidebar-state';
       }
       aside > app-playlist-nav { min-height: 240px; }
       .over { transform: none; visibility: visible; transition-delay: 0s; }
-      /* It came under her finger: the second tap of a double-tap on the button that opened it does nothing in it. */
+      /* It came under the DJ's finger: the second tap of a double-tap on the button that opened it does nothing in it. */
       .over > * { animation: settle 0.35s; }
     }
     @keyframes settle { from, to { pointer-events: none; } }
@@ -92,7 +92,7 @@ export class SidebarComponent {
   private readonly toggle = viewChild.required<ElementRef<HTMLButtonElement>>('toggle');
   /** The playlist the labels screen leads back to (App). */
   readonly labelsFrom = input.required<string | null>();
-  /** A read or a refresh of her library failed, and she cannot see it while only the icons show. */
+  /** A read or a refresh of the DJ's library failed, and the DJ cannot see it while only the icons show. */
   protected readonly missesMessage = computed(() => this.state.collapsed() && this.index.error() !== null);
   protected readonly label = computed(() => {
     if (this.screen.narrow()) {

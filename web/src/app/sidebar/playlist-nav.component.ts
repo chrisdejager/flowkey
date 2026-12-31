@@ -7,15 +7,15 @@ import { SearchFieldComponent } from '../search/search-field.component';
 import { RecentPlaylists } from '../playlists/recent-playlists';
 import { SessionStore } from '../session/session.store';
 
-/** How many of the playlists she opened last show on top. */
+/** How many of the playlists the DJ opened last show on top. */
 const RECENT_SHOWN = 4;
 
 /**
- * Her playlists in the sidebar, each a link that opens it as the source playlist (/set/:playlistId), the open one
- * marked once: under "Recent" when it shows there. The server pages and searches them (PlaylistPages): the first 20, "More" for the next 20, also while she
- * searches; without a query the ones she opened last come first. The index holds a playlist only once it is read with
- * its items, so while her library is read (her first read too: she lands here at once) the list fills as the read goes
- * on. The search field stays put, the lists scroll under it.
+ * The DJ's playlists in the sidebar, each a link that opens it as the source playlist (/set/:playlistId), the open one
+ * marked once: under "Recent" when it shows there. The server pages and searches them (PlaylistPages): the first 20, "More" for the next 20, also while the DJ
+ * searches; without a query the ones the DJ opened last come first. The index holds a playlist only once it is read
+ * with its items, so while the DJ's library is read (their first read too: the DJ lands here at once) the list fills as
+ * the read goes on. The search field stays put, the lists scroll under it.
  */
 @Component({
   selector: 'app-playlist-nav',
@@ -114,7 +114,7 @@ const RECENT_SHOWN = 4;
   `,
 })
 export class PlaylistNavComponent {
-  /** She opened a playlist, also the one that is open already. */
+  /** The DJ opened a playlist, also the one that is open already. */
   readonly opened = output();
 
   protected readonly pages = inject(PlaylistPages);
@@ -127,9 +127,9 @@ export class PlaylistNavComponent {
 
   protected readonly query = signal('');
   protected readonly trimmed = computed(() => this.query().trim());
-  /** Her library holds no playlist (yet): the first page of all of them is empty. */
+  /** The DJ's library holds no playlist (yet): the first page of all of them is empty. */
   protected readonly none = computed(() => this.pages.query() === '' && this.pages.total() === 0);
-  /** Moves as the read she follows reads playlists, and when it ends: the list loads again then. */
+  /** Moves as the read the DJ follows reads playlists, and when it ends: the list loads again then. */
   private readonly readMark = computed<ReadMark>(() => ({ ended: this.index.refreshes(), done: this.index.read()?.playlistsDone ?? 0 }));
 
   constructor() {
@@ -146,7 +146,7 @@ export class PlaylistNavComponent {
     });
   }
 
-  /** She made a playlist: the list shown is read again, so it is there too (last in her library until a read gives it its place). */
+  /** The DJ made a playlist: the list shown is read again, so it is there too (last in their library until a read gives it its place). */
   playlistCreated(): void {
     void this.pages.retry();
   }

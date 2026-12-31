@@ -37,8 +37,8 @@ sequenceDiagram
   access line with `request_id=`.
 - Every command through the `CommandBus` logs one line, `command handled` or `command failed`, with `command`,
   `payload`, `outcome`, `duration_ms` (and `exception` when it failed) — `CommandLoggingMiddleware`. With the payload
-  a command can be replayed. A property marked `#[NotLogged]` shows as `(not logged)`: the name of a playlist she makes
-  (`CreatePlaylist`), as names of her playlists stay out of the logs; make one up to replay it.
+  a command can be replayed. A property marked `#[NotLogged]` shows as `(not logged)`: the name of a playlist the DJ
+  makes (`CreatePlaylist`), as names of their playlists stay out of the logs; make one up to replay it.
 - The fake adapters log every call at info (`fake_source.playlists` per page with `offset`, `count` and `total`, `fake_source.items`, `fake_source.liked_songs`,
   `fake_source.create` with the new playlist's id and snapshot, never its name, `fake_source.insert` and `fake_source.remove` with position, track and new snapshot, `fake_source.refused` with the reason,
   `fake_source.busy` when a test made it answer as a rate-limited Spotify;
@@ -61,43 +61,46 @@ sequenceDiagram
   `retryAt` when Spotify named a wait), a `403` on a
   playlist's items is "items not known"
   (the playlist is indexed without them), a player command refused with reason `NO_ACTIVE_DEVICE` is "no active
-  device", a `403` on pause is "already paused" (done), a `401` refreshes her token once and sends the call again (two
-  `spotify.call` lines for it), and a refused refresh or a second `401` is `LoginNoLongerAccepted` (Spotify no longer
-  accepts her login: `401 not_logged_in` in a web request, `login_required` in a read), any other refusal
+  device", a `403` on pause is "already paused" (done), a `401` refreshes the DJ's token once and sends the call again
+  (two `spotify.call` lines for it), and a refused refresh or a second `401` is `LoginNoLongerAccepted` (Spotify no
+  longer accepts their login: `401 not_logged_in` in a web request, `login_required` in a read), any other refusal
   `SpotifyRefused` with its status and reason. `compose-deploy logs flowkey main | grep spotify.call` shows what Flowkey asked
-  Spotify and how long each answer took. A play that woke her idle app shows as three lines: `PUT /v1/me/player/play`
-  `404` `NO_ACTIVE_DEVICE`, `GET /v1/me/player/devices`, `PUT /v1/me/player/play?device_id=…` `204`.
-- Library reads run in the `worker` container (`messenger:consume library_reads scheduler_demo`), not in php: `make worker-logs`
+  Spotify and how long each answer took. A play that woke the DJ's idle app shows as three lines:
+  `PUT /v1/me/player/play` `404` `NO_ACTIVE_DEVICE`, `GET /v1/me/player/devices`, `PUT /v1/me/player/play?device_id=…`
+  `204`.
+- Library reads run in the `worker` container (`messenger:consume library_reads audio_lookups scheduler_demo`), not in php: `make worker-logs`
   follows it. A read is queued by the first login, "Refresh", or the login after a read stopped with `login_required` (`command queued` with `outcome: queued` in php's log),
   then the worker reads it (one exception, on fakes: `flowkey:fake-source:read-for-test-dj` after the seed, in `make
-  fixtures` and a preview's first start, logs Test DJ in and handles her first read's steps itself, in the foreground,
+  fixtures` and a preview's first start, logs Test DJ in and handles their first read's steps itself, in the foreground,
   with the same lines on its console; the worker may take a step of it meanwhile) in steps of about a minute, each a `ReadLibrary` message of its own (`command handled`, and
   `command queued` for the next step). Per step it logs `library_read.step` (`read`, `user`, `playlists_done`,
   `playlists_total`, `liked_songs`), at the end `library_read.done` (`read`, `user`, `trigger`, `playlists`, `seconds`)
   or `library_read.failed` (`read`, `user`, `trigger`, `exception`), or `library_read.login_required` (`read`,
-  `user`, `trigger`, a warning) when Spotify no longer accepts her login. The run itself is a `sync_run` row with its
-  progress (`make psql`, then `select state, listing_offset, playlists_listed, playlists_done, playlists_total,
+  `user`, `trigger`, a warning) when Spotify no longer accepts the DJ's login. The run itself is a `sync_run` row with
+  its progress (`make psql`, then `select state, listing_offset, playlists_listed, playlists_done, playlists_total,
   liked_songs_done, updated_at, error from sync_run order by queued_at desc limit 5`); `GET /api/sync` shows the same.
-  A read lists her playlists once, a page of 50 per call, over its first steps (`index.playlists_listed` per page:
+  A read lists the DJ's playlists once, a page of 50 per call, over its first steps (`index.playlists_listed` per page:
   `offset`, `count`, `total` as Spotify says it, `ms`), and keeps the listing in `sync_run_playlist` until it ends:
   `select count(*), max(n) from sync_run_playlist where sync_run_id = '<read>'` shows how far the listing got, and
   `listing_offset` where the next page starts (also after a wait: the listing goes on there). While it lists,
   `playlists_total` is null and the sidebar says "Listing your playlists: N" (`playlists_listed`); once the last page
   is in, `playlists_total` is that count and the steps read the kept listing from `playlists_done` on. A finished read
-  (done, failed, taken over) has no rows there any more. A playlist she adds or deletes in Spotify while the listing is
-  under way shifts Spotify's offsets, so that read may list one playlist twice or miss one; the next read sees it. A failed one says `source_busy` (Spotify
-  still rate-limited after three waits of at most a minute; a longer wait pauses the read instead, *A read that waits*
-  below) or `source_error` and is not retried; "Refresh" queues a new one, which skips
-  what was read. One that says `login_required` stopped because Spotify refused her login (the refresh of her token,
-  or a `401` again after it): the web sends her to the login screen, and her next login queues a new read. A read whose `updated_at` is more than 10 minutes old has stalled (its worker died and the message is
-  gone): `GET /api/sync` shows it `failed` / `stalled`, and the next "Refresh" or "Try again" marks it so
+  (done, failed, taken over) has no rows there any more. A playlist the DJ adds or deletes in Spotify while the listing
+  is under way shifts Spotify's offsets, so that read may list one playlist twice or miss one; the next read sees it. A
+  failed one says `source_busy` (Spotify still rate-limited after three waits of at most a minute; a longer wait pauses
+  the read instead, *A read that waits* below) or `source_error` and is not retried; "Refresh" queues a new one, which
+  skips what was read. One that says `login_required` stopped because Spotify refused the DJ's login (the refresh of
+  their token, or a `401` again after it): the web sends the DJ to the login screen, and their next login queues a new
+  read. A read whose `updated_at` is more than 10 minutes old has stalled (its worker died and the message is gone):
+  `GET /api/sync` shows it `failed` / `stalled`, and the next "Refresh" or "Try again" marks it so
   (`library_read.taken_over`, a warning in php's log) and queues a new one. A step that was running when its read was
   taken over ends quietly (`library_read.taken_over` in the worker's log). A step whose read is gone (the purge of a
-  fake user's data deleted it while the step was queued) ends quietly too (`library_read.gone`, `read`, an info line). The dev worker handles one message and
-  restarts (`--limit=1`), so it runs the code as it is now, one step at a time; but a worker that was already waiting
-  when a constructor changed fails its next message (`ArgumentCountError`, the read stays `queued` until it stalls):
-  `docker compose restart worker` after such a change. A stop (`docker compose stop worker`, a deploy) ends the
-  worker once the message it is on is done (`pcntl`): exit code 0, and in the preview's or the server's log
+  fake user's data deleted it while the step was queued) ends quietly too (`library_read.gone`, `read`, an info line).
+  The dev worker handles one message and restarts (`--limit=1`), so it runs the code as it is now, one step at a time;
+  but a worker that was already waiting when a constructor changed fails its next message (`ArgumentCountError`, the
+  read stays `queued` until it stalls):
+  `docker compose restart worker` after such a change. A stop (`docker compose stop worker`, a deploy) ends the worker
+  once the message it is on is done (`pcntl`): exit code 0, and in the preview's or the server's log
   `Received signal 3.` (SIGQUIT, the image's stop signal; 15 for SIGTERM) and `Stopping worker.` from the `messenger`
   channel, which the dev log leaves out. An exit code 137 means Docker killed it after `stop_grace_period`.
 - A busy source inside a read is waited out: `index.source_busy` (`retry_after`, `wait` 1 to 3) before each wait,
@@ -124,7 +127,7 @@ sequenceDiagram
   `docker compose exec php bin/console flowkey:fake-source:busy 120` (the local prod build:
   `docker compose -p flowkey-prod-local exec php …`; on the server, a preview instance through compose-deploy) makes the
   fake source answer every call as busy for two minutes, in php and the worker alike (`fake_source.busy` with `until`;
-  her insert, remove, move, play and a playlist's refresh then show "Spotify is limiting Flowkey right now; try again after
+  the DJ's insert, remove, move, play and a playlist's refresh then show "Spotify is limiting Flowkey right now; try again after
   HH:MM."). Then "Refresh": the read's first call meets it and the read waits until then; `… busy 0` ends the busy mode
   early (the waiting read still goes on at its moment), and `make fixtures` resets it too. Up to 60 s a read waits
   inside the step instead, as above.
@@ -132,7 +135,7 @@ sequenceDiagram
   until exactly 24 hours after the day's first call, after about 850 calls). Every call `SpotifyApi` sends counts for
   24 hours (`CallBudget`, table `source_call`, one row per call, php's and the worker's together; a call the block
   holds back does not count, nor the login's calls to the accounts service and its one `/v1/me`). A library read's call
-  is not sent while the window holds `SPOTIFY_READ_CEILING` (600) calls or more; her own actions, a login and a
+  is not sent while the window holds `SPOTIFY_READ_CEILING` (600) calls or more; the DJ's own actions, a login and a
   playlist's refresh always go, so the rest of the quota stays free for them. A read at the ceiling logs, in the
   worker:
 
@@ -151,7 +154,7 @@ sequenceDiagram
   called_at > now() - interval '24 hours'`; the calls per hour: `select date_trunc('hour', called_at), count(*) from
   source_call group by 1 order by 1`. **The real quota**: when Spotify blocks Flowkey, `spotify.blocked` carries
   `calls_in_window`, the calls Flowkey sent in the 24 hours before (`grep spotify.blocked`); that is about Spotify's
-  quota, so the ceiling can be set from it (leave her actions a few hundred: 600 against about 850). **Changing the
+  quota, so the ceiling can be set from it (leave the DJ's actions a few hundred: 600 against about 850). **Changing the
   ceiling on the server**: `SPOTIFY_READ_CEILING` (and `SPOTIFY_READ_RESUME_MARGIN`, 1 up to the ceiling) in the repo's
   one `.env` (`docs/deploy.md`), then a redeploy of `main`; `docker compose exec worker printenv SPOTIFY_READ_CEILING`
   shows the value in use. A count that fails (the database) logs `read_budget.count_failed` (warning) and the call goes
@@ -159,14 +162,14 @@ sequenceDiagram
   the same way; the fake player does not; the command refuses unless `FLOWKEY_SOURCE=fake`):
   `docker compose exec php bin/console flowkey:read-budget:fill 120`
   fills the window up to the ceiling with calls that leave it two minutes from now; then "Refresh": the read waits for
-  its budget until then, in the queue, and goes on by itself. Her actions go on meanwhile (they only add to the window).
-  The filled calls leave by themselves; to undo at once, on fakes only (on `main` it would wipe the real count):
-  `delete from source_call`. `make fixtures` does that too (`flowkey:fake-source:read-for-test-dj`, on fakes only), as
-  each one reads the whole library again (about 165 calls).
+  its budget until then, in the queue, and goes on by itself. The DJ's actions go on meanwhile (they only add to the
+  window). The filled calls leave by themselves; to undo at once, on fakes only (on `main` it would wipe the real
+  count): `delete from source_call`. `make fixtures` does that too (`flowkey:fake-source:read-for-test-dj`, on fakes
+  only), as each one reads the whole library again (about 165 calls).
 - **Pacing.** On the worker every call to Spotify waits until at least `SPOTIFY_CALL_INTERVAL_MS` (1000) has passed
   since the one before from that process (`CallPacer`), so the `spotify.call` lines of a read are about a second apart
-  (their `duration_ms` excludes the wait); in php it is 0, so her actions are not slowed. A call the block holds back
-  waits for nothing. The value is the worker's environment (`compose.yaml`, `compose.deploy.yml`):
+  (their `duration_ms` excludes the wait); in php it is 0, so the DJ's actions are not slowed. A call the block holds
+  back waits for nothing. The value is the worker's environment (`compose.yaml`, `compose.deploy.yml`):
   `docker compose exec worker printenv SPOTIFY_CALL_INTERVAL_MS`. The fake source paces a read's calls the same way
   with `FAKE_SOURCE_CALL_INTERVAL_MS` on the worker (0; `make e2e` starts its prod build with 1000, so the first login
   watches the sidebar fill while the read runs; to try it on the local prod build:
@@ -181,25 +184,96 @@ sequenceDiagram
   spotify.blocked {"until":"2026-12-19T13:14:57+00:00","seconds":3600,"default":false,"calls_in_window":851}
   ```
 
-  Until that moment `SpotifyApi` sends no call to Spotify, from either container, not even her token's refresh: each
-  call it would send logs `spotify.call_skipped` (`call`, `blocked_until`) and is `SourceBusy` at once (a web request
-  answers `503 source_unavailable` with `retryAt`, which the web shows as "Spotify is limiting Flowkey right now; try
-  again after HH:MM." in her time; a read fails with `source_busy`). The exception is a login: its code exchange and
-  profile call (`SpotifyIdentityProvider`) do not go through `SpotifyApi`, so a login during a block still sends them
-  (and fails as "could not finish the login" if Spotify refuses). So `grep -E 'spotify\.(blocked|call_skipped)'` shows
-  when a block began, until when it holds, and that nothing was sent meanwhile; the first `spotify.call` after `until`
-  shows whether Spotify lets Flowkey in again. The last block's end is one row in `cache_items` (the cache pool
-  `spotify.block_cache`): `make psql`, then `select item_id, to_timestamp(item_time + item_lifetime) as blocked_until
-  from cache_items`. A `blocked_until` in the past means there is no block: the adapter ignores an expired row, which
-  stays until the next block replaces it. To end a block early (only when it is known to be over, e.g. after a test on
-  a preview): `delete from cache_items`.
+  Until that moment `SpotifyApi` sends no call to Spotify, from either container, not even the DJ's token's refresh:
+  each call it would send logs `spotify.call_skipped` (`call`, `blocked_until`) and is `SourceBusy` at once (a web
+  request answers `503 source_unavailable` with `retryAt`, which the web shows as "Spotify is limiting Flowkey right
+  now; try again after HH:MM." in their time; a read fails with `source_busy`). The exception is a login: its code
+  exchange and profile call (`SpotifyIdentityProvider`) do not go through `SpotifyApi`, so a login during a block still
+  sends them (and fails as "could not finish the login" if Spotify refuses). So
+  `grep -E 'spotify\.(blocked|call_skipped)'` shows when a block began, until when it holds, and that nothing was sent
+  meanwhile; the first `spotify.call` after `until` shows whether Spotify lets Flowkey in again. The last block's end is
+  one row in `cache_items` (the cache pool `spotify.block_cache`): `make psql`, then
+  `select item_id, to_timestamp(item_time + item_lifetime) as blocked_until from cache_items`. A `blocked_until` in the
+  past means there is no block: the adapter ignores an expired row, which stays until the next block replaces it. To end
+  a block early (only when it is known to be over, e.g. after a test on a preview): `delete from cache_items`.
 - The index sync logs its progress at info, so a long refresh is visibly not hung: `index.playlist_synced` per playlist
   that was added or changed (context `n`, `total`, `playlist` (its id in the source, never its name), `outcome`, `ms`;
   an unchanged playlist logs it at debug: a read walks past the playlists that are current),
-  `index.liked_songs_synced` and `index.audio_features_filled` (`count`, `ms`).
+  and `index.liked_songs_synced` (`count`, `ms`).
   `docker compose logs -f worker | grep index\.` follows a refresh; the last `n` shows where a stopped run got to, and the
   next step or run continues there (a playlist is committed whole). On fakes a whole read is one step of a few seconds; a
-  first read of her Spotify library (about 1,500 playlists) takes many.
+  first read of the DJ's Spotify library (about 1,500 playlists) takes many.
+- **The key/BPM lookup** runs after a read, in the worker too, on its own queue `audio_lookups` (`LookUpAudioFeatures`,
+  `command handled`, and `command queued` for the next step). Each step looks up 20 recordings without a key/BPM status
+  and logs `audio_lookup.step` (`batch`, `found`, `not_found`, `ms`); the last one logs `audio_lookup.done`. Where it
+  is: `make psql`, then `select state, resumes_at, wait_reason, updated_at from audio_lookup` (`idle`: nothing to do;
+  `queued` or `running`: a step is on its way; `waiting`: a source is busy or down, below). How far: `select status,
+  key_origin, count(*) from audio_features group by 1, 2` (a not found row's origin names the sources that said no;
+  `none`: no enabled source could take it). Which sources it asks: `FLOWKEY_AUDIO_SOURCES` (`docker compose exec worker
+  printenv FLOWKEY_AUDIO_SOURCES`; the fake one only counts with `FLOWKEY_SOURCE=fake`). A step that fails, wherever
+  (finding the batch, a source, storing, the database going away), leaves the lookup `idle` and the error in the
+  worker's log; the next read queues it again. Stuck with no message in `messenger_messages` (`select queue_name,
+  available_at, delivered_at from messenger_messages`; only after a lost row): `update audio_lookup set state = 'idle',
+  resumes_at = null, wait_reason = null`, then a "Refresh" queues it anew.
+- **A lookup that waits** (`waiting`) goes on by itself at `resumes_at`: a source was busy (`wait_reason` `source_busy`:
+  Deezer refused; until its `Retry-After`, else 60 s) or down (`source_down`: Deezer answered 5xx or not at all, also 60 s
+  without a `Retry-After`; the analyser, 15 minutes). The worker's log says why: `deezer_preview.stopped` (warning:
+  `recording`, `isrc`, `why`, `retry_at`), for a refusal with Deezer's whole answer in `deezer.refused` just before it, and
+  `audio_lookup.waiting` (warning: `source`, `reason`, `resumes_at`). What was answered before that is stored, the rest
+  has no status yet. Its next step is the row in `messenger_messages` with queue `audio_lookups` and that moment as
+  `available_at` (UTC). To have it go on now, for instance once the analyser runs again, move both, in one go:
+
+  ```sql
+  BEGIN;
+  UPDATE audio_lookup SET resumes_at = date_trunc('second', now()) WHERE state = 'waiting';
+  UPDATE messenger_messages SET available_at = now() AT TIME ZONE 'UTC' WHERE queue_name = 'audio_lookups';
+  COMMIT;
+  ```
+
+  Moving only the message makes its step early: it ends quietly (`audio_lookup.early_step`) and nothing goes on.
+- **One track holds up the lookup**: `deezer_preview.stopped` names the same `recording` after every wait, and the ones
+  after it are never looked up. When `why` is a timeout of the analyser, restart that first (`docker compose restart
+  analyser`; on the server `docker restart` with the name `docker ps` gives it): it handles one request at a time, so it
+  can still be stuck on an earlier one, and docker does not restart an unhealthy container by itself. If it still stops
+  there, give up on that track by hand, with its id from the log line:
+
+  ```sql
+  INSERT INTO audio_features (recording_id, status, key_origin, bpm_origin, fetched_at)
+  VALUES ('<recording>', 'not_found', 'deezer_preview/essentia-1', 'deezer_preview/essentia-1', now());
+  ```
+
+  The lookup goes on without it at its next step (or now, with the block above). Deleting the row has it asked again.
+- **The Deezer preview source** (`deezer_preview`, on `main`) logs one line per recording: `deezer_preview.analysed`
+  (`recording`, `isrc`, `deezer_track`, `analysis`, `key`, `bpm`; the step's `ms` in `audio_lookup.step`, the analysis's
+  in the analyser's line) or `deezer_preview.not_found` with `why`: `no preview on Deezer` (none by ISRC, and none by
+  artist and title), `Deezer refused the preview` (a 4xx other than 429 on the preview's link: this track only), `the
+  analyser cannot analyse the preview` (its 422) or `the analyser found neither key nor BPM` (silence and noise: a BPM
+  outside 40–250 counts as none). `analysis` is the id the analyser's own line carries as `request_id`: grep for it to
+  join the two. An ISRC that is none (12 letters and digits, separators left out) is not asked at Deezer.
+- **The search by artist and title**: a recording without a preview by ISRC logs `deezer_preview.searched` first
+  (`recording`, `artist`, `title`, `duration_ms`, `hits`: how many tracks with a preview the search gave, `matched` and
+  `matched_title`: the Deezer track taken, null when no hit had one of its artists, its title and a duration within 3 s).
+  Titles are compared without what a version or a guest adds (after ` - `, `(`, `[` or `feat.`), so a wrong key or BPM
+  may come from another remix: compare `matched_title` with `title`, or listen at
+  `https://www.deezer.com/track/<matched>`.
+- **What Deezer refuses** is logged whole as `deezer.refused` (warning: `url`, `status`, `headers`, `body`, audio left
+  out): 429, HTTP 200 with an error object other than "no data", 5xx, any other 4xx, an answer without a track or a list
+  of hits. Two of those are about one track only and stop nothing: a preview refused with a 4xx other than 429, and a
+  search whose query Deezer rejects (error codes 500, 501 and 600, or a 4xx other than 401, 403 and 429 without another
+  error code: no hits). The others are `DeezerUnavailable`, as is no answer at all (a timeout, without that line). An
+  analyser that does not answer as agreed is `AnalyserDown`, whose message names the analysis id. Either stops the batch
+  (`deezer_preview.stopped`, with that message as `why`) and makes the lookup wait.
+- **The analyser** logs one JSON line per analysis to its stderr: `analyser.analysed` (`request_id`, `ms`, `key`, `bpm`)
+  or `analyser.refused` (`status` 422, `error`: unreadable audio, samples that are no numbers, more than 5 MB, or
+  `analysis failed` with Essentia's exception). It answers one request at a time and drops a connection silent for 60 s.
+  `make analyser-logs` follows it locally, `compose-deploy logs flowkey main analyser` on the server; `docker compose ps
+  analyser` shows its health (`GET /health`).
+- **One recording by hand**: `make analyse ISRC=<isrc>`, or `make analyse TRACK="<artist> - <title>"` (one of its artists
+  and the whole title, case ignored; of several the first by id), runs that recording of the library through
+  `deezer_preview` (`flowkey:audio:analyse` in php, with `FLOWKEY_AUDIO_SOURCES=deezer_preview`): the source's log lines
+  on stderr, the answer on the console (or that a source cannot answer now, and until when), nothing stored, so it can
+  be run again. It calls Deezer for real (no test does). On the server, inside the worker: `bin/console
+  flowkey:audio:analyse <isrc>` (or `"<artist> - <title>"`) asks `main`'s own sources.
 - `FAKE_PLAYER_ACTIVE_DEVICE=false` (in `api/.env.local`, then `make down && make up` or just reload: dev reads it per
   request) makes the fake player refuse every command like Spotify without a device: `409 no_active_device`; its device
   menu then lists no device ("No Spotify app is open."). With a device, it has "Fake laptop", "Fake phone" and "Fake
@@ -230,7 +304,7 @@ normal requests and test runs pay nothing.
 - `make fixtures` starts the fake source over: every user, index and read of the fake source goes, the fake source
   becomes the made-up library (`App\Library\Infrastructure\Fake\Sample`, the same library from its fixed seed every
   time, with the set `Perjantaitanssit 26.9.2025`: a local file, an episode and a removed track as greyed rows), and
-  Test DJ's library is read right away through the real sync (`flowkey:fake-source:read-for-test-dj`: her login and
+  Test DJ's library is read right away through the real sync (`flowkey:fake-source:read-for-test-dj`: their login and
   first read as the callback does them, the read's steps handled in the foreground from the worker's queue; its log
   is on the console). So every session starts from the same state, and "Log in" lands in a library that is ready.
   Locally, "Log in with Spotify" logs in the fake identity "Test DJ" (`FLOWKEY_SOURCE=fake` in `api/.env`). Tests and
@@ -247,7 +321,7 @@ normal requests and test runs pay nothing.
   items are compared too, as Spotify's snapshot id can be a minute old); one that reloads logs
   `index.playlist_reloaded` with `snapshot_changed` and `items_changed`. An insert, remove or move in a playlist changed
   meanwhile logs the same reload and `command failed` with `PlaylistChanged`, a second after the first look; when the second look is fine
-  (Spotify was late with her last change) it logs `index.source_was_late` and goes on. An other entry in the fake source is an
+  (Spotify was late with the DJ's last change) it logs `index.source_was_late` and goes on. An other entry in the fake source is an
   item with `"other": "local_file"`, `"episode"` or `"unavailable"` in `state.json` (`track` holds its name, `by` its
   artists or show): the playlist is then read-only in the app.
 - The index is plain PostgreSQL: `make psql` (dev database `flowkey`; the tests use `flowkey_test`, rebuilt by
@@ -255,15 +329,16 @@ normal requests and test runs pay nothing.
   Why a track gets no suggestions: its key/BPM status is in `audio_features` (`not_found`, or a null `bpm`), found on in
   `found_on`, the recording behind a Spotify id in `source_reference`. A suggestion's SQL pre-filter is
   `DbalSuggestionCandidates`; the keys and BPM window it gets are in the response (`keys`, `bpm`). Mode Search finds it
-  whatever its key and BPM (`DbalLibrarySearchQuery`), when it is in her Liked songs or a playlist of hers at all.
+  whatever its key and BPM (`DbalLibrarySearchQuery`), when it is in the DJ's Liked songs or a playlist of theirs at
+  all.
 - Against real Spotify locally (a problem seen on `main` is reproduced on fakes first): register
-  `http://127.0.0.1:4300/api/auth/callback` in the Spotify app's dashboard (`docs/deploy.md`, *Spotify*), then put
+  `http://127.0.0.1:4300/api/auth/callback` in the Spotify app's dashboard (`docs/deploy.md`, step 3), then put
   `FLOWKEY_SOURCE=spotify`, `SPOTIFY_CLIENT_ID=<the Client ID>` and
   `SPOTIFY_REDIRECT_URI=http://127.0.0.1:4300/api/auth/callback` in `api/.env.local` and open
   `http://127.0.0.1:4300` (not `localhost`: the session cookie must come back to the host Spotify returns to). The
   tokens are sealed with `api/.env`'s fixed key, fine on your own machine. Your library and the fake one are kept
   apart by user; remove the lines to go back to fakes.
-- **The demo's reset** (`docs/deploy.md`, *The demo*): `docker compose exec php bin/console flowkey:demo:reset` does
+- **The demo's reset** (`FLOWKEY_DEMO=true`): `docker compose exec php bin/console flowkey:demo:reset` does
   what the schedule `demo` does every night at 04:00 Finnish time in the demo's worker: every user of the fake source
   goes with all their rows (a browser that was logged in is logged out), the fake source becomes the made-up library
   again, and Test DJ's library is read again in the foreground. It says "The demo is back to the made-up library: 159
@@ -275,7 +350,7 @@ normal requests and test runs pay nothing.
   with its next run when `FLOWKEY_DEMO=true` and "No recurring messages" otherwise. The local prod build as the demo, to
   see the banner: `mkdir -p /tmp/demo && echo FLOWKEY_DEMO=true > /tmp/demo/local.env && DEPLOY_CONFIG=/tmp/demo make
   prod-local`, then `docker compose -p flowkey-prod-local exec php bin/console flowkey:demo:reset`.
-- On the VPS (a branch preview, `docs/deploy.md`): take the request id from the error message, then
+- On the VPS (`main`, the demo or a preview): take the request id from the error message, then
   `compose-deploy logs flowkey <branch> | grep <id>` on the server shows the request and the command lines with their
   payload; replay them locally on the fixtures, or on the same build with `make prod-local`.
 
@@ -296,7 +371,7 @@ normal requests and test runs pay nothing.
   mutant that unit specs reach in changed logic files, reusing earlier results: `STRYKER_ARGS=--force` reruns all) and
   `make docs-check`. Reports: `api/var/coverage/html`, `api/var/infection/`, `web/coverage/flowkey/`,
   `web/reports/mutation/`.
-- Mutation testing covers only code that unit tests cover, and runs only unit tests (Chris, 2026-12-30); the coverage
+- Mutation testing covers only code that unit tests cover, and runs only unit tests (2026-12-30); the coverage
   gate proves that the rest is tested.
   - Backend: PHPUnit's suite `unit` (`make coverage-unit`), run with an unreachable database, so a test that needs one
     goes red there: it belongs in `tests/Integration` or `tests/Api`. Infection leaves out the made-up library's

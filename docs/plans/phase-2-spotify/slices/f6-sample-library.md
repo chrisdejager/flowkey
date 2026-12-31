@@ -1,8 +1,8 @@
 # Follow-up slice F6 — A made-up sample library
 
-Log of slice F6, the plan [07-followup-sample-library.md](../07-followup-sample-library.md) (approved by Chris on
+Log of slice F6, the plan [07-followup-sample-library.md](../07-followup-sample-library.md) (approved by the maintainer on
 2026-12-20, built in autopilot). Why: `fixtures/library-sample` was a subset of the DJ's real Exportify export (real
-titles, artists, albums, album art, her playlist names); the demo and the open-source release need a library that is
+titles, artists, albums, album art, their playlist names); the demo and the open-source release need a library that is
 nobody's. Built in the git worktree `../flowkey-slice` on `slice/f6-sample-library`, from `6432ac6`.
 
 ## What changed
@@ -26,7 +26,7 @@ nobody's. Built in the git worktree `../flowkey-slice` on `slice/f6-sample-libra
     then the seven sets: each a wave of Flowing 22%, Staccato 20%, Chaos 20%, Lyrical 18%, Stillness 20%, three
     quarters of each segment from that rhythm's playlists (favourites five times as likely), energy rising to the
     peak and sinking after it. Then the followed playlists, the 138 others (10 read-only, rows by `curator4`…`9`) and
-    the Liked songs (evenly over 2014–2026, 40% tracks she already has, if released by then).
+    the Liked songs (evenly over 2014–2026, 40% tracks the DJ already has, if released by then).
   - `files.mjs`: the CSVs in Exportify's exact header and quoting, `playlists.csv`, `extra-playlists.json` (the
     greyed-rows set, its texts as before) and `README.md`, whose counts and case names come from the model.
   - `disk.mjs` (`writeFiles` removes files it no longer writes; `differences` names changed, missing and not
@@ -65,7 +65,7 @@ their own RFC 4180 reader (`parse-csv.mjs`), not the writer:
 - every CSV has Exportify's header and 31 columns per row; every value parses as `ExportifyImporter` reads it
   (URIs, duration, release date, Added At, ISRC, key, mode, tempo 88–130, artist names line up with their URIs);
   album image and preview URL empty; a track has the same details in every row;
-- her playlists hold rows she added, the read-only ones only rows of `curatorN`;
+- the DJ's playlists hold rows the DJ added, the read-only ones only rows of `curatorN`;
 - the cases above; recurrence (30+ tracks in more than one set, over half the set rows from rhythm playlists, the top
   8 artists over four times the average); the arc (the middle fifth of each set has more energy than the first, the
   last fifth less than the first);
@@ -99,8 +99,8 @@ plan allows.
 
 ## Decisions
 
-- **The plan's ranges, not the old sizes.** The old sets had 1–90 tracks and the rhythm playlists 2–167 (cut from her
-  real ones); the plan says 30–75 and 40–170, and the generator keeps to it (sets 32–72 before the rounding of the
+- **The plan's ranges, not the old sizes.** The old sets had 1–90 tracks and the rhythm playlists 2–167 (cut from the
+  DJ's real ones); the plan says 30–75 and 40–170, and the generator keeps to it (sets 32–72 before the rounding of the
   segments and the duplicate; this seed: 50–70 and 60–156).
 - **`check.mjs` compares in memory** with what the generator would write, rather than writing a temporary directory
   and diffing it: the same check, no temp files to clean up, and it names each file that differs.
@@ -112,7 +112,7 @@ plan allows.
 - **Rows added by others** follow the old sample: followed playlists by `curator1`…`3`, read-only small ones by
   `curator4`…`9`; Liked songs have no Added By.
 - **ISRCs start with `XX`**, a country code nobody has, so no made-up ISRC is a real one.
-- **Real artist names by accident don't matter** (Chris, 2026-12-20): a name built from the word lists may match a
+- **Real artist names by accident don't matter** (2026-12-20): a name built from the word lists may match a
   real act; there is no check for it, and the word lists stay as they are.
 - **Release dates** come before the track's first Added At (a set only reuses tracks released by then), mostly to
   the day, now and then only the year or the month, as Spotify writes them.
@@ -122,13 +122,13 @@ plan allows.
 The independent review approved F6 with three findings:
 
 1. **Real acts' names.** "Blue Stone" (a real chill-out act) comes out of the adjective + noun template, and "Deep
-   Forest" can (there is an album "Deep Forests"). Left as they are, by Chris's decision above: no denylist test, no
+   Forest" can (there is an album "Deep Forests"). Left as they are, by the maintainer's decision above: no denylist test, no
    change to the word lists, "Deep forest journey" stays. (A denylist and a word-list change were made and then undone
    on that decision; the fixtures are byte for byte those of `7f2deb4`.)
 2. **`writeFiles` removed every file it did not write**, so `node generate.mjs .` in the repository would have removed
    the Makefile and the rest. Fixed: it refuses a directory whose name is not `library-sample`, with a clear message
    (`generate.mjs` prints it and exits 2, no stack trace); a test checks the refusal leaves the files there.
-3. **`AGENTS.md`** should name `make library-sample-check` among what `make quality` includes. Edited after Chris's
+3. **`AGENTS.md`** should name `make library-sample-check` among what `make quality` includes. Edited after the maintainer's
    go-ahead (2026-12-20), in *Commands the skills leave to the project* and *Quality gates*.
 
 ## Deviations from the plan
@@ -138,7 +138,7 @@ The independent review approved F6 with three findings:
 
 ## Known gaps
 
-- **The git history** still holds her real export (plan, *Not in this slice*).
+- **The git history** still holds the DJ's real export (plan, *Not in this slice*).
 - **A dev index that read an earlier generation** keeps that generation's details for track ids that come back with
   other details (the seed's first ids stay the same when the generator changes later on): on this slice's stack the
   index kept an earlier generation's BPM and artists for such an id after `make fixtures` and a read. After changing the generator, reset the dev database

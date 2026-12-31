@@ -10,12 +10,16 @@ use PHPUnit\Framework\TestCase;
 /**
  * The rules of AGENTS.md that the code structure must keep: domain and application code are plain PHP (framework at
  * the edges only), and the contexts Library, Playback and Account do not depend on each other (architecture, decision
- * 1). Only UI layers compose: Account's (the login queues a library read, /api/me tells whether her library is read)
- * and Playback's, narrowly (playing in a playlist looks up the playlist's source reference with Library's queries).
- * One exception, on purpose: the fake-data tooling (the fake source's seed, FakeSourceSeed, like FakeDataPurge) is an
- * operation on the fake source and the database, not a use case, and a UI layer may use it from another context's
- * Infrastructure: Account's DemoReset seeds the fake source before it reads it for Test DJ. The fake player names what
- * plays from the fake source's catalog through a closure wired in services.yaml (FakeCatalog), so neither names the other.
+ * 1). Only UI layers compose: Account's (the login queues a library read, /api/me tells whether the DJ's library is
+ * read) and Playback's, narrowly (playing in a playlist looks up the playlist's source reference with Library's
+ * queries). One exception, on purpose: the fake-data tooling (the fake source's seed, FakeSourceSeed, like
+ * FakeDataPurge) is an operation on the fake source and the database, not a use case, and a UI layer may use it from
+ * another context's Infrastructure: Account's DemoReset seeds the fake source before it reads it for Test DJ. The fake
+ * player names what plays from the fake source's catalog through a closure wired in services.yaml (FakeCatalog), so
+ * neither names the other. The key/BPM sources (AudioSources, generic) stand behind Library's port
+ * AudioFeatureProvider: Library names them only in its fake key/BPM source (FakeAudioSource, which reads the fake
+ * source's state); they use only Library's port and domain values and Shared's technical building blocks (CallPacer),
+ * and each source's own clients stay inside AudioSources.
  */
 final class DomainIsPlainPhpTest extends TestCase
 {
@@ -80,6 +84,33 @@ final class DomainIsPlainPhpTest extends TestCase
         self::assertNotEmpty($outside);
         foreach ($outside as $file) {
             self::assertSame([], self::namesStartingWith($file, ['App\\Spotify\\']), $file);
+        }
+    }
+
+    #[Test]
+    public function the_key_bpm_sources_stand_behind_librarys_port(): void
+    {
+        $library = array_filter(self::files('Library'), static fn (string $file): bool => !str_ends_with($file, '/Library/Infrastructure/Fake/FakeAudioSource.php'));
+        $others = [...$library, ...self::files('Playback'), ...self::files('Account'), ...self::files('Shared'), ...self::files('Spotify')];
+        self::assertNotEmpty($library);
+        foreach ($others as $file) {
+            self::assertSame([], self::namesStartingWith($file, ['App\\AudioSources\\']), $file);
+        }
+
+        $sources = self::files('AudioSources');
+        self::assertNotEmpty($sources);
+        foreach ($sources as $file) {
+            $used = array_filter(self::namesStartingWith($file, ['App\\']), static fn (string $name): bool => !str_starts_with($name.'\\', 'App\\AudioSources\\')
+                && !str_starts_with($name, 'App\\Library\\Application\\Port\\') && !str_starts_with($name, 'App\\Library\\Domain\\')
+                && !str_starts_with($name, 'App\\Shared\\'));
+            self::assertSame([], array_values($used), $file);
+        }
+
+        // A source's own clients (Deezer, the analyser) are known only to the sources.
+        $outside = array_diff(self::files('*'), $sources);
+        self::assertNotEmpty($outside);
+        foreach ($outside as $file) {
+            self::assertSame([], self::namesStartingWith($file, ['App\\AudioSources\\Deezer\\', 'App\\AudioSources\\Analyser\\']), $file);
         }
     }
 

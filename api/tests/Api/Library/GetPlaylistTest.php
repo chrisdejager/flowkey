@@ -59,17 +59,17 @@ final class GetPlaylistTest extends ApiTestCase
     /** @return iterable<string, array{bool, bool}> */
     public static function playlistsWithALocalFile(): iterable
     {
-        yield 'hers: the local file is why it is not editable' => [true, true];
+        yield 'theirs: the local file is why it is not editable' => [true, true];
         // A followed playlist is read-only anyway; the local file is not the reason.
         yield 'followed' => [false, false];
     }
 
     #[Test]
     #[DataProvider('playlistsWithALocalFile')]
-    public function a_playlist_with_a_local_file_shows_its_tracks_and_is_not_editable(bool $hers, bool $holdsOtherEntries): void
+    public function a_playlist_with_a_local_file_shows_its_tracks_and_is_not_editable(bool $own, bool $holdsOtherEntries): void
     {
         $this->service(FakeSourceStore::class)->save(new FakeSourceState(
-            [new FakePlaylist('with_intro', 'With intro', $hers, 's1', [FakeItem::localFile('Intro.mp3'), new FakeItem('t1')])],
+            [new FakePlaylist('with_intro', 'With intro', $own, 's1', [FakeItem::localFile('Intro.mp3'), new FakeItem('t1')])],
             [FakeSource::track('t1', title: 'Warm Field')],
         ));
         $this->readLibrary();

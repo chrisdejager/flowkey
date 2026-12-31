@@ -1,9 +1,9 @@
-# Builds the prod images and tells the server to run them (compose-deploy): a push to main deploys what she uses,
-# and a pull request with the label `preview` gets https://flowkey--<branch>-preview.chrisdejager.nl, updated on each
+# Builds the prod images and tells the server to run them (compose-deploy): a push to main deploys what the DJ uses,
+# and a pull request with the label `preview` gets https://flowkey--<branch>-preview.example.com, updated on each
 # push to it and removed when the label is taken off or the pull request is closed. Anything else builds nothing: that
 # saves memory on the server (2026-12-27: too many previews at once ran it out). The images are tagged with the commit
-# (ghcr.io/chrisdejager/flowkey-prod-{php,nginx}:<sha>; for a pull request its head commit, not GitHub's merge commit);
-# compose.deploy.yml names them by ${DEPLOY_SHA}. Server setup and the repository variables: docs/deploy.md.
+# (ghcr.io/chrisdejager/flowkey-prod-{php,nginx,analyser}:<sha>; for a pull request its head commit, not GitHub's merge commit);
+# compose.deploy.yml names them by ${DEPLOY_SHA}. The repository variables: docs/external/README.md.
 name: prod images
 
 on:
@@ -62,12 +62,14 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 
-      # Same builds as make prod-images, with the commit as tag. The repo is the extra build context "app".
+      # Same builds as make prod-images, with the commit as tag. The repo is the extra build context "app" (the
+      # analyser does not use it). The analyser is built for every commit, as compose.deploy.yml names it by the
+      # commit, though only `main` runs it (profile analysis).
       - name: Build and push
         run: |
           set -eu
           source="org.opencontainers.image.source=https://github.com/${GITHUB_REPOSITORY}"
-          for image in php nginx; do
+          for image in php nginx analyser; do
             target=""; [ "$image" = php ] && target="--target prod"
             docker buildx build "docker/$image" $target --build-context app=. \
               --platform linux/amd64 \
@@ -78,7 +80,7 @@ jobs:
               --push
           done
 
-  # Runs only once the repository variable DEPLOY_SSH_HOST is set (docs/deploy.md); until then the images are built
+  # Runs only once the repository variable DEPLOY_SSH_HOST is set (docs/external/README.md); until then the images are built
   # and nothing is deployed. Also runs when build is skipped: compose-deploy's workflow then removes the preview (the
   # pull request closed, or its label taken off) or does nothing (a pull request without the label).
   deploy:

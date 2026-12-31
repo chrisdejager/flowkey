@@ -8,7 +8,7 @@
   "items": [
     {
       "added_at": "2026-11-21T08:30:00Z",
-      "added_by": {"id": "her-spotify-id", "type": "user"},
+      "added_by": {"id": "dj-spotify-id", "type": "user"},
       "is_local": false,
       "item": {
         "type": "track",

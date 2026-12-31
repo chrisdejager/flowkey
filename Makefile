@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 .PHONY: help setup worktree up down sh logs psql php-image fixtures test phpunit behat phpstan coverage coverage-check coverage-unit crap infection infection-all \
-	quality audit db-migrate db-test-reset docs-check worker-logs fe-sh fe-test fe-coverage fe-coverage-check fe-build fe-lint fe-mutation fe-mutation-all fe-quality \
+	quality audit db-migrate db-test-reset docs-check worker-logs analyser-image analyser-logs analyse fe-sh fe-test fe-coverage fe-coverage-check fe-build fe-lint fe-mutation fe-mutation-all fe-quality \
 	prod-images prod-local e2e
 
 # Containers run as the host user, so the files they create are yours.
@@ -29,8 +29,8 @@ help: ## Show this list
 # installed in throw-away containers before the stack starts, so the dev server finds node_modules. web is stopped
 # first: npm ci replaces node_modules and must not do that under a running dev server. The dev database is migrated
 # (its data stays), the test database rebuilt. The fake source is seeded the first time only (no state yet), as a
-# preview's first start does: after a pull her inserts and removes stay; make fixtures starts it over.
-setup: php-image ## Fresh clone or after a pull: get the php image, install dependencies, start, migrate both databases, seed the fake source once
+# preview's first start does: after a pull the DJ's inserts and removes stay; make fixtures starts it over.
+setup: php-image analyser-image ## Fresh clone or after a pull: get the php image, install dependencies, start, migrate both databases, seed the fake source once
 	docker compose stop web
 	docker compose run --rm --no-deps php composer install --no-interaction
 	docker compose run --rm --no-deps web npm ci --no-audit --no-fund
@@ -44,7 +44,7 @@ worktree: ## A second working copy with its own docker stack, for two branches a
 
 # --wait: returns once every container runs and db passes its healthcheck, so a command right after up (a migration,
 # a test) does not hit a database that is still starting.
-up: php-image ## Start all containers, wait until the database and the dev server are ready
+up: php-image analyser-image ## Start all containers, wait until the database and the dev server are ready
 	docker compose up -d --wait
 	@echo "Flowkey: http://localhost:$${FLOWKEY_WEB_PORT:-4300}"
 
@@ -54,6 +54,11 @@ php-image: ## Get the php dev image for the current docker/php/: local, else pul
 	@docker image inspect $(PHP_IMAGE):$(PHP_IMAGE_TAG) > /dev/null 2>&1 \
 		|| docker pull $(PHP_IMAGE):$(PHP_IMAGE_TAG) \
 		|| { echo "Could not pull $(PHP_IMAGE):$(PHP_IMAGE_TAG) (not built by CI yet, or no GHCR login): building it here."; docker compose build php; }
+
+# Built here every time, from the layer cache when nothing changed, so it always matches docker/analyser/; with the
+# CA bundle of BUILD_CA_CERTS (below) behind a TLS-intercepting proxy, as pip needs it. compose.yaml only names it.
+analyser-image: ## Build the analyser image (docker/analyser) for the dev stack
+	docker buildx build docker/analyser $(BUILD_SECRETS) --load --quiet -t flowkey-analyser:local > /dev/null
 
 down: ## Stop all containers
 	docker compose down
@@ -70,29 +75,39 @@ psql: ## psql on the dev database
 # Starts the fake source over (var/fake-source/state.json, and every user, index and read of the fake source) with the
 # made-up library (App\Library\Infrastructure\Fake\Sample), then reads it for Test DJ right away, in the foreground, so
 # "Log in" on the login screen lands in a library that is ready. "Refresh" in the sidebar reads it again.
-fixtures: ## Start the fake source over: the made-up library, already read for Test DJ (her changes, labels and reads go)
+fixtures: ## Start the fake source over: the made-up library, already read for Test DJ (their changes, labels and reads go)
 	docker compose exec php bin/console flowkey:fake-source:seed
 	docker compose exec php bin/console flowkey:fake-source:read-for-test-dj
 
 worker-logs: ## Follow the worker's log: the library reads (docs/debugging.md)
 	docker compose logs -f worker
 
+analyser-logs: ## Follow the analyser's log: one line per analysis, with its X-Request-Id (docs/debugging.md)
+	docker compose logs -f analyser
+
+# One recording of the library through the key/BPM source deezer_preview (Deezer and the analyser), each step logged,
+# nothing stored. Calls Deezer for real: the one command that does (docs/debugging.md).
+analyse: ## Look up one recording's key and BPM from its Deezer preview, e.g. make analyse ISRC=GBDUW0000059 or TRACK="Daft Punk - One More Time"
+	docker compose exec -e FLOWKEY_AUDIO_SOURCES=deezer_preview php bin/console flowkey:audio:analyse $(if $(TRACK),'$(subst ','\'',$(value TRACK))',$(ISRC))
+
 test: phpunit behat fe-test ## Run all tests (backend PHPUnit and Behat, frontend Vitest)
 
 phpunit: ## Run PHPUnit (unit, integration against the test database, API through the kernel)
 	docker compose exec php vendor/bin/phpunit
 
-# The few scenarios she reads (api/features/, the spec's wording), in-process through the kernel on the test database.
+# The few scenarios the DJ reads (api/features/, the spec's wording), in-process through the kernel on the test
+# database.
 behat: ## Run the Behat scenarios (api/features/)
 	docker compose exec php vendor/bin/behat --strict --no-snippets
 
 phpstan: ## Static analysis (PHPStan at max level)
 	docker compose exec php vendor/bin/phpstan analyse --memory-limit=512M --no-progress
 
+# 512M: writing the HTML report outgrew PHP's default 128M after every test had passed (phase 3, ~1,200 tests).
 # --disable-coverage-ignore: code is left out in api/phpunit.dist.xml only, never by an annotation in the code.
 coverage: ## PHPUnit with coverage: HTML in api/var/coverage/html, plus the reports make crap and make coverage-check read
 	docker compose exec php rm -f var/coverage/crap4j.xml var/coverage/clover.xml # never read an earlier run's
-	docker compose exec -e XDEBUG_MODE=coverage php vendor/bin/phpunit \
+	docker compose exec -e XDEBUG_MODE=coverage php php -d memory_limit=512M vendor/bin/phpunit \
 		--coverage-html var/coverage/html --coverage-crap4j var/coverage/crap4j.xml \
 		--coverage-clover var/coverage/clover.xml --disable-coverage-ignore \
 		--coverage-text --only-summary-for-coverage-text
@@ -106,10 +121,10 @@ crap: coverage ## Fail when any method has a CRAP score of 10 or more
 # What make infection and make fe-mutation compare against: only files changed since this ref are mutated. The
 # default HEAD means the work not yet committed: run make quality before committing a step. A slice with several
 # commits passes the commit it started from: make quality INFECTION_BASE=<commit>. infection-all and
-# fe-mutation-all mutate everything; nobody needs them for a slice (Chris, 2026-11-23: changed files only).
+# fe-mutation-all mutate everything; nobody needs them for a slice (2026-11-23: changed files only).
 INFECTION_BASE ?= HEAD
 
-# Mutation testing is for code the unit tests cover, and runs only the unit tests (Chris, 2026-12-30); make
+# Mutation testing is for code the unit tests cover, and runs only the unit tests (2026-12-30); make
 # coverage-check proves that the rest is tested. Before, it ran the database tests too, each Infection thread on a
 # database of its own that did not exist, and every such error counted as a killed mutant. So the database is
 # unreachable here: a unit test that needs one goes red in this run instead of passing for a kill.
@@ -192,7 +207,7 @@ fe-build: ## Strict production build of the frontend, plus a type check of the s
 fe-lint: ## Lint the frontend (angular-eslint, typed rules: recommendedTypeChecked + stylisticTypeChecked)
 	docker compose exec web npx ng lint
 
-# Same rule as the backend (Chris, 2026-12-30): only code unit specs cover, with only the unit specs. That is the
+# Same rule as the backend (2026-12-30): only code unit specs cover, with only the unit specs. That is the
 # logic, a .ts without a template (the stores, the api client, rules): every mutant a unit spec reaches is killed
 # (web/tools/stryker/). Screen components, tested through the DOM, are not mutated; make fe-coverage-check proves that
 # they, and logic no unit spec covers, are tested. Incremental
@@ -214,7 +229,6 @@ fe-quality: fe-build fe-lint fe-coverage-check fe-mutation ## The frontend gates
 # The prod build (compose.deploy.yml): the images the server runs, built here with the tag `local` (CI tags them
 # with the commit, .github/workflows/prod-images.yml). It runs as its own compose project next to the dev stack, on
 # http://localhost:$FLOWKEY_PROD_PORT (default 8090). Stop it with `docker compose -p flowkey-prod-local down`.
-# docs/deploy.md.
 PROD_LOCAL := docker compose -f compose.deploy.yml -f compose.e2e.yml
 
 # Behind a TLS-intercepting proxy, BUILD_CA_CERTS is a CA bundle (the usual roots plus the proxy's): the builds pass it
@@ -223,9 +237,10 @@ PROD_LOCAL := docker compose -f compose.deploy.yml -f compose.e2e.yml
 comma := ,
 BUILD_SECRETS := $(if $(BUILD_CA_CERTS),--secret id=ca-certificates$(comma)src=$(BUILD_CA_CERTS))
 
-prod-images: ## Build the prod images (php prod stage, nginx with the built app) with the tag `local`
+prod-images: ## Build the prod images (php prod stage, nginx with the built app, the analyser) with the tag `local`
 	docker buildx build docker/php --target prod --build-context app=. $(BUILD_SECRETS) --load -t ghcr.io/chrisdejager/flowkey-prod-php:local
 	docker buildx build docker/nginx --build-context app=. $(BUILD_SECRETS) --load -t ghcr.io/chrisdejager/flowkey-prod-nginx:local
+	docker buildx build docker/analyser $(BUILD_SECRETS) --load -t ghcr.io/chrisdejager/flowkey-prod-analyser:local
 
 prod-local: prod-images ## Build and start the prod build locally (keeps its data), on FLOWKEY_PROD_PORT (8090)
 	$(PROD_LOCAL) up -d --wait

@@ -47,7 +47,7 @@ describe('IndexStore', () => {
     expect(store.read()).toBeNull();
   });
 
-  it('knows when none of her tracks has a key and BPM yet', async () => {
+  it('knows when none of their tracks has a key and BPM yet', async () => {
     const loading = store.load();
     http.expectOne('/api/index').flush({ tracks: 10083, withKeyAndBpm: 0 });
     await tick();
@@ -57,7 +57,7 @@ describe('IndexStore', () => {
     expect(store.noKeyOrBpm()).toBe(true);
   });
 
-  it('keeps the status null when it cannot be loaded, and asks for a read before her first one in vain', async () => {
+  it('keeps the status null when it cannot be loaded, and asks for a read before their first one in vain', async () => {
     const loading = store.load();
     http.expectOne('/api/index').flush({ error: 'boom', requestId: 'r-1' }, { status: 500, statusText: 'Server Error' });
     await tick();
@@ -70,7 +70,7 @@ describe('IndexStore', () => {
     expect(store.error()).toBeNull();
   });
 
-  it('sends her to the login screen when her latest read, ended before she came, waits for her login', async () => {
+  it('sends the DJ to the login screen when their latest read, ended before the DJ came, waits for their login', async () => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const loading = store.load();
     http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1 });
@@ -83,7 +83,7 @@ describe('IndexStore', () => {
     expect(store.refreshing()).toBe(false);
   });
 
-  it('shows a read that failed before she came, so she can try again (her first read too)', async () => {
+  it('shows a read that failed before the DJ came, so the DJ can try again (their first read too)', async () => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
     const loading = store.load();
     http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1 });
@@ -198,7 +198,7 @@ describe('IndexStore', () => {
     expect(store.refreshes()).toBe(1);
   });
 
-  it('queues a read of her library, follows it until done, then reads the new status and counts the refresh', async () => {
+  it('queues a read of their library, follows it until done, then reads the new status and counts the refresh', async () => {
     vi.useFakeTimers();
     try {
       const refreshing = store.refresh();
@@ -257,7 +257,7 @@ describe('IndexStore', () => {
     expect(store.read()).toBeNull();
   });
 
-  it('sends her to the login screen when Spotify no longer accepts her login during a read, without an error', async () => {
+  it('sends the DJ to the login screen when Spotify no longer accepts their login during a read, without an error', async () => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const refreshing = store.refresh();
     http.expectOne('/api/commands/refresh-index').flush(null, { status: 204, statusText: 'No Content' });

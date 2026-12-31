@@ -1,10 +1,12 @@
 # Messenger is our command bus, behind App\Shared\Application\CommandBus. Every command is handled right away in the
-# same process (AGENTS.md: interactive actions answer synchronously), except ReadLibrary: a read of her whole library
-# takes minutes, so it is routed to the async Doctrine transport library_reads and handled by the worker container
-# (`bin/console messenger:consume library_reads`). The worker also handles ResetDemo, which the schedule `demo`
-# (symfony/scheduler, Account\UI\Schedule\DemoSchedule) sends every night on the demo only; it comes from the transport
-# scheduler_demo (`messenger:consume library_reads scheduler_demo`) and goes through this same bus. Cross-cutting steps
-# are the explicit middleware below, not Doctrine hooks.
+# same process (AGENTS.md: interactive actions answer synchronously), except ReadLibrary and LookUpAudioFeatures: a read
+# of the DJ's whole library takes minutes, and so does the key/BPM lookup after it, so they are routed to the async
+# Doctrine transports library_reads and audio_lookups and handled by the worker container (`bin/console
+# messenger:consume library_reads audio_lookups`: in that order, so a read never waits behind lookups). The worker also
+# handles ResetDemo, which the schedule `demo` (symfony/scheduler, Account\UI\Schedule\DemoSchedule) sends every night
+# on the demo only; it comes from the transport scheduler_demo (`messenger:consume library_reads audio_lookups
+# scheduler_demo`) and goes through this same bus. Cross-cutting steps are the explicit middleware below, not Doctrine
+# hooks.
 framework:
     messenger:
         default_bus: command.bus
@@ -31,5 +33,22 @@ framework:
                 # No retries: a failed read is marked failed (ReadLibraryHandler) and the next "Refresh" queues a new one.
                 retry_strategy:
                     max_retries: 0
+            audio_lookups:
+                # The same table as library_reads, its own queue. Tests: in-memory (.env.test).
+                dsn: '%env(MESSENGER_TRANSPORT_DSN)%'
+                options:
+                    table_name: messenger_messages
+                    queue_name: audio_lookups
+                    auto_setup: false
+                    use_notify: false
+                    # A step cut off is handed to the next worker after this long; it looks up the same recordings
+                    # again, as nothing of them was stored.
+                    redeliver_timeout: 300
+                # No retries: a step that fails leaves the lookup idle (LookUpAudioFeaturesHandler), the next read
+                # queues it again. A busy or failing key/BPM source is no failure: the lookup waits, its next step here
+                # with an available_at.
+                retry_strategy:
+                    max_retries: 0
         routing:
             App\Library\Application\Command\ReadLibrary: library_reads
+            App\Library\Application\Command\LookUpAudioFeatures: audio_lookups

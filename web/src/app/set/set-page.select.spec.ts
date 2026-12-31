@@ -115,7 +115,7 @@ describe('SetPageComponent, ?select=', () => {
     expect(TestBed.inject(Router).url).toBe('/elsewhere');
   });
 
-  it('replaces the URL with ?select= in the history: back goes to where she came from', async () => {
+  it('replaces the URL with ?select= in the history: back goes to where the DJ came from', async () => {
     await harness.navigateByUrl('/elsewhere');
     await opened('/set/p-1?select=fake:ref-Copper%20Wire');
     http.expectOne('/api/playlists/p-1/items/1/suggestions').flush(suggestions([]));

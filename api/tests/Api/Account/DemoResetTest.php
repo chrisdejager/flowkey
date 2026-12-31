@@ -39,7 +39,7 @@ final class DemoResetTest extends ApiTestCase
     }
 
     #[Test]
-    public function a_reset_takes_back_what_she_inserted_removed_and_labelled_and_logs_her_out(): void
+    public function a_reset_takes_back_what_the_dj_inserted_removed_and_labelled_and_logs_the_dj_out(): void
     {
         $this->reset();
         $seeded = $this->library();
@@ -49,7 +49,7 @@ final class DemoResetTest extends ApiTestCase
         $this->command('remove-track', ['playlistId' => $set, 'snapshotId' => $this->snapshotOf($set), 'position' => 3, 'source' => 'fake', 'reference' => $this->itemAt($set, 3)]);
         $this->command('create-label', ['labelId' => self::LABEL, 'name' => 'Flowing']);
         $this->command('link-label-playlist', ['labelId' => self::LABEL, 'playlistId' => $set]);
-        self::assertNotEquals($seeded, $this->library(), 'her changes are in the library');
+        self::assertNotEquals($seeded, $this->library(), 'their changes are in the library');
 
         // By hand, as on the server: the console command.
         self::assertNotNull(self::$kernel);
@@ -66,7 +66,7 @@ final class DemoResetTest extends ApiTestCase
         $this->demoLogin();
         $this->client->request('GET', '/api/me');
         self::assertResponseIsSuccessful();
-        self::assertSame(0, Worker::queued(self::getContainer()), 'her library is read already');
+        self::assertSame(0, Worker::queued(self::getContainer()), 'their library is read already');
     }
 
     #[Test]
@@ -84,8 +84,8 @@ final class DemoResetTest extends ApiTestCase
     }
 
     /**
-     * A read she queued just before (Refresh) loses its run to the reset: the worker drops its step as gone, the way it
-     * drops any read the purge removed, and it brings nothing of the old demo back.
+     * A read the DJ queued just before (Refresh) loses its run to the reset: the worker drops its step as gone, the way
+     * it drops any read the purge removed, and it brings nothing of the old demo back.
      */
     #[Test]
     public function a_read_queued_before_the_reset_is_dropped_as_gone(): void

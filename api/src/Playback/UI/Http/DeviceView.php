@@ -7,8 +7,8 @@ namespace App\Playback\UI\Http;
 use App\Playback\Domain\Device;
 
 /**
- * One row of the device menu (GET /api/player/devices): as the bar shows a device, plus whether her player plays on it
- * (`active`, checked) and whether it takes commands (greyed when not).
+ * One row of the device menu (GET /api/player/devices): as the bar shows a device, plus whether the DJ's player plays
+ * on it (`active`, checked) and whether it takes commands (greyed when not).
  */
 final readonly class DeviceView
 {

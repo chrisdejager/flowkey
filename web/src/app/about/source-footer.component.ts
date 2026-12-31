@@ -5,7 +5,7 @@ import { sourceLink } from './source-link';
 /**
  * The links at the end of every screen, in the sidebar and under the login screen (App): "Source code", the source of exactly the version that runs
  * (GET /api/about, no login needed), the AGPL's offer to everyone who uses it over a network; not there until it is
- * known, and a failed request leaves it out, as it adds nothing she needs to work. Always there: the credit to
+ * known, and a failed request leaves it out, as it adds nothing the DJ needs to work. Always there: the credit to
  * GetSongBPM, a key and BPM source whose free API requires a link back on the site.
  */
 @Component({

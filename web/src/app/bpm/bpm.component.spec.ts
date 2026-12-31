@@ -13,7 +13,7 @@ describe('BpmComponent', () => {
     return fixture.nativeElement as HTMLElement;
   }
 
-  it('shows a BPM rounded, without a marker when she did not correct it', async () => {
+  it('shows a BPM rounded, without a marker when the DJ did not correct it', async () => {
     const element = await shown(112.5, 1);
 
     expect(element.textContent.trim()).toBe('113');
@@ -27,7 +27,7 @@ describe('BpmComponent', () => {
     expect(element.querySelector('.marker')).toBeNull();
   });
 
-  it('marks nothing when the BPM is gone, though her correction stays', async () => {
+  it('marks nothing when the BPM is gone, though their correction stays', async () => {
     const element = await shown(null, 2);
 
     expect(element.textContent.trim()).toBe('–');

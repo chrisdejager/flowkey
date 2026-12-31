@@ -87,7 +87,7 @@ describe('SidebarComponent, in the shell', () => {
     expect(aside().classList.contains('collapsed')).toBe(false);
   });
 
-  it('collapsed keeps what she searched for', async () => {
+  it('collapsed keeps what the DJ searched for', async () => {
     await start();
     const field = aside().querySelector<HTMLInputElement>('app-playlist-nav input')!;
     field.value = 'fri';
@@ -99,7 +99,7 @@ describe('SidebarComponent, in the shell', () => {
     expect(aside().querySelector<HTMLInputElement>('app-playlist-nav input')!.value).toBe('fri');
   });
 
-  it('collapsed says at its button that there is a message about her library', async () => {
+  it('collapsed says at its button that there is a message about their library', async () => {
     await start();
     http.expectOne('/api/index').flush({ tracks: 0, withKeyAndBpm: 0 });
     await settle();
@@ -132,7 +132,7 @@ describe('SidebarComponent, in the shell', () => {
     expect(document.activeElement).toBe(menu());
   });
 
-  it('Enter that she holds on the menu button does not close it again, nor collapse and expand it on a wide screen', async () => {
+  it('Enter that the DJ holds on the menu button does not close it again, nor collapse and expand it on a wide screen', async () => {
     await start();
     const held = (on: Element): boolean => !on.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true }));
     expect(held(named('Collapse the sidebar', aside())!)).toBe(true); // the browser makes no click of it
@@ -183,7 +183,7 @@ describe('SidebarComponent, in the shell', () => {
     expect(over()).toBe(false);
   });
 
-  it('closes when she opens a playlist, also the one that is open already, with a click or with Enter in the search', async () => {
+  it('closes when the DJ opens a playlist, also the one that is open already, with a click or with Enter in the search', async () => {
     resizeTo('narrow');
     await start();
     const row = (): HTMLElement => aside().querySelector<HTMLElement>('ul[aria-label=Playlists] a')!;
@@ -210,7 +210,7 @@ describe('SidebarComponent, in the shell', () => {
     expect(over()).toBe(false);
   });
 
-  it('closes when she opens Labels', async () => {
+  it('closes when the DJ opens Labels', async () => {
     resizeTo('narrow');
     await start();
     await click(menu());
@@ -221,7 +221,7 @@ describe('SidebarComponent, in the shell', () => {
     expect(TestBed.inject(Router).url).toBe('/labels');
   });
 
-  it('closes when the playlist she makes in it opens', async () => {
+  it('closes when the playlist the DJ makes in it opens', async () => {
     resizeTo('narrow');
     await start();
     await click(menu());
@@ -240,7 +240,7 @@ describe('SidebarComponent, in the shell', () => {
     expect(TestBed.inject(Router).url).toMatch(/^\/set\//);
   });
 
-  it('closes when she logs out in it, and nothing of the login screen waits behind it', async () => {
+  it('closes when the DJ logs out in it, and nothing of the login screen waits behind it', async () => {
     resizeTo('narrow');
     await start();
     await click(menu());

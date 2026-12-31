@@ -43,7 +43,7 @@ final class FakeIdentityProviderTest extends TestCase
     }
 
     #[Test]
-    public function another_user_is_named_by_her_id(): void
+    public function another_user_is_named_by_the_djs_id(): void
     {
         $provider = new FakeIdentityProvider();
 

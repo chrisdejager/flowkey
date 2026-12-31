@@ -1,7 +1,7 @@
 # Follow-up slice F9 — Release and deploy of the demo
 
-Log of slice F9, the plan [09-followup-demo.md](../09-followup-demo.md) (approved by Chris on 2026-12-21, built in
-autopilot after [F8](f8-demo-reset.md)). Why: the demo at `demo-flowkey.chrisdejager.nl` runs the latest release, a
+Log of slice F9, the plan [09-followup-demo.md](../09-followup-demo.md) (approved by the maintainer on 2026-12-21, built in
+autopilot after [F8](f8-demo-reset.md)). Why: the demo at `demo-flowkey.example.com` runs the latest release, a
 tag `vX.Y.Z`, not whatever `main` is. Built in the git worktree `../flowkey-slice` on `slice/f9-release`, from
 `d75d449`. No app code changes.
 
@@ -23,7 +23,7 @@ tag `vX.Y.Z`, not whatever `main` is. Built in the git worktree `../flowkey-slic
 - **Docs**:
   - `deploy.md`: the intro (the demo runs the latest release), the diagram (tag → `release.yml` → image check,
     releases page, deploy of `demo`), "until `PREVIEW_SSH_HOST` is set" covers `release.yml`, *The demo* says how it
-    is deployed and lists Chris's once steps for the demo (htpasswd, `environments` line, `flowkey--demo.env`, DNS and
+    is deployed and lists the maintainer's once steps for the demo (htpasswd, `environments` line, `flowkey--demo.env`, DNS and
     certificate, `v0.1.0`), and a new section *The release* (how to tag, the three steps, a failed image check and its
     re-run, the tag must be on a commit that has `release.yml`).
   - `architecture.md`: the demo "deployed by a release" in *Fit*, and the release in the deploy bullet.
@@ -44,7 +44,7 @@ tag `vX.Y.Z`, not whatever `main` is. Built in the git worktree `../flowkey-slic
   the one that failed. The plan's order (check, then release, then deploy) holds for the check; the other two do not
   depend on each other.
 - **The status context is `deploy demo`, not `deploy`.** The tagged commit is usually `main`'s, which already has
-  `prod-images.yml`'s `deploy` status linking `flowkey.chrisdejager.nl`. The same context would replace that link.
+  `prod-images.yml`'s `deploy` status linking `flowkey.example.com`. The same context would replace that link.
 - **Concurrency on the deploy job only** (`release-deploy-demo`, `cancel-in-progress: false`): two tags never deploy at
   once; a deploy waiting behind another is replaced by a newer one, so the last tag pushed wins. On the whole workflow
   it would also cancel the waiting tag's release page.
@@ -82,7 +82,7 @@ tag `vX.Y.Z`, not whatever `main` is. Built in the git worktree `../flowkey-slic
 
 ## Known gaps
 
-- **The workflow has not run.** Its first run is Chris's tag `v0.1.0` after the merge.
+- **The workflow has not run.** Its first run is the maintainer's tag `v0.1.0` after the merge.
 - **A tag on an older commit after a newer one deploys the older one**: the demo runs the last tag pushed, not the
   highest version. Releases come from `main` in order, so this does not come up.
 - **A tag must be on a commit that has `release.yml`**, as GitHub runs the tagged commit's workflows: tags on commits

@@ -1,7 +1,7 @@
 # Spike: the real Spotify Web API (slice 11)
 
-Throwaway scripts in `spike/` (outside `make quality`, removed at the end of the phase), run with Chris's Spotify app
-in Development Mode and his own Premium account. They print statuses, counts and timings only.
+Throwaway scripts in `spike/` (outside `make quality`, removed at the end of the phase), run with the maintainer's Spotify app
+in Development Mode and their own Premium account. They print statuses, counts and timings only.
 
 The scripts were removed at the end of phase 2 (2026-12-16); this page is the record. They are in git history up to
 commit `39756fb` (`git show 39756fb:spike/insert.py`).
@@ -9,7 +9,7 @@ commit `39756fb` (`git show 39756fb:spike/insert.py`).
 ## Setup (2026-12-10)
 
 - **Login: Authorization Code with PKCE**, so only the client id is needed; no client secret anywhere.
-  Redirect URI `http://127.0.0.1:8888/callback`: Chris opens the login URL, the browser lands on a page that does not
+  Redirect URI `http://127.0.0.1:8888/callback`: the maintainer opens the login URL, the browser lands on a page that does not
   load, and the code in its address is exchanged for an access token (1 hour) and a refresh token.
   `spike/spotify.py login-url <client-id>`, `exchange '<url>'`, `whoami`.
 - Scopes: `playlist-read-private`, `playlist-read-collaborative`, `playlist-modify-private`,
@@ -19,7 +19,7 @@ commit `39756fb` (`git show 39756fb:spike/insert.py`).
 
 ## 1. Read access (2026-12-10, `spike/read_access.py`)
 
-Chris's library: 29 own playlists, 15 followed (another user's), 1 collaborative, 2067 Liked songs.
+The maintainer's library: 29 own playlists, 15 followed (another user's), 1 collaborative, 2067 Liked songs.
 
 | What | Endpoint | Result |
 |---|---|---|
@@ -41,7 +41,7 @@ Chris's library: 29 own playlists, 15 followed (another user's), 1 collaborative
 
 ## 2. Insert and remove (2026-12-10, `spike/insert.py`, `remove_probe.py`, `snapshot_probe.py`)
 
-A private test playlist "Flowkey spike: insert" in Chris's account, tracks from his Liked songs labelled A–F.
+A private test playlist "Flowkey spike: insert" in the maintainer's account, tracks from their Liked songs labelled A–F.
 
 | What | Request | Result |
 |---|---|---|
@@ -62,22 +62,22 @@ A private test playlist "Flowkey spike: insert" in Chris's account, tracks from 
   after a write.
 - **The snapshot id is no guard.** Spotify ignores it on insert and on removal by position, and accepts an invented
   one. So "targeted changes with the snapshot id" (spec, *Constraints*) cannot lean on Spotify to refuse a stale
-  change: Flowkey has to check itself, right before the write, that the playlist is still the one she sees
+  change: Flowkey has to check itself, right before the write, that the playlist is still the one the DJ sees
   (re-read the items; compare the order or the track at the position), and refuse as stale otherwise. A small race
-  remains between that read and the write; acceptable for one DJ editing her own set.
+  remains between that read and the write; acceptable for one DJ editing their own set.
 - Removing one track of a set where it appears once: `{positions: [i]}` after that check. A track in the set twice
   needs positions too; removal by uri would take out both.
 - A Spotify 400 on an insert past the end is the "position out of range" refusal the fake source already models.
 - The spec compares a playlist's snapshot id on focus return, on refresh and in the sync (spec, *Sync*). With the
-  snapshot cached for up to a minute, a change she made in Spotify just before switching back can be missed until
+  snapshot cached for up to a minute, a change the DJ made in Spotify just before switching back can be missed until
   the next check, and right after Flowkey's own write the read-back snapshot is the old one. So after its own write
   Flowkey stores the snapshot id the write returned, and on focus return a changed snapshot or a changed item order
   both count as changed (phase 2 adapter).
 
 ## 3. Mix transitions (2026-12-10, `spike/mix.py`)
 
-Chris's playlist "Flowkey spike: mix": 6 tracks, automatic transitions by default, custom transitions 1→2, 3→4 and
-5→6 made in the Spotify app. One change per run through the API; Chris checked the app after each.
+The maintainer's playlist "Flowkey spike: mix": 6 tracks, automatic transitions by default, custom transitions 1→2, 3→4 and
+5→6 made in the Spotify app. One change per run through the API; the maintainer checked the app after each.
 
 | Change (by the API) | Order after | What the app showed |
 |---|---|---|
@@ -100,20 +100,20 @@ Chris's playlist "Flowkey spike: mix": 6 tracks, automatic transitions by defaul
 
 ## 4. Player latency (2026-12-10, `spike/playback.py`)
 
-Chris's Spotify desktop app open and active (the one device: type Computer). One command per run; Chris said what
-he heard.
+The maintainer's Spotify desktop app open and active (the one device: type Computer). One command per run; the maintainer said what
+they heard.
 
-| Command | Request | Spotify answered | Visible in `GET /me/player` | What Chris heard |
+| Command | Request | Spotify answered | Visible in `GET /me/player` | What the maintainer heard |
 |---|---|---|---|---|
 | Devices | `GET /me/player/devices` | 0.57 s | | |
 | Play track 3 at 1:00 in the playlist | `PUT /me/player/play` `{context_uri, offset: {uri}, position_ms}` | 0.49 s (204) | 0.96 s | started at once, at 1:00, in the playlist |
 | Seek to 2:00 | `PUT /me/player/seek?position_ms` | 0.43 s | 0.35 s | jumped at once, no stutter |
 | Pause | `PUT /me/player/pause` | 0.51 s | 0.39 s | stopped at once |
-| Play track 3 at 4:52 (30 s before its end) | as play | 0.38 s | 0.35 s | **his custom 3→4 transition played** |
+| Play track 3 at 4:52 (30 s before its end) | as play | 0.38 s | 0.35 s | **their custom 3→4 transition played** |
 
 - **The player bar as a one-way remote control works**: every command answers within half a second and is heard
   at once. No need to read player state back; the bar counts the progress itself, as the spec says.
-- Playing a track **in its playlist** (`context_uri` plus `offset.uri`, not a bare track uri) keeps her mix: the
+- Playing a track **in its playlist** (`context_uri` plus `offset.uri`, not a bare track uri) keeps the DJ's mix: the
   custom transition into the next track plays. So the player bar starts tracks of a set in the context of that set's
   playlist; for a suggestion that is not in the set yet, a bare track uri.
 - The commands take `device_id`; the spike used the active device. `404 NO_ACTIVE_DEVICE` (no Spotify open) was not
@@ -123,7 +123,7 @@ he heard.
 
 The three questions of the roadmap and the one added on 2026-12-01 are answered; nothing blocks phase 2.
 
-1. **Insert at a position** in her own playlist works exactly (`POST /playlists/{id}/items` with `position`).
+1. **Insert at a position** in the DJ's own playlist works exactly (`POST /playlists/{id}/items` with `position`).
 2. **Mix transitions survive** targeted inserts and removes, except the pair a change touches; Spotify remembers a
    custom transition per pair of tracks, so undoing a try restores it.
 3. **Player latency** is about half a second per command, heard at once; playing in the playlist's context keeps
@@ -141,5 +141,5 @@ What phase 2 must design for (adapter, spec and Gate 2 decisions to update when 
   and treat a changed item order as changed too.
 - Development Mode: at most 5 users per app, the owner on Premium; login with PKCE needs no client secret.
 
-Test data left in Chris's account: the playlists "Flowkey spike: insert" (private, made by the spike) and
-"Flowkey spike: mix" (his). The tokens stay in `spike/.state/`, outside git.
+Test data left in the maintainer's account: the playlists "Flowkey spike: insert" (private, made by the spike) and
+"Flowkey spike: mix" (theirs). The tokens stay in `spike/.state/`, outside git.

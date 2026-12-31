@@ -1,6 +1,6 @@
 # Follow-up F7 — a made-up library made at seed time, read ready
 
-An addition to phase 2, approved by Chris on 2026-12-20, after F6 ([07-followup-sample-library.md](07-followup-sample-library.md)). Chris, 2026-12-20,
+An addition to phase 2, approved by the maintainer on 2026-12-20, after F6 ([07-followup-sample-library.md](07-followup-sample-library.md)). On 2026-12-20,
 on PR 33: a made-up library should be ready to use ("straight in, read ready"), and it should not be ~160 committed
 CSV files but be made by a generator when the stack is set up. Then (same day): no automatic login, the fake login
 stays as the demo login, nothing else to build for it; tests on fake code can be light. Short plan, then autopilot; built on the session branch
@@ -9,8 +9,8 @@ after F6, in the same pull request (PR 33).
 ## Product
 
 1. **Read ready on fakes.** On the fake source (`make setup`, the previews, later the demo) the login stays as it is
-   today, the demo login: one click and she is "Test DJ", without leaving Flowkey. Then no waiting screen: the made-up
-   library is already read. Header, login screen and Spotify (`main`) are unchanged.
+   today, the demo login: one click and the DJ is "Test DJ", without leaving Flowkey. Then no waiting screen: the
+   made-up library is already read. Header, login screen and Spotify (`main`) are unchanged.
 2. **The made-up library itself is F6's**: the same shape (159 playlists, 13 read-only, 300 Liked songs, the sets, the
    rhythm playlists, the followed ones, the messy names), the same cases, the greyed-rows set, nobody's music. Made
    from a **fixed seed**, so every stack, preview and screenshot shows the same library and a bug can be replayed.
@@ -37,7 +37,7 @@ after F6, in the same pull request (PR 33).
   entrypoint (first start of a preview), the docs (`deploy.md`, `debugging.md`, `glossary.md`, `architecture.md`,
   README).
 
-## Tests (no call to Spotify; light on fake code, Chris)
+## Tests (no call to Spotify; light on fake code, the maintainer)
 
 - PHPUnit, the generator, a few tests: the same state from the same seed, the shape (playlist count, 13 read-only),
   the greyed set's other entries.

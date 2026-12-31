@@ -1,6 +1,6 @@
 # Follow-up slice F7 — A made-up library made at seed time, read ready
 
-Log of slice F7, the plan [08-followup-straight-in.md](../08-followup-straight-in.md) (approved by Chris on
+Log of slice F7, the plan [08-followup-straight-in.md](../08-followup-straight-in.md) (approved by the maintainer on
 2026-12-20, built in autopilot). Why: a made-up library should be ready to use ("straight in, read ready"), and it
 should not be ~160 committed CSV files but be made by a generator when the stack is set up. The fake login stays the
 demo login. Built in the git worktree `../flowkey-slice` on `slice/f7-seeded-library`, from `1ace283`.
@@ -31,11 +31,11 @@ demo login. Built in the git worktree `../flowkey-slice` on `slice/f7-seeded-lib
   `DbalSourceCalls` and the tests' `InMemorySourceCalls`); then `TestDjRead`:
   - Test DJ logs in through `LogIn` with the fake code (`FakeIdentityProvider::codeOf`, new, also used by
     `authorizeUrl`), as the callback does;
-  - her first read is queued through the bus (`QueueLibraryRead`, `first_login`), as the callback does;
+  - the DJ's first read is queued through the bus (`QueueLibraryRead`, `first_login`), as the callback does;
   - Messenger's own `Worker` takes the steps from the `library_reads` transport in this process and hands them to the
     bus (so `ReadLibraryHandler` and the command-logging middleware run as in the worker container), until
     `LibraryReadQuery::latest` says the read is finished, or 300 s (`StopWorkerOnTimeLimitListener`);
-  - the command prints "Test DJ's library is read: 159 playlists and her Liked songs.", or fails with the read's state
+  - the command prints "Test DJ's library is read: 159 playlists and their Liked songs.", or fails with the read's state
     and error when it did not end done.
 - **Wiring**: `make fixtures` runs both commands; `make setup` runs `make fixtures` when `api/var/fake-source/state.json`
   does not exist yet (the first time); `docker/php/prod-entrypoint.sh` runs both on fakes when there is no state yet
@@ -80,16 +80,16 @@ demo login. Built in the git worktree `../flowkey-slice` on `slice/f7-seeded-lib
 - **The read for Test DJ forgets the window of calls** (fakes only): every `make fixtures` reads the whole library
   (about 165 calls), so the fourth in a day would hit the reads' ceiling (600) and leave the read waiting for hours.
   On fakes every call in the window is the fake source's. The seed itself does not do it, because it runs on any source.
-- **`make setup` seeds only the first time** (no state file), as a preview's first start: after a pull her changes on
-  the fake source stay; `make fixtures` starts it over.
+- **`make setup` seeds only the first time** (no state file), as a preview's first start: after a pull the DJ's changes
+  on the fake source stay; `make fixtures` starts it over.
 - **A read that does not end done fails the command** (exit 1), so `make fixtures` says so. In the entrypoint that
   failure is not fatal (after the review): it logs "prod-entrypoint: reading the made-up library for Test DJ failed;
   the demo login reads it" and php starts, because php has no restart policy and a preview would stay down until the
-  next push. Her first login then reads the library, as there is no finished read yet.
+  next push. The DJ's first login then reads the library, as there is no finished read yet.
 - **No albums in the PHP generator.** `FakeTrack` has no album, so F6's album names and album artists had nothing to go
   into; a track's release date is its own, and the second id of a recording gets a release of its own before the
   original's. The output is not byte-identical to F6's CSVs (the plan allows it); the shape and the cases hold.
-- **Light tests, by Chris's decision**: a few on the generator and on the two commands, none on words or names.
+- **Light tests, by the maintainer's decision**: a few on the generator and on the two commands, none on words or names.
 
 ## Tests
 
@@ -101,11 +101,11 @@ demo login. Built in the git worktree `../flowkey-slice` on `slice/f7-seeded-lib
 - `FixtureCommandsTest` (extended): without a directory the fake source holds the made-up library and nobody has read
   it; a seed removes what was read before and the fake users; with a directory as before.
 - `ReadForTestDjCommandTest` (new): after the seed and with a full window, the command reads the library for Test DJ
-  (her account, one read `done`/`first_login`, 159 playlists, 300 Liked songs, fewer than 600 calls, nothing queued),
-  and her demo login afterwards (the callback's `LogIn` and `QueueLibraryRead`) is the same account and queues no read;
-  refused on `spotify` (no account made); a read that ends failed fails the command with its state and error.
-- `TestDjReadTest` (new): a read of hers already on its way whose step this process does not hold: it gives up at its
-  time limit and hands back the read as it is (`queued`).
+  (their account, one read `done`/`first_login`, 159 playlists, 300 Liked songs, fewer than 600 calls, nothing queued),
+  and their demo login afterwards (the callback's `LogIn` and `QueueLibraryRead`) is the same account and queues no
+  read; refused on `spotify` (no account made); a read that ends failed fails the command with its state and error.
+- `TestDjReadTest` (new): a read of the DJ's already on its way whose step this process does not hold: it gives up at
+  its time limit and hands back the read as it is (`queued`).
 - `DbalSourceCallsTest`: `forgetAll` forgets every call.
 
 ## By hand

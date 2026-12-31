@@ -37,7 +37,7 @@ final readonly class AccessTokens
      * Outside a transaction only: a refresh commits on its own, so a rollback of other work never takes a new refresh
      * token with it (the source may have retired the old one), and the row lock is held for the refresh alone.
      *
-     * @throws NotLoggedIn when nobody is acting, she has no account at the source or her stored tokens cannot be opened;
+     * @throws NotLoggedIn when nobody is acting, the DJ has no account at the source or their stored tokens cannot be opened;
      *                     LoginNoLongerAccepted when the source refuses the refresh
      */
     public function current(): AccessToken
@@ -60,15 +60,15 @@ final readonly class AccessTokens
     }
 
     /**
-     * Her id at the source (Spotify's user id), as her login stored it, without asking the source: the source's adapter
-     * tells her own playlists by it.
+     * The DJ's id at the source (Spotify's user id), as their login stored it, without asking the source: the source's
+     * adapter tells the DJ's own playlists by it.
      *
      * @throws NotLoggedIn as current()
      */
     public function accountId(): string
     {
         return $this->withAccount(fn (UserId $user, string $source): string => $this->accounts->forUser($user, $source)?->externalId()
-            ?? throw new NotLoggedIn('She has no account at the source this environment logs in with.'));
+            ?? throw new NotLoggedIn('The DJ has no account at the source this environment logs in with.'));
     }
 
     /**
@@ -81,12 +81,12 @@ final readonly class AccessTokens
     private function withAccount(\Closure $token): mixed
     {
         if ($this->transaction->isOpen()) {
-            throw new \LogicException('Ask for her access token outside a transaction: read the source before writing.');
+            throw new \LogicException('Ask for their access token outside a transaction: read the source before writing.');
         }
         try {
             return $token($this->acting->id(), $this->identity->source());
         } catch (TokensNotReadable $lost) {
-            throw new NotLoggedIn('Her stored tokens cannot be opened: she has to log in again.', $lost);
+            throw new NotLoggedIn('Their stored tokens cannot be opened: the DJ has to log in again.', $lost);
         }
     }
 
@@ -98,12 +98,12 @@ final readonly class AccessTokens
             return $valid;
         }
         if (null === $account) {
-            throw new NotLoggedIn('She has no account at the source this environment logs in with.');
+            throw new NotLoggedIn('The DJ has no account at the source this environment logs in with.');
         }
         try {
             $tokens = $this->identity->refresh($account->refreshToken());
         } catch (LoginRefused $refusal) {
-            throw new LoginNoLongerAccepted('The source refused the refresh of her access token: she has to log in again.', $refusal);
+            throw new LoginNoLongerAccepted('The source refused the refresh of their access token: the DJ has to log in again.', $refusal);
         }
         $account->refreshed($tokens);
         $this->accounts->save($account);

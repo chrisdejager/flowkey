@@ -6,7 +6,7 @@ import { SetPageComponent } from './set-page.component';
 import { NO_RECENT, item, playlist, slotsReady, suggestion, suggestions, words } from './set.testing';
 
 /**
- * After an insert or a removal other rows stand where she clicked: the second tap of a double-tap, or the second click of a double-click,
+ * After an insert or a removal other rows stand where the DJ clicked: the second tap of a double-tap, or the second click of a double-click,
  * must not remove, insert, select or play anything there, however fast the answer was. On every width.
  */
 describe('SetPageComponent, a second tap after a change', () => {

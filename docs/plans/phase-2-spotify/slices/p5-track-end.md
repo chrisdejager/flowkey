@@ -13,8 +13,8 @@ included: `nothing`).
    epoch, forgets the error and shows `checking`, so at the end the bar keeps its ended look while it asks. The answer
    goes through `answered` (first build: `newsIn`): at the end, the same track again (same reference and title,
    `isSameTrack`) was no news (changed by review fix 1); then `synced` as on focus: another track playing or paused replaces the bar's track at Spotify's position, in the
-   playlist of hers it plays from (also a track not in her library, P4); `nothing`, an error or the same track leave it
-   ended. No second question for that end.
+   playlist of the DJ's it plays from (also a track not in their library, P4); `nothing`, an error or the same track
+   leave it ended. No second question for that end.
 2. **Focus and commands while the end's question is out** follow the focus sync's rules with no new code: a blur drops
    the answer (`freeze` puts the bar back to `ended` and forgets the question), focus coming back asks anew with
    `reason=focus`; a command Spotify accepts meanwhile (play on the ended bar) drops the answer as the later news.
@@ -31,11 +31,11 @@ included: `nothing`).
   `canToggle`) meanwhile, stays ended after `nothing` and asks nothing more 10 s later; new: the next track playing in
   its playlist and counting on; the next track paused; the same track again (no clock, no second request); another
   release with the same title (told apart by reference); no answer (503: ended, no error, no second request); the
-  error of her last command stays at the end; blur drops the end's answer, focus asks anew; a play she clicks on the
-  ended bar wins over Spotify's older answer; `sync('track_end')` on an empty bar takes what plays (the method is
+  error of the DJ's last command stays at the end; blur drops the end's answer, focus asks anew; a play the DJ clicks on
+  the ended bar wins over Spotify's older answer; `sync('track_end')` on an empty bar takes what plays (the method is
   public; this also covers the null guard, which the bar itself never reaches).
-- Store, *a track not in her library*: the next track at the end is one not in her library; the next episode is told
-  apart from the one that ran out by its title (neither has a reference); the same episode again stays ended.
+- Store, *a track not in the DJ's library*: the next track at the end is one not in their library; the next episode is
+  told apart from the one that ran out by its title (neither has a reference); the same episode again stays ended.
 - Store, *play*: the "30 seconds later" test gains that no `GET /api/player` goes out either until the end, exactly one
   at the end, and none in the minute after.
 - Every other store test that lets a track run out now answers the end's question (`playedToItsEnd`, `endQuestion`).
@@ -46,13 +46,13 @@ included: `nothing`).
   with another track replaces the bar's track"). The brief and product item 6 ("the bar shows that track as in 1") ask
   for it; the answer is applied as on focus, so `paused` holds at Spotify's position.
 - **"The same track" is the same reference and title**: the reference alone would treat two episodes or local files
-  (no reference) as one, the title tells them apart. A track she plays on repeat in Spotify (repeat one) therefore stays
-  ended at its end; the bar shows it again at her next focus. Cost to change: a position check in `newsIn`. *Superseded
-  by review fix 1*: more than 5 s left plays on.
+  (no reference) as one, the title tells them apart. A track the DJ plays on repeat in Spotify (repeat one) therefore
+  stays ended at its end; the bar shows it again at their next focus. Cost to change: a position check in `newsIn`.
+  *Superseded by review fix 1*: more than 5 s left plays on.
 - **No second question 2 s later** (*Least confident* 5's proposal) in the first build, as briefed. *Superseded by
   review fix 1*: the review found that it does show (see there).
-- **The error stays at the end**: only focus coming back forgets it (she may have opened Spotify meanwhile); the end of
-  a track is not her action, and her next command forgets it as before.
+- **The error stays at the end**: only focus coming back forgets it (the DJ may have opened Spotify meanwhile); the end
+  of a track is not their action, and their next command forgets it as before.
 - **A command whose answer comes while the end's question is out drops that question's answer** (the existing rule of
   `command`: the command is the later news). A seek sent just before the end and accepted after it left the bar ended
   in the first build; review fix 2 plays on from it.

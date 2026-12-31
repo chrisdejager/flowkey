@@ -17,7 +17,7 @@ final class BpmCorrectionTest extends TestCase
     private const string RECORDING = '019ab0c0-3333-7000-8000-000000000001';
 
     #[Test]
-    public function a_new_correction_holds_her_its_recording_and_its_factor(): void
+    public function a_new_correction_holds_the_djs_its_recording_and_its_factor(): void
     {
         $correction = BpmCorrection::of(UserId::fromString(self::USER), RecordingId::fromString(self::RECORDING), BpmFactor::Double);
 
@@ -28,7 +28,7 @@ final class BpmCorrectionTest extends TestCase
     }
 
     #[Test]
-    public function she_can_change_it_to_the_other_factor_and_back(): void
+    public function the_dj_can_change_it_to_the_other_factor_and_back(): void
     {
         $correction = BpmCorrection::of(UserId::fromString(self::USER), RecordingId::fromString(self::RECORDING), BpmFactor::Double);
 

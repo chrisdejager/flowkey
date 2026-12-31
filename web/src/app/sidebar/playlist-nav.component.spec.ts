@@ -33,7 +33,7 @@ describe('PlaylistNavComponent', () => {
     await fixture.whenStable();
   }
 
-  /** The text around the lists, as she reads it. */
+  /** The text around the lists, as the DJ reads it. */
   const text = (): string =>
     Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('p'), (element) =>
       element.textContent.replace(/\s+/g, ' ').trim(),
@@ -156,7 +156,7 @@ describe('PlaylistNavComponent', () => {
     expect(errors).toEqual([]);
   });
 
-  it('shows the four she opened last under Recent, and all of them under All playlists', async () => {
+  it('shows the four the DJ opened last under Recent, and all of them under All playlists', async () => {
     keep('s-1', 's-2', 's-3', 's-4', 's-5');
     await open();
     http.expectOne('/api/playlists?ids=s-1,s-2,s-3,s-4,s-5').flush({ items: sets(1, 5), total: 5 });
@@ -166,7 +166,7 @@ describe('PlaylistNavComponent', () => {
     expect(items()).toHaveLength(5);
   });
 
-  it('after a failed load still has Recent and the search field, and Try again loads her playlists', async () => {
+  it('after a failed load still has Recent and the search field, and Try again loads their playlists', async () => {
     keep('p-2');
     await open();
     http.expectOne('/api/playlists?ids=p-2').flush({ items: [library[1]], total: 1 });
@@ -186,7 +186,7 @@ describe('PlaylistNavComponent', () => {
     expect(text()).toBe('Recent | All playlists');
   });
 
-  it('after a failed load she can search', async () => {
+  it('after a failed load the DJ can search', async () => {
     await open();
     ask().flush({ error: 'boom' }, { status: 502, statusText: 'Bad Gateway' });
     await settle();
@@ -198,7 +198,7 @@ describe('PlaylistNavComponent', () => {
     expect(text()).toBe('');
   });
 
-  it('searches on the server while she types, trimmed, and More goes on with the hits', async () => {
+  it('searches on the server while the DJ types, trimmed, and More goes on with the hits', async () => {
     await open();
     await answer(all());
 
@@ -278,7 +278,7 @@ describe('PlaylistNavComponent', () => {
     expect(items()).toHaveLength(4);
   });
 
-  it('marks the open playlist once, for her eyes and for a screen reader: under Recent when it shows there, else in the other list', async () => {
+  it('marks the open playlist once, for their eyes and for a screen reader: under Recent when it shows there, else in the other list', async () => {
     keep('p-2', 'p-4');
     await open();
     http.expectOne('/api/playlists?ids=p-2,p-4').flush({ items: [library[1], library[3]], total: 2 });
@@ -291,7 +291,7 @@ describe('PlaylistNavComponent', () => {
     await settle();
     expect(current()).toEqual(['Recent /set/p-2 page true']);
 
-    // While she searches, Recent does not show.
+    // While the DJ searches, Recent does not show.
     await type('flowing');
     await answer(all(library.slice(1, 3)), 'flowing');
     expect(current()).toEqual(['Playlists /set/p-2 page true']);
@@ -304,7 +304,7 @@ describe('PlaylistNavComponent', () => {
     expect(current()).toEqual(['Playlists /set/p-3 page true']);
   });
 
-  it('puts a playlist she opens under Recent at once', async () => {
+  it('puts a playlist the DJ opens under Recent at once', async () => {
     await open();
     await answer(all());
     expect(items('Recent')).toEqual([]);
@@ -332,7 +332,7 @@ describe('PlaylistNavComponent', () => {
     expect(text()).toBe('No playlists yet. Run make fixtures to load the sample.');
   });
 
-  it('says her playlists show once her library is read when she has none', async () => {
+  it('says their playlists show once their library is read when the DJ has none', async () => {
     await logIn({ name: 'Ilse', testData: false, demo: false });
     await open();
     await answer({ items: [], total: 0 });
@@ -379,7 +379,7 @@ describe('PlaylistNavComponent', () => {
     expect(items()).toHaveLength(20);
   });
 
-  describe('while her library is read', () => {
+  describe('while their library is read', () => {
     const reading = (playlistsDone: number): LibraryReadStatus => ({
       state: 'running', playlistsDone, playlistsTotal: 47, playlistsListed: 47, likedSongs: false, finishedAt: null, error: null, resumesAt: null, waitReason: null,
     });
@@ -396,7 +396,7 @@ describe('PlaylistNavComponent', () => {
       await render();
     }
 
-    /** App follows her first read (IndexStore.load): the list sees how far it is. */
+    /** App follows the DJ's first read (IndexStore.load): the list sees how far it is. */
     async function followTheRead(playlistsDone: number): Promise<void> {
       void TestBed.inject(IndexStore).load();
       http.expectOne('/api/index').flush({ tracks: 0, withKeyAndBpm: 0 });
@@ -414,7 +414,7 @@ describe('PlaylistNavComponent', () => {
       await render();
     }
 
-    it('says her playlists show as they are read, then shows the read ones and fills, at most every 10 s', async () => {
+    it('says their playlists show as they are read, then shows the read ones and fills, at most every 10 s', async () => {
       vi.useFakeTimers();
       fixture = TestBed.createComponent(PlaylistNavComponent);
       await render();
@@ -451,7 +451,7 @@ describe('PlaylistNavComponent', () => {
       expect(text()).toBe('Recent | All playlists');
     });
 
-    it('does not fill while she searches or once she loaded more', async () => {
+    it('does not fill while the DJ searches or once the DJ loaded more', async () => {
       vi.useFakeTimers();
       fixture = TestBed.createComponent(PlaylistNavComponent);
       await render();

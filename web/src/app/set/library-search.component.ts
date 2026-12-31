@@ -7,7 +7,7 @@ import { searchSummary } from './matching';
 import { SetStore } from './set.store';
 
 /**
- * Her whole library, searched by title and artist for the source playlist: her newest finds first, also before she types.
+ * The DJ's whole library, searched by title and artist for the source playlist: their newest finds first, also before the DJ types.
  * What a click on a track and its play button mean is for the page to say (`picked`, `played`). It searches again when the
  * source playlist is another version (an insert, a removal, a refresh, a corrected BPM; not a move), so what a track says about it
  * stays right. The tracks scroll under the field and the line that says how many there are.
@@ -71,9 +71,9 @@ export class LibrarySearchComponent {
   protected readonly store = inject(SetStore);
   protected readonly search = inject(LibrarySearchStore);
 
-  /** She clicked a found track. */
+  /** The DJ clicked a found track. */
   readonly picked = output<FoundTrack>();
-  /** She pressed the play button of a found track, which plays it. */
+  /** The DJ pressed the play button of a found track, which plays it. */
   readonly played = output<FoundTrack>();
 
   protected readonly query = signal('');

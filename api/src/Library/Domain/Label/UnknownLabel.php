@@ -6,7 +6,7 @@ namespace App\Library\Domain\Label;
 
 use App\Library\Domain\LabelId;
 
-/** No label with this id among hers (404 unknown_label). */
+/** No label with this id among the DJ's (404 unknown_label). */
 final class UnknownLabel extends \DomainException
 {
     public function __construct(LabelId $id)

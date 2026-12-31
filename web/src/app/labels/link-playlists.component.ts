@@ -89,20 +89,20 @@ export class LinkPlaylistsComponent {
   /** The ids of the playlists that feed this label already. */
   readonly linkedIds = input.required<ReadonlySet<string>>();
   readonly busy = input.required<boolean>();
-  /** The ids she chose, to link. */
+  /** The ids the DJ chose, to link. */
   readonly link = output<readonly string[]>();
 
   protected readonly query = signal('');
   protected readonly trimmed = computed(() => this.query().trim());
-  /** Her picks by id, in the order she picked them. */
+  /** The DJ's picks by id, in the order the DJ picked them. */
   private readonly picked = signal<ReadonlyMap<string, PlaylistSummary>>(new Map());
 
   /** The hits shown, only with a query: while the next query is on its way, those of the one before. */
   protected readonly hits = this.pages.items;
-  /** Her picks, minus what got linked since: the chips. */
+  /** The DJ's picks, minus what got linked since: the chips. */
   protected readonly chosenPlaylists = computed(() => [...this.picked().values()].filter((playlist) => !this.linkedIds().has(playlist.id)));
   protected readonly chosen = computed<ReadonlySet<string>>(() => new Set(this.chosenPlaylists().map((playlist) => playlist.id)));
-  /** Exactly what the chips show, in the order she picked them. */
+  /** Exactly what the chips show, in the order the DJ picked them. */
   protected readonly chosenIds = computed(() => this.chosenPlaylists().map((playlist) => playlist.id));
   protected readonly count = computed(() => this.chosenPlaylists().length);
 

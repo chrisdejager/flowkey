@@ -12,7 +12,7 @@ final readonly class SourcePlaylistPage
 {
     /**
      * @param list<SourcePlaylist> $playlists
-     * @param int                  $total      how many playlists the source holds for her now (it may change while she lists)
+     * @param int                  $total      how many playlists the source holds for the DJ now (it may change while the DJ lists)
      * @param int|null             $nextOffset where the next page starts; null on the last page
      */
     public function __construct(

@@ -1,8 +1,8 @@
 # Slice 6 — Suggestions notice
 
 Log of the steps, decisions and proofs. The checklist lives in `../00-status.md`; plan in `../04-slices.md`, entry 6.
-Gate 1 input 2: mode Suggestions stays visible on her real library, with a notice that key and BPM come later (phase
-3). Program design, least confident decision 5: the notice depends on the index having no key/BPM at all
+Gate 1 input 2: mode Suggestions stays visible on the DJ's real library, with a notice that key and BPM come later
+(phase 3). Program design, least confident decision 5: the notice depends on the index having no key/BPM at all
 (`withKeyAndBpm = 0`), so phase 3 needs no change to drop it. Frontend only; no test calls Spotify. Built in the git
 worktree `../flowkey-slice` on `slice/06-suggestions-notice` (`docs/debugging.md`, *A slice in a git worktree*).
 
@@ -11,9 +11,9 @@ worktree `../flowkey-slice` on `slice/06-suggestions-notice` (`docs/debugging.md
   keeps phase 1's message ("No key or BPM known for this track, so no suggestions."). Tests: `index.store.spec.ts`
   (false before loading, with 7,412 of 10,083 and after a failed load; true with 0 of 10,083).
 - [x] 6b. `SetStore.loadSuggestions` sends no request while `noKeyOrBpm()`: nothing could match. It keeps its target,
-  so a label or sort she picks meanwhile sends nothing either, and the header's index refresh, which selects the track
-  again after reloading the status, loads the suggestions once a read brings key and BPM. Mode Playlists is unchanged.
-  Tests: `set.store.spec.ts` (selecting, a label and a sort ask for nothing; mode Playlists still loads), and
+  so a label or sort the DJ picks meanwhile sends nothing either, and the header's index refresh, which selects the
+  track again after reloading the status, loads the suggestions once a read brings key and BPM. Mode Playlists is
+  unchanged. Tests: `set.store.spec.ts` (selecting, a label and a sort ask for nothing; mode Playlists still loads), and
   `set.store.refresh.spec.ts` (from 0 to 3 of 3 after a refresh: the suggestions load).
 - [x] 6c. `SuggestionsComponent` shows the notice of `mockups/set-without-key.html` in place of the filter, sort and
   matches: a `.card` `<p role="note">`, "**Suggestions by key and BPM are coming.**" and, muted, "Your tracks have no
@@ -57,13 +57,13 @@ kept).
 
 - The player bar showed only the artists for a track without key and BPM (phase 1, slice 8); it now shows
   "artists · – · – BPM", as the approved mockup `set-without-key.html` does and Gate 1 says ("the tracks show '–' for
-  key and BPM", no component named). On her real library every track is like that until phase 3.
+  key and BPM", no component named). On the DJ's real library every track is like that until phase 3.
 
 ## Assumptions
 
 - The notice text is the mockup's (`set-without-key.html`).
 - While the status is not loaded yet, a selection asks for suggestions as before; once the status says 0 the notice
-  replaces them. In practice the header loads the status when the app starts, long before she selects a track.
+  replaces them. In practice the header loads the status when the app starts, long before the DJ selects a track.
 
 ## Proof
 

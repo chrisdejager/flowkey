@@ -47,15 +47,16 @@ Log of the steps, decisions and proofs. The checklist lives in `../00-status.md`
 - [x] 8e. Click-through — see the build report; the fake player's log: `docker compose logs php | grep fake_player`.
 
 Decisions and deviations for slice 8:
-1. Seek is sent when she lets go of the progress bar (`change`), not on every move while dragging (`input`): the thumb
-   follows her hand locally, one request is sent. A click on the bar is the same event.
+1. Seek is sent when the DJ lets go of the progress bar (`change`), not on every move while dragging (`input`): the
+   thumb follows their hand locally, one request is sent. A click on the bar is the same event.
 2. Stopped (end of track, or reset on focus) shows 0:00 and the track stays in the bar, so the play button plays it
    again from the start. The bar never shows "3:41 / 3:41".
 3. The play button of the bar resumes a paused track with `play` at the paused position (Spotify's resume takes
    `position_ms`), pauses with `pause`, and from stopped plays from 0:00.
 4. ±10 s and seek are kept inside the track (0 … duration); +10 s near the end seeks to the duration and the next tick
    stops the bar. They work while playing or paused, not while stopped or frozen.
-5. Reset on focus also clears a shown error: she opens Spotify, comes back, the message is gone and she plays again.
+5. Reset on focus also clears a shown error: the DJ opens Spotify, comes back, the message is gone and the DJ plays
+   again.
 6. A refused command leaves the bar as it was (a refused `play` while another track plays keeps that one) and shows the
    message; the failure remembers which track it was about, for the link.
 7. The Spotify link is `https://open.spotify.com/track/<reference>` for every source; the fake sample's ids look like

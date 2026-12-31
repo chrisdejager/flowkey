@@ -15,7 +15,7 @@ use App\Library\Infrastructure\Fake\FakeTrack;
  * the same library and a bug can be replayed; another seed makes another library of the same shape.
  *
  * The shape: 300 Liked songs over 2014–2026; seven Friday sets of 30–75 tracks, each a wave (Flowing, Staccato, Chaos,
- * Lyrical, Stillness) whose tracks come mostly from her ten rhythm playlists of 2025 and 2026 (40–170 tracks, 2026
+ * Lyrical, Stillness) whose tracks come mostly from the DJ's ten rhythm playlists of 2025 and 2026 (40–170 tracks, 2026
  * keeps the favourites of 2025), so tracks recur and a handful of artists dominate; three followed playlists of other
  * curators and 138 small ones with messy names, ten of them read-only: 158, plus the greyed-rows set (159, 13
  * read-only). Cases on purpose: a track twice in the cases set (12.9.2025), a second Spotify id of a recording from a
@@ -41,7 +41,7 @@ final class SampleLibrary
     private readonly Catalogue $music;
     private readonly PlaylistNames $names;
 
-    /** @var array<int, array<string, list<SampleTrack>>> her rhythm playlists' tracks, by year and rhythm */
+    /** @var array<int, array<string, list<SampleTrack>>> the DJ's rhythm playlists' tracks, by year and rhythm */
     private array $pools = [];
 
     /** @var array<string, list<SampleTrack>> the cases placed in the rhythm playlists of 2025 and in the cases set */
@@ -117,7 +117,7 @@ final class SampleLibrary
         return $playlists;
     }
 
-    /** @return list<SampleTrack> 2026 keeps her favourites of 2025 and a few more; 2025 holds the cases */
+    /** @return list<SampleTrack> 2026 keeps the DJ's favourites of 2025 and a few more; 2025 holds the cases */
     private function rhythmTracks(int $year, Rhythm $rhythm, int $from, int $to): array
     {
         $tracks = 2026 === $year
@@ -132,8 +132,8 @@ final class SampleLibrary
     }
 
     /**
-     * A Friday set: a wave of the five rhythms, three quarters of each part from her rhythm playlists (favourites five
-     * times as likely), the energy rising to the peak and sinking after it. The cases set holds a second id of a
+     * A Friday set: a wave of the five rhythms, three quarters of each part from the DJ's rhythm playlists (favourites
+     * five times as likely), the energy rising to the peak and sinking after it. The cases set holds a second id of a
      * recording, the seeded cases and a track twice.
      *
      * @param array{int, int, int} $date
@@ -165,8 +165,8 @@ final class SampleLibrary
     }
 
     /**
-     * The cases set's start of a part: in Lyrical the same recording as in her rhythm playlist under a second id, and
-     * the seeded cases of the part's rhythm.
+     * The cases set's start of a part: in Lyrical the same recording as in the DJ's rhythm playlist under a second id,
+     * and the seeded cases of the part's rhythm.
      *
      * @param list<SampleTrack>   $pool
      * @param array<string, true> $used
@@ -210,7 +210,7 @@ final class SampleLibrary
     }
 
     /**
-     * A track she added twice by mistake: the first of the Lyrical part after the twin, again three places later.
+     * A track the DJ added twice by mistake: the first of the Lyrical part after the twin, again three places later.
      *
      * @param list<SampleTrack> $tracks
      *
@@ -240,8 +240,8 @@ final class SampleLibrary
     }
 
     /**
-     * Her many small playlists, by id, the first ten read-only (other curators'); no two with the same name, and none
-     * named as one of $before or the greyed-rows set. The oldest has a row without Added At.
+     * The DJ's many small playlists, by id, the first ten read-only (other curators'); no two with the same name, and
+     * none named as one of $before or the greyed-rows set. The oldest has a row without Added At.
      *
      * @param list<SampleTrack>    $core
      * @param list<SamplePlaylist> $before
@@ -278,7 +278,7 @@ final class SampleLibrary
     /**
      * @param list<SamplePlaylist> $others
      *
-     * @return list<SamplePlaylist> the oldest of her own with more than one row has no Added At on its first row
+     * @return list<SamplePlaylist> the oldest of the DJ's own with more than one row has no Added At on its first row
      */
     private static function withoutOldestAddedAt(array $others): array
     {
@@ -307,7 +307,7 @@ final class SampleLibrary
             $time = $from + intdiv($i * ($to - $from), self::LIKED_SONGS - 1);
             $track = $this->dice->chance(0.4) ? $this->known($core, $time, $used) : null;
             if (200 === $i) {
-                // One more recording under a second id: she liked the album version of a track she has.
+                // One more recording under a second id: the DJ liked the album version of a track the DJ has.
                 $track = $this->music->twin($this->known($withFeatures, $time, []) ?? throw new \LogicException('No track to make a second id of.'));
             }
             $track ??= $this->music->track($this->music->rhythm(), $time);
@@ -346,7 +346,7 @@ final class SampleLibrary
     }
 
     /**
-     * $count rows from $time on, a day or less apart; $mix is the share of tracks she already has.
+     * $count rows from $time on, a day or less apart; $mix is the share of tracks the DJ already has.
      *
      * @param list<SampleTrack> $core
      *
@@ -371,7 +371,7 @@ final class SampleLibrary
     }
 
     /**
-     * A track she already has, released a day before $time, not in $used; favourites more likely: a DJ plays her
+     * A track the DJ already has, released a day before $time, not in $used; favourites more likely: a DJ plays their
      * classics again.
      *
      * @param list<SampleTrack>   $tracks

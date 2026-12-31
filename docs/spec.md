@@ -1,9 +1,9 @@
 # Flowkey — functional spec (v1)
 
 Flowkey helps a DJ find fitting tracks quickly from a Spotify playlist and insert them into that playlist straight
-away. It works in two ways: suggestions by key and BPM from her whole library (Liked songs and all her playlists), or other playlists (such as earlier
+away. It works in two ways: suggestions by key and BPM from the DJ's whole library (Liked songs and all their playlists), or other playlists (such as earlier
 sets) that already contain the selected track. Our first user is an Ecstatic Dance DJ; nothing in the model is
-specific to Ecstatic Dance — her rhythms are labels she defines herself.
+specific to Ecstatic Dance — their rhythms are labels the DJ defines.
 
 The phasing of this scope is in [`roadmap.md`](roadmap.md). Terms are defined in [`glossary.md`](glossary.md).
 
@@ -12,18 +12,18 @@ The phasing of this scope is in [`roadmap.md`](roadmap.md). Terms are defined in
 **In v1:**
 
 - Spotify login, open a playlist, select a track
-- Labels she defines herself (e.g. her rhythms), each fed by one or more playlists
-- Mode **Suggestions**: matching tracks from her whole library (the pool: Liked songs plus every track in her playlists) by key (Camelot) and BPM, with labels and the year she
+- Labels the DJ defines (e.g. the DJ's rhythms), each fed by one or more playlists
+- Mode **Suggestions**: matching tracks from the DJ's whole library (the pool: Liked songs plus every track in their playlists) by key (Camelot) and BPM, with labels and the year the DJ
   found the track shown, an optional label filter, and a sort choice: newest found (default), newest release or
   closest BPM
 - Mode **Playlists**: every playlist that contains the selected track, alphabetically, with the 2 tracks before and
   after it
-- A player bar that remote-controls her Spotify app; every track is playable, including in the source playlist
+- A player bar that remote-controls the DJ's Spotify app; every track is playable, including in the source playlist
 - Insert a candidate above or below the selected track, and remove tracks from the source playlist; every change goes
   to Spotify immediately
-- Create an empty playlist in Spotify, search her whole library by title or artist, and move a track within the source
-  playlist (UI refresh, Chris, 2026-12-30; US11–US13)
-- The source playlist refreshes automatically when she returns to the app, plus a refresh button
+- Create an empty playlist in Spotify, search the DJ's whole library by title or artist, and move a track within the
+  source playlist (UI refresh, 2026-12-30; US11–US13)
+- The source playlist refreshes automatically when the DJ returns to the app, plus a refresh button
 - Correct a BPM that is half or double the real one: ×2 or ½ per track, saved per user; the corrected BPM is shown and
   matched everywhere (US10)
 - A local index of playlists, key and BPM, with a nightly and a manual sync
@@ -31,7 +31,7 @@ The phasing of this scope is in [`roadmap.md`](roadmap.md). Terms are defined in
 **Not in v1:**
 
 - Multiple users (the data model is prepared for it)
-- Entering missing key/BPM by hand, or any BPM of her own: US10 only corrects the provider's BPM by ×2 or ½, and a
+- Entering missing key/BPM by hand, or any BPM of the DJ's own: US10 only corrects the provider's BPM by ×2 or ½, and a
   track without a BPM stays without one
 - Labels set by hand per track (a label always comes from its label playlists)
 - Suggesting new label playlists during sync (e.g. "Flowing 2027" for the label Flowing)
@@ -44,62 +44,63 @@ The phasing of this scope is in [`roadmap.md`](roadmap.md). Terms are defined in
 
 | Term | Meaning |
 | --- | --- |
-| Source playlist | The playlist she opens and builds in. Tracks are inserted here. |
+| Source playlist | The playlist the DJ opens and builds in. Tracks are inserted here. |
 | Selected track | The track in the source playlist the active mode is about. |
-| Candidate | The one track in the Suggestions list, an opened playlist or Search she is considering. |
-| Liked songs | Her standard Liked list; part of the pool. |
-| Pool | Where suggestions come from: Liked songs plus every track in any of her playlists, her own and the ones she follows, editable or not. Each recording once. |
-| Label | A name she defines, e.g. her rhythms Flowing, Staccato, Chaos, Lyrisch and Stilte. A track can have several. |
+| Candidate | The one track in the Suggestions list, an opened playlist or Search the DJ is considering. |
+| Liked songs | The DJ's standard Liked list; part of the pool. |
+| Pool | Where suggestions come from: Liked songs plus every track in any of the DJ's playlists, their own and the ones the DJ follows, editable or not. Each recording once. |
+| Label | A name the DJ defines, e.g. the DJ's rhythms Flowing, Staccato, Chaos, Lyrisch and Stilte. A track can have several. |
 | Label playlist | A playlist linked to a label; its tracks have that label. A label can have several, e.g. "Flowing 2025" and "Flowing 2026". |
-| Found on | The date she first added a recording to any of her playlists or Liked songs. |
+| Found on | The date the DJ first added a recording to any of their playlists or Liked songs. |
 | Mode | Suggestions, Playlists or Search: the views next to the source playlist. |
 | Camelot code | Notation for key: 1–12 plus A (minor) or B (major), e.g. 8A. |
 | Match | A track in the pool within the key and BPM limits of the selected track. |
-| BPM correction | Her ×2 or ½ on a recording whose provider BPM is half or double the real one; per user. Every list and the matching use the corrected BPM. |
-| Index | Local copy of all her playlists (about 1,500), the tracks in them, and key/BPM per track. |
+| BPM correction | The DJ's ×2 or ½ on a recording whose provider BPM is half or double the real one; per user. Every list and the matching use the corrected BPM. |
+| Index | Local copy of all the DJ's playlists (about 1,500), the tracks in them, and key/BPM per track. |
 | Recording | The track itself, independent of any music source. |
 | Source reference | The id of a recording in one music source (v1: a Spotify track id). |
 
 ## Screen and modes
 
-A sidebar stands beside every screen after login: a new playlist, her playlists with a search (the ones she opened last on
+A sidebar stands beside every screen after login: a new playlist, the DJ's playlists with a search (the ones the DJ opened last on
 top), Labels, how many tracks have a key and BPM, Refresh and Log out. One click opens another playlist. It collapses to its
 icons (open it again, a new playlist, Labels), and this browser remembers that.
 
 Two columns: the source playlist on the left, the active mode on the right. Each scrolls on its own, so the matches of a
 track far down a long playlist stay in view. Clicking a track on the left makes it the
-selected track; the right column follows that selection. Every track in the source playlist has a play button and, when she may
+selected track; the right column follows that selection. Every track in the source playlist has a play button and, when the DJ may
 change the playlist, a handle to move it and a remove button; the playlist has its own refresh button.
 
 **On a narrow screen** (under 1000px: a phone, a tablet upright) the sidebar is closed; a menu button on top of every screen
-opens it over the page, and it closes again when she opens a playlist or Labels, with Escape or a tap beside it. The set
-screen shows one column at a time, with a switch "Playlist" / "Matches" that says how many matches the selected track has
-("Playlist" / "First track" while the playlist is empty). Selecting a track stays with the playlist. Clicking a track in the matches
-makes it the candidate and brings her to the playlist with the insert slots in view; playing one does not, nor does a click in a playlist she may not change. After the insert she stays there.
-When the matches could not load, the switch shows a mark.
-Turning the screen or resizing the window keeps the selected track, the candidate, the mode and what she searched for.
+opens it over the page, and it closes again when the DJ opens a playlist or Labels, with Escape or a tap beside it. The
+set screen shows one column at a time, with a switch "Playlist" / "Matches" that says how many matches the selected
+track has ("Playlist" / "First track" while the playlist is empty). Selecting a track stays with the playlist. Clicking
+a track in the matches makes it the candidate and brings the DJ to the playlist with the insert slots in view; playing
+one does not, nor does a click in a playlist the DJ may not change. After the insert the DJ stays there. When the
+matches could not load, the switch shows a mark. Turning the screen or resizing the window keeps the selected track, the
+candidate, the mode and what the DJ searched for.
 
-A player bar spans the bottom: title and artist, play/pause, −10 and +10 seconds, a progress bar she can click or
-drag, and the time in minutes and seconds. The bar is a remote control: the sound comes from her Spotify app; the
+A player bar spans the bottom: title and artist, play/pause, −10 and +10 seconds, a progress bar the DJ can click or
+drag, and the time in minutes and seconds. The bar is a remote control: the sound comes from the DJ's Spotify app; the
 app sends commands and counts the progress itself. When the app loses focus the player turns grey and freezes; when
 focus returns it asks Spotify once what plays ("Checking Spotify…" meanwhile) and shows that track playing or paused
 at Spotify's position, counting on by itself; when Spotify plays nothing or does not answer it keeps its last track,
-stopped (an ended bar stays ended). When Spotify plays it from one of her playlists that Flowkey read, the bar says
+stopped (an ended bar stays ended). When Spotify plays it from one of the DJ's playlists that Flowkey read, the bar says
 "from <playlist>" under the artist line; clicking it opens that playlist as the source playlist with the track selected
-(its first position). Nothing moves on its own: the source playlist she works in stays until she clicks. A track that
-is not in her library (also an episode or a local file) shows title and artist as Spotify gives them and "Not in your
-library" instead of key and BPM; play, pause, ±10 and the progress work, but it is no candidate and has no labels. An
-episode or a local file cannot be started again from the bar once it stopped or ended. It never asks on a timer (follow-up player sync, Chris, 2026-12-24). When the track runs out on the bar's clock
-the bar turns grey, still shows the track, and its play button plays it again from the start (Chris, 2026-12-16); it
-asks Spotify once what plays now, keeping that look meanwhile. When Spotify went on with another track (the next one of
-the playlist, also one not in her library), the bar shows that track playing or paused at Spotify's position; when it
-stopped or does not answer, the bar stays as it is, and asks no more until her next focus. Spotify may still be a few
-seconds behind the bar: when it still plays the track that ran out with at most 5 seconds left, the bar asks once more
-just after that track's end in Spotify, and never more than that once per end; with more left (she plays it on repeat)
-the bar plays it on.
+(its first position). Nothing moves on its own: the source playlist the DJ works in stays until the DJ clicks. A track
+that is not in the DJ's library (also an episode or a local file) shows title and artist as Spotify gives them and "Not
+in your library" instead of key and BPM; play, pause, ±10 and the progress work, but it is no candidate and has no
+labels. An episode or a local file cannot be started again from the bar once it stopped or ended. It never asks on a
+timer (follow-up player sync, 2026-12-24). When the track runs out on the bar's clock the bar turns grey, still shows
+the track, and its play button plays it again from the start (2026-12-16); it asks Spotify once what plays now, keeping
+that look meanwhile. When Spotify went on with another track (the next one of the playlist, also one not in the DJ's
+library), the bar shows that track playing or paused at Spotify's position; when it stopped or does not answer, the bar
+stays as it is, and asks no more until their next focus. Spotify may still be a few seconds behind the bar: when it
+still plays the track that ran out with at most 5 seconds left, the bar asks once more just after that track's end in
+Spotify, and never more than that once per end; with more left (the DJ plays it on repeat) the bar plays it on.
 
 On the right of the bar a device button shows the kind of device Spotify plays on (computer, phone, speaker, TV),
-named in its label "Play on: <name>", as Spotify said with its last answer. Clicking it asks Spotify once for her
+named in its label "Play on: <name>", as Spotify said with its last answer. Clicking it asks Spotify once for the DJ's
 devices and lists them ("Play on"), the one it plays on checked; a device that takes no commands (some TVs and
 speakers) is greyed, "takes no commands". Choosing another one moves the music there, playing or paused as it was, and
 the bar shows it; with nothing playing it becomes the device the next play goes to (on the set screen also before
@@ -108,21 +109,21 @@ device changed in Spotify meanwhile shows after the next question (focus back, t
 no focus the button is frozen with the rest of the bar.
 
 Next to it a speaker button, labelled "Volume <n>%", opens a slider at Spotify's volume for that device. The app sends
-the new volume when she lets go, not while she drags; refused, the slider goes back. On a device that sets its own
+the new volume when the DJ lets go, not while the DJ drags; refused, the slider goes back. On a device that sets its own
 volume (many phones) the button is greyed, titled "This device sets its own volume"; as a phone shows no title, a tap
 opens a note in its place: "This device sets its own volume. Change it on the device." A volume changed in Spotify
-meanwhile shows after the next question, not while she drags; while the app has no focus the button is frozen
+meanwhile shows after the next question, not while the DJ drags; while the app has no focus the button is frozen
 with the rest of the bar.
 
 A playlist can hold entries that are no Spotify track: a local file, an episode, or a track Spotify removed. Such a
-playlist is read-only in the app (she can copy it in Spotify to work on it), and every list of it shows those entries
+playlist is read-only in the app (the DJ can copy it in Spotify to work on it), and every list of it shows those entries
 at their own positions as greyed rows: a local file or an episode with its name, an empty entry as "Unavailable track".
-They have no play, insert or remove button, no handle and no labels. Every row number and position she sees is Spotify's, these
-entries counted (Chris, 2026-12-16).
+They have no play, insert or remove button, no handle and no labels. Every row number and position the DJ sees is Spotify's, these
+entries counted (2026-12-16).
 
 **Mode Suggestions** shows matches from the pool (see Matching rules). On top: a multi-select label filter and the
 sort order: newest found (default), newest release or closest BPM. Each match shows title, artist, key, BPM, labels,
-the year it was found and the release year. While none of the tracks in her library has a key and BPM (her real
+the year it was found and the release year. While none of the tracks in the DJ's library has a key and BPM (their real
 library until key and BPM arrive in phase 3), nothing can match: for the selected track mode Suggestions shows "Suggestions by key and
 BPM are coming" instead, and key and BPM show "–" everywhere, the player bar included.
 
@@ -135,15 +136,15 @@ BPM are coming" instead, and key and BPM show "–" everywhere, the player bar i
 3. Every track shown has title, artist, key, BPM, labels and the year it was found ("–" when unknown), and a marker
    when it is already in the source playlist.
 4. Every track has a play button and can become the candidate.
-5. After an insert, the inserted track becomes the selected track and the same playlist stays open around it, so she
+5. After an insert, the inserted track becomes the selected track and the same playlist stays open around it, so the DJ
    can take over a sequence from an earlier set track by track.
 
-**Mode Search** finds any track of her library by the words of its title and artists, whatever its key and BPM: the 50
-found last, with how many there are in all; without a query her newest finds. A track that is in the source playlist
-already says "in set" (US12). An empty source playlist shows the same search in place of the matches, "Pick a first track":
-the track she clicks is inserted at once (US11).
+**Mode Search** finds any track of the DJ's library by the words of its title and artists, whatever its key and BPM: the
+50 found last, with how many there are in all; without a query their newest finds. A track that is in the source
+playlist already says "in set" (US12). An empty source playlist shows the same search in place of the matches, "Pick a
+first track": the track the DJ clicks is inserted at once (US11).
 
-**Moving a track.** She drags it by its handle, or moves it with the arrow keys on the handle and Enter; Escape puts it back. The
+**Moving a track.** The DJ drags it by its handle, or moves it with the arrow keys on the handle and Enter; Escape puts it back. The
 new order shows at once and goes to Spotify (US13).
 
 **BPM correction.** Hovering a track row (source playlist, suggestions, an opened playlist) shows a more-options
@@ -151,7 +152,7 @@ button (⋯) at the end of the row. Its menu holds "BPM ×2" and "BPM ½", or "R
 corrected; a track without a BPM has no ⋯. On a touch screen ⋯ always shows. A corrected BPM carries a small marker wherever it shows (US10).
 
 **Candidate and insert slots.** In the suggestions, an opened playlist and Search there is always at most one candidate.
-She makes a track the candidate by clicking it or playing it. While there is a candidate, the source playlist shows
+The DJ makes a track the candidate by clicking it or playing it. While there is a candidate, the source playlist shows
 two dashed rows, "+ Insert here: <title>", directly above and directly below the selected track. Clicking one inserts
 the candidate at that spot. The lists on the right have no insert buttons.
 
@@ -174,10 +175,10 @@ Scenario: First login
   And the initial indexing starts in the background
 ```
 
-When Spotify no longer accepts her login (she removed Flowkey's access in her Spotify account, or the login has
-expired), the next screen that asks Spotify sends her to the login screen, and so does opening the app while a
-library read waits for her login. Her labels and BPM corrections are kept; a library read that stopped for it starts
-again when she logs in.
+When Spotify no longer accepts the DJ's login (the DJ removed Flowkey's access in their Spotify account, or the login
+has expired), the next screen that asks Spotify sends the DJ to the login screen, and so does opening the app while a
+library read waits for their login. The DJ's labels and BPM corrections are kept; a library read that stopped for it
+starts again when the DJ logs in.
 
 ### US2 — Define labels
 
@@ -407,7 +408,7 @@ Scenario: The playlist it plays from
   When I click "from Perjantaitanssit 12.12.2025"
   Then "Perjantaitanssit 12.12.2025" opens as the source playlist with "Track A" selected
 
-Scenario: A track not in her library
+Scenario: A track not in the DJ's library
   Given Spotify plays "Sunday Bells" by "Ama Lindqvist", which is not in my library
   When the app gets focus again
   Then the player bar shows "Sunday Bells" and "Ama Lindqvist · Not in your library" instead of key and BPM
@@ -613,7 +614,7 @@ Scenario: The playlist changed in Spotify meanwhile
 A track in the pool is a match when it passes every filter below. Labels are shown per match when the track is in one or
 more label playlists.
 
-**Sort order.** She picks one; ties are broken by ascending absolute BPM difference, then artist, then title.
+**Sort order.** The DJ picks one; ties are broken by ascending absolute BPM difference, then artist, then title.
 Recordings without the sorted date go last.
 
 | Sort | Rule |
@@ -625,16 +626,16 @@ Recordings without the sorted date go last.
 | # | Filter | Rule |
 | --- | --- | --- |
 | 1 | Key | Camelot neighbours: same code, ±1 on the wheel (12 borders 1), or the same number with the other letter. For 8A: 8A, 7A, 9A, 8B. |
-| 2 | BPM | Candidate BPM between selected −10 and +10 (absolute BPM, limits inclusive). Both as she corrected them (US10). |
-| 3 | Source | Candidate is in the pool: Liked songs or any of her playlists (followed and read-only ones too). |
+| 2 | BPM | Candidate BPM between selected −10 and +10 (absolute BPM, limits inclusive). Both as the DJ corrected them (US10). |
+| 3 | Source | Candidate is in the pool: Liked songs or any of the DJ's playlists (followed and read-only ones too). |
 | 4 | Not double | Candidate is not yet in the source playlist. |
 | 5 | Label (optional) | When one or more labels are chosen: candidate has at least one of them. |
 
 Tracks without key or BPM are never a match, and get no suggestions themselves.
 
 **One reference per recording.** A recording that sits in the pool under several references (the same track as two
-Spotify ids) is suggested once, with the reference she liked last; if she never liked it, the one most recently added
-to a playlist; then the lowest id. "Found on" is not affected: it is the earliest add over everything.
+Spotify ids) is suggested once, with the reference the DJ liked last; if the DJ never liked it, the one most recently
+added to a playlist; then the lowest id. "Found on" is not affected: it is the earliest add over everything.
 
 ## Data and sync
 
@@ -664,7 +665,7 @@ A new playlist, an insert, a removal and a move go to Spotify directly, apart fr
 | Liked songs: source reference, added at | Spotify | Per user |
 | Labels: name, order | User | Per user |
 | Label playlists: which playlists feed which label | User | Per user |
-| Found on per recording: the earliest added at over her playlists and Liked songs | Derived | Per user |
+| Found on per recording: the earliest added at over the DJ's playlists and Liked songs | Derived | Per user |
 | BPM correction per recording: a factor of ×2 or ½ on the provider's BPM | User | Per user |
 
 **Source-independent.** Spotify is the only source in v1, but the model does not depend on it. Key, BPM and matching
@@ -677,7 +678,8 @@ recognising the same recording across sources later.
 1. Fetch the user's playlists.
 2. Skip playlists whose snapshot id did not change.
 3. For changed playlists, fetch all items (with added at) and update the links and found on.
-4. Collect recordings without key/BPM status: Liked songs first, then the rest.
+4. Collect recordings without key/BPM status, from now back into the past: the track added last, to any playlist or to
+   Liked songs, goes first.
 5. Ask the provider chain for key and BPM, in batches, within each provider's limits.
 6. Store the result, "not found" included, so a recording is not asked for again.
 
@@ -692,11 +694,11 @@ usable in the meantime with the tracks that already have key and BPM, and shows 
 | Topic | Requirement or limit |
 | --- | --- |
 | Spotify API | Audio features are closed to new apps; key/BPM always come from other providers. |
-| Playlist contents | Since February 2026 the API only returns the items of playlists she owns or collaborates on; followed playlists give metadata only. |
+| Playlist contents | Since February 2026 the API only returns the items of playlists the DJ owns or collaborates on; followed playlists give metadata only. |
 | Spotify development mode | The app is registered with a Premium account; at most 5 test users. |
-| Playback | Remote control through the Web API player endpoints; the sound comes from her Spotify app, on the device she chooses in the bar, at the volume she sets there. Needs Premium and an open Spotify app on one of her devices: when none is active (an app that is open but has played nothing since it started), the app asks Spotify once for her devices and plays on the first that takes commands. A track played from a playlist (the source playlist or an opened one) plays as part of that playlist, so the next track and her transition follow; a suggestion plays on its own. Play after a pause goes on where Spotify paused, in its own context and queue (also an album or a playlist the app does not know). The app reads Spotify's player only at her moments (once when the window gets focus back, once when a track runs out on the bar's clock, at most once more for that end when Spotify is a few seconds behind, and her devices when she opens the device menu), never on a timer. If she pauses Spotify on another device while the app has focus, the player bar is wrong until her next action in the app or the next focus; accepted. |
+| Playback | Remote control through the Web API player endpoints; the sound comes from the DJ's Spotify app, on the device the DJ chooses in the bar, at the volume the DJ sets there. Needs Premium and an open Spotify app on one of the DJ's devices: when none is active (an app that is open but has played nothing since it started), the app asks Spotify once for their devices and plays on the first that takes commands. A track played from a playlist (the source playlist or an opened one) plays as part of that playlist, so the next track and the DJ's transition follow; a suggestion plays on its own. Play after a pause goes on where Spotify paused, in its own context and queue (also an album or a playlist the app does not know). The app reads Spotify's player only at the DJ's moments (once when the window gets focus back, once when a track runs out on the bar's clock, at most once more for that end when Spotify is a few seconds behind, and their devices when the DJ opens the device menu), never on a timer. If the DJ pauses Spotify on another device while the app has focus, the player bar is wrong until their next action in the app or the next focus; accepted. |
 | Changes made in Spotify | Spotify has no webhooks; the app compares the playlist's snapshot id, its tracks in order and its other entries (local files, episodes, removed tracks: their positions, kinds and names) when focus returns, on the refresh button, and right before every insert, removal or move: Spotify caches the snapshot id for up to a minute after a change and ignores it on a write. A playlist changed in Spotify meanwhile is reloaded and the change refused ("try again"). |
-| Insert, remove and move | Only in playlists she owns or collaborates on; every change goes to Spotify immediately. A playlist that holds a local file, an episode or a track Spotify removed is read and shown, those entries as greyed rows at their positions, but not changed from the app, for now (Chris, 2026-12-16). Targeted changes only (insert one track at a position, remove one track, move one track), checked against Spotify's current tracks first; never replace the whole list, so the mix transitions of the other tracks stay. Removing by URI removes every occurrence: a duplicate track needs handling. |
+| Insert, remove and move | Only in playlists the DJ owns or collaborates on; every change goes to Spotify immediately. A playlist that holds a local file, an episode or a track Spotify removed is read and shown, those entries as greyed rows at their positions, but not changed from the app, for now (2026-12-16). Targeted changes only (insert one track at a position, remove one track, move one track), checked against Spotify's current tracks first; never replace the whole list, so the mix transitions of the other tracks stay. Removing by URI removes every occurrence: a duplicate track needs handling. |
 | Multiple users | v1 has one user; the data model separates global recording data from user data. |
 | Sources | Import, playback and changes behind one adapter per source, so other sources (streaming services, local files) can follow. |
 | Device | Designed for a laptop first; everything works on a tablet and a phone too, with a finger (*On a narrow screen*). |
@@ -706,7 +708,7 @@ usable in the meantime with the tracks that already have key and BPM, and shows 
 
 - [ ] Terms of FreqBlog and other providers: may key/BPM be stored permanently?
 - [ ] Actual free limits per provider, and whether paying for the first download is acceptable.
-- [ ] How well do providers match her (often niche) catalogue? Test with a sample of 100 tracks.
+- [ ] How well do providers match the DJ's (often niche) catalogue? Test with a sample of 100 tracks.
 - [ ] Mix transitions: a test playlist with a few transitions, insert and remove a track via the API, check which
       transitions survive (phase 1 spike).
 
@@ -715,7 +717,7 @@ usable in the meantime with the tracks that already have key and BPM, and shows 
 - Dragging a candidate to any spot in the source playlist; several consecutive tracks from an earlier set at once
 - Entering key/BPM by hand for recordings without a match
 - Live assistant: "this plays now, I want to go to label X, BPM up/down"
-- Sync suggests linking a new playlist whose name starts with an existing label (e.g. "Flowing 2027"); she confirms
+- Sync suggests linking a new playlist whose name starts with an existing label (e.g. "Flowing 2027"); the DJ confirms
 - Label groups, for DJs who classify along several dimensions (rhythm, energy, genre)
 - A found-on year per label playlist as a fallback, if added at turns out wrong for re-created playlists
 - Half/double tempo as a match (a track at 60 matching one at 120 as it is, unlike US10, which corrects a wrong BPM),

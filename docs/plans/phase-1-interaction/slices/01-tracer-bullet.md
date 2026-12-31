@@ -13,7 +13,7 @@ Log of the steps, decisions and proofs. The checklist lives in `../00-status.md`
 - [x] 1c. Shared building blocks — done: `CommandBus` + `MessengerCommandBus` (synchronous), `CommandLoggingMiddleware`
   (name, payload, outcome, duration), `RequestIdSubscriber` + `RequestIdProcessor`, `ErrorCodeMap` +
   `ApiExceptionSubscriber` (`{"error", "requestId"}` for every error under `/api/`), Monolog JSON to stderr.
-  Adapted from Taskmaster's proven versions, with their tests. Proven: `RequestIdTest`, `ErrorBodyTest`
+  Adapted from another project's proven versions, with their tests. Proven: `RequestIdTest`, `ErrorBodyTest`
   (`error_body_and_header_carry_the_request_id`), unit tests per class; through the stack
   `curl -H 'X-Request-Id: tracer-1' localhost:4300/api/playlists` answers with that header, and the nginx and php
   log lines carry it.
@@ -43,7 +43,7 @@ Results at the end of the slice: PHPUnit 94 tests, 337 assertions; CRAP all 91 m
 mutants, MSI 100%; web 11 tests; Stryker 37 mutants, 100%; lint clean; Mermaid 8 diagrams in 10 files parse.
 
 Decisions for slice 1:
-1. **The php image was not built**: `docker/php/` is byte-for-byte Taskmaster's (same tag, `839b134215b3`), so its
+1. **The php image was not built**: `docker/php/` is byte-for-byte another project's (same tag, `839b134215b3`), so its
    local image was tagged `ghcr.io/chrisdejager/flowkey-php:839b134215b3` instead of building another 630 MB
    (disk 94% full). The first push of `docker/php/` makes CI build and push the real flowkey tag.
 2. **"Sync transport" = Messenger without routing**: an unrouted message is handled at once, in the same process,
@@ -62,7 +62,7 @@ Decisions for slice 1:
 7. **The fake source's ids**: a playlist's id is its CSV file name without `.csv`; a track's id is its Spotify URI
    without `spotify:track:`; the snapshot is the first 16 hex characters of a SHA-256 over the track ids, so the
    same export always gives the same state and a changed playlist gets a new snapshot.
-8. **The picker lists all her playlists**, the read-only ones marked, because the API carries `editable`; slice 2
+8. **The picker lists all the DJ's playlists**, the read-only ones marked, because the API carries `editable`; slice 2
    decides whether a read-only playlist can be opened as source playlist. Sorted by name, case-insensitive.
 9. **Dev logs at info without the `event`, `doctrine`, `messenger` and `deprecation` channels** (`docs/debugging.md`
    says how to get the SQL back). The vendor deprecation that would show (`Type::hasType`, from doctrine-bundle 3.3.2

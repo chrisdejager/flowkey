@@ -6,7 +6,7 @@ namespace App\Library\Application\Sync;
 
 use App\Library\Domain\RecordingId;
 
-/** Collects, during one sync, the earliest moment she added each recording anywhere: the candidate for found on. */
+/** Collects, during one sync, the earliest moment the DJ added each recording anywhere: the candidate for found on. */
 final class EarliestAddedAt
 {
     /** @var array<string, \DateTimeImmutable> by recording id */

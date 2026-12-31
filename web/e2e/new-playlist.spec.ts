@@ -2,10 +2,10 @@ import { expect, test } from '@playwright/test';
 import { libraryRead, logIn } from './login';
 
 /*
- * Starting a set in Flowkey (UI refresh, US11 to US13) in a real browser: make a playlist, find its first track in her
- * library, insert a match below it, drag that one to the top. What jsdom cannot show either: where the focus goes with the dialog, and that the
- * second click of a double-click inserts or picks nothing, and a real drag (jsdom has no layout). It adds a playlist to the fake source; the other files do not
- * count on how many there are.
+ * Starting a set in Flowkey (UI refresh, US11 to US13) in a real browser: make a playlist, find its first track in the
+ * DJ's library, insert a match below it, drag that one to the top. What jsdom cannot show either: where the focus goes
+ * with the dialog, and that the second click of a double-click inserts or picks nothing, and a real drag (jsdom has no
+ * layout). It adds a playlist to the fake source; the other files do not count on how many there are.
  */
 
 const NEW = 'Friday 9.1.2027';

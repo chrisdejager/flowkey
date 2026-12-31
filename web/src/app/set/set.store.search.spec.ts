@@ -30,7 +30,7 @@ describe('SetStore, mode Search', () => {
     await new Promise((resolve) => setTimeout(resolve));
   }
 
-  it('loads nothing for the selected track; Suggestions does so when she goes back', async () => {
+  it('loads nothing for the selected track; Suggestions does so when the DJ goes back', async () => {
     expect(store.mode()).toBe('search');
     await store.select(1);
     http.expectNone(() => true);
@@ -54,7 +54,7 @@ describe('SetStore, mode Search', () => {
     http.expectNone(() => true);
   });
 
-  it('a found track stays the candidate when she selects the track it goes next to, or another one', async () => {
+  it('a found track stays the candidate when the DJ selects the track it goes next to, or another one', async () => {
     store.setCandidate(hit);
 
     await store.select(0);
@@ -63,7 +63,7 @@ describe('SetStore, mode Search', () => {
     expect(store.candidate()).toEqual(hit);
   });
 
-  it('a found track needs a place until she selects a track', async () => {
+  it('a found track needs a place until the DJ selects a track', async () => {
     expect(store.needsPlace()).toBe(false);
     store.setCandidate(hit);
     expect(store.needsPlace()).toBe(true);
@@ -71,7 +71,7 @@ describe('SetStore, mode Search', () => {
     expect(store.needsPlace()).toBe(false);
   });
 
-  it('there is no place to ask for in a playlist she may not change, nor before it is there', async () => {
+  it('there is no place to ask for in a playlist the DJ may not change, nor before it is there', async () => {
     const other = TestBed.runInInjectionContext(() => new SetStore());
     other.setCandidate(hit);
     expect(other.needsPlace()).toBe(false);
@@ -99,7 +99,7 @@ describe('SetStore, mode Search', () => {
     expect(store.mode()).toBe('search');
   });
 
-  it('a track she picks while an insert is on its way stays the candidate for the next one', async () => {
+  it('a track the DJ picks while an insert is on its way stays the candidate for the next one', async () => {
     await store.select(1);
     store.setCandidate(hit);
     const next = found('Track Q');

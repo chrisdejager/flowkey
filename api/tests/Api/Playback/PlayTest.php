@@ -46,7 +46,7 @@ final class PlayTest extends ApiTestCase
     }
 
     #[Test]
-    public function a_playlist_id_not_in_her_index_answers_404_and_plays_nothing(): void
+    public function a_playlist_id_not_in_the_djs_index_answers_404_and_plays_nothing(): void
     {
         $this->post('play', ['source' => 'fake', 'reference' => 'x', 'positionMs' => 0, 'playlistId' => '019ab0c0-1111-7000-8000-00000000dead']);
 
@@ -113,7 +113,7 @@ final class PlayTest extends ApiTestCase
     /** A device that went away (or one that takes no commands, which the menu does not offer). */
     #[Test]
     #[DataProvider('unknownDevices')]
-    public function play_on_a_device_she_does_not_have_answers_404_unknown_device(string $deviceId): void
+    public function play_on_a_device_the_dj_does_not_have_answers_404_unknown_device(string $deviceId): void
     {
         $log = $this->log();
 
@@ -128,7 +128,7 @@ final class PlayTest extends ApiTestCase
     /** @return iterable<string, array{string}> */
     public static function unknownDevices(): iterable
     {
-        yield 'gone' => ['her-old-phone'];
+        yield 'gone' => ['dj-old-phone'];
         yield 'takes no commands' => ['fake-tv'];
     }
 

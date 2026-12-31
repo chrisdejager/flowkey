@@ -20,8 +20,8 @@ export function retryAtOf(failure: unknown): Date | null {
 }
 
 /**
- * What she reads when Spotify limits Flowkey until a moment: the time on her clock, rounded up to the minute so it is
- * never early, with the date when it is not today.
+ * What the DJ reads when Spotify limits Flowkey until a moment: the time on their clock, rounded up to the minute so it
+ * is never early, with the date when it is not today.
  */
 export function limitedText(retryAt: Date, now: Date = new Date()): string {
   return `Spotify is limiting Flowkey right now; try again after ${momentText(retryAt, now)}.`;
@@ -29,8 +29,8 @@ export function limitedText(retryAt: Date, now: Date = new Date()): string {
 
 /**
  * What the sidebar says while a library read waits: why (Spotify asks Flowkey to wait, or the reads used their daily
- * budget) and when it goes on, on her clock as `limitedText` names it; null for a read that does not wait, or none (no
- * answer yet).
+ * budget) and when it goes on, on the DJ's clock as `limitedText` names it; null for a read that does not wait, or none
+ * (no answer yet).
  */
 export function waitingText(read: LibraryReadStatus | null, now: Date = new Date()): string | null {
   if (read?.state !== 'waiting' || read.resumesAt === null) {

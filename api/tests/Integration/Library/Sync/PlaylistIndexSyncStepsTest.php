@@ -8,7 +8,7 @@ use App\Library\Application\Port\CreatedPlaylist;
 use App\Library\Application\Port\MusicSource;
 use App\Library\Application\Port\SourceItems;
 use App\Library\Application\Port\SourcePlaylistPage;
-use App\Library\Application\Sync\AudioFeatureFill;
+use App\Library\Application\Lookup\AudioLookupQueue;
 use App\Library\Application\Sync\PlaylistIndexSync;
 use App\Library\Application\Sync\RecordingResolver;
 use App\Library\Domain\Playlist\PlaylistName;
@@ -17,7 +17,6 @@ use App\Library\Domain\Position;
 use App\Library\Domain\SnapshotId;
 use App\Library\Domain\Source;
 use App\Library\Domain\TrackReference;
-use App\Library\Infrastructure\Dbal\DbalAudioFeatureStore;
 use App\Library\Infrastructure\Dbal\DbalFoundOnStore;
 use App\Library\Infrastructure\Dbal\DbalOtherEntryStore;
 use App\Library\Infrastructure\Dbal\DbalPlaylistLock;
@@ -26,7 +25,6 @@ use App\Library\Infrastructure\Dbal\DbalLikedSongStore;
 use App\Library\Infrastructure\Dbal\DbalRecordingStore;
 use App\Library\Infrastructure\Doctrine\DoctrinePlaylistRepository;
 use App\Library\Infrastructure\Doctrine\DoctrineUnitOfWork;
-use App\Library\Infrastructure\Fake\FakeAudioFeatureProvider;
 use App\Library\Infrastructure\Fake\FakeMusicSource;
 use App\Library\Infrastructure\Fake\FakePlaylist;
 use App\Library\Infrastructure\Fake\FakeSourceState;
@@ -97,7 +95,7 @@ final class PlaylistIndexSyncStepsTest extends DatabaseTestCase
 
         self::assertFalse($sync->readStep($this->user, $progress, $deadline));
         self::assertFalse($sync->readStep($this->user, $progress, $deadline));
-        self::assertSame(['listed 3 from 0', 'read 1', 'read 2', 'read 3'], $this->recorded->calls, 'it stops before her Liked songs too');
+        self::assertSame(['listed 3 from 0', 'read 1', 'read 2', 'read 3'], $this->recorded->calls, 'it stops before their Liked songs too');
         self::assertSame(0, $this->connection()->fetchOne('SELECT count(*) FROM liked_song'));
 
         self::assertTrue($sync->readStep($this->user, $progress, $deadline));
@@ -180,7 +178,7 @@ final class PlaylistIndexSyncStepsTest extends DatabaseTestCase
         while (!$sync->readStep($this->user, $progress, $this->clock->now()->modify('-1 second'))) {
             ++$steps;
         }
-        self::assertSame(5, $steps, 'the listing, three playlists, then her Liked songs');
+        self::assertSame(5, $steps, 'the listing, three playlists, then their Liked songs');
         $stepped = $this->everything();
         foreach (['playlist_item', 'liked_song', 'found_on', 'audio_features', 'source_reference', 'recording', 'playlist'] as $table) {
             $this->connection()->executeStatement("DELETE FROM {$table}");
@@ -242,7 +240,7 @@ final class PlaylistIndexSyncStepsTest extends DatabaseTestCase
     #[Test]
     public function the_reload_of_one_playlist_does_not_wait_for_a_busy_source(): void
     {
-        // syncOne runs in her request: a busy source answers 503 at once, the worker's read is the one that waits.
+        // syncOne runs in the DJ's request: a busy source answers 503 at once, the worker's read is the one that waits.
         $this->givenThreePlaylists();
         $this->sync()->syncAll($this->user);
         $one = new DoctrinePlaylistRepository($this->entityManager())->byReference($this->user, new Reference(Source::Fake, 'one'));
@@ -359,7 +357,7 @@ final class PlaylistIndexSyncStepsTest extends DatabaseTestCase
             new DbalFoundOnStore($connection),
             new DbalOtherEntryStore($connection),
             new DbalLibraryOrderStore($connection),
-            new AudioFeatureFill(new FakeAudioFeatureProvider($this->source), new DbalAudioFeatureStore($connection), 2),
+            $this->lookupQueue(),
             new DbalTransaction($connection),
             new DoctrineUnitOfWork($this->entityManager()),
             new Logger('sync', [$this->syncLog]),
@@ -367,6 +365,14 @@ final class PlaylistIndexSyncStepsTest extends DatabaseTestCase
             $this->sleeper,
             new DbalPlaylistLock($connection),
         );
+    }
+
+    private function lookupQueue(): AudioLookupQueue
+    {
+        $queue = self::getContainer()->get(AudioLookupQueue::class);
+        self::assertInstanceOf(AudioLookupQueue::class, $queue);
+
+        return $queue;
     }
 
     /** @return array<string, list<array<string, mixed>>> every row the sync writes */

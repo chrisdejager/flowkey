@@ -7,9 +7,9 @@ namespace App\Library\Domain\LibraryRead;
 use App\Shared\Domain\UserId;
 
 /**
- * One read of her whole library from the source (a row of sync_run): queued by her first login or by "Refresh", read
- * by the worker in steps, then done or failed. At most one per user is queued, running or waiting (the index
- * sync_run_active). It lists her playlists once, page by page (listedPage; the listing itself is kept next to it, in sync_run_playlist), then reads
+ * One read of the DJ's whole library from the source (a row of sync_run): queued by their first login or by "Refresh",
+ * read by the worker in steps, then done or failed. At most one per user is queued, running or waiting (the index
+ * sync_run_active). It lists the DJ's playlists once, page by page (listedPage; the listing itself is kept next to it, in sync_run_playlist), then reads
  * them. It keeps its progress (playlists listed, then read of all, Liked songs) and when it last moved: a read that has
  * not moved for STALLS_AFTER_SECONDS has stalled (its worker died and its message is gone), and the next request takes
  * it over. When the source asks Flowkey to wait longer than a step waits (Spotify's Retry-After), the read waits until
@@ -22,12 +22,12 @@ final class LibraryRead
      * Longer than the transport's redeliver_timeout (5 minutes), so a step cut off is handed to the next worker before
      * its read counts as stalled. A step writes its progress after every playlist; it moves no more for at most the
      * waits for a busy source on one call (three of at most 60 s) plus the call and that playlist's transaction, so a
-     * read whose step is still running is not taken over unless something hangs. The fill at the end writes nothing
-     * (a known gap for phase 3's provider).
+     * read whose step is still running is not taken over unless something hangs. Key and BPM are looked up after the
+     * read, in steps of their own (LookUpAudioFeaturesHandler), so they never hold a read's step.
      */
     public const int STALLS_AFTER_SECONDS = 600;
 
-    /** The error of a read the source stopped because it no longer accepts her login: her next login reads again. */
+    /** The error of a read the source stopped because it no longer accepts the DJ's login: their next login reads again. */
     public const string LOGIN_REQUIRED = 'login_required';
 
     private ReadState $state = ReadState::Queued;
@@ -39,7 +39,7 @@ final class LibraryRead
     private ?WaitReason $waitReason = null;
     /** A code (source_error, source_busy, stalled, login_required), never content from the source. */
     private ?string $error = null;
-    /** Where the listing of her playlists goes on in the source (0: the first page), until it is whole. */
+    /** Where the listing of the DJ's playlists goes on in the source (0: the first page), until it is whole. */
     private int $listingOffset = 0;
     /** How many playlists the pages listed so far hold. */
     private int $playlistsListed = 0;
@@ -88,7 +88,7 @@ final class LibraryRead
     }
 
     /**
-     * A page of her playlists is listed (and kept with the read): $playlists more, and where the next page starts in the
+     * A page of the DJ's playlists is listed (and kept with the read): $playlists more, and where the next page starts in the
      * source; on the last page ($nextOffset null) the listing is whole and its count is the total. A read lists once,
      * over as many steps as it takes, so what changes in the source meanwhile is seen by the next read.
      */
@@ -154,7 +154,7 @@ final class LibraryRead
         return ReadState::Waiting === $this->state && $now < $this->resumesAt;
     }
 
-    /** Stopped because the source no longer accepts her login: her next login reads again (QueueLibraryReadHandler). */
+    /** Stopped because the source no longer accepts the DJ's login: their next login reads again (QueueLibraryReadHandler). */
     public function waitsForLogin(): bool
     {
         return self::LOGIN_REQUIRED === $this->error;
@@ -231,7 +231,7 @@ final class LibraryRead
         return $this->playlistsListed;
     }
 
-    /** Every page of her playlists is listed: reading goes on from the kept listing. */
+    /** Every page of the DJ's playlists is listed: reading goes on from the kept listing. */
     public function listingWhole(): bool
     {
         return null !== $this->playlistsTotal;

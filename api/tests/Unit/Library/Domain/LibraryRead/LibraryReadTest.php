@@ -229,7 +229,7 @@ final class LibraryReadTest extends TestCase
     }
 
     #[Test]
-    public function only_a_read_failed_as_login_required_waits_for_her_login(): void
+    public function only_a_read_failed_as_login_required_waits_for_the_djs_login(): void
     {
         $stopped = self::running();
         $stopped->failed(LibraryRead::LOGIN_REQUIRED, new \DateTimeImmutable('2026-12-15T10:02:00Z'));

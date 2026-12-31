@@ -10,9 +10,10 @@ use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\DelayStamp;
 
 /**
- * The CommandBus on Symfony Messenger (config/packages/messenger.yaml: synchronous but for ReadLibrary, which goes to
- * the worker's transport; with the logging middleware). A delayed command carries a DelayStamp: the Doctrine transport
- * stores it with its available_at, so the worker is free meanwhile and a restart loses nothing.
+ * The CommandBus on Symfony Messenger (config/packages/messenger.yaml: synchronous but for ReadLibrary and
+ * LookUpAudioFeatures, which go to the worker's transports; with the logging middleware). A delayed command carries a
+ * DelayStamp: the Doctrine transport stores it with its available_at, so the worker is free meanwhile and a restart
+ * loses nothing.
  */
 final readonly class MessengerCommandBus implements CommandBus
 {

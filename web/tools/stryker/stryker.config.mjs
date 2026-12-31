@@ -10,7 +10,7 @@ export default {
   // Per test: Stryker runs only the tests that reach a mutant, not the whole suite.
   coverageAnalysis: 'perTest',
   // Static mutants (code run when a module loads: constant tables) cannot be traced to a test, so Stryker runs the whole
-  // suite for each; in taskmaster they took most of the time. Skipped (Chris, 2026-12-14): the tests still check those
+  // suite for each; in an earlier project they took most of the time. Skipped (2026-12-14): the tests still check those
   // values, only "every such value is read by a test" is not proven.
   ignoreStatic: true,
   // Overridden by make fe-mutation (tools/fe-mutation.sh), which passes the logic files, whole, with --mutate and leaves

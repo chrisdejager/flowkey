@@ -2,12 +2,12 @@
 
 Log of the steps, decisions and proofs. The checklist lives in `../00-status.md`.
 
-- [x] 12a. Suggestion pool = Liked songs plus every track in any playlist of hers (followed and read-only too).
+- [x] 12a. Suggestion pool = Liked songs plus every track in any playlist of the DJ's (followed and read-only too).
   `DbalSuggestionCandidates`: the pool is the shared subquery `PoolReferences::SUBQUERY` (`liked_song` and the
-  `playlist_item`s of her playlists; also used by the key/BPM lookup queue in `DbalAudioFeatureStore`). The source
+  `playlist_item`s of the DJ's playlists; also used by the key/BPM lookup queue in `DbalAudioFeatureStore`). The source
   match is in the outer join (`pool.source = p.source`), not in the subquery, so a Spotify playlist still gets
   Spotify references only. One reference per recording
-  (`DISTINCT ON (recording)`): the one she liked last; if never liked, the one most recently added to a playlist;
+  (`DISTINCT ON (recording)`): the one the DJ liked last; if never liked, the one most recently added to a playlist;
   then the lowest external id. Found on is untouched. Tests: `SuggestionCandidatesTest` (a track in no playlist and
   not liked is out, one in a playlist or only in a followed read-only playlist is in, the choice among several
   references), Behat scenario "Suggestions come from my whole library". Docs: spec (scope, glossary table, US4,
@@ -30,7 +30,7 @@ Log of the steps, decisions and proofs. The checklist lives in `../00-status.md`
   per hit, linked playlists shown as "linked" with a disabled checked box, "Select all" / "Deselect all" over the
   current hits, one "Link N playlists" button. Without a query it lists nothing (1500 playlists). **Several link
   calls from the store** (`LabelsStore.linkMany`: the existing, idempotent link command once per playlist, labels
-  reloaded once at the end, and also after a failure so she sees which got linked) instead of a new API command:
+  reloaded once at the end, and also after a failure so the DJ sees which got linked) instead of a new API command:
   a loop over a command that already exists, no new endpoint to test and keep idempotent.
 - [x] 12e. `docs/design.md`: the search field and the checkbox list. Playwright opens its playlist through the search.
 - [x] 12f. Review fixes and the index refresh at full size (1,451 playlists, 35,819 items, 14,906 recordings, 1,762
@@ -43,7 +43,7 @@ Log of the steps, decisions and proofs. The checklist lives in `../00-status.md`
   - `RecordingResolver::resolveAll`: a playlist's tracks resolved with 2 lookups and 2 inserts (`jsonb_to_recordset`),
     not 2 to 4 statements per track. `DbalFoundOnStore::recordEarliest`, `DbalLikedSongStore::replace` and
     `DbalAudioFeatureStore::save` are multi-row upserts (found on and Liked songs in chunks of 1,000);
-    `AudioFeatureFill` asks the store for 20 batches at a time (the "missing" query scans her whole pool).
+    `AudioFeatureFill` asks the store for 20 batches at a time (the "missing" query scans the DJ's whole pool).
   - Progress logs: `index.playlist_synced` (n/total/ms), `index.liked_songs_synced`, `index.audio_features_filled`;
     `docs/debugging.md`.
   - Measured from an empty index (dev stack, `timeout`ed): before, 300 playlists 122 s, 600 not finished in 150 s.

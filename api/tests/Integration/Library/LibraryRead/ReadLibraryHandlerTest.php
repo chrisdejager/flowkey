@@ -7,12 +7,12 @@ namespace App\Tests\Integration\Library\LibraryRead;
 use App\Library\Application\Command\QueueLibraryRead;
 use App\Library\Application\Command\ReadLibrary;
 use App\Library\Application\Command\ReadLibraryHandler;
+use App\Library\Application\Lookup\AudioLookupQueue;
 use App\Library\Application\Port\AudioFeatureProvider;
 use App\Library\Application\Port\CreatedPlaylist;
 use App\Library\Application\Port\MusicSource;
 use App\Library\Application\Port\SourceItems;
 use App\Library\Application\Port\SourcePlaylistPage;
-use App\Library\Application\Sync\AudioFeatureFill;
 use App\Library\Application\Sync\PlaylistIndexSync;
 use App\Library\Application\Sync\RecordingResolver;
 use App\Library\Domain\LibraryRead\LibraryReadRepository;
@@ -21,7 +21,6 @@ use App\Library\Domain\PlaylistReference;
 use App\Library\Domain\Position;
 use App\Library\Domain\SnapshotId;
 use App\Library\Domain\TrackReference;
-use App\Library\Infrastructure\Dbal\DbalAudioFeatureStore;
 use App\Library\Infrastructure\Dbal\DbalLibraryReadListing;
 use App\Library\Infrastructure\Dbal\DbalFoundOnStore;
 use App\Library\Infrastructure\Dbal\DbalOtherEntryStore;
@@ -31,7 +30,9 @@ use App\Library\Infrastructure\Dbal\DbalLikedSongStore;
 use App\Library\Infrastructure\Dbal\DbalRecordingStore;
 use App\Library\Infrastructure\Doctrine\DoctrinePlaylistRepository;
 use App\Library\Infrastructure\Doctrine\DoctrineUnitOfWork;
-use App\Library\Infrastructure\Fake\FakeAudioFeatureProvider;
+use App\Library\Domain\AudioLookup\AudioLookup;
+use App\Library\Domain\AudioLookup\AudioLookupRepository;
+use App\Library\Infrastructure\Doctrine\DoctrineAudioLookupRepository;
 use App\Library\Infrastructure\Fake\FakeMusicSource;
 use App\Library\Infrastructure\Fake\FakePlaylist;
 use App\Library\Infrastructure\Fake\FakeSourceState;
@@ -108,7 +109,7 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
     }
 
     #[Test]
-    public function the_steps_go_on_until_her_library_is_read_and_then_the_read_is_done_without_its_listing(): void
+    public function the_steps_go_on_until_the_djs_library_is_read_and_then_the_read_is_done_without_its_listing(): void
     {
         $handler = $this->handler(stepSeconds: 0);
         $this->step($handler);
@@ -164,7 +165,7 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
     #[Test]
     public function a_step_of_a_read_that_is_gone_ends_quietly(): void
     {
-        // The purge of a fake user's data deleted her read while its step was still queued: nothing went wrong.
+        // The purge of a fake user's data deleted the DJ's read while its step was still queued: nothing went wrong.
         $this->connection()->executeStatement('DELETE FROM sync_run');
 
         self::assertSame(1, $this->step($this->handler()));
@@ -338,11 +339,11 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
     }
 
     #[Test]
-    public function a_source_that_no_longer_accepts_her_login_fails_the_read_as_login_required(): void
+    public function a_source_that_no_longer_accepts_the_djs_login_fails_the_read_as_login_required(): void
     {
-        $refused = $this->sourceThat(items: static fn () => throw new LoginNoLongerAccepted('Spotify refused her access token again after its refresh: she has to log in again.'));
+        $refused = $this->sourceThat(items: static fn () => throw new LoginNoLongerAccepted('Spotify refused their access token again after its refresh: the DJ has to log in again.'));
 
-        // No exception for Messenger: her login is no failure of the worker, the next login queues a new read.
+        // No exception for Messenger: the DJ's login is no failure of the worker, the next login queues a new read.
         $this->step($this->handler(source: $refused));
 
         self::assertSame(['failed', 'login_required'], $this->connection()->fetchFirstColumn("SELECT state FROM sync_run UNION ALL SELECT error FROM sync_run"));
@@ -354,7 +355,7 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
     }
 
     #[Test]
-    public function nobody_acting_in_a_step_is_a_failure_of_the_worker_not_her_login(): void
+    public function nobody_acting_in_a_step_is_a_failure_of_the_worker_not_the_djs_login(): void
     {
         // A programming error (the step forgot to act as the read's user), so Messenger has to record it.
         $nobody = $this->sourceThat(items: static fn () => throw new NotLoggedIn());
@@ -395,21 +396,22 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
     #[Test]
     public function a_read_taken_over_after_its_last_progress_is_not_marked_done(): void
     {
-        $takeOver = new class($this->connection()) implements AudioFeatureProvider {
-            public function __construct(private readonly Connection $connection)
+        // The last thing a read does is queue the key/BPM lookup: the read is taken over right then.
+        $takeOver = new readonly class($this->connection(), new DoctrineAudioLookupRepository($this->entityManager())) implements AudioLookupRepository {
+            public function __construct(private Connection $connection, private AudioLookupRepository $inner)
             {
             }
 
-            public function name(): string
-            {
-                return 'test';
-            }
-
-            public function lookup(array $recordings): array
+            public function get(): AudioLookup
             {
                 $this->connection->executeStatement("UPDATE sync_run SET state = 'failed', error = 'stalled', finished_at = updated_at");
 
-                return [];
+                return $this->inner->get();
+            }
+
+            public function save(AudioLookup $lookup): void
+            {
+                $this->inner->save($lookup);
             }
         };
 
@@ -436,7 +438,7 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
         );
     }
 
-    private function sync(MusicSource $source, RecordingSleeper $sleeper, ?AudioFeatureProvider $provider = null): PlaylistIndexSync
+    private function sync(MusicSource $source, RecordingSleeper $sleeper, ?AudioLookupRepository $lookups = null): PlaylistIndexSync
     {
         $connection = $this->connection();
 
@@ -448,7 +450,8 @@ final class ReadLibraryHandlerTest extends DatabaseTestCase
             new DbalFoundOnStore($connection),
             new DbalOtherEntryStore($connection),
             new DbalLibraryOrderStore($connection),
-            new AudioFeatureFill($provider ?? new FakeAudioFeatureProvider($this->source), new DbalAudioFeatureStore($connection), 50),
+            new AudioLookupQueue($lookups ?? new DoctrineAudioLookupRepository($this->entityManager()), self::createStub(AudioFeatureProvider::class),
+                $this->service(CommandBus::class), new DbalTransaction($connection), $this->clock),
             new DbalTransaction($connection),
             new DoctrineUnitOfWork($this->entityManager()),
             new NullLogger(),

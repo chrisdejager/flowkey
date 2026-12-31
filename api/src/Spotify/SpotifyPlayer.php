@@ -18,15 +18,15 @@ use App\Playback\Domain\TrackReference;
 use App\Playback\Domain\VolumePercent;
 
 /**
- * Her Spotify app as the Player, through the Web API's player commands. A track played in a playlist goes as the
- * playlist's `context_uri` with the track as `offset`, so the playlist and her transitions go on after it; on its own
- * it goes by its uri. Spotify answers 404 with the reason NO_ACTIVE_DEVICE when no device of hers is active, also
- * when her Spotify app is open but has not played since it started, the common case at the start of a session. So
- * play asks for her devices once and retries on the first that takes commands: one extra call after a refusal, never
- * a poll. Pause, seek, resume and the volume do not wake one: for them that refusal is NoActiveDevice straight away. What plays
- * is read with one `GET me/player`, her devices with one `GET me/player/devices`, only when Flowkey asks at her moment
- * (Player). Spotify's device `type` folds into the kinds the bar shows (DeviceKind); a device without an id (some
- * restricted speakers) cannot be addressed, so it is left out.
+ * The DJ's Spotify app as the Player, through the Web API's player commands. A track played in a playlist goes as the
+ * playlist's `context_uri` with the track as `offset`, so the playlist and the DJ's transitions go on after it; on its
+ * own it goes by its uri. Spotify answers 404 with the reason NO_ACTIVE_DEVICE when no device of the DJ's is active,
+ * also when the DJ's Spotify app is open but has not played since it started, the common case at the start of a
+ * session. So play asks for the DJ's devices once and retries on the first that takes commands: one extra call after a
+ * refusal, never a poll. Pause, seek, resume and the volume do not wake one: for them that refusal is NoActiveDevice
+ * straight away. What plays is read with one `GET me/player`, the DJ's devices with one `GET me/player/devices`, only
+ * when Flowkey asks at their moment (Player). Spotify's device `type` folds into the kinds the bar shows (DeviceKind);
+ * a device without an id (some restricted speakers) cannot be addressed, so it is left out.
  */
 final readonly class SpotifyPlayer implements Player
 {
@@ -65,9 +65,9 @@ final readonly class SpotifyPlayer implements Player
     }
 
     /**
-     * A 403 means Spotify is paused already: she paused it outside Flowkey (a media key, her phone) while the bar still
-     * played. The state pause asks for holds, so it is done, and the bar gets right again. It is no missing Premium:
-     * play would have been refused first.
+     * A 403 means Spotify is paused already: the DJ paused it outside Flowkey (a media key, their phone) while the bar
+     * still played. The state pause asks for holds, so it is done, and the bar gets right again. It is no missing
+     * Premium: play would have been refused first.
      */
     public function pause(): void
     {
@@ -219,7 +219,7 @@ final readonly class SpotifyPlayer implements Player
         }
     }
 
-    /** The first of her devices that takes commands: a restricted one (some speakers and TVs) accepts none. */
+    /** The first of the DJ's devices that takes commands: a restricted one (some speakers and TVs) accepts none. */
     private function deviceToWake(): ?string
     {
         foreach ($this->devices() as $device) {

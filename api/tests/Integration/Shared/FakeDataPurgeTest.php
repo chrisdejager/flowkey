@@ -11,8 +11,8 @@ use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
- * flowkey:fake-data:purge (FakeDataPurge), as every start off fakes runs it: what the fake source brought goes, her
- * real library stays, and a second run removes nothing.
+ * flowkey:fake-data:purge (FakeDataPurge), as every start off fakes runs it: what the fake source brought goes, the
+ * DJ's real library stays, and a second run removes nothing.
  */
 final class FakeDataPurgeTest extends DatabaseTestCase
 {
@@ -22,12 +22,12 @@ final class FakeDataPurgeTest extends DatabaseTestCase
     private const string ALSO_ELSEWHERE = '019ab0c0-3333-7000-8000-000000000002';
     private const string FAKE_SET = '019ab0c0-5555-7000-8000-000000000001';
     private const string REAL_SET = '019ab0c0-5555-7000-8000-000000000002';
-    private const string HER_FAKE_SET = '019ab0c0-5555-7000-8000-000000000003';
+    private const string DJ_FAKE_SET = '019ab0c0-5555-7000-8000-000000000003';
     private const string FAKE_LABEL = '019ab0c0-2222-7000-8000-000000000001';
     private const string REAL_LABEL = '019ab0c0-2222-7000-8000-000000000002';
 
     #[Test]
-    public function the_fake_data_goes_her_real_library_stays_and_a_second_run_is_a_no_op(): void
+    public function the_fake_data_goes_the_djs_real_library_stays_and_a_second_run_is_a_no_op(): void
     {
         $this->givenFakeAndRealData();
 
@@ -68,13 +68,13 @@ final class FakeDataPurgeTest extends DatabaseTestCase
     private function givenFakeAndRealData(): void
     {
         $db = $this->connection();
-        foreach ([self::FAKE_DJ => 'Test DJ', self::REAL_DJ => 'Chris'] as $user => $name) {
+        foreach ([self::FAKE_DJ => 'Test DJ', self::REAL_DJ => 'Real DJ'] as $user => $name) {
             $db->executeStatement('INSERT INTO app_user (id, display_name) VALUES (:id, :name)', ['id' => $user, 'name' => $name]);
         }
         // The tokens are sealed bytes the purge never reads.
         $db->executeStatement("INSERT INTO source_account (user_id, source, external_id, access_token, refresh_token, access_token_expires_at)
             SELECT user_id::uuid, source, external_id, '\\x00', '\\x00', now()
-            FROM (VALUES (:fake, 'fake', 'fake-dj'), (:real, 'spotify', 'chris'), (:real, 'fake', 'chris-on-fakes')) AS a (user_id, source, external_id)",
+            FROM (VALUES (:fake, 'fake', 'fake-dj'), (:real, 'spotify', 'real-dj'), (:real, 'fake', 'real-dj-on-fakes')) AS a (user_id, source, external_id)",
             ['fake' => self::FAKE_DJ, 'real' => self::REAL_DJ]);
         $db->executeStatement("INSERT INTO sync_run (id, user_id, trigger, state, queued_at, updated_at, finished_at) VALUES ('019ab0c0-8888-7000-8000-000000000001', :user, 'first_login', 'done', now(), now(), now())",
             ['user' => self::FAKE_DJ]);
@@ -92,16 +92,16 @@ final class FakeDataPurgeTest extends DatabaseTestCase
 
         $playlist = "INSERT INTO playlist (id, user_id, source, external_id, name, snapshot_id, editable, items_known, track_count) VALUES (:id, :user, :source, :id, 'Set', 's', true, true, 1)";
         $db->executeStatement($playlist, ['id' => self::FAKE_SET, 'user' => self::FAKE_DJ, 'source' => 'fake']);
-        $db->executeStatement($playlist, ['id' => self::HER_FAKE_SET, 'user' => self::REAL_DJ, 'source' => 'fake']);
+        $db->executeStatement($playlist, ['id' => self::DJ_FAKE_SET, 'user' => self::REAL_DJ, 'source' => 'fake']);
         $db->executeStatement($playlist, ['id' => self::REAL_SET, 'user' => self::REAL_DJ, 'source' => 'spotify']);
-        $db->executeStatement("INSERT INTO playlist_item (playlist_id, position, source, external_id) VALUES (:fake, 0, 'fake', 'f-1'), (:fake, 1, 'fake', 'f-2'), (:hers, 0, 'fake', 'f-2'), (:real, 0, 'spotify', 'sp-1')",
-            ['fake' => self::FAKE_SET, 'hers' => self::HER_FAKE_SET, 'real' => self::REAL_SET]);
+        $db->executeStatement("INSERT INTO playlist_item (playlist_id, position, source, external_id) VALUES (:fake, 0, 'fake', 'f-1'), (:fake, 1, 'fake', 'f-2'), (:theirs, 0, 'fake', 'f-2'), (:real, 0, 'spotify', 'sp-1')",
+            ['fake' => self::FAKE_SET, 'theirs' => self::DJ_FAKE_SET, 'real' => self::REAL_SET]);
         $db->executeStatement("INSERT INTO liked_song (user_id, source, external_id) VALUES (:fake, 'fake', 'f-1'), (:real, 'fake', 'f-2'), (:real, 'spotify', 'sp-1')",
             ['fake' => self::FAKE_DJ, 'real' => self::REAL_DJ]);
 
         $db->executeStatement("INSERT INTO label (id, user_id, name, sort_order) VALUES (:fake, :fakeDj, 'Flowing', 0), (:real, :realDj, 'Stilte', 0)",
             ['fake' => self::FAKE_LABEL, 'fakeDj' => self::FAKE_DJ, 'real' => self::REAL_LABEL, 'realDj' => self::REAL_DJ]);
-        $db->executeStatement('INSERT INTO label_playlist (label_id, playlist_id) VALUES (:fake, :fakeSet), (:real, :realSet), (:real, :herFakeSet)',
-            ['fake' => self::FAKE_LABEL, 'fakeSet' => self::FAKE_SET, 'real' => self::REAL_LABEL, 'realSet' => self::REAL_SET, 'herFakeSet' => self::HER_FAKE_SET]);
+        $db->executeStatement('INSERT INTO label_playlist (label_id, playlist_id) VALUES (:fake, :fakeSet), (:real, :realSet), (:real, :djFakeSet)',
+            ['fake' => self::FAKE_LABEL, 'fakeSet' => self::FAKE_SET, 'real' => self::REAL_LABEL, 'realSet' => self::REAL_SET, 'djFakeSet' => self::DJ_FAKE_SET]);
     }
 }

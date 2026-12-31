@@ -20,8 +20,8 @@ use App\Library\Domain\Source;
 use App\Library\Domain\TrackReference;
 
 /**
- * Her Spotify library as a MusicSource. Items are read from /playlists/{id}/items only: the old /tracks is closed
- * (spike 1). She can make a playlist and change her own and the collaborative ones, one track at a time (insert, remove, move);
+ * The DJ's Spotify library as a MusicSource. Items are read from /playlists/{id}/items only: the old /tracks is closed
+ * (spike 1). The DJ can make a playlist and change their own and the collaborative ones, one track at a time (insert, remove, move);
  * a followed playlist is read only, and Spotify may keep its items closed (403): ItemsNotReadable.
  */
 final readonly class SpotifyMusicSource implements MusicSource
@@ -34,7 +34,7 @@ final readonly class SpotifyMusicSource implements MusicSource
     {
     }
 
-    /** Her own playlists are told by her id at Spotify as her login stored it, so a page takes one call, not two. */
+    /** The DJ's own playlists are told by their id at Spotify as their login stored it, so a page takes one call, not two. */
     public function playlistPage(int $offset): SourcePlaylistPage
     {
         $page = $this->api->get('me/playlists', ['limit' => self::PLAYLISTS_PER_PAGE, 'offset' => $offset]);

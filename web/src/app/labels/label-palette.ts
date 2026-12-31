@@ -1,20 +1,20 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { FlowkeyApi } from '../api/flowkey-api';
 
-/** A label as the filter needs it: the id the API filters on and the name she reads. */
+/** A label as the filter needs it: the id the API filters on and the name the DJ reads. */
 export interface PaletteLabel {
   readonly id: string;
   readonly name: string;
 }
 
-/** Her labels in sort order, so a label has the same chip colour on every screen and the filter lists them in her order. */
+/** The DJ's labels in sort order, so a label has the same chip colour on every screen and the filter lists them in their order. */
 @Injectable({ providedIn: 'root' })
 export class LabelPalette {
   private readonly api = inject(FlowkeyApi);
   private readonly order = signal<ReadonlyMap<string, number>>(new Map());
   private readonly labelsState = signal<readonly PaletteLabel[]>([]);
 
-  /** Her labels in the order she made them; none until loaded. */
+  /** The DJ's labels in the order the DJ made them; none until loaded. */
   readonly labels = this.labelsState.asReadonly();
 
   /** The sort order of a label by name; -1 when unknown. */
@@ -22,7 +22,7 @@ export class LabelPalette {
     return this.order().get(name) ?? -1;
   }
 
-  /** Loads her labels; chips stay neutral when that fails, nothing else depends on it. */
+  /** Loads the DJ's labels; chips stay neutral when that fails, nothing else depends on it. */
   async load(): Promise<void> {
     try {
       const labels = await this.api.labels();

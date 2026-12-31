@@ -9,7 +9,7 @@ use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
 use Symfony\Component\HttpKernel\KernelEvents;
 
-/** Every request acts for the user of its session, or for nobody: the ports read her from ActingUser. */
+/** Every request acts for the user of its session, or for nobody: the ports read the DJ from ActingUser. */
 final readonly class ActingUserSubscriber implements EventSubscriberInterface
 {
     public function __construct(private Security $security, private ActingUser $acting)

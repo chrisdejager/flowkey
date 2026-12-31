@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 
 /** What a refused login (/login?error=…, from CallbackAuthenticator) says; any other code gets the general text. */
 const NOT_ALLOWED =
-  'Spotify did not let this account in. Flowkey is in a closed test: ask Chris to add your Spotify account, then log in again.';
+  'Spotify did not let this account in. Flowkey is in a closed test: ask the maintainer to add your Spotify account, then log in again.';
 const LOGIN_FAILED = 'Logging in did not work. Please try again.';
 
 /**

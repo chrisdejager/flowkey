@@ -13,7 +13,7 @@ use App\Library\Infrastructure\Fake\Sample\SampleLibrary;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
-/** The made-up library: light tests by decision (Chris, 2026-12-20), on its shape and its cases, not on its words. */
+/** The made-up library: light tests by decision (2026-12-20), on its shape and its cases, not on its words. */
 final class SampleLibraryTest extends TestCase
 {
     private static ?FakeSourceState $library = null;

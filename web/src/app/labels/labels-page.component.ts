@@ -6,7 +6,7 @@ import { labelChipClass } from './label-colour';
 import { CommandFailure, LabelsStore } from './labels.store';
 
 /**
- * Route /labels: her labels with the playlists that feed them. A track has a label when it is in one of its
+ * Route /labels: the DJ's labels with the playlists that feed them. A track has a label when it is in one of its
  * playlists, so a rhythm kept in one playlist per year is one label with several playlists (US2). Opened from a set
  * screen (?from=<playlistId>) it offers Back to that playlist.
  */

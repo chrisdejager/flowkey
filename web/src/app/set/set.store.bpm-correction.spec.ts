@@ -38,7 +38,7 @@ describe('SetStore, BPM correction', () => {
     await selecting;
   }
 
-  it('sends her factor, then shows the source playlist and the suggestions as the API has them now', async () => {
+  it('sends their factor, then shows the source playlist and the suggestions as the API has them now', async () => {
     await opened();
     await selected(1);
     store.setCandidate(suggestion('Iron Lattice', '9A', 117.02, 2025));
@@ -113,7 +113,7 @@ describe('SetStore, BPM correction', () => {
     expect(store.selectedItem()).toBeNull();
   });
 
-  it('forgets an earlier refusal when she corrects again', async () => {
+  it('forgets an earlier refusal when the DJ corrects again', async () => {
     await opened();
     const refused = store.correctBpm('rec-Copper Wire', 2);
     http.expectOne('/api/commands/correct-bpm').flush({ error: 'internal_error', requestId: 'r-9' }, { status: 500, statusText: 'Server Error' });
@@ -177,7 +177,7 @@ describe('SetStore, BPM correction', () => {
     expect(store.playlist()?.items.map((i) => i.title)).toEqual(['Warm Field', 'Copper Wire', 'Tide Pool']);
   });
 
-  it('leaves an opened playlist closed when she closed it meanwhile', async () => {
+  it('leaves an opened playlist closed when the DJ closed it meanwhile', async () => {
     await opened();
     await selected(1);
     const switching = store.setMode('playlists');
@@ -289,7 +289,7 @@ describe('SetStore, BPM correction', () => {
     expect(store.refreshError()).toBeNull();
   });
 
-  it('says nothing about an opened playlist she closed meanwhile that it cannot read again', async () => {
+  it('says nothing about an opened playlist the DJ closed meanwhile that it cannot read again', async () => {
     await opened();
     await selected(1);
     const switching = store.setMode('playlists');

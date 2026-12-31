@@ -36,7 +36,7 @@ final readonly class FakeIdentityProvider implements IdentityProvider
         return '/api/auth/callback?'.http_build_query(['code' => self::codeOf(self::TEST_DJ), 'state' => $state]);
     }
 
-    /** The code the source hands the callback for the account $id: what LogIn exchanges for her tokens. */
+    /** The code the source hands the callback for the account $id: what LogIn exchanges for the DJ's tokens. */
     public static function codeOf(string $id): string
     {
         return self::CODE.$id;

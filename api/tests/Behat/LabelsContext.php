@@ -21,9 +21,9 @@ use Symfony\Component\HttpFoundation\Response;
 
 /**
  * US2 on a small fake source: the source playlist "Perjantaitanssit 42" holds "Track A" (8A, 110 BPM), and the label
- * playlists hold tracks she also likes. The steps note what she does; the track's step builds the source, indexes it
- * and then does it through the API (create-label, link-label-playlist), as the labels screen does. A track "shows the
- * label" when the set page's suggestions for "Track A" list it with that label.
+ * playlists hold tracks the DJ also likes. The steps note what the DJ does; the track's step builds the source, indexes
+ * it and then does it through the API (create-label, link-label-playlist), as the labels screen does. A track "shows
+ * the label" when the set page's suggestions for "Track A" list it with that label.
  */
 final class LabelsContext implements Context
 {
@@ -66,7 +66,7 @@ final class LabelsContext implements Context
 
         $holding = array_keys(array_filter($this->source->load()->playlists, static fn (FakePlaylist $p): bool => \in_array($track, array_map(
             static fn (FakeItem $item): string => $item->track, $p->items), true)));
-        Assert::assertCount(1, $holding, \sprintf('%s is in one playlist of hers', $track));
+        Assert::assertCount(1, $holding, \sprintf('%s is in one playlist of theirs', $track));
         Assert::assertSame($playlist, $this->source->load()->playlists[$holding[0]]->name);
     }
 

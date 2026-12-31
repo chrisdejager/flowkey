@@ -1,8 +1,8 @@
-# The prod build: what a pull request with the label `preview` gets, and what she uses: `main` is also an environment
+# The prod build: what a pull request with the label `preview` gets, and what the DJ uses: `main` is also an environment
 # with its own hostname, dumped before every deploy by the `dump` service below (compose-deploy,
 # .github/workflows/prod-images.yml, docs/deploy.md). On the server, `compose-deploy deploy` runs this file alone with
 # DEPLOY_SHA set to the pushed commit: the images are pulled from GHCR, never built there, and the host nginx in front
-# does HTTPS (no basic auth: main, the demo and every preview are public, docs/deploy.md). The demo
+# does HTTPS (no basic auth: main, the demo and every preview are public). The demo
 # (demo-flowkey) is an environment of its own with no branch behind it, deployed by a release tag
 # (.github/workflows/release.yml). Locally `make prod-local`
 # builds the same images with the tag `local` and starts this file as its own project, on FLOWKEY_PROD_PORT;
@@ -10,8 +10,7 @@
 #
 # compose-deploy's rules: a service `nginx` on port 80, no bind mounts of code, no container_name. Published ports
 # are removed on the server. Without compose-deploy, on a server of your own, the same file runs with plain
-# `docker compose`, DEPLOY_SHA a release's version and a reverse proxy to the published port (docs/deploy.md,
-# *Running your own*).
+# `docker compose`, DEPLOY_SHA a release's version and a reverse proxy to the published port (docs/deploy.md).
 name: flowkey-prod-local
 
 services:
@@ -37,7 +36,7 @@ services:
     environment: &php-environment
       DATABASE_URL: "postgresql://flowkey:${DB_PASSWORD:-flowkey}@db:5432/flowkey?charset=utf8"
       # A library read calls the source only while all calls of the last 24 hours stay under this (CallBudget), so the
-      # rest of the daily quota stays free for her own actions. The worker's reads use it, and php's
+      # rest of the daily quota stays free for the DJ's own actions. The worker's reads use it, and php's
       # flowkey:library:read. Tunable without a commit in the repo's one .env on the server (docs/deploy.md).
       SPOTIFY_READ_CEILING: "${SPOTIFY_READ_CEILING:-600}"
       # A read waiting for that budget goes on once there is room for this many calls again.
@@ -60,13 +59,13 @@ services:
       start_period: 120s
       start_interval: 2s
     volumes:
-      # Her inserts and removes in the fake source survive a redeploy; `compose-deploy remove` deletes them.
+      # The DJ's inserts and removes in the fake source survive a redeploy; `compose-deploy remove` deletes them.
       - fake-source:/app/var/fake-source
     depends_on:
       db:
         condition: service_healthy
 
-  # Reads her library in the background (ReadLibrary from the table messenger_messages): the first read after her
+  # Reads the DJ's library in the background (ReadLibrary from the table messenger_messages): the first read after their
   # first login, and "Refresh" (on fakes Test DJ's first read is the entrypoint's, before this starts). The same image; it starts once php is healthy, so the migrations have run. A read goes
   # in steps of about a minute, each its own message. A deploy stops the worker: with pcntl in the image
   # messenger:consume finishes the step it is on and stops, and the next worker carries on with the next step at once.
@@ -74,13 +73,15 @@ services:
   # (Retry-After, usually up to 30 s); a step still waiting after that is killed, handed to the next worker after
   # 5 minutes (redeliver_timeout) and carries on where the index stopped, so a deploy only pauses a read. One replica
   # only: a step can outlast redeliver_timeout (waits for a busy Spotify), and a second worker would then take up the
-  # same step and read the run twice (docs/architecture.md). It also runs the scheduled tasks (symfony/scheduler): the
+  # same step and read the run twice (docs/architecture.md). After a read it looks up the key and BPM of the new
+  # tracks (LookUpAudioFeatures, queue audio_lookups: after library_reads, so a read never waits behind lookups), one
+  # batch per step, each its own message. It also runs the scheduled tasks (symfony/scheduler): the
   # schedule `demo` (scheduler_demo) resets the demo every night at 04:00 Finnish time, and is empty unless
   # FLOWKEY_DEMO=true (the demo's instance file). One worker for both, so a reset never runs during a read.
   worker:
     image: ghcr.io/chrisdejager/flowkey-prod-php:${DEPLOY_SHA:-local}
     entrypoint: ["docker-php-entrypoint"]
-    command: ["bin/console", "messenger:consume", "library_reads", "scheduler_demo", "--time-limit=3600", "--memory-limit=128M", "-v"]
+    command: ["bin/console", "messenger:consume", "library_reads", "audio_lookups", "scheduler_demo", "--time-limit=3600", "--memory-limit=128M", "-v"]
     env_file: *instance-settings
     environment:
       <<: *php-environment
@@ -97,6 +98,27 @@ services:
     depends_on:
       php:
         condition: service_healthy
+
+  # The key and BPM of a preview's bytes (docker/analyser), for the key/BPM source deezer_preview. It starts only where
+  # COMPOSE_PROFILES in the .env holds `analysis`, or `analysis-<instance>` to start it for one instance when several
+  # share that .env (compose-deploy: `analysis-flowkey--main`, so the previews and the demo run without it). The
+  # instance file names the source (FLOWKEY_AUDIO_SOURCES=deezer_preview).
+  # The worker reaches it as http://analyser:8000 (ANALYSER_URL, api/.env). It keeps nothing: no volume, no port. About
+  # 150 MB once warm; the limit leaves room for a long preview.
+  analyser:
+    image: ghcr.io/chrisdejager/flowkey-prod-analyser:${DEPLOY_SHA:-local}
+    profiles: [analysis, "analysis-${DEPLOY_NAME:-local}"]
+    restart: unless-stopped
+    mem_limit: 384m
+    # It writes nothing (no audio is ever stored, one-way door 12): a read-only filesystem makes sure.
+    read_only: true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 1h   # only for starting, as for php
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
 
   db:
     image: postgres:18-alpine

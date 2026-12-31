@@ -24,7 +24,7 @@ final readonly class LinkLabelPlaylistHandler
         $user = $this->user->id();
         $id = LabelId::fromString($command->labelId);
         $label = $this->labels->find($user, $id) ?? throw new UnknownLabel($id);
-        $playlist = $this->playlists->get($user, PlaylistId::fromString($command->playlistId)); // hers, or UnknownPlaylist
+        $playlist = $this->playlists->get($user, PlaylistId::fromString($command->playlistId)); // the DJ's, or UnknownPlaylist
 
         $label->link($playlist->id());
         $this->labels->save($label);

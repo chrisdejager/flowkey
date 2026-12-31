@@ -12,16 +12,16 @@ import { VolumePopupComponent } from './volume-popup.component';
 const SKIP_MS = 10_000;
 
 /**
- * The player bar across the bottom: title and artist, −10 s, play/pause, +10 s, the progress she can click or drag,
- * and the time. A track of her library shows her key and BPM; one that is not (Spotify's title and artists, also an
- * episode or a local file) says "Not in your library" instead, and a stopped episode or local file cannot be played
- * again (no reference). Under the artist line "from <playlist>" when Spotify said it plays from one of her playlists: a link
+ * The player bar across the bottom: title and artist, −10 s, play/pause, +10 s, the progress the DJ can click or drag,
+ * and the time. A track of the DJ's library shows their key and BPM; one that is not (Spotify's title and artists, also
+ * an episode or a local file) says "Not in your library" instead, and a stopped episode or local file cannot be played
+ * again (no reference). Under the artist line "from <playlist>" when Spotify said it plays from one of the DJ's playlists: a link
  * that opens it as the source playlist with the track selected (`?select=<source>:<reference>`). Grey and frozen while the app has no focus, and while it asks Spotify what plays after focus came back
  * ("Checking Spotify…"). Greyed out at the end of the track, which stays shown
  * while the main button offers to play it again from the start (the app no longer knows what Spotify plays then). A refused command shows here too; for no_active_device
- * with a link that opens the track in Spotify, while Spotify limits Flowkey with the time she can try again. Elsewhere it appears once something was played or refused; pinned (the
+ * with a link that opens the track in Spotify, while Spotify limits Flowkey with the time the DJ can try again. Elsewhere it appears once something was played or refused; pinned (the
  * set screen) it is always there, greyed out with every control disabled until a track is played, but for the device
- * button on the right (`app-device-menu`): she can choose the device the first play goes to. Next to it the volume
+ * button on the right (`app-device-menu`): the DJ can choose the device the first play goes to. Next to it the volume
  * button (`app-volume-popup`), enabled once Spotify named a device: the slider when that device takes a volume, else a
  * note that it sets its own.
  */
@@ -153,7 +153,7 @@ export class PlayerBarComponent {
   protected readonly skip = SKIP_MS;
   protected readonly time = formatTime;
   protected readonly limited = limitedText;
-  /** The position of the thumb while she drags it; null otherwise. */
+  /** The position of the thumb while the DJ drags it; null otherwise. */
   private readonly scrubbing = signal<number | null>(null);
   protected readonly shown = computed(() => this.scrubbing() ?? this.player.positionMs());
   /** The main button pauses what plays; after the end it plays the track again from 0:00, and says so. */
@@ -168,7 +168,7 @@ export class PlayerBarComponent {
     return `https://open.spotify.com/track/${encodeURIComponent(reference)}`;
   }
 
-  /** While dragging the thumb only follows her hand; the seek is sent once, when she lets go. */
+  /** While dragging the thumb only follows the DJ's hand; the seek is sent once, when the DJ lets go. */
   protected scrub(event: Event): void {
     this.scrubbing.set(Number((event.target as HTMLInputElement).value));
   }

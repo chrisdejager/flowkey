@@ -15,11 +15,12 @@ interface MenuPlace {
 }
 
 /**
- * The more-options menu at the end of a track row (Chris, 2026-12-10: the BPM correction among the extra options). A ⋯
- * button opens a small menu: "BPM ×2" and "BPM ½", or "Reset BPM (56)" once she corrected it. A track without a BPM has
- * no items, so no ⋯ at all. Out of sight (keeping its place, and its turn for the Tab key) until the row is hovered or has keyboard focus, and while
- * the menu is open; always in sight on a touch screen; the row's component reveals it. The menu is fixed to the viewport, so no scrolling card clips it.
- * Escape, a click outside, Tab, scrolling or resizing closes it; Escape, a choice and ⋯ again give the focus back to ⋯.
+ * The more-options menu at the end of a track row (2026-12-10: the BPM correction among the extra options). A ⋯
+ * button opens a small menu: "BPM ×2" and "BPM ½", or "Reset BPM (56)" once the DJ corrected it. A track without a BPM
+ * has no items, so no ⋯ at all. Out of sight (keeping its place, and its turn for the Tab key) until the row is hovered
+ * or has keyboard focus, and while the menu is open; always in sight on a touch screen; the row's component reveals it.
+ * The menu is fixed to the viewport, so no scrolling card clips it. Escape, a click outside, Tab, scrolling or resizing
+ * closes it; Escape, a choice and ⋯ again give the focus back to ⋯.
  */
 @Component({
   selector: 'app-track-options',

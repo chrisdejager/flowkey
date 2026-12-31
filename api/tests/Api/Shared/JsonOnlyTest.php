@@ -47,7 +47,7 @@ final class JsonOnlyTest extends ApiTestCase
     }
 
     #[Test]
-    public function a_logout_by_a_form_is_refused_and_she_stays_logged_in(): void
+    public function a_logout_by_a_form_is_refused_and_the_dj_stays_logged_in(): void
     {
         $this->client->request('POST', '/api/auth/logout', server: ['CONTENT_TYPE' => 'application/x-www-form-urlencoded']);
 

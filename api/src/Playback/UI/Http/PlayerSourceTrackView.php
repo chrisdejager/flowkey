@@ -7,8 +7,8 @@ namespace App\Playback\UI\Http;
 use App\Playback\Domain\PlayingItem;
 
 /**
- * The track that plays as its source names it, when it is not in her library: no recording, key or BPM. An episode or a
- * local file has no reference (source and reference null), so Flowkey cannot start it again.
+ * The track that plays as its source names it, when it is not in the DJ's library: no recording, key or BPM. An episode
+ * or a local file has no reference (source and reference null), so Flowkey cannot start it again.
  */
 final readonly class PlayerSourceTrackView
 {

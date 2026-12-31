@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Library\Application\Sync;
 
+use App\Library\Application\Lookup\AudioLookupQueue;
 use App\Library\Application\Port\ItemsNotReadable;
 use App\Library\Application\Port\MusicSource;
 use App\Library\Application\Port\OtherEntry;
@@ -28,19 +29,20 @@ use Psr\Log\LoggerInterface;
 use Psr\Log\LogLevel;
 
 /**
- * Sync 1 brings the index in line with the source: the playlists whose snapshot changed (with their items), her Liked
- * songs, found on, then key/BPM for the recordings that have none. A read lists her playlists once, page by page, and
- * reads the playlists of that listing (what changes in the source meanwhile, the next read sees), each taking its place
- * in that listing, the unchanged ones too (LibraryOrderStore). The worker reads in
+ * Sync 1 brings the index in line with the source: the playlists whose snapshot changed (with their items), the DJ's
+ * Liked songs, found on, then queues the key/BPM lookup for the recordings that have none (AudioLookupQueue: the worker
+ * looks them up in steps of its own, LookUpAudioFeaturesHandler). A read lists the DJ's playlists once, page by page,
+ * and reads the playlists of that listing (what changes in the source meanwhile, the next read sees), each taking its
+ * place in that listing, the unchanged ones too (LibraryOrderStore). The worker reads in
  * steps (readStep), keeping the listing with the read, so a read of a big library reports its progress and a deploy
  * waits for one step at most; syncAll reads it in one go, its listing in memory. Sync 2
- * (syncOne) does the same for one playlist in her request, comparing its items too; ensureCurrent checks a playlist
- * right before a change. Every step is
- * idempotent: an unchanged snapshot is skipped, found on only moves earlier and a recording with a key/BPM status is
- * not looked up again, so a second run changes nothing, and a next step goes on where the last one stopped.
+ * (syncOne) does the same for one playlist in the DJ's request, comparing its items too; ensureCurrent checks a
+ * playlist right before a change. Every step is
+ * idempotent: an unchanged snapshot is skipped, found on only moves earlier and a lookup on its way is not queued
+ * again, so a second run changes nothing, and a next step goes on where the last one stopped.
  *
  * A read waits out a busy source (its Retry-After, at most MAX_WAITS times per call and never longer than
- * MAX_WAIT_SECONDS at once) before it gives up; syncOne and ensureCurrent, which run in her request, do not wait it out.
+ * MAX_WAIT_SECONDS at once) before it gives up; syncOne and ensureCurrent, which run in the DJ's request, do not wait it out.
  */
 final readonly class PlaylistIndexSync
 {
@@ -57,7 +59,7 @@ final readonly class PlaylistIndexSync
         private FoundOnStore $foundOn,
         private OtherEntryStore $otherEntries,
         private LibraryOrderStore $libraryOrder,
-        private AudioFeatureFill $audioFeatures,
+        private AudioLookupQueue $audioLookup,
         private Transaction $transaction,
         private UnitOfWork $unitOfWork,
         private LoggerInterface $logger,
@@ -77,10 +79,10 @@ final readonly class PlaylistIndexSync
     }
 
     /**
-     * One step of a library read: lists her playlists page by page until the listing is whole, then walks the playlists
-     * of that listing from where the read got to, past the ones that are current, reading the changed ones, until
-     * $until. A step stops at the deadline only once it has listed a page or read a playlist anew, after the page or
-     * playlist it is on, so every step moves on. True when the playlists and her Liked songs are all read.
+     * One step of a library read: lists the DJ's playlists page by page until the listing is whole, then walks the
+     * playlists of that listing from where the read got to, past the ones that are current, reading the changed ones,
+     * until $until. A step stops at the deadline only once it has listed a page or read a playlist anew, after the page
+     * or playlist it is on, so every step moves on. True when the playlists and the DJ's Liked songs are all read.
      */
     public function readStep(UserId $user, ReadProgress $progress, \DateTimeImmutable $until): bool
     {
@@ -127,7 +129,7 @@ final readonly class PlaylistIndexSync
             $this->logger->log('unchanged' === $outcome ? LogLevel::DEBUG : LogLevel::INFO, 'index.playlist_synced', [
                 'n' => $n + 1,
                 'total' => $total,
-                'playlist' => $playlist->reference->externalId, // never her title in the logs (2026-12-10)
+                'playlist' => $playlist->reference->externalId, // never the DJ's title in the logs (2026-12-10)
                 'outcome' => $outcome,
                 'ms' => (int) ((hrtime(true) - $started) / 1_000_000),
             ]);
@@ -149,11 +151,9 @@ final readonly class PlaylistIndexSync
         $progress->likedSongsRead();
         $this->logger->info('index.liked_songs_synced', ['count' => \count($likedSongs), 'ms' => (int) ((hrtime(true) - $started) / 1_000_000)]);
 
-        $started = hrtime(true);
-        $lookedUp = $this->audioFeatures->fillMissing($user);
-        $this->logger->info('index.audio_features_filled', ['count' => $lookedUp, 'ms' => (int) ((hrtime(true) - $started) / 1_000_000)]);
+        $this->audioLookup->queue();
 
-        return new SyncReport($outcomes['added'], $outcomes['changed'], $outcomes['unchanged'], \count($likedSongs), $lookedUp);
+        return new SyncReport($outcomes['added'], $outcomes['changed'], $outcomes['unchanged'], \count($likedSongs));
     }
 
     /** Past $until, once this step has listed a page or read a playlist anew ($moved of them). */
@@ -189,11 +189,11 @@ final readonly class PlaylistIndexSync
     }
 
     /**
-     * Her request to bring one indexed playlist in line with the source (on her way back to the app, the list's refresh
-     * button, after a refused change): reloads it when the source's snapshot or its items differ from the index. The
-     * items count too: Spotify hands out a cached snapshot for up to a minute after a change (spike 2), so a change she
-     * just made in Spotify can come with the old snapshot. Name and editable flag stay as indexed: the next library read
-     * takes them over, as a reload of one playlist does not list her playlists.
+     * The DJ's request to bring one indexed playlist in line with the source (on their way back to the app, the list's
+     * refresh button, after a refused change): reloads it when the source's snapshot or its items differ from the
+     * index. The items count too: Spotify hands out a cached snapshot for up to a minute after a change (spike 2), so a
+     * change the DJ just made in Spotify can come with the old snapshot. Name and editable flag stay as indexed: the
+     * next library read takes them over, as a reload of one playlist does not list the DJ's playlists.
      */
     public function syncOne(Playlist $playlist): void
     {
@@ -214,15 +214,15 @@ final readonly class PlaylistIndexSync
             'snapshot_changed' => $snapshotChanged,
             'items_changed' => $itemsChanged,
         ]);
-        $this->audioFeatures->fillMissing($playlist->userId());
+        $this->audioLookup->queue();
     }
 
     /**
      * Right before a change to the playlist in the source: its items there must be the index's, in order, as the source
-     * does not guard a change by its snapshot (Spotify ignores it, spike 2). When they differ, it can be her own last
-     * change that does not show yet (two quick moves), so they are read once more after SHOWS_LATE_SECONDS. When they still
-     * differ, the playlist is reloaded (syncOne), so she sees it as it is, and the change is refused. A race between this check and the change remains;
-     * accepted for one DJ on her own set.
+     * does not guard a change by its snapshot (Spotify ignores it, spike 2). When they differ, it can be the DJ's own
+     * last change that does not show yet (two quick moves), so they are read once more after SHOWS_LATE_SECONDS. When
+     * they still differ, the playlist is reloaded (syncOne), so the DJ sees it as it is, and the change is refused. A
+     * race between this check and the change remains; accepted for one DJ on their own set.
      *
      * @throws PlaylistChanged when the source's items differ from the index's
      */
@@ -292,14 +292,14 @@ final readonly class PlaylistIndexSync
             return 'unchanged';
         }
 
-        // Read before the transaction: a call to the source may refresh her login, which commits on its own.
+        // Read before the transaction: a call to the source may refresh the DJ's login, which commits on its own.
         $items = $this->patiently(fn (): ?SourceItems => $this->sourceItems($found->reference));
         if (null !== $indexed) {
             return $this->index($user, $indexed, $found, $items);
         }
 
-        // New to the index, unless she is making it in Flowkey right now (CreatePlaylistHandler): then the index has it
-        // by the time the lock is free, under the id her screen knows and at least as new as this listing.
+        // New to the index, unless the DJ is making it in Flowkey right now (CreatePlaylistHandler): then the index has
+        // it by the time the lock is free, under the id their screen knows and at least as new as this listing.
         return $this->lock->adding($user, fn (): string => null === $this->playlists->byReference($user, $found->reference)
             ? $this->index($user, null, $found, $items)
             : 'unchanged');

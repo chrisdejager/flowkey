@@ -1,13 +1,13 @@
 # Follow-up slice F8 — Demo instance with a nightly reset
 
-Log of slice F8, the plan [09-followup-demo.md](../09-followup-demo.md) (approved by Chris on 2026-12-21, built in
-autopilot; the release workflow is F9). Why: a public demo at `demo-flowkey.chrisdejager.nl` on fakes with the made-up
+Log of slice F8, the plan [09-followup-demo.md](../09-followup-demo.md) (approved by the maintainer on 2026-12-21, built in
+autopilot; the release workflow is F9). Why: a public demo at `demo-flowkey.example.com` on fakes with the made-up
 library, which goes back to its seeded state every night. Built in the git worktree `../flowkey-slice` on
 `slice/f8-demo-reset`, from `f3a4d9b`.
 
 ## What changed
 
-- **New dependency `symfony/scheduler` 8.1.15** (approved by Chris, 2026-12-21: the one way Flowkey runs scheduled
+- **New dependency `symfony/scheduler` 8.1.15** (approved by the maintainer, 2026-12-21: the one way Flowkey runs scheduled
   tasks). `composer.json` pins it exactly; nothing else came along. Its Flex recipe made `src/Schedule.php`, an
   example schedule: removed (the recipe stays in `symfony.lock`). `config/reference.php` shows the scheduler enabled.
 - **`Shared\Infrastructure\Scheduler\DailyAt`**: a `TriggerInterface` for "every day at HH:MM on a zone's clock",
@@ -19,7 +19,7 @@ library, which goes back to its seeded state every night. Built in the git workt
   command bus in `services.yaml`, so `CommandLoggingMiddleware` logs it.
 - **`Account\UI\Console\`**: `DemoReset` refuses off source `fake`, then seeds the made-up library
   (`FakeSourceSeed::madeUp`, which purges first), forgets the window of calls (as `ReadForTestDjCommand` does), reads
-  Test DJ's library in the foreground (`TestDjRead`) and logs `demo.reset` (`playlists`). If her read does not end
+  Test DJ's library in the foreground (`TestDjRead`) and logs `demo.reset` (`playlists`). If the DJ's read does not end
   `done` it throws `DemoResetFailed`. `ResetDemoCommand` (`flowkey:demo:reset`) prints "The demo is back to the
   made-up library: 159 playlists read for Test DJ.", or the error with exit 1.
 - **`Library\Infrastructure\Fake\FakeSourceSeed`**, taken out of `SeedFakeSourceCommand`: one rule for "a seed starts
@@ -60,7 +60,7 @@ library, which goes back to its seeded state every night. Built in the git workt
 - **`DailyAt` instead of `RecurringMessage::cron('0 4 * * *', …, 'Europe/Helsinki')`.** In symfony/scheduler, `cron()`
   needs `dragonmantank/cron-expression`, a second new package that was not approved. `every('1 day', from: 04:00)`
   counts seconds, so it would move an hour at each change of the clock. `DailyAt` is about 20 lines, has its own unit
-  test (across both changes of the clock) and does what `0 4 * * *` in Europe/Helsinki does. If Chris prefers cron
+  test (across both changes of the clock) and does what `0 4 * * *` in Europe/Helsinki does. If the maintainer prefers cron
   syntax for later tasks, adding `dragonmantank/cron-expression` and switching is a one-line change.
 - **The cache pool for the schedule's state is `cache.app`** (a directory in the worker container). It is enough for
   "a run missed while the worker restarted runs once when it starts again". A deploy replaces the container and its
@@ -77,7 +77,7 @@ library, which goes back to its seeded state every night. Built in the git workt
 - **The dev worker consumes `scheduler_demo` too**, so a local stack with `FLOWKEY_DEMO=true` in `api/.env.local`
   resets as the demo does.
 - **The demo banner keeps the class `test-data`**: the demo is test data, and the class only sets the banner's style.
-- **AGENTS.md got a *Scheduled tasks* line**: Chris's 2026-12-21 decision is a stack decision, and the next scheduled
+- **AGENTS.md got a *Scheduled tasks* line**: the maintainer's 2026-12-21 decision is a stack decision, and the next scheduled
   task (phase 3's nightly read) should find it there.
 
 ## Tests
@@ -96,7 +96,7 @@ library, which goes back to its seeded state every night. Built in the git workt
 - `DemoResetTest` (API, whole, `#[CoversNothing]`):
   1. Test DJ logs in through the demo login, inserts, removes, creates and links a label, then
      `flowkey:demo:reset` brings back the fake source and the index of the fresh seed (playlists, snapshots, items in
-     order, Liked songs), no labels and one finished read. Her session answers 401; the next demo login has her
+     order, Liked songs), no labels and one finished read. The DJ's session answers 401; the next demo login has their
      library ready with nothing queued.
   2. Two resets in a row (the second as `ResetDemo` through the command bus) give the same demo.
   3. A read queued by "Refresh" before the reset is dropped as `library_read.gone` with its id, nothing is left on

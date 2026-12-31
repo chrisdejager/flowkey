@@ -11,8 +11,8 @@ Log of the steps, decisions and proofs. The checklist lives in `../00-status.md`
 - [x] 5d. `moving.ts`, the row keys, and the preview, the move and its refusals in `SetStore` (unit specs first).
 - [x] 5e. The handle, dragging and the arrow keys in `SourcePlaylistComponent` (`set-page.move.spec.ts`), with `@angular/cdk` 22.3.0.
 - [x] 5f. Dragging a track to the top with a real mouse, and the order after a reload, in `web/e2e/new-playlist.spec.ts`.
-- [x] 5g. Carried over from slice 4: a create that fails after she closed the dialog shows under "New playlist", with the text
-  of the dialog, until she dismisses it or opens the dialog again.
+- [x] 5g. Carried over from slice 4: a create that fails after the DJ closed the dialog shows under "New playlist", with the text
+  of the dialog, until the DJ dismisses it or opens the dialog again.
 
 Decisions for slice 5:
 
@@ -25,12 +25,12 @@ Decisions for slice 5:
    whose answer comes then, waits. A held refresh is dropped when the change was made, or refused as `playlist_changed` or `change_refused`:
    the API compared the playlist with Spotify itself then. After any other failure it runs. A held library read always runs, and keeps the message of a
    refusal and the candidate.
-   **When such an answer has another list, no change is sent on the one on screen** (other tracks, other entries, or not hers to change any more). The
+   **When such an answer has another list, no change is sent on the one on screen** (other tracks, other entries, or not the DJ's to change any more). The
    index has the new list by then and Spotify's snapshot id can be the old one, so the API could not see it and would move another
-   track than she dragged. The store refuses it as `playlist_changed` and shows the new list. Insert and remove from a preview had the same hole.
+   track than the DJ dragged. The store refuses it as `playlist_changed` and shows the new list. Insert and remove from a preview had the same hole.
 4. **A move waits for a refresh or a library read that is on its way** and sends the snapshot id it brings. Spotify's id can change while the
-   tracks do not; with the old one the API would refuse the move for no reason she can see.
-5. **What is dropped is what the list shows**: also when she lets go above, below or beside the list, as in the mockup. A
+   tracks do not; with the old one the API would refuse the move for no reason the DJ can see.
+5. **What is dropped is what the list shows**: also when the DJ lets go above, below or beside the list, as in the mockup. A
    cancelled touch (a call comes in) puts the track back.
 6. **After any refused change the selection follows the track**, not the number: before, the same position could be another
    track, or none, in the list Spotify had. Its matches load again then, as the list is another one. This changes insert and remove too.
@@ -43,9 +43,9 @@ Decisions for slice 5:
 
 11. **Before it refuses a change, the API looks a second time after one second** (`PlaylistIndexSync::ensureCurrent`; the
    orchestrator's decision). Spotify can take about a second to show a change in a playlist's items, so the second of two quick moves got a false
-   `playlist_changed`. A change on an unchanged playlist never waits. Not in `syncOne`: a refresh would take a second longer each time she
-   comes back from a real change in Spotify, and it holds no lock, so a change of hers in that second would collide with it more often. What it
-   costs her there is a list that is old until the next refresh (Known gaps).
+   `playlist_changed`. A change on an unchanged playlist never waits. Not in `syncOne`: a refresh would take a second longer each time the DJ
+   comes back from a real change in Spotify, and it holds no lock, so a change of theirs in that second would collide with it more often. What it
+   costs the DJ there is a list that is old until the next refresh (Known gaps).
 
 Deviations from Gate 3:
 
@@ -60,13 +60,13 @@ Deviations from Gate 3:
 Known gaps:
 
 - Escape does not end a drag by mouse: the CDK has no such thing. Dropping the track where it came from sends nothing.
-- A screen reader in browse mode takes the arrow keys itself; on the handle she has to switch to focus mode.
+- A screen reader in browse mode takes the arrow keys itself; on the handle the DJ has to switch to focus mode.
 - When Spotify made the move but its answer got lost, the old order shows with the message until the next refresh.
 - An insert or a remove does not wait for a refresh on its way (decision 4), as before this slice: it can be refused once then.
 - A refresh within about a second after a change can still read the old items from Spotify and show the old order (as before this slice). The
   next refresh, or the check before the next change, puts it right.
 - When Spotify takes longer than that second to show a change, the next one is refused once.
-- On a real account a move is not tried yet: after the deploy Chris does **two quick moves in a row**, not one (`../04-slices.md` says one),
+- On a real account a move is not tried yet: after the deploy the maintainer does **two quick moves in a row**, not one (`../04-slices.md` says one),
   and looks in Spotify whether both arrived and the transitions are still there.
 
 ## Proof
@@ -88,11 +88,11 @@ Looked at in Chromium with real drags in a playlist of 60 tracks, the order comp
 
 Review of `b2ebb69`: changes needed, one major finding. All fixed, test first:
 
-- *Major:* a move was still sent after the store itself had read another list, when the snapshot id was the same: her track could land one place
+- *Major:* a move was still sent after the store itself had read another list, when the snapshot id was the same: the DJ's track could land one place
   off without a message (decision 3). Specs for an answer during the drag, during a preview and after the drop, for a library read, and for an
   insert and a remove from a preview.
 - A library read that ended during an insert or a remove took the message of its refusal and the candidate away, or got lost (decision 3).
-- A refused move could be announced as made, when she selected a track before the message was there.
+- A refused move could be announced as made, when the DJ selected a track before the message was there.
 - `NG0911` in the console after leaving the playlist during a preview or a move.
 - A held refresh was dropped after any failure, and one asked for after the change could be dropped too.
 - A move did not take the new snapshot id of a library read on its way (decision 4).

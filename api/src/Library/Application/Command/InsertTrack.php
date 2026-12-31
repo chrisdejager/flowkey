@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Library\Application\Command;
 
 /**
- * Insert one track into one of her playlists (POST /api/commands/insert-track). The snapshot is the one the client
+ * Insert one track into one of the DJ's playlists (POST /api/commands/insert-track). The snapshot is the one the client
  * showed: when the index holds another, the playlist changed or the click came twice, and nothing is inserted.
  * The track comes as its source reference, the exact one the UI shows (program design, least confident decision 2).
  */

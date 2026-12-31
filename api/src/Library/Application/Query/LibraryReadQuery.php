@@ -8,6 +8,6 @@ use App\Shared\Domain\UserId;
 
 interface LibraryReadQuery
 {
-    /** Her latest library read, or null before the first. */
+    /** The DJ's latest library read, or null before the first. */
     public function latest(UserId $user): ?LibraryReadView;
 }

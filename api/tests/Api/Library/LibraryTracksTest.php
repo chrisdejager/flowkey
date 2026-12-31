@@ -18,7 +18,7 @@ use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
-/** GET /api/playlists/{id}/library-tracks?q=: her whole library by title and artist, whatever the key and BPM (US12). */
+/** GET /api/playlists/{id}/library-tracks?q=: the DJ's whole library by title and artist, whatever the key and BPM (US12). */
 final class LibraryTracksTest extends ApiTestCase
 {
     private const string OTHER_USER = '019ab0c0-0000-7000-8000-00000000000b';
@@ -68,7 +68,7 @@ final class LibraryTracksTest extends ApiTestCase
         yield 'an underscore is text' => ['a_b', ['a_b']];
         yield 'a percent sign alone' => ['%', ['100% Pure']];
         yield 'a backslash is text' => ['\\', []];
-        yield 'an accent she leaves out' => ['ambar', ['Ámbar', 'Ambar Moon']];
+        yield 'an accent the DJ leaves out' => ['ambar', ['Ámbar', 'Ambar Moon']];
         yield 'an accent the title leaves out' => ['Ámbar', ['Ámbar', 'Ambar Moon']];
         yield 'an accent as a character of its own' => ["A\u{0301}MBAR", ['Ámbar', 'Ambar Moon']];
         yield 'a straight apostrophe for a curly one' => ["don't", ['Don’t Stop', "Don't Go"]];
@@ -104,7 +104,7 @@ final class LibraryTracksTest extends ApiTestCase
     }
 
     #[Test]
-    public function without_a_query_her_newest_finds_first_and_a_track_added_at_no_known_time_last(): void
+    public function without_a_query_the_djs_newest_finds_first_and_a_track_added_at_no_known_time_last(): void
     {
         $this->given(
             [new FakePlaylist('set', 'Set', true, 's1', []), new FakePlaylist('old', 'Old', false, 's2', FakeSource::items([['classic', '2019-05-01T00:00:00+00:00'], ['undated', null]]))],
@@ -139,7 +139,7 @@ final class LibraryTracksTest extends ApiTestCase
     }
 
     #[Test]
-    public function a_recording_comes_once_with_the_reference_she_liked_last_and_is_in_the_playlist_under_any(): void
+    public function a_recording_comes_once_with_the_reference_the_dj_liked_last_and_is_in_the_playlist_under_any(): void
     {
         $isrc = 'FIXTR2600001';
         $this->given(
@@ -168,7 +168,7 @@ final class LibraryTracksTest extends ApiTestCase
     }
 
     #[Test]
-    public function a_track_she_took_out_of_her_library_is_found_no_longer(): void
+    public function a_track_the_dj_took_out_of_the_djs_library_is_found_no_longer(): void
     {
         $this->givenLiked([FakeSource::track('kept'), FakeSource::track('dropped')]);
         $this->search('dropped');
@@ -184,7 +184,7 @@ final class LibraryTracksTest extends ApiTestCase
     }
 
     #[Test]
-    public function another_user_with_the_same_track_sees_her_own_values_and_no_one_else_s(): void
+    public function another_user_with_the_same_track_sees_the_djs_own_values_and_no_one_else_s(): void
     {
         $this->client->disableReboot();
         $set = new FakePlaylist('set', 'Set', true, 's1', []);
@@ -248,7 +248,7 @@ final class LibraryTracksTest extends ApiTestCase
     }
 
     /**
-     * An empty playlist "Set" and these tracks, liked at the same moment; `$loose` are in the source but in no list of hers.
+     * An empty playlist "Set" and these tracks, liked at the same moment; `$loose` are in the source but in no list of the DJ's.
      *
      * @param list<FakeTrack> $tracks
      * @param list<FakeTrack> $loose

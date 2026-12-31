@@ -10,8 +10,8 @@ import { clampMs, elapsedMs } from './player-clock';
  * `frozen`: the app lost focus; it stays so until focus comes back. `checking`: focus is back and the bar asks Spotify
  * what plays; it looks frozen until the answer. `ended`: the track ran to its duration on the bar's clock; the bar asks
  * Spotify once what plays now and shows the next track when Spotify went on with one (a track played in a playlist goes
- * on with her next track, one on its own stops). Until then, and when Spotify stopped or does not answer, it says
- * neither playing nor stopped (Chris, 2026-12-16).
+ * on with the DJ's next track, one on its own stops). Until then, and when Spotify stopped or does not answer, it says
+ * neither playing nor stopped (2026-12-16).
  */
 export type PlayerState = 'stopped' | 'playing' | 'paused' | 'frozen' | 'ended' | 'checking';
 
@@ -30,7 +30,7 @@ interface Question {
 
 /**
  * A refused or failed command: the API's error code (no_active_device, unknown_device, …), the request id, the track
- * in the bar it was about (none when she chose a device before anything played), and `retryAt` when Spotify limits
+ * in the bar it was about (none when the DJ chose a device before anything played), and `retryAt` when Spotify limits
  * Flowkey until that moment.
  */
 export interface PlayerFailure {
@@ -40,7 +40,7 @@ export interface PlayerFailure {
   readonly track: PlayTrack | null;
 }
 
-/** The device menu's list: asked when it opens, then her devices (empty: no Spotify app is open), or failed. */
+/** The device menu's list: asked when it opens, then the DJ's devices (empty: no Spotify app is open), or failed. */
 export type DeviceList = readonly ListedDevice[] | 'loading' | 'failed';
 
 /** How often the shown position follows the clock. */
@@ -62,9 +62,9 @@ const AFTER_ITS_END_MS = 1_000;
  * shows the next track when Spotify went on with one. Losing focus freezes the bar without a request. Getting it back
  * asks Spotify once what plays: the bar then plays or pauses at Spotify's position and counts on by itself; when nothing
  * plays or Spotify does not answer it stops at 0:00, an ended bar stays ended. One question per focus and per end of a
- * track, never a request on a timer (follow-up player sync). The device it plays on comes with each answer; her devices
- * are asked only when she opens the device menu, and choosing one moves what plays there. Its volume is sent when she
- * lets go of the slider.
+ * track, never a request on a timer (follow-up player sync). The device it plays on comes with each answer; the DJ's
+ * devices are asked only when the DJ opens the device menu, and choosing one moves what plays there. Its volume is sent
+ * when the DJ lets go of the slider.
  */
 @Injectable({ providedIn: 'root' })
 export class PlayerStore {
@@ -82,7 +82,7 @@ export class PlayerStore {
    * older device, or the device at its older volume.
    */
   private deviceChoice: object = {};
-  /** The newest volume she set that waits to be sent; null when none waits. */
+  /** The newest volume the DJ set that waits to be sent; null when none waits. */
   private volumeWanted: number | null = null;
   /** True while volumes go one after another (`sendVolumes`); `volumesSent` resolves when they stop. */
   private sendingVolume = false;
@@ -103,14 +103,14 @@ export class PlayerStore {
   /** The one follow-up of an end, waiting for Spotify's own end of the track. */
   private followUp: ReturnType<typeof setTimeout> | undefined;
 
-  /** The track in the bar; stays after the end of the track and when Spotify plays nothing, so she can play it again. */
+  /** The track in the bar; stays after the end of the track and when Spotify plays nothing, so the DJ can play it again. */
   readonly track = this.trackState.asReadonly();
   readonly state = this.stateState.asReadonly();
   /** True while a command is on its way: the controls wait, so a second click sends nothing. */
   readonly busy = this.busyState.asReadonly();
   readonly error = this.errorState.asReadonly();
   /**
-   * The device it plays on, as Spotify named it in the last answer that named one, or as she chose it since; null before
+   * The device it plays on, as Spotify named it in the last answer that named one, or as the DJ chose it since; null before
    * either. An answer that names none (nothing plays, or no answer) keeps it: the menu asks Spotify afresh anyway.
    */
   readonly device = this.deviceState.asReadonly();
@@ -171,8 +171,9 @@ export class PlayerStore {
   }
 
   /**
-   * Her BPM correction of a recording: when the bar shows that recording, it shows the corrected BPM at once (the
-   * provider's BPM is the one shown divided by its old factor). A track not in her library has no recording of hers.
+   * The DJ's BPM correction of a recording: when the bar shows that recording, it shows the corrected BPM at once (the
+   * provider's BPM is the one shown divided by its old factor). A track not in the DJ's library has no recording of
+   * theirs.
    */
   bpmCorrected(recordingId: string, factor: BpmFactor): void {
     const track = this.trackState();
@@ -202,7 +203,7 @@ export class PlayerStore {
     await this.command(track, () => this.api.resume(), () => this.begin(at, startedAt));
   }
 
-  /** Asks Spotify for her devices: once each time the device menu opens. A failed question shows as `failed`. */
+  /** Asks Spotify for the DJ's devices: once each time the device menu opens. A failed question shows as `failed`. */
   async loadDevices(): Promise<void> {
     const asked = Symbol('devices');
     this.devicesAsked = asked;
@@ -231,8 +232,8 @@ export class PlayerStore {
   }
 
   /**
-   * Sets the volume of the device it plays on, sent once she lets go of the slider. The newest wins: while a volume or
-   * another command is on its way, only the last volume she sets waits, and goes once that one is answered (the
+   * Sets the volume of the device it plays on, sent once the DJ lets go of the slider. The newest wins: while a volume
+   * or another command is on its way, only the last volume the DJ sets waits, and goes once that one is answered (the
    * keyboard's arrows let go at every press). Resolves once no volume waits any more. Nothing is sent without a device
    * or on one that sets its own volume.
    */
@@ -371,7 +372,7 @@ export class PlayerStore {
       // Not shown as an error: the bar is as it was before Flowkey could ask (follow-up player sync, *Endpoints*).
     }
     if (this.checking === question) {
-      // A device she chose while the question was on its way is the later news; the answer's track still applies.
+      // A device the DJ chose while the question was on its way is the later news; the answer's track still applies.
       if (snapshot?.device && deviceChoice === this.deviceChoice) {
         this.deviceState.set(snapshot.device);
       }
@@ -477,15 +478,15 @@ export class PlayerStore {
   }
 
   /**
-   * What the bar takes from Spotify's answer: its track playing or paused at its position, in the playlist of hers it
-   * plays from, the bar's clock counting on from the answer; an error about the track it showed before goes. Nothing
+   * What the bar takes from Spotify's answer: its track playing or paused at its position, in the playlist of the DJ's
+   * it plays from, the bar's clock counting on from the answer; an error about the track it showed before goes. Nothing
    * (or no answer): stopped at 0:00, the track and an error kept; an ended bar stays ended.
    */
   private synced(snapshot: PlayerSnapshot | null, from: CheckedFrom): void {
     if (snapshot?.track) {
       const { track, playlist } = snapshot;
       this.errorState.set(null);
-      // It plays on in the playlist of hers Spotify plays it from, whoever started it there; from none of hers, in none.
+      // It plays on in the playlist of the DJ's Spotify plays it from, whoever started it there; from none of theirs, in none.
       this.trackState.set(playlist === null ? track : { ...track, playlistId: playlist.id, playlistName: playlist.name });
       this.durationMs.set(track.durationMs);
       if (snapshot.state === 'playing') {

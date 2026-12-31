@@ -11,6 +11,7 @@ use App\Library\Infrastructure\Fake\FakeSourceStore;
 use App\Shared\Domain\UserId;
 use App\Tests\Support\Database;
 use App\Tests\Support\TestUser;
+use App\Tests\Support\Worker;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -30,7 +31,7 @@ abstract class ApiTestCase extends WebTestCase
         $this->logIn();
     }
 
-    /** Her session, as the login would leave it (KernelBrowser::loginUser): every request after this is hers. */
+    /** The DJ's session, as the login would leave it (KernelBrowser::loginUser): every request after this is theirs. */
     protected function logIn(string $user = TestUser::ID, string $name = TestUser::NAME): void
     {
         $this->client->loginUser(new SecurityUser(UserId::fromString($user), $name), 'api');
@@ -42,10 +43,11 @@ abstract class ApiTestCase extends WebTestCase
         $this->client->getCookieJar()->clear();
     }
 
-    /** Reads the fake source into the test user's index, as a library read does. */
+    /** Reads the fake source into the test user's index, as a library read does, and looks up key and BPM after it. */
     protected function readLibrary(): void
     {
         $this->service(PlaylistIndexSync::class)->syncAll(TestUser::id());
+        Worker::run(static::getContainer());
     }
 
     /**
@@ -63,7 +65,7 @@ abstract class ApiTestCase extends WebTestCase
         return $service;
     }
 
-    /** The fictional Exportify sample in the fake source, read into her index as `make fixtures` does. */
+    /** The fictional Exportify sample in the fake source, read into the DJ's index as `make fixtures` does. */
     protected function givenTheSample(): void
     {
         $this->service(FakeSourceStore::class)->save(new ExportifyImporter()->import(__DIR__.'/../../../fixtures/exportify-sample'));

@@ -1,7 +1,7 @@
-# Logging in (Gate 2, decision 3): one firewall over /api. Her source logs her in (LoginController starts it,
-# CallbackAuthenticator finishes it); a session plus a remember-me cookie keep her logged in until she logs out, also
-# across a deploy. CSRF: the session cookie is SameSite=Lax, and every POST under /api/ (the commands and the logout)
-# must be declared application/json (Shared\UI\JsonOnlySubscriber, else 415), which a cross-site form or a fetch
+# Logging in (Gate 2, decision 3): one firewall over /api. The DJ's source logs the DJ in (LoginController starts it,
+# CallbackAuthenticator finishes it); a session plus a remember-me cookie keep the DJ logged in until the DJ logs out,
+# also across a deploy. CSRF: the session cookie is SameSite=Lax, and every POST under /api/ (the commands and the
+# logout) must be declared application/json (Shared\UI\JsonOnlySubscriber, else 415), which a cross-site form or a fetch
 # without a CORS preflight cannot send.
 security:
     providers:
@@ -19,14 +19,14 @@ security:
             entry_point: App\Account\UI\Security\JsonEntryPoint
             remember_me:
                 secret: '%kernel.secret%'
-                lifetime: 31536000 # a year: "logged in until she logs out"
+                lifetime: 31536000 # a year: "logged in until the DJ logs out"
                 samesite: lax
                 secure: '%env(bool:FLOWKEY_COOKIE_SECURE)%' # as the session cookie (framework.yaml)
-                # Signed with the user id, her last logout and the expiry: SecurityUser has no password to sign (the
-                # default). A logout changes loggedOutAt, so every cookie made before it no longer verifies.
+                # Signed with the user id, the DJ's last logout and the expiry: SecurityUser has no password to sign
+                # (the default). A logout changes loggedOutAt, so every cookie made before it no longer verifies.
                 signature_properties: [userIdentifier, loggedOutAt]
             logout:
-                # A route name, so its POST-only method counts: a GET does not log her out.
+                # A route name, so its POST-only method counts: a GET does not log the DJ out.
                 path: api_auth_logout
 
     access_control:

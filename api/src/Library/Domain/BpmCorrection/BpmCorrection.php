@@ -9,8 +9,8 @@ use App\Library\Domain\RecordingId;
 use App\Shared\Domain\UserId;
 
 /**
- * Her correction of one recording's BPM (spec, US10): half or double what the provider says, per user. No correction
- * is no aggregate: taking it away removes it (CorrectBpmHandler).
+ * The DJ's correction of one recording's BPM (spec, US10): half or double what the provider says, per user. No
+ * correction is no aggregate: taking it away removes it (CorrectBpmHandler).
  */
 final class BpmCorrection
 {

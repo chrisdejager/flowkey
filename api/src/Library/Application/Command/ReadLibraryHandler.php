@@ -21,9 +21,9 @@ use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 
 /**
- * One step of a read of the run's user's library: lists her playlists, or reads the playlists listed, for about
+ * One step of a read of the run's user's library: lists the DJ's playlists, or reads the playlists listed, for about
  * $stepSeconds (PlaylistIndexSync::readStep, which keeps the listing and writes the progress as it goes: a waiting read
- * goes on listing at the offset it got to), then queues the next step, or marks the read done once her playlists and Liked
+ * goes on listing at the offset it got to), then queues the next step, or marks the read done once the DJ's playlists and Liked
  * songs are all read. Short steps keep a deploy's wait short: the worker stops between two steps, and a step cut off
  * is handed to the next worker (redeliver_timeout) and goes on where the index stopped.
  *
@@ -34,15 +34,15 @@ use Psr\Log\LoggerInterface;
  * step queued for then runs the read again (LibraryRead::started); a step that comes before that moment (handed out
  * again after its worker died) ends quietly with an info line, as the delayed step is on its way.
  *
- * A step acts for her as a library read (ActingUser::actAsLibraryRead), so its calls count against the reads' daily
+ * A step acts for the DJ as a library read (ActingUser::actAsLibraryRead), so its calls count against the reads' daily
  * ceiling: at the ceiling a call is not sent (ReadBudgetUsed) and the read waits in the queue, however soon the window
  * has room (PlaylistIndexSync does not wait it out in the step), with the reason `budget`; a full budget never fails a
  * read.
  *
  * Any other failing step marks the read failed (source_busy when the source stayed busy, else source_error) and goes
  * on to Messenger, which logs it and does not retry (max_retries 0): "Refresh" queues a new read, and the sync skips
- * what is current. A source that no longer accepts her login (LoginNoLongerAccepted) marks it failed with login_required
- * and ends the step quietly: nothing in the worker went wrong, and her next login queues a new read
+ * what is current. A source that no longer accepts the DJ's login (LoginNoLongerAccepted) marks it failed with login_required
+ * and ends the step quietly: nothing in the worker went wrong, and the DJ's next login queues a new read
  * (QueueLibraryReadHandler). Any other NotLoggedIn (nobody acting) is a programming error and fails as above. A step
  * for a finished read (a redelivery) does nothing; a read that is finished while its step runs (a request took it over
  * as stalled) lets the step end quietly. A step for a read that is gone (the purge of a fake user's data deleted it

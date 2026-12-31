@@ -19,8 +19,8 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Component\HttpKernel\KernelInterface;
 
 /**
- * US1 on the fake identity provider, in her browser's steps: the login screen, the source's login page (the fake
- * sends her straight back), and the worker reading her library in the background.
+ * US1 on the fake identity provider, in the DJ's browser's steps: the login screen, the source's login page (the fake
+ * sends the DJ straight back), and the worker reading their library in the background.
  */
 final class LoginContext implements Context
 {

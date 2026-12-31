@@ -347,7 +347,7 @@ describe('SetStore, refresh', () => {
       await settled();
     });
 
-    it('shows a change made in Spotify behind the app\'s back once she returns', async () => {
+    it('shows a change made in Spotify behind the app\'s back once the DJ returns', async () => {
       TestBed.tick();
       window.dispatchEvent(new Event('blur'));
       TestBed.tick();
@@ -408,7 +408,7 @@ describe('SetStore, refresh', () => {
       expect(recentRead).not.toHaveBeenCalled(); // the sidebar reads them after a library read
     });
 
-    it('drops the opened playlist\'s answer when she closed it meanwhile', async () => {
+    it('drops the opened playlist\'s answer when the DJ closed it meanwhile', async () => {
       await selected(1);
       const opening = store.togglePlaylist('p-2');
       http.expectOne('/api/playlists/p-2').flush({ ...set(['Warm Field', 'Copper Wire'], 'o1'), id: 'p-2' });
@@ -461,7 +461,7 @@ describe('SetStore, refresh', () => {
       expect(store.opened()?.snapshotId).toBe('o2');
     });
 
-    it('loads the suggestions once the read brings key and BPM to her tracks', async () => {
+    it('loads the suggestions once the read brings key and BPM to their tracks', async () => {
       const index = TestBed.inject(IndexStore);
       const loading = index.load();
       http.expectOne('/api/index').flush({ tracks: 3, withKeyAndBpm: 0 });

@@ -63,7 +63,7 @@ describe('SetPageComponent, moving a track', () => {
     return event;
   }
 
-  /** What the CDK reports when she drops a row. */
+  /** What the CDK reports when the DJ drops a row. */
   async function drop(previousIndex: number, currentIndex: number, type = 'mouseup'): Promise<void> {
     fixture.debugElement.queryAll(By.directive(CdkDrag))[previousIndex]?.triggerEventHandler('cdkDragStarted', {});
     fixture.debugElement.query(By.directive(CdkDropList)).triggerEventHandler('cdkDropListDropped', { previousIndex, currentIndex, event: new Event(type) });
@@ -77,7 +77,7 @@ describe('SetPageComponent, moving a track', () => {
     await settle();
   }
 
-  it('every row of a playlist she may change starts with a handle that says how it works', async () => {
+  it('every row of a playlist the DJ may change starts with a handle that says how it works', async () => {
     await open();
 
     expect(handles().map((button) => button.getAttribute('aria-label'))).toEqual(['Move Ochre', 'Move Warm', 'Move Copper', 'Move Iron']);
@@ -94,7 +94,7 @@ describe('SetPageComponent, moving a track', () => {
     expect(fixture.debugElement.queryAll(By.directive(CdkDrag)).map((row) => row.injector.get(CdkDrag).disabled)).toEqual([true]);
   });
 
-  it('while she drags at an edge the list scrolls, until she leaves the edge or lets go', async () => {
+  it('while the DJ drags at an edge the list scrolls, until the DJ leaves the edge or lets go', async () => {
     await open();
     const list = root().querySelector('ol')!;
     vi.spyOn(list, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 300, 400));
@@ -148,9 +148,9 @@ describe('SetPageComponent, moving a track', () => {
   });
 
   it.each([
-    { name: 'the window got another width (she turned the screen)', during: () => (window.innerWidth = 844) },
+    { name: 'the window got another width (the DJ turned the screen)', during: () => (window.innerWidth = 844) },
     { name: 'the playlist went out of sight', during: () => root().querySelector<HTMLElement>('section.left')!.style.setProperty('visibility', 'hidden') },
-  ])('dropped after $name, it goes back: the place under her finger is another one now', async ({ during }) => {
+  ])('dropped after $name, it goes back: the place under their finger is another one now', async ({ during }) => {
     await open();
     fixture.debugElement.queryAll(By.directive(CdkDrag))[3].triggerEventHandler('cdkDragStarted', {});
     const width = window.innerWidth;
@@ -185,7 +185,7 @@ describe('SetPageComponent, moving a track', () => {
     expect(document.activeElement).toBe(handle('Iron'));
   });
 
-  it('a refused move is not said to be made, also when she selects a track before its message is there', async () => {
+  it('a refused move is not said to be made, also when the DJ selects a track before its message is there', async () => {
     await open();
     root().querySelectorAll<HTMLButtonElement>('button.row')[0]?.click();
     await fixture.whenStable();
@@ -211,7 +211,7 @@ describe('SetPageComponent, moving a track', () => {
   it.each([
     { name: 'a preview', off: () => press('ArrowUp') },
     { name: 'a move', off: () => drop(3, 0) },
-  ])('she can leave the playlist during $name', async ({ off }) => {
+  ])('the DJ can leave the playlist during $name', async ({ off }) => {
     const failed = vi.spyOn(TestBed.inject(ErrorHandler), 'handleError');
     await open();
     handle('Iron').focus();
@@ -228,7 +228,7 @@ describe('SetPageComponent, moving a track', () => {
     expect(failed).not.toHaveBeenCalled(); // and Vitest fails the run on an error nothing catches (NG0911 came so)
   });
 
-  it('leaves the focus where she put it meanwhile', async () => {
+  it('leaves the focus where the DJ put it meanwhile', async () => {
     await open();
     await drop(3, 0);
     const elsewhere = root().querySelector<HTMLButtonElement>('button[aria-label="Refresh source playlist"]')!;
@@ -297,7 +297,7 @@ describe('SetPageComponent, moving a track', () => {
     expect(document.activeElement).toBe(handle('Iron'));
   });
 
-  it.each(['Iron', 'Copper'])('leaving the handle for a button in the row of %s puts it back, and the focus stays where she went', async (title) => {
+  it.each(['Iron', 'Copper'])('leaving the handle for a button in the row of %s puts it back, and the focus stays where the DJ went', async (title) => {
     await open();
     handle('Iron').focus();
     await press('ArrowUp');

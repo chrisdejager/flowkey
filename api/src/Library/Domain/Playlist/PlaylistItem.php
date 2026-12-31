@@ -33,7 +33,7 @@ final class PlaylistItem
         return $this->track;
     }
 
-    /** When she added it to this playlist; null when the source does not say. */
+    /** When the DJ added it to this playlist; null when the source does not say. */
     public function addedAt(): ?\DateTimeImmutable
     {
         return $this->addedAt;

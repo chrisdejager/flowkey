@@ -14,7 +14,7 @@ use Symfony\Component\Scheduler\Schedule;
 
 /**
  * Which instance resets: the schedule `demo` as the container wires it from FLOWKEY_DEMO (true on the demo only), and
- * the transport scheduler_demo the worker consumes (`messenger:consume library_reads scheduler_demo`).
+ * the transport scheduler_demo the worker consumes (`messenger:consume library_reads audio_lookups scheduler_demo`).
  */
 final class DemoScheduleWiringTest extends KernelTestCase
 {

@@ -19,10 +19,10 @@ Log of the steps, decisions and proofs. The checklist lives in `../00-status.md`
   links the labels through the API and asks for the suggestions with the labels Flowing and Lyrisch. Honesty check:
   letting `LabelFilter::keeps` keep everything turns the scenario red; reverted.
 - [x] 6d. Web — done: `SetStore.labelFilter` (label ids), `sort`, `toggleLabel`, `setSort`; each reloads the selected
-  track's suggestions, keeps the old list until the new one is there, and keeps the candidate. The choice stays when she
-  selects another track. A load counter is not needed: the latest load is the `target` object, an older answer is
+  track's suggestions, keeps the old list until the new one is there, and keeps the candidate. The choice stays when the
+  DJ selects another track. A load counter is not needed: the latest load is the `target` object, an older answer is
   dropped, and removing the last track clears it. `FlowkeyApi.suggestions` leaves the defaults out of the URL.
-  `LabelPalette` now also exposes `labels` (id and name, her order), so the page still asks `/api/labels` once.
+  `LabelPalette` now also exposes `labels` (id and name, the DJ's order), so the page still asks `/api/labels` once.
   `SuggestionsComponent`: a pill per label (`aria-pressed`) and a `Sort` select above the table, as in the mockup;
   found and release year were already in the table (slice 2). Proven: `set.store.spec.ts`,
   `set-page.component.spec.ts`, `label-palette.spec.ts`.

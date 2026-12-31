@@ -1,24 +1,25 @@
 # Follow-up slice F4 — Work during the read
 
 Log of slice 4 of the follow-up plan [05-followup-large-libraries.md](../05-followup-large-libraries.md) (approved by
-Chris on 2026-12-19, built in autopilot). Why: with about 10,000 playlists her first read takes hours (F2's pacing:
-a call a second, and Spotify may ask to wait longer), so a waiting screen until it is done keeps her out of the app;
-and a picker that loads all her playlists at once does not scale to that. Built in the git worktree `../flowkey-slice`
+the maintainer on 2026-12-19, built in autopilot). Why: with about 10,000 playlists the DJ's first read takes hours (F2's pacing:
+a call a second, and Spotify may ask to wait longer), so a waiting screen until it is done keeps the DJ out of the app;
+and a picker that loads all their playlists at once does not scale to that. Built in the git worktree `../flowkey-slice`
 on `phase-2-spotify/large-libraries`, after F1–F3.
 
 ## What changed
 
 Backend (`api/`):
 
-- **`GET /api/playlists?q=&offset=&limit=`** → `{ items, total }` (`ListPlaylistsController`): a page of her playlists
-  (name, track count, editable, as before), in her library's order (review: `source_position`, then for playlists no
-  read placed yet `lower(name)`, `name`, `id`), those whose name holds `q` (case-insensitive; `position(lower(q) IN lower(name))`, so `%` and `_` are taken literally),
-  from `offset` (default 0), `limit` 1–100 (default 20); `total` counts all that match. `?ids=a,b,…` (at most 20) gives
-  those playlists instead, in that order, leaving out an id that is not hers: the picker's recently opened ones. A bad
-  value answers `400 invalid_query`, also a `q` that is no UTF-8 or holds a NUL byte (review: the database refused the
-  one with a 500 and cut the search at the other). Plain SQL in `DbalPlaylistsQuery` (`page`, `byIds`; `forUser` is gone), the page
-  type `PlaylistPage` in `Library\Application\Query`.
-- **Her library's order** (review, Chris 2026-12-19): migration `Version20261219000004` adds `playlist.source_position`;
+- **`GET /api/playlists?q=&offset=&limit=`** → `{ items, total }` (`ListPlaylistsController`): a page of the DJ's
+  playlists (name, track count, editable, as before), in their library's order (review: `source_position`, then for
+  playlists no read placed yet `lower(name)`, `name`, `id`), those whose name holds `q` (case-insensitive;
+  `position(lower(q) IN lower(name))`, so `%` and `_` are taken literally), from `offset` (default 0), `limit` 1–100
+  (default 20); `total` counts all that match. `?ids=a,b,…` (at most 20) gives those playlists instead, in that order,
+  leaving out an id that is not the DJ's: the picker's recently opened ones. A bad value answers `400 invalid_query`,
+  also a `q` that is no UTF-8 or holds a NUL byte (review: the database refused the one with a 500 and cut the search at
+  the other). Plain SQL in `DbalPlaylistsQuery` (`page`, `byIds`; `forUser` is gone), the page type `PlaylistPage` in
+  `Library\Application\Query`.
+- **The DJ's library's order** (review, the maintainer 2026-12-19): migration `Version20261219000004` adds `playlist.source_position`;
   `PlaylistIndexSync` gives every playlist of a read's listing its place (`LibraryOrderStore::place`, plain SQL in
   `DbalLibraryOrderStore`), the unchanged ones too, right after it walks past or reads one and before the progress
   moves on, so a step that stops in between places it again. Outside the `Playlist` aggregate: placing every playlist
@@ -33,7 +34,7 @@ Backend (`api/`):
 - **`CallPacer` moved to `Shared\Infrastructure`** (from `App\Spotify`): the fake source uses it too, and the
   architecture test keeps `App\Spotify` out of every other context.
 - **The fake source can pace a read** (`FakeMusicSource`, optional `CallPacer`: `playlistPage`, `items`, `likedSongs`;
-  not her changes): `FAKE_SOURCE_CALL_INTERVAL_MS` (`api/.env` 0; `compose.deploy.yml` passes it to the worker,
+  not the DJ's changes): `FAKE_SOURCE_CALL_INTERVAL_MS` (`api/.env` 0; `compose.deploy.yml` passes it to the worker,
   default 0; `make e2e` starts its preview with 1000), wired as the service `flowkey.fake_source.pacer`.
 - **The e2e sample has 24 playlists**: `fixtures/exportify-sample/extra-playlists.json` adds twelve empty ones
   (`Warm-up 01`–`12`), so the picker has a second page. Only `flowkey:fake-source:seed` reads that file (`make e2e`);
@@ -41,17 +42,17 @@ Backend (`api/`):
 
 Frontend (`web/`):
 
-- **No `/reading` screen**: the route, `ReadingPageComponent` and its spec are gone. `sessionGuard` lets her through
-  once she is known; `App` loads the header's index once she is known (no longer only with a ready library), so
-  `IndexStore.load()` follows her first read after her first login exactly as it follows a refresh after a reload.
+- **No `/reading` screen**: the route, `ReadingPageComponent` and its spec are gone. `sessionGuard` lets the DJ through
+  once the DJ is known; `App` loads the header's index once the DJ is known (no longer only with a ready library), so
+  `IndexStore.load()` follows their first read after their first login exactly as it follows a refresh after a reload.
   What the reading screen handled:
-  - **read done**: it reloaded her session and opened the picker. Now she is in the picker already; when the read
-    ends `IndexStore.refreshes` moves and the picker loads its first page again.
+  - **read done**: it reloaded the DJ's session and opened the picker. Now the DJ is in the picker already; when the
+    read ends `IndexStore.refreshes` moves and the picker loads its first page again.
   - **read failed** (also stalled): it showed "Reading your library did not work." with "Try again". Now the header
     shows the same text (`IndexFailure` `{kind: 'read'}`), and the Refresh button says "Try again" (the same action:
     `refresh-index`, which takes over a stalled read). `IndexStore.load()` now shows a failed latest read too, not only
-    one that fails while she watches (before, a failed refresh was forgotten on reload).
-  - **`login_required`**: it sent her to the login screen. `IndexStore` already did (on load and while following).
+    one that fails while the DJ watches (before, a failed refresh was forgotten on reload).
+  - **`login_required`**: it sent the DJ to the login screen. `IndexStore` already did (on load and while following).
   - **a failed question** (`GET /api/sync`): it showed the request id. `IndexStore` shows a failed request with its
     request id ("Could not refresh the index. Request id: …") while it follows a read; on load a failed question is
     information only, as before.
@@ -62,8 +63,8 @@ Frontend (`web/`):
   answer to the latest request counts, so a slow answer to an older query never replaces a newer one. With the same
   query and a new `mark` it loads the first page again, at most every 10 s (`REFILL_MS`), only without a query, with
   only the first page loaded and nothing on its way; More cancels a refill that was due, a new query too.
-- **The picker** (`PlaylistPickerComponent`): the first 20 of all her playlists, "More" with "20 of 1,503", search on
-  the server (no debounce: one request per keystroke, the latest answer wins), Enter opens the first hit of the query
+- **The picker** (`PlaylistPickerComponent`): the first 20 of all the DJ's playlists, "More" with "20 of 1,503", search
+  on the server (no debounce: one request per keystroke, the latest answer wins), Enter opens the first hit of the query
   shown. The mark is `refreshes/playlistsDone` of the read the header follows, so the list fills as playlists are read
   and once more when the read ends. Without a query the recently opened ones come first ("Recently opened", fetched
   with `?ids=`), then "All playlists". While a read runs: "The list fills as your library is read."; with no playlist
@@ -71,9 +72,9 @@ Frontend (`web/`):
   way, "Your playlists show here once your library is read.", and only on test data the `make fixtures` hint (review). A failed load is an alert above
   the list (the list stays).
 - **Linking playlists to a label** (`LinkPlaylistsComponent`): searched on the server through its own `PlaylistPages`,
-  the first 20 hits and "More"; "Select all" takes the hits shown; her picks are kept with their names (chips in the
-  order she picked them, and linked in that order). `LabelsStore` no longer loads all her playlists. The hits shown
-  are `PlaylistPages.items` as they are (review: the template shows them only with a query).
+  the first 20 hits and "More"; "Select all" takes the hits shown; the DJ's picks are kept with their names (chips in
+  the order the DJ picked them, and linked in that order). `LabelsStore` no longer loads all the DJ's playlists. The
+  hits shown are `PlaylistPages.items` as they are (review: the template shows them only with a query).
 - **Header polling** (`IndexStore`, `readPollMs`): every 2 s while a read is queued or runs; while it waits, at the
   moment it goes on when that is within a minute (never sooner than 2 s), else once a minute; a `resumesAt` it cannot
   read counts as a minute. Stops when done or failed, as before.
@@ -95,18 +96,18 @@ polling, the bare login screen), `docs/glossary.md` (*Picker*, *Library read*), 
 ## Decisions
 
 - **The refill rule** (brief: choose and say): the picker loads its first page again when the read's `playlistsDone`
-  moved or the read ended, at most every 10 s counted from the last first-page load, never while she has a query or
+  moved or the read ended, at most every 10 s counted from the last first-page load, never while the DJ has a query or
   has loaded more than the first page, and not while a request is on its way (it is checked again when that answer
-  comes). Clearing the query loads the first page as it is then. So the list never changes under her while she reads
-  past the first page or searches.
+  comes). Clearing the query loads the first page as it is then. So the list never changes under the DJ while the DJ
+  reads past the first page or searches.
 - **Header polling while waiting** (brief: choose and say): until `resumesAt` when that is within a minute, else every
   60 s: a wait of hours costs one request a minute, and a take-over or a "Refresh" in another tab still shows within a
   minute; at `resumesAt` and after, every 2 s until the step has started.
 - **A failed read in the header with "Try again" on the Refresh button**, not a second button: both queue a read.
-  It also shows a failed latest read after a reload (her first read failed while the app was closed is exactly the
+  It also shows a failed latest read after a reload (the DJ's first read failed while the app was closed is exactly the
   case the reading screen covered).
 - **"Recently opened" kept** (the brief: keep the existing picker behaviour): above the first page instead of in its
-  place, so the first 20 and "More" are always there (Chris: "always the first 20 with More"). The recent ones need
+  place, so the first 20 and "More" are always there ("always the first 20 with More"). The recent ones need
   their summaries, so `GET /api/playlists?ids=` (at most 20; the browser keeps 10). A failure there shows all of them
   as ever.
 - **The link choice searches on the server too** (brief: every caller of `/api/playlists`): it does not need the whole
@@ -126,7 +127,7 @@ polling, the bare login screen), `docs/glossary.md` (*Picker*, *Library read*), 
   the plan names only the picker's paging.
 - `GET /api/me` loses `library`, and `CallPacer` moves from `App\Spotify` to `Shared\Infrastructure` (not in the plan).
 - The plan's *Product* 2 ("all playlists, in Spotify's order"): first built by name as the brief said; after the review
-  (Chris's answer) the picker follows her library's order, which needed `playlist.source_position` (a migration the
+  (the maintainer's answer) the picker follows the DJ's library's order, which needed `playlist.source_position` (a migration the
   plan did not name).
 
 ## Known gaps
@@ -135,30 +136,30 @@ polling, the bare login screen), `docs/glossary.md` (*Picker*, *Library read*), 
   out) or, if one was deleted meanwhile, skip one until the next first page.
 - The search sends a request per keystroke (no debounce); fine for one DJ.
 - The mockup `mockups/first-sync.html` still shows the waiting screen: it is the Gate 1 record, not changed.
-- "More" clicked while a refill of the first page is on its way is dropped: she clicks again.
+- "More" clicked while a refill of the first page is on its way is dropped: the DJ clicks again.
 - After a failed first page for a query, typing the same query again does not retry (a changed query does).
 - In the link choice the previous query's hits stay clickable for the milliseconds until the new answer comes.
-- A playlist she removed from her library keeps its last place (and stays in the index) until the index learns to drop
-  it; it can share that place with another one, then the name decides.
+- A playlist the DJ removed from their library keeps its last place (and stays in the index) until the index learns to
+  drop it; it can share that place with another one, then the name decides.
 
 ## Open question → decided
 
-- The picker's order (open at the first report): Chris, 2026-12-19: her library's order, Spotify's listing, for the
+- The picker's order (open at the first report): the maintainer, 2026-12-19: the DJ's library's order, Spotify's listing, for the
   list and its search hits. Built in the review commit.
 
 ## Proof
 
 Test first throughout. New and changed tests: `DbalPlaylistsQueryTest` (a page with the total, a fixed order for equal
 names, search anywhere ignoring case with its count, `%` and `_` literally, by ids in order leaving out what is not
-hers), `ListPlaylistsTest` (`{items, total}`, 20 by default and the next from an offset, search with paging, `ids`,
-nine bad queries), `MeTest` (name and test data only), `FakeMusicSourceTest` (a read's calls paced, her changes not),
+the DJ's), `ListPlaylistsTest` (`{items, total}`, 20 by default and the next from an offset, search with paging, `ids`,
+nine bad queries), `MeTest` (name and test data only), `FakeMusicSourceTest` (a read's calls paced, their changes not),
 `FixtureCommandsTest` (24 playlists), `UserSeparationTest` and Behat `LoginContext` (the page shape); Vitest
 `playlist-pages.spec.ts` (new: paging, search, latest answer wins, More once at a time, duplicates left out, failures,
 the refill rule with fake timers, refills cancelled by a search or More, destroyed), `playlist-picker.component.spec.ts`
 (rewritten: first page, More, recent first, server search, no match, Enter, Escape, empty, failures, filling during a
 read and not while searching or after More), `index.store.spec.ts` (`readPollMs`, polling while waiting, failure
 kinds, a failed latest read on load), `app.spec.ts` (first read: picker at once with the header's progress; a failed
-read with "Try again"; no index before she is known or after she logs out), `session.guard.spec.ts`,
+read with "Try again"; no index before the DJ is known or after the DJ logs out), `session.guard.spec.ts`,
 `labels-page.component.spec.ts` (server search, More, Select all over the hits shown, picks in order, a failed
 search), `labels.store.spec.ts`; Playwright `first-login.spec.ts`.
 
@@ -167,7 +168,7 @@ Fast checks during the slice: PHPUnit 962 green, Behat 15 scenarios, PHPStan max
 passed. The full run on the final commit is in the report to the orchestrator.
 
 Review commit, test first: `PlaylistIndexSyncTest` (every read places each listed playlist, the unchanged ones too; one
-no longer listed keeps its place), `DbalLibraryOrderStoreTest`, `DbalPlaylistsQueryTest` (her library's order, the
+no longer listed keeps its place), `DbalLibraryOrderStoreTest`, `DbalPlaylistsQueryTest` (the DJ's library's order, the
 unplaced ones last by name, search hits in that order), `ListPlaylistsTest` (source order; `q=%FF` and a NUL byte
 answer 400), `playlist-picker.component.spec.ts` (the `make fixtures` hint only on test data, the neutral text
 otherwise).

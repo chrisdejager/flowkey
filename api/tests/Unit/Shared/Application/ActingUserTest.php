@@ -21,11 +21,11 @@ final class ActingUserTest extends TestCase
         $acting->actAs(UserId::fromString(self::USER));
 
         self::assertSame(self::USER, $acting->id()->toString());
-        self::assertFalse($acting->readsLibrary(), 'her own request is no library read');
+        self::assertFalse($acting->readsLibrary(), 'their own request is no library read');
     }
 
     #[Test]
-    public function a_library_read_acts_for_her_and_says_so_until_it_is_forgotten(): void
+    public function a_library_read_acts_for_the_dj_and_says_so_until_it_is_forgotten(): void
     {
         $acting = new ActingUser();
         $acting->actAsLibraryRead(UserId::fromString(self::USER));
@@ -36,7 +36,7 @@ final class ActingUserTest extends TestCase
         $acting->forget();
         self::assertFalse($acting->readsLibrary());
         $acting->actAs(UserId::fromString(self::USER));
-        self::assertFalse($acting->readsLibrary(), 'acting for her request after a read is no read');
+        self::assertFalse($acting->readsLibrary(), 'acting for their request after a read is no read');
     }
 
     #[Test]

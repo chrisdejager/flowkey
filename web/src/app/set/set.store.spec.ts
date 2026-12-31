@@ -76,7 +76,7 @@ describe('SetStore', () => {
     expect(remembered).toHaveBeenCalledExactlyOnceWith('p-1');
   });
 
-  it('does not put a playlist first again that arrives after she went on to another one, but its track count is read', async () => {
+  it('does not put a playlist first again that arrives after the DJ went on to another one, but its track count is read', async () => {
     const readAgain = vi.spyOn(TestBed.inject(RecentPlaylists), 'load');
     const screen = createEnvironmentInjector([SetStore], TestBed.inject(EnvironmentInjector));
     const opening = screen.get(SetStore).open('p-1');
@@ -245,7 +245,7 @@ describe('SetStore', () => {
     expect(store.candidate()?.title).toBe('Basalt Choir');
   });
 
-  it('the filter and sort stay when she selects another track', async () => {
+  it('the filter and sort stay when the DJ selects another track', async () => {
     await withACandidate();
     const toggling = store.toggleLabel('l-2');
     http.expectOne('/api/playlists/p-1/items/1/suggestions?labels=l-2').flush(suggestions([]));
@@ -571,7 +571,7 @@ describe('SetStore', () => {
     http.expectNone('/api/playlists/p-1/items/0/suggestions');
   });
 
-  describe('while none of her tracks has a key and BPM', () => {
+  describe('while none of their tracks has a key and BPM', () => {
     beforeEach(async () => {
       const loading = TestBed.inject(IndexStore).load();
       http.expectOne('/api/index').flush({ tracks: 2, withKeyAndBpm: 0 });

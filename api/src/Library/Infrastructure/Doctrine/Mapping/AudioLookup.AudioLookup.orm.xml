@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Mapping of the AudioLookup aggregate (table audio_lookup, one row), kept outside the domain so AudioLookup stays plain PHP. -->
+<doctrine-mapping xmlns="http://doctrine-project.org/schemas/orm/doctrine-mapping"
+                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                  xsi:schemaLocation="http://doctrine-project.org/schemas/orm/doctrine-mapping
+                                      https://www.doctrine-project.org/schemas/orm/doctrine-mapping.xsd">
+    <entity name="App\Library\Domain\AudioLookup\AudioLookup" table="audio_lookup">
+        <id name="id" type="smallint"/>
+        <field name="state" type="string" enum-type="App\Library\Domain\AudioLookup\LookupState"/>
+        <field name="resumesAt" column="resumes_at" type="datetimetz_immutable" nullable="true"/>
+        <field name="waitReason" column="wait_reason" type="string" enum-type="App\Library\Domain\AudioLookup\LookupWaitReason" nullable="true"/>
+        <field name="updatedAt" column="updated_at" type="datetimetz_immutable"/>
+    </entity>
+</doctrine-mapping>

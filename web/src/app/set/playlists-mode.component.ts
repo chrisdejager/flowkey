@@ -151,7 +151,7 @@ import { TrackOptionsComponent } from './track-options.component';
     tbody tr:hover { background: var(--surface-hover); }
     .more { width: var(--icon-width, var(--touch)); padding: 0; }
     tr:hover app-track-options, tr:has(:focus-visible) app-track-options { opacity: 1; }
-    /* The track she looks up is only marked; the ring is for what she picks, as in every list. */
+    /* The track the DJ looks up is only marked; the ring is for what the DJ picks, as in every list. */
     tbody tr.selected, tbody tr.candidate { --button-bg: var(--surface-raised); background: var(--accent-bg); }
     tr.candidate { box-shadow: inset 0 0 0 2px var(--accent); }
     tr.other { cursor: default; }
@@ -181,7 +181,7 @@ import { TrackOptionsComponent } from './track-options.component';
 })
 export class PlaylistsModeComponent {
   protected readonly store = inject(SetStore);
-  /** She clicked a track of the opened playlist, which is the candidate now. */
+  /** The DJ clicked a track of the opened playlist, which is the candidate now. */
   readonly picked = output();
   protected readonly window = playlistWindow;
   protected readonly rowsOf = playlistRows;

@@ -14,7 +14,7 @@ final class LoginRequiredTest extends ApiTestCase
     private const array OPEN = ['/api/auth/login', '/api/auth/callback', '/api/auth/logout', '/api/about'];
 
     #[Test]
-    public function every_api_route_but_the_login_needs_her_session(): void
+    public function every_api_route_but_the_login_needs_the_djs_session(): void
     {
         $this->logOut();
         $this->client->disableReboot();

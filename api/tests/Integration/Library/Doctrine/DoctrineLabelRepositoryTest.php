@@ -54,7 +54,7 @@ final class DoctrineLabelRepositoryTest extends DatabaseTestCase
     }
 
     #[Test]
-    public function a_label_is_hers_only(): void
+    public function a_label_is_the_djs_only(): void
     {
         $this->connection()->insert('app_user', ['id' => self::OTHER_USER, 'display_name' => 'Other DJ']);
 

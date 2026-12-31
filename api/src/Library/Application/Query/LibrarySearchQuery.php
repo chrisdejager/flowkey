@@ -14,10 +14,11 @@ interface LibrarySearchQuery
     public const int LIMIT = 50;
 
     /**
-     * The tracks of her library (the pool of the suggestions, whatever the key and BPM) that $for can hold and whose
-     * title and artists hold every word of $search (SearchWords), whatever the case and accents; '' finds them all. Newest found first.
+     * The tracks of the DJ's library (the pool of the suggestions, whatever the key and BPM) that $for can hold and
+     * whose title and artists hold every word of $search (SearchWords), whatever the case and accents; '' finds them
+     * all. Newest found first.
      *
-     * @throws UnknownPlaylist when $for is not hers
+     * @throws UnknownPlaylist when $for is not the DJ's
      */
     public function find(UserId $user, PlaylistId $for, string $search): FoundTracksView;
 }

@@ -8,7 +8,7 @@ use Doctrine\DBAL\Schema\Schema;
 use Doctrine\Migrations\AbstractMigration;
 
 /**
- * Her source account keeps its tokens, sealed by TokenCipher (key id, nonce, ciphertext), never plain.
+ * The DJ's source account keeps its tokens, sealed by TokenCipher (key id, nonce, ciphertext), never plain.
  *
  * The accounts made before this migration hold no tokens, and SQL cannot seal any for them. Only accounts of the fake
  * source can exist by then (main runs no phase 2 migration before this one), so they go: the next fake login opens a

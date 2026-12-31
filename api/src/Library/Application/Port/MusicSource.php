@@ -26,7 +26,7 @@ interface MusicSource
      * The playlist's tracks in order, with their added at, and how many entries the source holds that are no track of
      * it (a local file, an episode, a track the source removed, an empty entry), left out of the tracks.
      *
-     * @throws ItemsNotReadable for a playlist she follows whose items the source keeps closed
+     * @throws ItemsNotReadable for a playlist the DJ follows whose items the source keeps closed
      */
     public function items(PlaylistReference $playlist): SourceItems;
 
@@ -37,8 +37,8 @@ interface MusicSource
     public function snapshotOf(PlaylistReference $playlist): SnapshotId;
 
     /**
-     * Makes an empty playlist of hers with this name, at once and every time it is asked: another one may have the same
-     * name. Who may see it is up to the source (on Spotify everyone: it makes them public).
+     * Makes an empty playlist of the DJ's with this name, at once and every time it is asked: another one may have the
+     * same name. Who may see it is up to the source (on Spotify everyone: it makes them public).
      *
      * @throws ChangeRefused when the source refuses; there is no new playlist then
      */

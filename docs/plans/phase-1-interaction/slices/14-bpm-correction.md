@@ -1,6 +1,6 @@
 # Slice 14 — BPM correction
 
-Log of the steps, decisions and proofs. The checklist lives in `../00-status.md`. Chris's feedback of 2026-12-03,
+Log of the steps, decisions and proofs. The checklist lives in `../00-status.md`. The maintainer's feedback of 2026-12-03,
 item 5; plan in `../04-slices.md`, entry 14. Spec: US10.
 
 - [x] 14a. Domain. `BpmFactor` (Half, Double; `NONE = 1.0` is no correction; `fromNumber` refuses anything but 0.5
@@ -17,11 +17,11 @@ item 5; plan in `../04-slices.md`, entry 14. Spec: US10.
   factor 1 removes the correction (a no-op without one), 0.5 or 2 creates or changes it; 204 every time.
   `CommandBody::numberIn` reads the factor (a JSON integer counts: 1 is 1.0); anything else is 400 invalid_command.
   An unknown recording id is a client bug (500, logged), as assumption 9. Tests: `CorrectBpmTest` (API).
-- [x] 14d. Read models. `CorrectedBpm` holds the SQL both queries share: a left join on her `bpm_correction` and
+- [x] 14d. Read models. `CorrectedBpm` holds the SQL both queries share: a left join on the DJ's `bpm_correction` and
   `af.bpm * coalesce(bc.factor, 1)`. `DbalPlaylistDetailQuery` (source playlist, opened playlist, the selected track,
   so the window) and `DbalSuggestionCandidates` (the BPM window and the candidates' BPM, so the sort by closest BPM)
   hand out the corrected BPM. Items and suggestions carry `recordingId` and `bpmFactor` (1, 0.5 or 2); `Candidate` got
-  `bpmCorrection`. Tests: `SuggestionCandidatesTest` (her correction counts for the window and the candidate,
+  `bpmCorrection`. Tests: `SuggestionCandidatesTest` (the DJ's correction counts for the window and the candidate,
   someone else's does not), `CorrectBpmTest` (playlist, the selected track's limits, a match dropping out, someone
   else's correction), `GetPlaylistTest` and `SuggestionsTest` with the two new fields.
 - [x] 14e. Behat: `features/bpm-correction.feature`, "A corrected track becomes a match" (`BpmCorrectionContext`,
@@ -51,7 +51,7 @@ item 5; plan in `../04-slices.md`, entry 14. Spec: US10.
   correction held and run after (each red with its guard taken out), the two failed rereads, and one for an opened
   playlist closed meanwhile. Docs: assumption 16 (cost line), the Suggestions query outline in `02-architecture.md`.
   `make e2e` hovers a source row: ⋯ hidden before, visible on hover (14j).
-- [x] 14j. The ⋯ menu (Chris, 2026-12-10: no ×2 / ½ next to the BPM, a more-options menu instead).
+- [x] 14j. The ⋯ menu (2026-12-10: no ×2 / ½ next to the BPM, a more-options menu instead).
   `TrackOptionsComponent` (`app-track-options`, replaces `BpmCorrectionComponent`): a ⋯ button at the very end of each
   track row (source playlist after the remove button, with a spacer in its head row; a last 44px column under a
   visually hidden "More options" header in the suggestions and an opened playlist). Hidden (`visibility`, keeping its
@@ -60,9 +60,9 @@ item 5; plan in `../04-slices.md`, entry 14. Spec: US10.
   line with ⋯: "BPM ×2" and "BPM ½", or "Reset BPM (56)" once corrected; no ⋯ without a BPM. `aria-haspopup="menu"`,
   `aria-expanded`, `role="menu"`/`menuitem`; opening focuses the first item, the arrows move to the other item (two at
   most); Escape, a click outside, Tab, scrolling and resizing close it; Escape, a choice and ⋯ again give the focus back
-  to ⋯. The specs' "words she reads" skip it; the e2e locator of a suggestion's choose button leaves out "More options
-  for …". Tests: `set-page.track-options.spec.ts` (renamed from `set-page.bpm-correction.spec.ts`: ⋯ only with a BPM,
-  at the end of the row, hidden by default, in a read-only playlist too; the menu's items per state, focus, Escape,
+  to ⋯. The specs' "words the DJ reads" skip it; the e2e locator of a suggestion's choose button leaves out "More
+  options for …". Tests: `set-page.track-options.spec.ts` (renamed from `set-page.bpm-correction.spec.ts`: ⋯ only with a
+  BPM, at the end of the row, hidden by default, in a read-only playlist too; the menu's items per state, focus, Escape,
   outside click, Tab, scroll, resize, arrows, placement above and below, one menu at a time, no listener left; the
   choices with what is sent and shown after, disabled while waiting, the failure alert; in the suggestions and an
   opened playlist; the selected track's marker), `make e2e` (hover, open the menu, the two BPM items, Escape).
@@ -74,13 +74,13 @@ item 5; plan in `../04-slices.md`, entry 14. Spec: US10.
 
 Decisions and assumptions (also in `../00-status.md`, assumptions 14–16):
 1. Marker: a 5px `--accent` dot at the top of the digits, with "corrected ×2 from 56" as label and title. The
-   correction sits in the ⋯ menu (Chris's choice); placing ⋯ at the very end of the row is the slice-builder's: play and
+   correction sits in the ⋯ menu (the maintainer's choice); placing ⋯ at the very end of the row is the slice-builder's: play and
    remove stay where they are, and the menu has room for later options. Hidden until hover or keyboard focus, keeping
    its slot, so nothing shifts. Cost: CSS and templates of `BpmComponent` and `TrackOptionsComponent`, a 44px column in
    three rows.
 2. Corrected, the menu offers only "Reset BPM (56)": factors do not stack, the stored factor is ½ or 2 of the
    provider's BPM.
-3. The menu shows in read-only playlists too: the correction belongs to her and the recording, not the playlist.
+3. The menu shows in read-only playlists too: the correction belongs to the DJ and the recording, not the playlist.
 4. A correction keeps the selection and the candidate (a candidate that no longer matches can still be inserted, as
    after a filter change).
 

@@ -20,7 +20,7 @@ final readonly class DbalIndexStatusQuery implements IndexStatusQuery
         /** @var array{tracks: int|string, with_key_and_bpm: int|string}|false $row */
         $row = $this->connection->fetchAssociative(
             <<<'SQL'
-                WITH hers AS (
+                WITH own AS (
                     SELECT sr.recording_id
                     FROM playlist p
                     JOIN playlist_item pi ON pi.playlist_id = p.id
@@ -33,8 +33,8 @@ final readonly class DbalIndexStatusQuery implements IndexStatusQuery
                     WHERE ls.user_id = :user
                 )
                 SELECT count(*) AS tracks, count(af.recording_id) AS with_key_and_bpm
-                FROM hers
-                LEFT JOIN audio_features af ON af.recording_id = hers.recording_id AND af.status = 'found'
+                FROM own
+                LEFT JOIN audio_features af ON af.recording_id = own.recording_id AND af.status = 'found'
                 SQL,
             ['user' => $user->toString()],
         );

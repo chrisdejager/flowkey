@@ -51,7 +51,7 @@ final class PlaylistTest extends TestCase
     }
 
     #[Test]
-    public function created_empty_is_hers_to_change_and_holds_nothing(): void
+    public function created_empty_is_the_djs_to_change_and_holds_nothing(): void
     {
         $playlist = Playlist::createdEmpty(PlaylistId::fromString('019ab0c0-1111-7000-8000-000000000001'), UserId::fromString('019ab0c0-0000-7000-8000-000000000001'),
             new PlaylistReference(Source::Fake, 'new'), new PlaylistName(' Friday '), new SnapshotId('s0'));
@@ -120,7 +120,7 @@ final class PlaylistTest extends TestCase
     }
 
     #[Test]
-    public function an_item_knows_its_track_and_when_she_added_it(): void
+    public function an_item_knows_its_track_and_when_the_dj_added_it(): void
     {
         $item = new PlaylistItem(new Position(3), new TrackReference(Source::Fake, 't1'), new \DateTimeImmutable('2026-11-20T20:24:31+00:00'));
 

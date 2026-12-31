@@ -81,7 +81,7 @@ describe('SetStore, the first track', () => {
     await inserting;
   });
 
-  it('a refusal shows the playlist as the source has it, with the reason, and she can pick again', async () => {
+  it('a refusal shows the playlist as the source has it, with the reason, and the DJ can pick again', async () => {
     await open(playlist([]));
 
     const inserting = store.insertFirst(trackA);

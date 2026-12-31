@@ -5,11 +5,11 @@ export interface PlaylistSummary {
   readonly id: string;
   readonly name: string;
   readonly trackCount: number;
-  /** She owns it or collaborates on it and it holds only tracks, so Flowkey may change it. */
+  /** The DJ owns it or collaborates on it and it holds only tracks, so Flowkey may change it. */
   readonly editable: boolean;
 }
 
-/** GET /api/playlists: a page of her playlists (in her library's order, those that match `q`), and how many match in all. */
+/** GET /api/playlists: a page of the DJ's playlists (in their library's order, those that match `q`), and how many match in all. */
 export interface PlaylistPage {
   readonly items: readonly PlaylistSummary[];
   readonly total: number;
@@ -23,11 +23,11 @@ export interface PlaylistDetail {
   /** Flowkey may insert, remove and move its tracks (as in PlaylistSummary). */
   readonly editable: boolean;
   /**
-   * She could change it, but it holds a local file, an episode or a track Spotify removed, so Flowkey does not: the
+   * The DJ could change it, but it holds a local file, an episode or a track Spotify removed, so Flowkey does not: the
    * reason it is not editable. False for a followed playlist, which is read-only anyway.
    */
   readonly holdsOtherEntries: boolean;
-  /** False when Spotify keeps the tracks of a playlist she follows closed: then there are no items, but it need not be empty. */
+  /** False when Spotify keeps the tracks of a playlist the DJ follows closed: then there are no items, but it need not be empty. */
   readonly itemsKnown: boolean;
   readonly items: readonly PlaylistItem[];
   /** Its entries that are no track (a local file, an episode, a track Spotify removed), shown greyed between the items. */
@@ -39,7 +39,7 @@ export interface PlaylistDetail {
  * cannot play, insert, remove, move or label it, so it shows as a greyed, inert row at its own position.
  */
 export interface OtherEntry {
-  /** Where it is in Spotify, 0-based (the row number she sees there, minus one). */
+  /** Where it is in Spotify, 0-based (the row number the DJ sees there, minus one). */
   readonly sourcePosition: number;
   readonly kind: 'local_file' | 'episode' | 'unavailable';
   /** The name Spotify gives; null when it has none, and always for an unavailable one. */
@@ -48,31 +48,31 @@ export interface OtherEntry {
   readonly by: string | null;
 }
 
-/** Her correction of a BPM that is half or double the real one: 1 when she made none. */
+/** The DJ's correction of a BPM that is half or double the real one: 1 when the DJ made none. */
 export type BpmFactor = 0.5 | 1 | 2;
 
 /** One item of a playlist, addressed by its position (a playlist can hold a track twice). */
 export interface PlaylistItem {
   /** Its address (0, 1, 2, … over the tracks): what the item routes and commands take. */
   readonly position: number;
-  /** Where it is in Spotify, other entries counted: the row number she sees, minus one. */
+  /** Where it is in Spotify, other entries counted: the row number the DJ sees, minus one. */
   readonly sourcePosition: number;
-  /** Our id of the recording, for her BPM correction. */
+  /** Our id of the recording, for the DJ's BPM correction. */
   readonly recordingId: string;
   readonly title: string;
   readonly artists: readonly string[];
   /** Camelot code, e.g. "8A"; null when unknown. */
   readonly key: string | null;
-  /** Corrected by her factor; null when unknown. */
+  /** Corrected by the DJ's factor; null when unknown. */
   readonly bpm: number | null;
   readonly bpmFactor: BpmFactor;
-  /** The year she first added it anywhere; null when unknown. */
+  /** The year the DJ first added it anywhere; null when unknown. */
   readonly foundYear: number | null;
   /** The length of the track, for the player bar's end of track. */
   readonly durationMs: number;
   readonly source: string;
   readonly reference: string;
-  /** The names of its labels, in her label order. */
+  /** The names of its labels, in the DJ's label order. */
   readonly labels: readonly string[];
 }
 
@@ -80,7 +80,7 @@ export interface PlaylistItem {
 /** The sort of the suggestions: newest found (default), newest release or closest BPM. */
 export type SuggestionSort = 'found' | 'release' | 'bpm';
 
-/** What she chose for the suggestions: label ids (none: no filter, a track needs one of them) and the sort. */
+/** What the DJ chose for the suggestions: label ids (none: no filter, a track needs one of them) and the sort. */
 export interface SuggestionsQuery {
   readonly labels: readonly string[];
   readonly sort: SuggestionSort;
@@ -102,7 +102,7 @@ export interface Suggestion {
   readonly title: string;
   readonly artists: readonly string[];
   readonly key: string;
-  /** Corrected by her factor. */
+  /** Corrected by the DJ's factor. */
   readonly bpm: number;
   readonly bpmFactor: BpmFactor;
   readonly foundYear: number | null;
@@ -110,11 +110,11 @@ export interface Suggestion {
   readonly durationMs: number;
   readonly source: string;
   readonly reference: string;
-  /** The names of its labels, in her label order. */
+  /** The names of its labels, in the DJ's label order. */
   readonly labels: readonly string[];
 }
 
-/** A track that a search in her library found: as a suggestion, but its key and BPM can be unknown. */
+/** A track that a search in the DJ's library found: as a suggestion, but its key and BPM can be unknown. */
 export interface FoundTrack extends Omit<Suggestion, 'key' | 'bpm'> {
   readonly key: string | null;
   readonly bpm: number | null;
@@ -122,7 +122,7 @@ export interface FoundTrack extends Omit<Suggestion, 'key' | 'bpm'> {
   readonly inPlaylist: boolean;
 }
 
-/** GET /api/playlists/{id}/library-tracks: the first 50 tracks of her library that `q` finds, newest found first, and how many it finds in all. */
+/** GET /api/playlists/{id}/library-tracks: the first 50 tracks of the DJ's library that `q` finds, newest found first, and how many it finds in all. */
 export interface FoundTracks {
   readonly tracks: readonly FoundTrack[];
   readonly total: number;
@@ -134,7 +134,7 @@ export interface PlaylistOfTrack {
   readonly name: string;
   /** Where the track first is in that playlist, 0-based like every position of the API: the item's address there. */
   readonly position: number;
-  /** The same place in Spotify, other entries counted: the "#n" she sees, minus one. */
+  /** The same place in Spotify, other entries counted: the "#n" the DJ sees, minus one. */
   readonly sourcePosition: number;
   readonly trackCount: number;
 }
@@ -142,11 +142,11 @@ export interface PlaylistOfTrack {
 /** What is needed to insert a track and to show the insert slots: a suggestion, an item of an opened playlist or a found track. */
 export type Candidate = Pick<Suggestion, 'title' | 'source' | 'reference'>;
 
-/** A track of her library as a list shows it (an item of a playlist or a suggestion): what a row's play button plays. */
+/** A track of the DJ's library as a list shows it (an item of a playlist or a suggestion): what a row's play button plays. */
 export type LibraryTrack = Pick<PlaylistItem, 'recordingId' | 'title' | 'artists' | 'key' | 'bpm' | 'bpmFactor' | 'durationMs' | 'source' | 'reference'>;
 
 /**
- * A track that plays but is not in her library, as the source names it: no recording, key or BPM, so it is no
+ * A track that plays but is not in the DJ's library, as the source names it: no recording, key or BPM, so it is no
  * candidate and has no labels. An episode or a local file has no reference (source and reference null): Flowkey cannot
  * start it again.
  */
@@ -155,14 +155,14 @@ export type SourceTrack = Pick<PlaylistItem, 'title' | 'artists' | 'durationMs'>
     | { readonly source: null; readonly reference: null }
   );
 
-/** The track that plays: one of her library as she sees it in her lists, or one that is not (`inLibrary` says which). */
+/** The track that plays: one of the DJ's library as the DJ sees it in their lists, or one that is not (`inLibrary` says which). */
 export type SyncedTrack = (LibraryTrack & { readonly inLibrary: true }) | SourceTrack;
 
 /**
- * What the player bar plays and shows: a track of her library played from a list, or what Spotify said it plays.
+ * What the player bar plays and shows: a track of the DJ's library played from a list, or what Spotify said it plays.
  * `playlistId`: the playlist it was played from (the source playlist or an opened one), so it plays as part of it and
- * her transitions follow; a suggestion has none. `playlistName`: that playlist's name, when Spotify said it plays from
- * it (the bar's "from <playlist>" link).
+ * the DJ's transitions follow; a suggestion has none. `playlistName`: that playlist's name, when Spotify said it plays
+ * from it (the bar's "from <playlist>" link).
  */
 export type PlayTrack = SyncedTrack & {
   readonly playlistId?: string;
@@ -175,14 +175,14 @@ export type PlayableTrack = Extract<PlayTrack, { readonly reference: string }>;
 /** What the BPM correction needs of a track: an item of a playlist or a suggestion. */
 export type CorrectableTrack = Pick<PlaylistItem, 'recordingId' | 'title' | 'bpm' | 'bpmFactor'>;
 
-/** POST /api/commands/correct-bpm: her BPM correction of a recording, as a factor; 1 takes it away. Idempotent. */
+/** POST /api/commands/correct-bpm: the DJ's BPM correction of a recording, as a factor; 1 takes it away. Idempotent. */
 export interface CorrectBpm {
   readonly recordingId: string;
   readonly factor: BpmFactor;
 }
 
 /**
- * POST /api/commands/play: play a track from a position, with `playlistId` as part of that playlist of hers (404
+ * POST /api/commands/play: play a track from a position, with `playlistId` as part of that playlist of the DJ's (404
  * unknown_playlist when it is not); 409 no_active_device when Spotify has no device.
  */
 export interface PlayCommand {
@@ -192,21 +192,21 @@ export interface PlayCommand {
   readonly playlistId?: string;
 }
 
-/** Her moment that makes the player bar ask Spotify what plays: the window got focus back, or a track ran out. */
+/** The DJ's moment that makes the player bar ask Spotify what plays: the window got focus back, or a track ran out. */
 export type SyncReason = 'focus' | 'track_end';
 
-/** The playlist of hers that her player plays from: one Flowkey read. */
+/** The playlist of the DJ's that their player plays from: one Flowkey read. */
 export interface PlayerPlaylist {
   readonly id: string;
   readonly name: string;
 }
 
-/** The kind of device her player plays on, as the bar shows it with an icon (Spotify's device types folded). */
+/** The kind of device the DJ's player plays on, as the bar shows it with an icon (Spotify's device types folded). */
 export type DeviceKind = 'computer' | 'phone' | 'speaker' | 'tv' | 'other';
 
 /**
- * The device her player plays on, as the bar shows it. `id` is Spotify's opaque handle, sent back unchanged to play on
- * it. `volumePercent` is null and `takesVolume` false when the device sets its own volume (many phones).
+ * The device the DJ's player plays on, as the bar shows it. `id` is Spotify's opaque handle, sent back unchanged to
+ * play on it. `volumePercent` is null and `takesVolume` false when the device sets its own volume (many phones).
  */
 export interface PlayerDevice {
   readonly id: string;
@@ -217,8 +217,8 @@ export interface PlayerDevice {
 }
 
 /**
- * GET /api/player/devices: one of her devices in the device menu, `active` when her player plays on it (checked), and
- * whether it takes commands (greyed "takes no commands" when not).
+ * GET /api/player/devices: one of the DJ's devices in the device menu, `active` when their player plays on it
+ * (checked), and whether it takes commands (greyed "takes no commands" when not).
  */
 export interface ListedDevice extends PlayerDevice {
   readonly active: boolean;
@@ -226,9 +226,9 @@ export interface ListedDevice extends PlayerDevice {
 }
 
 /**
- * GET /api/player?reason=: what her player plays (a track of her library or not, an episode or a local file), playing
- * or paused at `positionMs`, and the playlist in her index it
- * plays from (null for Liked songs, an album, or a playlist not in her index: another Flowkey user's, or one Flowkey has
+ * GET /api/player?reason=: what the DJ's player plays (a track of their library or not, an episode or a local file),
+ * playing or paused at `positionMs`, and the playlist in the DJ's index it
+ * plays from (null for Liked songs, an album, or a playlist not in the DJ's index: another Flowkey user's, or one Flowkey has
  * not read), or nothing (no track, no playlist). The device it plays on whenever Spotify said one (also with nothing at
  * the end of a track); null when nothing plays on any device.
  */
@@ -241,8 +241,8 @@ export interface PlayerSnapshot {
 }
 
 /**
- * POST /api/commands/play-on: move what plays to one of her devices, playing or paused as it was; 404 unknown_device
- * when it went away, 409 no_active_device.
+ * POST /api/commands/play-on: move what plays to one of the DJ's devices, playing or paused as it was; 404
+ * unknown_device when it went away, 409 no_active_device.
  */
 export interface PlayOnCommand {
   readonly deviceId: string;
@@ -280,7 +280,7 @@ export interface MoveTrack extends Omit<InsertTrack, 'position'> {
   readonly to: number;
 }
 
-/** One label of GET /api/labels, in the order she made them, with the playlists that feed it (by name). */
+/** One label of GET /api/labels, in the order the DJ made them, with the playlists that feed it (by name). */
 export interface Label {
   readonly id: string;
   readonly name: string;
@@ -346,20 +346,20 @@ export interface Me {
   readonly demo: boolean;
 }
 
-/** GET /api/sync: her latest library read (404 before the first). */
+/** GET /api/sync: the DJ's latest library read (404 before the first). */
 export interface LibraryReadStatus {
   /**
    * A read that stalled (its worker died) comes as failed with error `stalled`: "Try again" takes it over. A read
    * Spotify asked to wait, or one whose daily budget is used, is `waiting` until `resumesAt`, then goes on by itself.
    */
   readonly state: 'queued' | 'running' | 'waiting' | 'done' | 'failed';
-  /** How many of her playlists are read: the first n of the listing. */
+  /** How many of the DJ's playlists are read: the first n of the listing. */
   readonly playlistsDone: number;
-  /** All her playlists; null until the read's listing of them is whole. */
+  /** All the DJ's playlists; null until the read's listing of them is whole. */
   readonly playlistsTotal: number | null;
-  /** How many of her playlists the read has listed so far: it lists them once, page by page, before it reads them. */
+  /** How many of the DJ's playlists the read has listed so far: it lists them once, page by page, before it reads them. */
   readonly playlistsListed: number;
-  /** Whether her Liked songs are read: the last part of a read. */
+  /** Whether the DJ's Liked songs are read: the last part of a read. */
   readonly likedSongs: boolean;
   /** ISO 8601 in UTC, set once the read is done or failed. */
   readonly finishedAt: string | null;
@@ -369,7 +369,7 @@ export interface LibraryReadStatus {
   readonly resumesAt: string | null;
   /**
    * Why a waiting read waits: Spotify asked Flowkey to wait (`source_busy`), or the reads used their share of the day's
-   * calls to Spotify (`budget`), which keeps the rest free for her own actions; null unless waiting.
+   * calls to Spotify (`budget`), which keeps the rest free for the DJ's own actions; null unless waiting.
    */
   readonly waitReason: 'source_busy' | 'budget' | null;
 }

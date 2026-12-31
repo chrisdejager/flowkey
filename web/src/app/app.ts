@@ -33,7 +33,7 @@ const SETTLE_MS = 350;
       @if (session.me()?.demo) {
         <p class="test-data" role="note" [attr.inert]="behind"><strong>Demo</strong> — a made-up library. Everything you change goes back every night.</p>
       } @else if (session.me()?.testData) {
-        <p class="test-data" role="note" [attr.inert]="behind"><strong>Test data</strong> — this is a sample library. flowkey.chrisdejager.nl runs on your Spotify.</p>
+        <p class="test-data" role="note" [attr.inert]="behind"><strong>Test data</strong> — this is a sample library.</p>
       }
     }
     <div class="body">
@@ -94,7 +94,7 @@ export class App {
   private readonly menu = viewChild<ElementRef<HTMLButtonElement>>('menu');
   protected readonly session = inject(SessionStore);
   private readonly router = inject(Router);
-  /** What the active route says about the screen, after every navigation; null until the first (the guard may still ask who she is). */
+  /** What the active route says about the screen, after every navigation; null until the first (the guard may still ask who the DJ is). */
   protected readonly screen = toSignal(
     this.router.events.pipe(
       filter((event) => event instanceof NavigationEnd),
@@ -122,8 +122,9 @@ export class App {
       covered = now;
       this.changedAt = performance.now();
     });
-    // The sidebar's index status and her latest read once she is known: before that every API call but /api/me and
-    // /api/about answers 401. Her first read after her first login is followed from here, while she works.
+    // The sidebar's index status and the DJ's latest read once the DJ is known: before that every API call but /api/me
+    // and /api/about answers 401. The DJ's first read after their first login is followed from here, while the DJ
+    // works.
     effect(() => {
       if (this.session.me() !== null) {
         untracked(() => void this.index.load());

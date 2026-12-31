@@ -6,7 +6,7 @@ Log of the steps, decisions and proofs. The checklist lives in `../00-status.md`
   + handler: look the playlist up for the user, then `PlaylistIndexSync::syncOne`, which asks the source for the snapshot id
   first and reloads only when it differs; `404 unknown_playlist`, `400 invalid_command`), `POST /api/commands/refresh-index`
   (the existing `RefreshIndex`, now on the bus from HTTP too) and `GET /api/index` (`IndexStatusQuery` →
-  `DbalIndexStatusQuery`: the recordings in her playlists and Liked songs, each once, and how many have `audio_features.status = found`).
+  `DbalIndexStatusQuery`: the recordings in the DJ's playlists and Liked songs, each once, and how many have `audio_features.status = found`).
   Nothing existed of the three yet except `RefreshIndex` and its console command, so no duplicate. Proven:
   `RefreshSourcePlaylistTest` (change in the source shows after the refresh; **same snapshot id with different items in the
   source leaves the index alone**; 404; two malformed bodies), `RefreshIndexTest`, `DbalIndexStatusQueryTest` (a recording
@@ -42,7 +42,7 @@ Decisions and deviations for slice 9:
    shows. "No reload" is therefore: the API does not go to the source for the items (the log shows no `fake_source.items`) and
    the screen does not change (selection, suggestions and candidate stay).
 2. The selected track is followed by source + reference, nearest to its old position when it is in the set twice. A removed
-   selected track clears the selection (like removing the last track) instead of selecting a neighbour: she did not remove it herself.
+   selected track clears the selection (like removing the last track) instead of selecting a neighbour: the DJ did not remove it themselves.
 3. Not while an insert or remove is on its way, and one refresh at a time: the request is skipped, not queued. The next focus
    or click covers it.
 4. The status loads once when the app starts and after each header refresh; it is not polled. Its failure is silent (it is

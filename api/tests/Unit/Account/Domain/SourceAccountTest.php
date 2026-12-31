@@ -18,12 +18,12 @@ final class SourceAccountTest extends TestCase
     public function an_opened_account_keeps_its_user_source_id_name_and_tokens(): void
     {
         $tokens = self::tokens('a1', 'r1', '2026-12-15T11:00:00+00:00');
-        $account = SourceAccount::opened(UserId::fromString('019ab0c0-1111-7000-8000-000000000001'), 'spotify', 'her-id', 'Her', $tokens);
+        $account = SourceAccount::opened(UserId::fromString('019ab0c0-1111-7000-8000-000000000001'), 'spotify', 'dj-id', 'DJ', $tokens);
 
         self::assertSame('019ab0c0-1111-7000-8000-000000000001', $account->user()->toString());
         self::assertSame('spotify', $account->source());
-        self::assertSame('her-id', $account->externalId());
-        self::assertSame('Her', $account->displayName());
+        self::assertSame('dj-id', $account->externalId());
+        self::assertSame('DJ', $account->displayName());
         self::assertSame($tokens, $account->tokens());
         self::assertSame('r1', $account->refreshToken()->value);
     }
@@ -36,7 +36,7 @@ final class SourceAccountTest extends TestCase
 
         $account->refreshed($tokens);
 
-        self::assertSame('Her', $account->displayName());
+        self::assertSame('DJ', $account->displayName());
         self::assertSame($tokens, $account->tokens());
     }
 
@@ -52,7 +52,7 @@ final class SourceAccountTest extends TestCase
 
     private static function account(): SourceAccount
     {
-        return SourceAccount::opened(UserId::fromString('019ab0c0-1111-7000-8000-000000000001'), 'spotify', 'her-id', 'Her',
+        return SourceAccount::opened(UserId::fromString('019ab0c0-1111-7000-8000-000000000001'), 'spotify', 'dj-id', 'DJ',
             self::tokens('a1', 'r1', '2026-12-15T11:00:00+00:00'));
     }
 

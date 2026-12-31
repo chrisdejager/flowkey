@@ -25,12 +25,12 @@ use Symfony\Component\HttpFoundation\Response;
  * US8 insert, US6 taking over a sequence, US11 starting a playlist and US13 moving a track on a small fake source, through the API as the page uses it. The context plays the page: it holds
  * the selected position and the candidate, and after a successful insert it reloads the playlist, selects the
  * inserted track and drops the candidate, as SetStore does (its own tests prove the page does that; set.store.spec).
- * Positions in the steps count from 1, as she sees them; the API counts from 0.
+ * Positions in the steps count from 1, as the DJ sees them; the API counts from 0.
  */
 final class InsertContext implements Context
 {
     private const string SET = 'perjantaitanssit_21_11';
-    /** The id the page makes for the playlist she creates. */
+    /** The id the page makes for the playlist the DJ creates. */
     private const string NEW_PLAYLIST = '0193a0f0-0000-7000-8000-00000000c001';
 
     /** @var array<string, FakeTrack> by id (= title) */
@@ -114,7 +114,7 @@ final class InsertContext implements Context
         $this->selected = 1;
         Assert::assertSame($title, $this->shown[1]['title']);
 
-        // She opens it from the alphabetical list of the selected track.
+        // The DJ opens it from the alphabetical list of the selected track.
         $listed = array_values(array_filter($this->playlistsOfSelected(), static fn (array $p): bool => $playlist === $p['name']));
         Assert::assertCount(1, $listed, $playlist.' is in the list of the selected track');
         $this->openedId = $listed[0]['id'];
@@ -136,7 +136,7 @@ final class InsertContext implements Context
     {
         Assert::assertSame($anchor, $this->shown[$this->selected()]['title'], 'the slots are around the selected track');
         $found = array_values(array_filter($this->opened, static fn (array $item): bool => $title === $item['title']));
-        Assert::assertCount(1, $found, $title.' is in the opened playlist, so she can make it the candidate');
+        Assert::assertCount(1, $found, $title.' is in the opened playlist, so the DJ can make it the candidate');
         $this->candidate = ['title' => $title, 'source' => $found[0]['source'], 'reference' => $found[0]['reference']];
 
         $this->insert($this->selected() + 1);
@@ -226,7 +226,7 @@ final class InsertContext implements Context
     {
         $suggestions = $this->suggestions();
         $found = array_values(array_filter($suggestions['suggestions'], static fn (array $s): bool => $title === $s['title']));
-        Assert::assertCount(1, $found, \sprintf('%s is among the suggestions, so she can make it the candidate', $title));
+        Assert::assertCount(1, $found, \sprintf('%s is among the suggestions, so the DJ can make it the candidate', $title));
 
         $this->candidate = ['title' => $title, 'source' => $found[0]['source'], 'reference' => $found[0]['reference']];
     }
@@ -282,7 +282,7 @@ final class InsertContext implements Context
 
         // Why Spotify refuses does not matter; that the app shows the playlist as Spotify has it does. So the playlist
         // also changed in Spotify behind the app's back, in a way the check before the change does not see (that
-        // compares the tracks): she changed its description there, which gave it a new snapshot id.
+        // compares the tracks): the DJ changed its description there, which gave it a new snapshot id.
         $this->source->change(static function (FakeSourceState $state): FakeSourceState {
             $set = $state->playlist(self::SET);
 
@@ -430,7 +430,7 @@ final class InsertContext implements Context
         return self::decode($response);
     }
 
-    /** @return list<array{title: string, source: string, reference: string}> what "Pick a first track" shows before she types */
+    /** @return list<array{title: string, source: string, reference: string}> what "Pick a first track" shows before the DJ types */
     private function libraryTracks(): array
     {
         $response = $this->api->handle(Request::create(\sprintf('/api/playlists/%s/library-tracks', (string) $this->playlistId)));
@@ -450,7 +450,7 @@ final class InsertContext implements Context
 
     private function answer(): Response
     {
-        Assert::assertNotNull($this->answer, 'she changed the playlist');
+        Assert::assertNotNull($this->answer, 'the DJ changed the playlist');
 
         return $this->answer;
     }

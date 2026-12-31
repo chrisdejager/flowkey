@@ -40,7 +40,7 @@ describe('PlaylistPages', () => {
     expect(pages.failure()).toBeNull();
   });
 
-  it('shows the first 20 of all her playlists, and More adds the next 20', async () => {
+  it('shows the first 20 of all their playlists, and More adds the next 20', async () => {
     pages.show('');
     ask('', 0).flush(page(1, 20, 45));
     await settle();
@@ -117,7 +117,7 @@ describe('PlaylistPages', () => {
     expect(pages.total()).toBe(2);
   });
 
-  it('drops the answer to More when she searched meanwhile', async () => {
+  it('drops the answer to More when the DJ searched meanwhile', async () => {
     pages.show('');
     ask('', 0).flush(page(1, 20, 45));
     await settle();
@@ -215,7 +215,7 @@ describe('PlaylistPages', () => {
       expect(names()).toEqual(['Set 1', 'Set 2']);
     });
 
-    it('asks again for every page she had loaded when showing them again after a read failed', async () => {
+    it('asks again for every page the DJ had loaded when showing them again after a read failed', async () => {
       pages.show('');
       ask('', 0).flush(page(1, 20, 45));
       await settle();
@@ -239,7 +239,7 @@ describe('PlaylistPages', () => {
       expect(pages.failure()).toBeNull();
     });
 
-    it('asks one page of a query that failed, however many she had loaded of the one before', async () => {
+    it('asks one page of a query that failed, however many the DJ had loaded of the one before', async () => {
       pages.show('flow');
       ask('flow', 0).flush(page(1, 20, 45));
       await settle();
@@ -305,7 +305,7 @@ describe('PlaylistPages', () => {
       http.expectNone((request) => request.url === '/api/playlists');
     });
 
-    it('does not while she searches; clearing the search shows the first page as it is now', async () => {
+    it('does not while the DJ searches; clearing the search shows the first page as it is now', async () => {
       await firstPage(done(1));
       pages.show('flow', done(1));
       ask('flow', 0).flush(page(2, 2, 1));
@@ -322,7 +322,7 @@ describe('PlaylistPages', () => {
       http.expectNone((request) => request.url === '/api/playlists');
     });
 
-    it('does not once she loaded more than the first page', async () => {
+    it('does not once the DJ loaded more than the first page', async () => {
       pages.show('', done(1));
       ask('', 0).flush(page(1, 20, 25));
       await settle();
@@ -336,7 +336,7 @@ describe('PlaylistPages', () => {
       http.expectNone((request) => request.url === '/api/playlists');
     });
 
-    it('once the read has ended shows every page she loaded again, with what it found', async () => {
+    it('once the read has ended shows every page the DJ loaded again, with what it found', async () => {
       pages.show('', done(1));
       ask('', 0).flush(page(1, 20, 45));
       await settle();
@@ -374,7 +374,7 @@ describe('PlaylistPages', () => {
       expect(pages.items()).toHaveLength(3);
     });
 
-    it('does not show the first page of all again once she searched, while it was due', async () => {
+    it('does not show the first page of all again once the DJ searched, while it was due', async () => {
       await firstPage(done(1));
       pages.show('', done(2));
       await vi.advanceTimersByTimeAsync(REFILL_MS / 2);

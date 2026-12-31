@@ -15,14 +15,14 @@ interface SourceAccountRepository
     public function userOf(string $source, string $externalId): ?UserId;
 
     /**
-     * Her account at the source, as it is now, without a lock.
+     * The DJ's account at the source, as it is now, without a lock.
      *
      * @throws TokensNotReadable
      */
     public function forUser(UserId $user, string $source): ?SourceAccount;
 
     /**
-     * Her account at the source, its row locked until the surrounding transaction ends: one refresh at a time.
+     * The DJ's account at the source, its row locked until the surrounding transaction ends: one refresh at a time.
      *
      * @throws TokensNotReadable
      */

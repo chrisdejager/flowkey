@@ -84,7 +84,7 @@ describe('SetPageComponent, refresh', () => {
     expect(root().querySelector('app-source-playlist [role=alert]')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Spotify is limiting Flowkey right now; try again after 23:59. Request id: r-4');
   });
 
-  it('refreshes when she comes back to the window', async () => {
+  it('refreshes when the DJ comes back to the window', async () => {
     window.dispatchEvent(new Event('blur'));
     await settle();
     http.expectNone('/api/commands/refresh-source-playlist');

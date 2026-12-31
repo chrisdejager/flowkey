@@ -21,7 +21,7 @@ final class GetDevicesTest extends ApiTestCase
     }
 
     #[Test]
-    public function it_lists_her_devices_the_one_it_plays_on_checked_and_logs_the_question(): void
+    public function it_lists_the_djs_devices_the_one_it_plays_on_checked_and_logs_the_question(): void
     {
         $log = $this->log();
 
@@ -62,7 +62,7 @@ final class GetDevicesTest extends ApiTestCase
     }
 
     #[Test]
-    public function she_has_to_be_logged_in(): void
+    public function the_dj_has_to_be_logged_in(): void
     {
         $this->logOut();
 

@@ -31,12 +31,12 @@ interface LibraryReadRepository
      */
     public function active(UserId $user): ?LibraryRead;
 
-    /** The user's read queued last, whatever its state; null before her first. */
+    /** The user's read queued last, whatever its state; null before the DJ's first. */
     public function latest(UserId $user): ?LibraryRead;
 
-    /** Whether a read of the user is done: her library has been read at least once. */
+    /** Whether a read of the user is done: the DJ's library has been read at least once. */
     public function hasFinishedOnce(UserId $user): bool;
 
-    /** A read saved done or failed keeps no listing of her playlists any more. */
+    /** A read saved done or failed keeps no listing of the DJ's playlists any more. */
     public function save(LibraryRead $read): void;
 }

@@ -3,7 +3,7 @@
  * Fails when a mutant in one of the files just mutated (tools/fe-mutation.sh) was reached by a unit spec and not killed,
  * as Infection's covered MSI of 100 does. That includes a mutant whose run crashed (no test failed on it) and one that
  * a Stryker disable comment in the code switched off; only static mutants may be skipped (ignoreStatic, stryker.config.mjs). Stryker's own threshold cannot say this: it also counts the mutants no unit spec reaches, which are not
- * asked for (Chris, 2026-12-30; make fe-coverage-check proves that code is tested), and those of other files that an
+ * asked for (2026-12-30; make fe-coverage-check proves that code is tested), and those of other files that an
  * incremental run carries along.
  *
  * Usage, in web/: node tools/stryker/check.mjs <file>...

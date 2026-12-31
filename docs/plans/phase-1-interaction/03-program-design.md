@@ -19,7 +19,7 @@ Repo root: the stack and its interface.
 | `.github/workflows/prod-images.yml` | Builds the preview images per commit and calls branch-previews' deploy workflow; `docs/deploy.md` |
 | `web/e2e/`, `web/playwright.config.ts` | The two Playwright flows (`make e2e`), against the preview build |
 | `docs/deploy.md` | The preview deploy: what runs, server and repository setup, commands on the server |
-| `fixtures/exportify-sample/` | Fictional Exportify export in the real format; replaced by a subset of hers later |
+| `fixtures/exportify-sample/` | Fictional Exportify export in the real format; replaced by a subset of the DJ's later |
 | `tools/docs-check/` | Node script: parses every Mermaid block in `docs/` with Mermaid itself (mermaid + jsdom) |
 | `spike/` | Throwaway scripts against the real Spotify API, outside `make quality`; removed at the end of the phase |
 | `docs/debugging.md` | Request ids, logs, Xdebug, reproducing with fixtures |
@@ -245,7 +245,7 @@ final class AudioFeatureFill {                                  // Liked songs f
 }
 // The sync's stores (Application/Sync, DBAL in Infrastructure/Dbal):
 interface RecordingStore { nextId(); byReference(TrackReference); byReferences(list<TrackReference>); byIsrcs(list<string>); addAll(array $tracks); addReferences(list<pair>); }   // batch: a few statements per playlist
-interface LikedSongStore { public function replace(UserId $user, array $likedSongs): void; }       // v1: one source, so all of hers
+interface LikedSongStore { public function replace(UserId $user, array $likedSongs): void; }       // v1: one source, so all of the DJ's
 interface FoundOnStore { public function recordEarliest(UserId $user, array $earliest): void; }    // least(): only moves earlier
 interface AudioFeatureStore { missing(UserId, int $limit): list<RecordingLookup>; save(string $origin, array $lookedUp, array $found); }
 
@@ -262,7 +262,7 @@ final class GetSuggestions {
     // slice 2: __invoke(UserId, PlaylistId, Position); SuggestionsView {reason, keys, bpm {low, high}, suggestions}
 }
 interface SuggestionCandidates {
-    /** The pool (Liked songs and all her playlists' items) in the source playlist's source, key in $keys, BPM in $window, not in $source, with labels and found on */
+    /** The pool (Liked songs and all the DJ's playlists' items) in the source playlist's source, key in $keys, BPM in $window, not in $source, with labels and found on */
     public function find(UserId $user, PlaylistId $source, array $keys, BpmWindow $window): array;
 }
 interface PlaylistsQuery { public function forUser(UserId $user): array; }
@@ -272,7 +272,7 @@ interface PlaylistsOfTrackQuery {
     public function at(UserId $user, PlaylistId $playlist, Position $position): array;
 }
 interface LabelsQuery { public function forUser(UserId $user): array; }
-interface IndexStatusQuery { public function forUser(UserId $user): IndexStatusView; }   // IndexStatusView {tracks, withKeyAndBpm}: recordings in her playlists and Liked songs, each once
+interface IndexStatusQuery { public function forUser(UserId $user): IndexStatusView; }   // IndexStatusView {tracks, withKeyAndBpm}: recordings in the DJ's playlists and Liked songs, each once
 ```
 
 Fakes and fixtures.
@@ -291,7 +291,7 @@ interface FakeSourceStore {
 final class FakeMusicSource implements MusicSource {
     public function __construct(FakeSourceStore $store, LoggerInterface $logger);
     public function refuseNextChange(): void;              // tests and the "refused change" scenario
-    // insert also refuses what Spotify would: a playlist she cannot edit, a position past the end, an unknown track;
+    // insert also refuses what Spotify would: a playlist the DJ cannot edit, a position past the end, an unknown track;
     // the new snapshot follows the import's rule (FakePlaylist::snapshotOf: a hash of the track ids)
 }
 final class FakeAudioFeatureProvider implements AudioFeatureProvider { public function __construct(FakeSourceStore $store); }
@@ -554,7 +554,7 @@ PHPUnit unless marked. Names are the test methods; each line says what it assert
 
 `tests/Integration/Library/Dbal/SuggestionCandidatesTest`
 - `only_the_pool_in_the_key_set_and_bpm_window`
-- `a_track_in_none_of_her_playlists_nor_liked_is_not_in_the_pool_but_one_in_any_playlist_is`
+- `a_track_in_none_of_the_djs_playlists_nor_liked_is_not_in_the_pool_but_one_in_any_playlist_is`
 - `a_recording_in_the_pool_under_several_references_comes_once_liked_first_then_the_latest_added`
 - `excludes_recordings_already_in_the_source_playlist_also_under_another_id`
 - `excludes_recordings_without_key_or_bpm`
@@ -585,7 +585,7 @@ PHPUnit unless marked. Names are the test methods; each line says what it assert
 `tests/Unit/Architecture/DomainIsPlainPhpTest`
 - `domain_uses_no_symfony_or_doctrine`, `library_and_playback_do_not_depend_on_each_other`
 
-**Behat** (`api/features/`, readable by her; the spec's wording, on the fixture sample):
+**Behat** (`api/features/`, readable by the DJ; the spec's wording, on the fixture sample):
 1. US4 Only matches within the limits
 2. US4 Newest finds first
 3. US4 A classic keeps the year it was found
@@ -626,7 +626,7 @@ selected; play → blur → focus resets the bar. Both open their playlist throu
 
 ## Least confident decisions
 
-1. **Doctrine ORM for the aggregates `Playlist` and `Label`** (Chris, 2026-11-23), XML mapping outside the domain.
+1. **Doctrine ORM for the aggregates `Playlist` and `Label`** (2026-11-23), XML mapping outside the domain.
    An item is an entity with its own id; its position is a column that shifts. Inserts and removes only happen in
    a set (about 20 tracks), so shifting a few rows is cheap; the big playlists are only replaced by the sync. The
    sync's bulk tables (recordings, Liked songs, found on, key/BPM) use DBAL upserts, and the read side stays plain

@@ -1,6 +1,6 @@
 # Follow-up — pcntl in the php image
 
-Log of a small follow-up to phase 2, approved by Chris on 2026-12-16 (`../00-status.md`, *Decisions*). It closes the
+Log of a small follow-up to phase 2, approved by the maintainer on 2026-12-16 (`../00-status.md`, *Decisions*). It closes the
 first known gap of slice 3 (`03-reading-in-steps.md`): without `pcntl` the worker's `messenger:consume` ignored
 Docker's stop signal, so a deploy killed it after `stop_grace_period` (90 s) and its step went to the next worker only
 after `redeliver_timeout` (5 minutes): a read paused for about 6.5 minutes. Built in the git worktree `../flowkey-slice`
@@ -15,7 +15,7 @@ on `followup/pcntl` (`docs/debugging.md`, *A slice in a git worktree*).
   handled signal ends PHP's `sleep()` early (measured: `sleep(60)` returned after 3.0 s with 56 left). A deploy during a
   busy-wait would then ask Spotify again before its `Retry-After` and spend one of the three waits on it. It now sleeps
   with `time_sleep_until()`, which goes on after an interruption (measured: 4.000 s for a wait of 4 with a SIGTERM at
-  1.5 s); a wait of 0 returns at once (`time_sleep_until` warns on a moment already past). Chris: fix it.
+  1.5 s); a wait of 0 returns at once (`time_sleep_until` warns on a moment already past). The maintainer: fix it.
 - **`stop_grace_period`** of the worker in `compose.deploy.yml`: 90 s → 120 s (below).
 - Docs: `docs/architecture.md`, `docs/deploy.md`, `docs/debugging.md` (how a clean stop looks in the log), the worker
   comment in `compose.deploy.yml`, slice 3's known gap (closed), `../00-status.md`.
@@ -82,9 +82,9 @@ at once.
 
 ## Grace period: 120 s
 
-A step lists her playlists, reads changed ones until its 60 s budget is spent (checked between playlists) and finishes
-the playlist it is on; so a stop lands at most about 60 s plus one playlist before the step ends. 90 s covered that
-with 30 s to spare, but not a step that also waits for a busy Spotify: `Retry-After`, usually up to 30 s (Spotify's
+A step lists the DJ's playlists, reads changed ones until its 60 s budget is spent (checked between playlists) and
+finishes the playlist it is on; so a stop lands at most about 60 s plus one playlist before the step ends. 90 s covered
+that with 30 s to spare, but not a step that also waits for a busy Spotify: `Retry-After`, usually up to 30 s (Spotify's
 rate limit is over a 30 s window), at most 60 s at once, three times per call. 120 s covers the budget with one or two
 usual waits. A step still running then (a long wait, or several) is killed as before pcntl and handed on after
 `redeliver_timeout`, so the read still only pauses. The cost of the longer period is paid only when a step is running
@@ -101,7 +101,7 @@ in theory run past 300 s (three 60 s waits on the listing alone), which no grace
 
 ## Also on this branch: the preview's greyed-rows playlist
 
-A second follow-up from Chris on the same day (`../00-status.md`, *Decisions*; slice 8 log, *Known gaps*):
+A second follow-up from the maintainer on the same day (`../00-status.md`, *Decisions*; slice 8 log, *Known gaps*):
 `fixtures/library-sample/extra-playlists.json` holds `Perjantaitanssit 26.9.2025`, six tracks of `12_9_2025.csv` with
 a local file, an episode and a removed track between them; `flowkey:fake-source:seed` adds it after the import
 (`ExtraPlaylists`, tests `ExtraPlaylistsTest`, `FixtureCommandsTest`). Checked on a fresh preview (`down --volumes`,

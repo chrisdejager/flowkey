@@ -26,7 +26,7 @@ Repo root and docs.
 Shared/
   Domain/UserId.php                            moved from Library/Domain (every context uses it)
   Application/ActingUser.php                   who this request or worker step is for; set once, read by ports
-  Application/NotLoggedIn.php                  no acting user, or the source refused her login
+  Application/NotLoggedIn.php                  no acting user, or the source refused the DJ's login
   Infrastructure/SourceAdapters.php            picks Fake or Spotify adapters at runtime from FLOWKEY_SOURCE
   UI/SharedErrorCodes.php                      + not_logged_in (401)
 Account/                                       new, supporting
@@ -478,7 +478,7 @@ Web (Vitest + TestBed, `HttpTestingController`):
 - `not-logged-in.interceptor.spec.ts`: a `401 not_logged_in` on any call navigates to `/login`; other `401`s and
   errors pass through.
 - `login-page.component.spec.ts`: the button links to `/api/auth/login`; `?error=not_allowed` shows the tester text
-  naming Chris; `login_failed` a general one.
+  naming the maintainer; `login_failed` a general one.
 - `reading-page.component.spec.ts`: shows "n of m playlists" and the progress bar; polls every 2 s (fake timers);
   `done` reloads the session and goes to `/`; `failed` shows the request id and "Try again"; stops polling when left.
 - `app.spec.ts` + : the banner only with `testData`; "Signed in as" and "Log out"; Log out goes to `/login`.
