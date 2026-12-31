@@ -60,7 +60,7 @@ dev container; the whole call of `DbalLibrarySearchQuery` from PHP, six times ea
 | `ember night` | 83 | 82 ms | 83 ms | 99 ms |
 | `e a r i` | 8,823 | 92 ms | 95 ms | 111 ms |
 | 500 pasted words, no hit | 0 | 77 ms | 78 ms | 89 ms |
-| 720 pasted letters, 12 different | 5,884 | 98 ms | 99 ms | 113 ms |
+| 480 pasted letters, 8 different | 5,884 | 98 ms | 99 ms | 113 ms |
 
 All under 0.5 s, so no index. Before the review's changes the first four took 39 to 82 ms: folding the text of every track
 costs some 40 ms. Without any statistics on the tables (autovacuum switched off for that run) it takes 0.33 to 0.63 s.
@@ -73,7 +73,7 @@ One major finding and four smaller ones, fixed test first in the commit after th
    one. New and moved slots now take no click for 400 ms, nor the second click of a slower double-click. In Chromium at
    1440x900 and 390x844, with `insert-track` intercepted: 36 double-clicks (50, 150 and 300 ms apart; on a row above, below
    and without a selection; with the browser's click count and as two single clicks) and Enter twice and held: none
-   inserted. A click on the slot after that did, each time, as did Enter on it. Picking a candidate with a double-click
+   inserted. A click on a slot half a second later did, in all 18 runs that tried it, as did Enter on it. Picking a candidate with a double-click
    inserted nothing either.
 2. The tests of whose library it is: a track she took out is found no longer, and two users with the same recording each
    see one row with their own year, BPM and labels.
@@ -90,9 +90,18 @@ Known gaps:
 
 ## Proof
 
-Fast checks while building: `LibraryTracksTest` and `ListPlaylistsTest` 35 tests, Behat's two features 6 scenarios, PHPStan no
+Fast checks while building, before the review: `LibraryTracksTest` and `ListPlaylistsTest` 35 tests, Behat's two features 6 scenarios, PHPStan no
 errors, Infection nothing to mutate (no unit test covers the changed PHP; the API tests do), 700 Vitest tests, lint, strict
 build, 629 of 629 mutants killed in the changed logic of the web, `make docs-check`. Looked at in Chromium at 1440x900,
 1100x800 and 390x844: her newest finds, a common letter, no hits, a candidate with and without a selected track, a track
 without a key, and an insert with the removal after it. Nothing scrolls sideways. That showed one mistake, fixed: a row without a BPM has no ⋯, and its
 values stood out of line.
+
+The one full run, on `b0ac62f` (after the review's fixes), against `974dc4c`; after it only this log changed:
+
+- `make quality`: green. PHPStan no errors; PHPUnit 1,256 tests; CRAP all 888 methods below 10; every line of `api/src`
+  run by a test; Infection 12 of 12 mutants killed (`SearchWords`; the other new PHP is covered by API tests only, so not
+  mutated); Behat 19 scenarios, 88 steps; strict build and lint; Vitest 702 tests, every line of `web/src` run by one;
+  Stryker 633 of 633 mutants killed in the changed logic; 27 Mermaid diagrams parse. Nothing reported without failing.
+- `make e2e`: 5 of 5 passed; the insert there waits for the slot as she would. No end-to-end test uses Search yet: the one
+  of slice 4 will.
