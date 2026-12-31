@@ -32,7 +32,8 @@ use Symfony\Component\Clock\NativeClock;
  * (fake_source.*), so a session's log shows what Spotify would have received. A change refuses what Spotify would
  * refuse (a playlist she cannot edit, a position past the end, an unknown track), and the next change when a test
  * asked for it (refuseNextChange). A test can have the next change show late (showNextChangeLate), as Spotify does now
- * and then, can make it busy for one call (busyNext), as Spotify is when rate limited, or refuse her login for one call (refuseLoginNext), as Spotify does once she removed Flowkey's access. In its busy mode
+ * and then, can make it busy for one call (busyNext), as Spotify is when rate limited, or refuse her login for one
+ * call (refuseLoginNext), as Spotify does once she removed Flowkey's access. In its busy mode
  * (FakeSourceState::$busyUntil, switched by flowkey:fake-source:busy) every call is busy until a moment, in every
  * process, as while Spotify blocks Flowkey: a preview shows a read that waits, and her actions refused meanwhile. Every
  * call counts in the window of the source's daily quota as Spotify's calls do (CallBudget), so a library read waits at

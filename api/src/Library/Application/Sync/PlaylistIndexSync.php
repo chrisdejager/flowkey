@@ -228,11 +228,11 @@ final readonly class PlaylistIndexSync
      */
     public function ensureCurrent(Playlist $playlist): void
     {
-        if ($this->matches($playlist, $this->sourceItems($playlist->reference()))) {
+        if ($this->isCurrent($playlist)) {
             return;
         }
         $this->sleeper->sleep(self::SHOWS_LATE_SECONDS);
-        if ($this->matches($playlist, $this->sourceItems($playlist->reference()))) {
+        if ($this->isCurrent($playlist)) {
             $this->logger->info('index.source_was_late', ['playlist' => $playlist->reference()->externalId]);
 
             return;
@@ -241,6 +241,16 @@ final readonly class PlaylistIndexSync
         $this->syncOne($playlist);
 
         throw PlaylistChanged::inSource($playlist->id());
+    }
+
+    /**
+     * Asks the source now: a moment later it can answer otherwise.
+     *
+     * @phpstan-impure
+     */
+    private function isCurrent(Playlist $playlist): bool
+    {
+        return $this->matches($playlist, $this->sourceItems($playlist->reference()));
     }
 
     /**
