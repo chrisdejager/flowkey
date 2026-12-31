@@ -466,6 +466,24 @@ describe('SetPageComponent', () => {
     expect(root().querySelector('app-selected-track .chip:last-child')?.classList.contains('chip-0')).toBe(true);
   });
 
+  it('has the whole title, artists and label at hand where a row cuts them off, also on the insert slots', async () => {
+    http
+      .expectOne({ method: 'GET', url: '/api/playlists/p-1' })
+      .flush(playlist([item(5, 'Copper Wire', '8A', 112.11, ['Flowing'])]));
+    await settle();
+    await select(0, suggestions([suggestion('Basalt Choir', '8A', 110.55, 2025, 2024, ['Lyrisch'])]));
+    suggestionButtons()[0]?.click();
+    await fixture.whenStable();
+
+    const titles = (selector: string): (string | null)[] => Array.from(root().querySelectorAll(selector), (element) => element.getAttribute('title'));
+    expect(titles('app-source-playlist li .name > span')).toEqual(['Copper Wire', 'Nordvik Collective']);
+    expect(titles('app-suggestions li .name > span')).toEqual(['Basalt Choir', 'Mika Holm, Lune']);
+    expect(titles('app-source-playlist .slot')).toEqual(['Basalt Choir', 'Basalt Choir']);
+    expect(titles('app-source-playlist .chip, app-suggestions .chip')).toEqual(['Flowing', 'Lyrisch']);
+    // Safari takes a list without bullets for no list, unless its role says so.
+    expect(Array.from(root().querySelectorAll('.track-list'), (list) => list.getAttribute('role'))).toEqual(['list', 'list']);
+  });
+
   const pills = (): HTMLButtonElement[] => Array.from(root().querySelectorAll<HTMLButtonElement>('app-suggestions .filter'));
   const sortSelect = (): HTMLSelectElement => root().querySelector<HTMLSelectElement>('app-suggestions select')!;
 

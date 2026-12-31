@@ -278,22 +278,30 @@ describe('PlaylistNavComponent', () => {
     expect(items()).toHaveLength(4);
   });
 
-  it('marks the open playlist for her eyes and for a screen reader, wherever it stands', async () => {
+  it('marks the open playlist once, for her eyes and for a screen reader: under Recent when it shows there, else in the other list', async () => {
     keep('p-2', 'p-4');
     await open();
     http.expectOne('/api/playlists?ids=p-2,p-4').flush({ items: [library[1], library[3]], total: 2 });
     await answer(all());
     const current = (): (string | null)[] =>
-      Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('a[aria-current=page].on'), (link) => link.getAttribute('href'));
+      Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('a[aria-current], a.on'), (link) => `${link.closest('ul')!.getAttribute('aria-label')} ${link.getAttribute('href')} ${link.getAttribute('aria-current')} ${link.classList.contains('on')}`);
     expect(current()).toEqual([]);
 
     await TestBed.inject(Router).navigateByUrl('/set/p-2?select=fake:x');
     await settle();
-    expect(current()).toEqual(['/set/p-2', '/set/p-2']);
+    expect(current()).toEqual(['Recent /set/p-2 page true']);
+
+    // While she searches, Recent does not show.
+    await type('flowing');
+    await answer(all(library.slice(1, 3)), 'flowing');
+    expect(current()).toEqual(['Playlists /set/p-2 page true']);
+    await key('Escape');
+    await answer(all());
+    expect(current()).toEqual(['Recent /set/p-2 page true']);
 
     await TestBed.inject(Router).navigateByUrl('/set/p-3');
     await settle();
-    expect(current()).toEqual(['/set/p-3']);
+    expect(current()).toEqual(['Playlists /set/p-3 page true']);
   });
 
   it('puts a playlist she opens under Recent at once', async () => {

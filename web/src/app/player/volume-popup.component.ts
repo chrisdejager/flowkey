@@ -36,7 +36,7 @@ let popups = 0;
       <div #pop class="pop" tabindex="-1" [id]="id" (keydown)="key($event)">
         @if (mode() === 'slider') {
           <input #slider type="range" min="0" max="100" step="1" aria-label="Volume" [value]="shown()" (input)="drag($event)" (change)="release($event)" />
-          <span class="number muted mono sub">{{ shown() }}</span>
+          <span class="number muted sub">{{ shown() }}</span>
         } @else {
           <p class="note sub" role="status">{{ ownVolume }}. Change it on the device.</p>
         }

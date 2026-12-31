@@ -67,13 +67,13 @@ import { TrackOptionsComponent } from './track-options.component';
       </div>
       @let answer = store.suggestionsError() === null ? store.suggestions() : null;
       @if (answer && answer.suggestions.length > 0 && selected.key !== null && selected.bpm !== null) {
-        <ul class="track-list scroll" aria-label="Suggestions">
+        <ul class="track-list scroll" role="list" aria-label="Suggestions">
           @for (suggestion of answer.suggestions; track suggestion.reference) {
             @let isCandidate = suggestion.reference === store.candidate()?.reference;
             <li class="track-row" [class.candidate]="isCandidate">
               <app-play-button [track]="suggestion" (played)="store.setCandidate(suggestion)" />
               <button type="button" class="choose" [attr.aria-pressed]="isCandidate" (click)="store.setCandidate(suggestion)">
-                <span class="name"><span class="title">{{ suggestion.title }}</span> <span class="artists muted">{{ suggestion.artists.join(', ') }}</span></span>
+                <span class="name"><span class="title" [title]="suggestion.title">{{ suggestion.title }}</span> <span class="artists muted" [title]="suggestion.artists.join(', ')">{{ suggestion.artists.join(', ') }}</span></span>
                 <app-label-chips [labels]="suggestion.labels" />
               </button>
               <span class="value key"><span class="visually-hidden">Key</span> <app-key [code]="suggestion.key" /> <small>{{ relation(selected.key, suggestion.key) }}</small></span>
@@ -96,27 +96,32 @@ import { TrackOptionsComponent } from './track-options.component';
     :host > * { flex: none; }
     .notice { margin: var(--space-3) var(--space-4); padding: var(--space-4); line-height: 1.5; background: var(--surface-raised); }
     .controls { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4) var(--space-2); border-bottom: 1px solid var(--border); }
-    .filters { display: flex; flex-wrap: wrap; gap: 6px; }
+    /* Two rows of labels and the edge of a third, so she sees that there are more; the padding keeps the focus ring whole. */
+    .filters { display: flex; flex-wrap: wrap; gap: 6px; max-height: 96px; margin: -4px; padding: 4px; overflow-y: auto; }
     .filter { font: inherit; font-size: var(--text-md); font-weight: 600; min-height: 36px; padding: 0 var(--space-3); border-radius: var(--radius-pill); border: 1px solid var(--border-control); background: transparent; color: var(--text); cursor: pointer; }
     .filter:hover { background: var(--surface-hover); }
     .filter[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
     .meta { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
     .meta select { flex: none; min-height: var(--touch); padding: 0 var(--space-1); font-size: var(--text-md); font-weight: 600; background: var(--surface); border-color: transparent; }
-    .track-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+    /* Takes the height that is left; when that is less than some three rows, the column scrolls (SetPageComponent). */
+    .track-list { flex: 1 1 0; min-height: 180px; overflow-y: auto; }
     .track-row { display: grid; grid-template-columns: auto minmax(0, 1fr) 50px 36px 58px auto; gap: 6px; align-items: center; }
-    .choose { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-width: 0; min-height: var(--touch-large); padding: var(--space-1); border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-    .name { min-width: 0; }
+    .choose { display: flex; align-items: center; gap: var(--space-2); --chips-width: 45%; min-width: 0; min-height: var(--touch-large); padding: var(--space-1); border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+    .name { flex: 1; min-width: 0; }
     .value { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; line-height: 1.3; }
     .key { align-items: center; font-size: var(--text-md); }
     small { font-size: var(--text-sm); color: var(--text-muted); }
     .track-row app-key { line-height: 1; }
-    .track-row:hover app-track-options, .track-row:has(:focus-visible) app-track-options { visibility: visible; }
+    .track-row:hover app-track-options, .track-row:has(:focus-visible) app-track-options { opacity: 1; }
     /* A narrow column keeps its width for the title: the labels go under it. */
     @container (max-width: 480px) {
-      .track-row { grid-template-columns: auto minmax(0, 1fr) 46px 30px 56px auto; }
+      .track-row { grid-template-columns: auto minmax(0, 1fr) 46px 36px 56px auto; }
       app-track-options { --icon-width: 28px; }
-      .choose { flex-direction: column; align-items: stretch; justify-content: center; gap: 3px; }
+      .choose { --chips-width: 100%; flex-direction: column; align-items: stretch; justify-content: center; gap: 3px; }
+      .name { flex: none; }
     }
+    /* Stacked, the page scrolls, not the list. */
+    @media (max-width: 999.98px) { .track-list { flex: none; min-height: 0; } }
   `,
 })
 export class SuggestionsComponent {

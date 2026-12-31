@@ -26,7 +26,8 @@ Decisions for slice 2:
    the answer of the API, not from a second constant in the web.
 6. **An opened playlist stays a table**, but its labels moved into the Track column, as in every other list: at 1100px it
    scrolled sideways, with the BPM out of view.
-7. **Long titles end in "…"** in the source playlist and the suggestions, as in the mockup, so every row has the same height.
+7. **Long titles end in "…"** in the source playlist and the suggestions, as in the mockup; a row is
+   taller only with its labels under or above each other. The selected and the candidate row show them whole.
 8. **Colours outside sRGB**: some key colours are stronger than an sRGB screen can show; the browser takes the nearest, at
    most 9° of hue away. Kept, as it is the approved look; a weaker colour for all would make the wheel paler.
 9. **The frozen player bar keeps its plum background**; only what is in it turns grey.
@@ -34,10 +35,26 @@ Decisions for slice 2:
     colour is now the menu's own.
 
 For phase 3, which changes the notices: the `@if` with the notice in `suggestions.component.ts` is as it was; its line "From
-the 2,140 of 10,083 tracks…" can go under `.summary`.
+the 2,140 of 10,083 tracks…" goes after the `.meta` div, inside `.controls`; the list keeps its height then.
 
 Deviations from Gate 3: `set/matching.ts` also has `matchSummary`; the count, Refresh and read-only text moved from
 `SourcePlaylistComponent` to `SetPageComponent`. Otherwise none.
+
+## Review
+
+Approved with minor findings, fixed in the commit after the slice's:
+
+1. A cut-off title could not be read before inserting. It now wraps on the selected and the candidate row and in the insert
+   slots, and every title, artist line and slot has it whole in its `title`.
+2. Many labels pushed the matches out of view (12 labels at 1280x600 left a list of 12px, 20 at 1100x800 one of 43px). The
+   filters scroll in two rows and a bit, and the list keeps 180px, for which the column scrolls: now 180px and 262px.
+3. A label of 40 characters left 24px for the title at 1440px. The chips take at most 45% and a long one ends in "…".
+4. The BPM column was too narrow (30px) for a corrected BPM of three digits: 36px everywhere.
+5. `docs/design.md` and this log said a few things that were not so (weights, a mono font, the height of the list).
+6. The keyboard could not reach ⋯, in all three lists, since phase 1. It is now hidden with opacity: Tab comes there and shows
+   it, and on a touch screen it always shows. The end-to-end test checks both.
+7. `role="list"` on the two lists of tracks, for Safari with VoiceOver.
+8. The open playlist was marked twice in the sidebar. Now once: under "Recent" when it shows there, else in the other list.
 
 ## Proof
 

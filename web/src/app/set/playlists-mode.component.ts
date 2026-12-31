@@ -84,12 +84,12 @@ import { TrackOptionsComponent } from './track-options.component';
                             <td class="track">
                               @if (isSelected) {
                                 <span class="choose">
-                                  <span><span class="title">{{ item.title }}</span> <span class="artists muted">{{ item.artists.join(', ') }} · selected</span></span>
+                                  <span class="name"><span class="title">{{ item.title }}</span> <span class="artists muted">{{ item.artists.join(', ') }} · selected</span></span>
                                   <app-label-chips [labels]="item.labels" />
                                 </span>
                               } @else {
                                 <button type="button" class="choose" [attr.aria-pressed]="isCandidate" (click)="store.setCandidate(item)">
-                                  <span>
+                                  <span class="name">
                                     <span class="title">{{ item.title }}</span>
                                     <span class="artists muted">
                                       {{ item.artists.join(', ') }}@if (store.isInSource(item)) { · already in source playlist }
@@ -127,7 +127,8 @@ import { TrackOptionsComponent } from './track-options.component';
   styles: `
     :host { display: flex; flex-direction: column; container-type: inline-size; }
     :host > * { flex: none; }
-    .playlists { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 6px; position: relative; }
+    /* As the list of suggestions: the height that is left, and at least some four playlists. */
+    .playlists { flex: 1 1 0; min-height: 180px; overflow-y: auto; padding: 6px; position: relative; }
     .note { max-width: none; padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); }
     .pad { padding: var(--space-3) var(--space-4); }
     .plrow { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: var(--space-2); align-items: center; width: 100%; min-height: var(--touch-large); padding: 0 10px; border: 0; border-radius: var(--radius-control); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -144,11 +145,12 @@ import { TrackOptionsComponent } from './track-options.component';
     .title { display: block; font-weight: 600; }
     .artists { font-size: var(--text-sm); }
     app-key { font-size: var(--text-md); }
-    .choose { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); width: 100%; min-height: 50px; padding: var(--space-1) 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+    .choose { display: flex; align-items: center; gap: var(--space-2); --chips-width: 45%; width: 100%; min-height: 50px; padding: var(--space-1) 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+    .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
     button.choose { cursor: pointer; }
     tbody tr:hover { background: var(--surface-hover); }
     .more { width: var(--icon-width, var(--touch)); padding: 0; }
-    tr:hover app-track-options, tr:has(:focus-visible) app-track-options { visibility: visible; }
+    tr:hover app-track-options, tr:has(:focus-visible) app-track-options { opacity: 1; }
     /* The track she looks up is only marked; the ring is for what she picks, as in every list. */
     tbody tr.selected, tbody tr.candidate { --button-bg: var(--surface-raised); background: var(--accent-bg); }
     tr.candidate { box-shadow: inset 0 0 0 2px var(--accent); }
@@ -158,9 +160,11 @@ import { TrackOptionsComponent } from './track-options.component';
     .link { display: block; font: inherit; font-size: var(--text-md); font-weight: 600; color: var(--accent); background: transparent; border: 0; min-height: var(--touch-large); padding: 0 14px; cursor: pointer; }
     /* A narrow column keeps its width for the title, as in the other lists. */
     @container (max-width: 480px) {
-      .choose { flex-direction: column; align-items: stretch; justify-content: center; gap: 3px; }
+      .choose { --chips-width: 100%; flex-direction: column; align-items: stretch; justify-content: center; gap: 3px; }
+      .name { flex: none; }
       .more { --icon-width: 28px; }
     }
+    @media (max-width: 999.98px) { .playlists { flex: none; min-height: 0; } }
   `,
 })
 export class PlaylistsModeComponent {

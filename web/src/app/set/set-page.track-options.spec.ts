@@ -97,12 +97,13 @@ describe('SetPageComponent, track options', () => {
     expect(menu()).toBeNull();
   });
 
-  it('keeps ⋯ out of sight until the row is hovered, so the list stays clean', async () => {
+  it('keeps ⋯ out of sight until the row is hovered, so the list stays clean, but in reach of the Tab key', async () => {
     await open();
 
     const hosts = Array.from(root().querySelectorAll('app-track-options'));
     expect(hosts.length).toBeGreaterThan(0);
-    expect(hosts.map((host) => getComputedStyle(host).visibility)).toEqual(hosts.map(() => 'hidden'));
+    expect(hosts.map((host) => getComputedStyle(host).opacity)).toEqual(hosts.map(() => '0'));
+    expect(hosts.map((host) => getComputedStyle(host).visibility)).toEqual(hosts.map(() => 'visible'));
   });
 
   it('opens a menu with the BPM items, the first one focused, and keeps ⋯ in sight while it is open', async () => {
@@ -114,7 +115,7 @@ describe('SetPageComponent, track options', () => {
     expect(items().map(words)).toEqual(['BPM ×2', 'BPM ½']);
     expect(document.activeElement).toBe(items()[0]);
     expect(more(sourceRows()[2])?.getAttribute('aria-expanded')).toBe('true');
-    expect(getComputedStyle(menu()!.closest('app-track-options')!).visibility).toBe('visible');
+    expect(getComputedStyle(menu()!.closest('app-track-options')!).opacity).toBe('1');
   });
 
   it('closes on a second click on ⋯, the focus on ⋯', async () => {

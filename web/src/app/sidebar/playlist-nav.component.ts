@@ -12,7 +12,7 @@ const RECENT_SHOWN = 4;
 
 /**
  * Her playlists in the sidebar, each a link that opens it as the source playlist (/set/:playlistId), the open one
- * marked. The server pages and searches them (PlaylistPages): the first 20, "More" for the next 20, also while she
+ * marked once: under "Recent" when it shows there. The server pages and searches them (PlaylistPages): the first 20, "More" for the next 20, also while she
  * searches; without a query the ones she opened last come first. The index holds a playlist only once it is read with
  * its items, so while her library is read (her first read too: she lands here at once) the list fills as the read goes
  * on. The search field stays put, the lists scroll under it.
@@ -52,7 +52,7 @@ const RECENT_SHOWN = 4;
               <p class="hint muted">Recent</p>
               <ul aria-label="Recent">
                 @for (playlist of recent(); track playlist.id) {
-                  <ng-container *ngTemplateOutlet="row; context: { $implicit: playlist }" />
+                  <ng-container *ngTemplateOutlet="row; context: { $implicit: playlist, marked: true }" />
                 }
               </ul>
               @if (loading || pages.query() !== null) {
@@ -70,7 +70,7 @@ const RECENT_SHOWN = 4;
           }
           <ul aria-label="Playlists">
             @for (playlist of pages.items(); track playlist.id) {
-              <ng-container *ngTemplateOutlet="row; context: { $implicit: playlist }" />
+              <ng-container *ngTemplateOutlet="row; context: { $implicit: playlist, marked: !shownAbove(playlist.id) }" />
             }
           </ul>
           @if (pages.hasMore()) {
@@ -82,9 +82,10 @@ const RECENT_SHOWN = 4;
         </div>
       }
     </nav>
-    <ng-template #row let-playlist>
+    <ng-template #row let-playlist let-marked="marked">
       <li>
-        <a [routerLink]="['/set', playlist.id]" [title]="playlist.name" routerLinkActive="on" ariaCurrentWhenActive="page">
+        <a [routerLink]="['/set', playlist.id]" [title]="playlist.name" routerLinkActive #link="routerLinkActive"
+          [class.on]="marked && link.isActive" [attr.aria-current]="marked && link.isActive ? 'page' : null">
           <span class="name">{{ playlist.name }}</span>
           @if (!playlist.editable) {
             <span class="read-only muted sub">read-only</span>
@@ -143,6 +144,11 @@ export class PlaylistNavComponent {
         untracked(() => void this.recentPlaylists.load());
       }
     });
+  }
+
+  /** A recent playlist is in both lists; the open one is marked in the one on top. */
+  protected shownAbove(id: string): boolean {
+    return this.trimmed() === '' && this.recent().some((playlist) => playlist.id === id);
   }
 
   /** Enter in the search field opens the first hit of the query shown. */

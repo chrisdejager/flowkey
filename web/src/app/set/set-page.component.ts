@@ -83,10 +83,10 @@ import { SuggestionsComponent } from './suggestions.component';
     .columns { flex: 1; min-height: 320px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 18px; }
     .left, .right { min-height: 0; display: flex; flex-direction: column; }
     app-source-playlist { flex: 1 1 auto; min-height: 0; }
-    /* What is above the list of matches stays; on a low window the column scrolls, so the list keeps a height of its own. */
+    /* What is above the list of matches stays. The list has a height it keeps (in the mode's component); when that does not fit, the column scrolls. */
     .right { position: relative; overflow-y: auto; background: var(--surface); border-radius: var(--radius-card) var(--radius-card) 0 0; }
     .right > * { flex: none; }
-    .right > app-suggestions, .right > app-playlists-mode { flex: 1 0 0; min-height: 260px; }
+    .right > app-suggestions, .right > app-playlists-mode { flex: 1 0 auto; }
     .modes { display: flex; gap: var(--space-1); padding: var(--space-2) var(--space-3) 0; }
     .modes button { min-height: var(--touch); padding: 0 var(--space-3); font: inherit; font-weight: 600; color: var(--text-muted); background: none; border: 0; border-radius: var(--radius-control); cursor: pointer; }
     .modes button:hover { color: var(--text); }
@@ -95,7 +95,7 @@ import { SuggestionsComponent } from './suggestions.component';
       :host { height: auto; }
       .columns { min-height: 0; grid-template-columns: minmax(0, 1fr); }
       .right { overflow-y: visible; }
-      .right > app-suggestions, .right > app-playlists-mode { flex: none; min-height: 0; }
+      .right > app-suggestions, .right > app-playlists-mode { flex: none; }
     }
   `,
 })

@@ -1,4 +1,4 @@
-import { type Page, expect, test } from '@playwright/test';
+import { type Locator, type Page, expect, test } from '@playwright/test';
 import { libraryRead, logIn } from './login';
 
 /*
@@ -27,12 +27,19 @@ test('select, choose a candidate, insert it below: the inserted track is selecte
   // A row's select button is named by its position, title, artist, key and BPM ("6 Copper Wire Nordvik ...").
   const copperWire = page.getByRole('button', { name: /^6 Copper Wire / });
 
-  // The more-options button of a row (⋯) shows on hover only; its menu holds the BPM correction.
+  // The more-options button of a row (⋯) is out of sight until she hovers the row or comes there with the Tab key; its
+  // menu holds the BPM correction.
   const more = page.getByRole('button', { name: 'More options for Copper Wire' });
   await page.mouse.move(0, 0);
-  await expect(more).toBeHidden();
+  await expect.poll(() => opacity(more)).toBe(0);
+  await page.getByRole('button', { name: 'Remove Copper Wire' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(more).toBeFocused();
+  await expect.poll(() => opacity(more)).toBe(1);
+  await page.getByRole('searchbox', { name: 'Search playlists' }).focus();
+  await expect.poll(() => opacity(more)).toBe(0);
   await copperWire.hover();
-  await expect(more).toBeVisible();
+  await expect.poll(() => opacity(more)).toBe(1);
   await more.click();
   const menu = page.getByRole('menu', { name: 'Options for Copper Wire' });
   await expect(menu.getByRole('menuitem')).toHaveText(['BPM ×2', 'BPM ½']);
@@ -155,6 +162,17 @@ test('from track 40 of a long playlist one click opens a recent playlist, and th
   await expect(list).toBeVisible();
   expect(await list.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
 });
+
+/** How much of an element she sees: its own opacity and that of everything it is in. */
+function opacity(locator: Locator): Promise<number> {
+  return locator.evaluate((element) => {
+    let seen = 1;
+    for (let at: Element | null = element; at !== null; at = at.parentElement) {
+      seen *= Number(getComputedStyle(at).opacity);
+    }
+    return seen;
+  });
+}
 
 /** The parts of the page around the columns that scrolled or could scroll: none, on the set screen. */
 function scrolled(page: Page): Promise<string[]> {

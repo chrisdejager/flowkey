@@ -41,7 +41,7 @@ import { TrackOptionsComponent } from './track-options.component';
           }
         </p>
       }
-      <ol class="track-list scroll">
+      <ol class="track-list scroll" role="list">
         @for (row of rowsOf(playlist); track row.sourcePosition) {
           @if (row.kind === 'other') {
             @let other = text(row.entry);
@@ -49,7 +49,7 @@ import { TrackOptionsComponent } from './track-options.component';
               <span class="lead"></span>
               <div class="row">
                 <span class="number muted">{{ row.sourcePosition + 1 }}</span>
-                <span class="track"><span class="name"><span class="title">{{ other.title }}</span> <span class="artists muted">{{ other.detail }}</span></span></span>
+                <span class="track"><span class="name"><span class="title" [title]="other.title">{{ other.title }}</span> <span class="artists muted">{{ other.detail }}</span></span></span>
                 <span class="visually-hidden">{{ other.reason }}</span>
               </div>
               <span class="tail"></span>
@@ -59,7 +59,7 @@ import { TrackOptionsComponent } from './track-options.component';
           @let slots = playlist.editable && item.position === store.selected() ? store.candidate() : null;
           @if (slots) {
             <li class="slot-row">
-              <button type="button" class="slot" [disabled]="store.changing()" [attr.aria-label]="'Insert ' + slots.title + ' above ' + item.title"
+              <button type="button" class="slot" [disabled]="store.changing()" [title]="slots.title" [attr.aria-label]="'Insert ' + slots.title + ' above ' + item.title"
                 (click)="store.insert('above')">+ Insert here: <strong>{{ slots.title }}</strong></button>
             </li>
           }
@@ -68,7 +68,7 @@ import { TrackOptionsComponent } from './track-options.component';
             <button type="button" class="row" [class.selected]="item.position === store.selected()" [attr.aria-pressed]="item.position === store.selected()"
               (click)="store.select(item.position)">
               <span class="number muted">{{ item.sourcePosition + 1 }}</span>
-              <span class="track"><span class="name"><span class="title">{{ item.title }}</span> <span class="artists muted">{{ item.artists.join(', ') }}</span></span> <app-label-chips [labels]="item.labels" /></span>
+              <span class="track"><span class="name"><span class="title" [title]="item.title">{{ item.title }}</span> <span class="artists muted" [title]="item.artists.join(', ')">{{ item.artists.join(', ') }}</span></span> <app-label-chips [labels]="item.labels" /></span>
               <app-key [code]="item.key" />
               <span class="bpm"><app-bpm [bpm]="item.bpm" [factor]="item.bpmFactor" /></span>
             </button>
@@ -80,7 +80,7 @@ import { TrackOptionsComponent } from './track-options.component';
           </li>
           @if (slots) {
             <li class="slot-row">
-              <button type="button" class="slot" [disabled]="store.changing()" [attr.aria-label]="'Insert ' + slots.title + ' below ' + item.title"
+              <button type="button" class="slot" [disabled]="store.changing()" [title]="slots.title" [attr.aria-label]="'Insert ' + slots.title + ' below ' + item.title"
                 (click)="store.insert('below')">+ Insert here: <strong>{{ slots.title }}</strong></button>
             </li>
           }
@@ -98,10 +98,10 @@ import { TrackOptionsComponent } from './track-options.component';
     .alert { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--border); }
     .lead { flex: none; width: var(--touch); }
     .tail { flex: none; width: var(--icon-width, var(--touch)); }
-    .item:hover app-track-options, .item:has(:focus-visible) app-track-options { visibility: visible; }
+    .item:hover app-track-options, .item:has(:focus-visible) app-track-options { opacity: 1; }
     .slot-row { padding: 3px 0; }
     .slot {
-      display: block; width: 100%; min-height: var(--touch-large); padding: 0 10px; font: inherit; font-weight: 600; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      display: block; width: 100%; min-height: var(--touch-large); padding: var(--space-1) 10px; font: inherit; font-weight: 600; text-align: center; overflow-wrap: anywhere;
       border: 2px dashed var(--accent); border-radius: var(--radius-control); background: none; color: var(--accent); cursor: pointer;
     }
     .slot:hover:not(:disabled) { background: var(--surface-hover); }
@@ -120,13 +120,14 @@ import { TrackOptionsComponent } from './track-options.component';
     .item.other:hover { background: none; }
     .item.other .row { cursor: default; }
     .item.other .title { color: var(--text-muted); font-weight: 400; }
-    .track { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-width: 0; }
-    .name { min-width: 0; }
+    .track { display: flex; align-items: center; gap: var(--space-2); --chips-width: 45%; min-width: 0; }
+    .name { flex: 1; min-width: 0; }
     /* A narrow column keeps its width for the title: the labels go under it, the buttons closer together. */
     @container (max-width: 480px) {
       .remove, .tail { --icon-width: 28px; }
-      .row { grid-template-columns: 22px minmax(0, 1fr) auto 30px; gap: 4px; }
-      .track { flex-direction: column; align-items: stretch; gap: 3px; }
+      .row { grid-template-columns: 22px minmax(0, 1fr) auto 36px; gap: 4px; }
+      .track { --chips-width: 100%; flex-direction: column; align-items: stretch; gap: 3px; }
+      .name { flex: none; }
     }
   `,
 })
