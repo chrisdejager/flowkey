@@ -77,9 +77,9 @@ export function words(element: Element | null): string {
   if (element === null) {
     return '';
   }
-  // The more-options menu (⋯) is out of sight until a row is hovered (set-page.track-options.spec.ts), so it is not read here.
+  // The open menu of a BPM belongs to no row (set-page.bpm-menu.spec.ts), so it is not read here.
   const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, (node) =>
-    node.parentElement?.closest('app-track-options') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+    node.parentElement?.closest('[role=menu]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
   );
   const parts: string[] = [];
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {

@@ -6,10 +6,10 @@ import { SetPageComponent } from './set-page.component';
 import { NO_RECENT, item, playlist, suggestion, suggestions } from './set.testing';
 
 /**
- * The more-options menu (⋯) of a track row on the set page, with the BPM correction in it, and the marker of a
- * corrected BPM, in every list.
+ * The BPM of a track on the set page as a button with the correction menu, and the marker of a corrected BPM, in every
+ * list.
  */
-describe('SetPageComponent, track options', () => {
+describe('SetPageComponent, BPM menu', () => {
   let fixture: ComponentFixture<SetPageComponent>;
   let http: HttpTestingController;
 
@@ -34,7 +34,7 @@ describe('SetPageComponent, track options', () => {
   const root = (): HTMLElement => fixture.nativeElement as HTMLElement;
   const words = (element: Element | null | undefined): string => (element?.textContent ?? '').replace(/\s+/g, ' ').trim();
   const sourceRows = (): HTMLElement[] => Array.from(root().querySelectorAll<HTMLElement>('app-source-playlist .item'));
-  const more = (row: Element | undefined): HTMLButtonElement | null => row?.querySelector<HTMLButtonElement>('app-track-options button[aria-haspopup=menu]') ?? null;
+  const bpm = (row: Element | undefined): HTMLButtonElement | null => row?.querySelector<HTMLButtonElement>('app-bpm-menu button[aria-haspopup=menu]') ?? null;
   const menu = (): HTMLElement | null => root().querySelector<HTMLElement>('[role=menu]');
   const items = (): HTMLButtonElement[] => Array.from(root().querySelectorAll<HTMLButtonElement>('[role=menu] [role=menuitem]'));
   const item$ = (label: string): HTMLButtonElement | undefined => items().find((button) => words(button) === label);
@@ -51,7 +51,7 @@ describe('SetPageComponent, track options', () => {
   }
 
   async function openMenu(row: Element | undefined): Promise<void> {
-    more(row)?.click();
+    bpm(row)?.click();
     await fixture.whenStable();
   }
 
@@ -85,51 +85,41 @@ describe('SetPageComponent, track options', () => {
     return event.defaultPrevented;
   }
 
-  it('gives every source row with a BPM a closed ⋯ menu before its remove button, and a row without a BPM none', async () => {
+  it('makes the BPM of every source row a button with a closed menu, and an unknown BPM only a dash', async () => {
     await open();
 
-    expect(sourceRows().map((row) => more(row) !== null)).toEqual([true, false, true]);
-    const button = more(sourceRows()[0]);
-    expect(button?.getAttribute('aria-label')).toBe('More options for Ochre Morning');
-    expect(button?.title).toBe('More options');
+    expect(sourceRows().map((row) => bpm(row) !== null)).toEqual([true, false, true]);
+    expect(sourceRows().map((row) => words(row.querySelector('.bpm')))).toEqual(['92', '–', '56']);
+    const button = bpm(sourceRows()[0]);
+    expect(button?.getAttribute('aria-label')).toBe('BPM 92 of Ochre Morning');
+    expect(button?.title).toBe('Correct the BPM');
     expect(button?.getAttribute('aria-expanded')).toBe('false');
-    expect(sourceRows()[0]?.lastElementChild?.previousElementSibling?.tagName).toBe('APP-TRACK-OPTIONS'); // × is last in every row
     expect(menu()).toBeNull();
   });
 
-  it('keeps ⋯ out of sight until the row is hovered, so the list stays clean, but in reach of the Tab key', async () => {
-    await open();
-
-    const hosts = Array.from(root().querySelectorAll('app-track-options'));
-    expect(hosts.length).toBeGreaterThan(0);
-    expect(hosts.map((host) => getComputedStyle(host).opacity)).toEqual(hosts.map(() => '0'));
-    expect(hosts.map((host) => getComputedStyle(host).visibility)).toEqual(hosts.map(() => 'visible'));
-  });
-
-  it('opens a menu with the BPM items, the first one focused, and keeps ⋯ in sight while it is open', async () => {
+  it('opens a menu with the BPM items, the first one focused', async () => {
     await open();
 
     await openMenu(sourceRows()[2]);
 
-    expect(menu()?.getAttribute('aria-label')).toBe('Options for Copper Wire');
+    expect(menu()?.getAttribute('aria-label')).toBe('Correct the BPM of Copper Wire');
     expect(items().map(words)).toEqual(['BPM ×2', 'BPM ½']);
     expect(document.activeElement).toBe(items()[0]);
-    expect(more(sourceRows()[2])?.getAttribute('aria-expanded')).toBe('true');
-    expect(getComputedStyle(menu()!.closest('app-track-options')!).opacity).toBe('1');
+    expect(bpm(sourceRows()[2])?.getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('closes on a second click on ⋯, the focus on ⋯', async () => {
+  it('closes on a second click on the BPM, the focus on the BPM', async () => {
     await open();
     await openMenu(sourceRows()[2]);
 
     await openMenu(sourceRows()[2]);
 
     expect(menu()).toBeNull();
-    expect(more(sourceRows()[2])?.getAttribute('aria-expanded')).toBe('false');
-    expect(document.activeElement).toBe(more(sourceRows()[2]));
+    expect(bpm(sourceRows()[2])?.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(bpm(sourceRows()[2]));
   });
 
-  it('closes on Escape and gives the focus back to ⋯', async () => {
+  it('closes on Escape and gives the focus back to the BPM', async () => {
     await open();
     await openMenu(sourceRows()[2]);
 
@@ -137,7 +127,7 @@ describe('SetPageComponent, track options', () => {
     await fixture.whenStable();
 
     expect(menu()).toBeNull();
-    expect(document.activeElement).toBe(more(sourceRows()[2]));
+    expect(document.activeElement).toBe(bpm(sourceRows()[2]));
   });
 
   it('closes on a click outside it, and on Tab, scrolling or resizing, without taking the focus', async () => {
@@ -153,7 +143,7 @@ describe('SetPageComponent, track options', () => {
       leave();
       await fixture.whenStable();
       expect(menu()).toBeNull();
-      expect(document.activeElement).not.toBe(more(sourceRows()[2]));
+      expect(document.activeElement).not.toBe(bpm(sourceRows()[2]));
     }
   });
 
@@ -169,7 +159,7 @@ describe('SetPageComponent, track options', () => {
     await fixture.whenStable();
     document.dispatchEvent(new Event('scroll'));
     await fixture.whenStable();
-    expect(document.activeElement).toBe(more(sourceRows()[2]));
+    expect(document.activeElement).toBe(bpm(sourceRows()[2]));
   });
 
   it('leaves no scroll listener behind once closed', async () => {
@@ -193,7 +183,7 @@ describe('SetPageComponent, track options', () => {
     await openMenu(sourceRows()[2]);
 
     expect(root().querySelectorAll('[role=menu]').length).toBe(1);
-    expect(menu()?.getAttribute('aria-label')).toBe('Options for Copper Wire');
+    expect(menu()?.getAttribute('aria-label')).toBe('Correct the BPM of Copper Wire');
   });
 
   it('moves to the other item with either arrow key, and takes no other key', async () => {
@@ -220,9 +210,9 @@ describe('SetPageComponent, track options', () => {
     expect(document.activeElement).toBe(items()[0]);
   });
 
-  it('opens below ⋯ with room under it, else above it, its right edge in line with ⋯', async () => {
+  it('opens below the BPM with room under it, else above it, its right edge in line with the BPM', async () => {
     await open();
-    const button = more(sourceRows()[2])!;
+    const button = bpm(sourceRows()[2])!;
     const at = (top: number): void => {
       button.getBoundingClientRect = () => ({ top, bottom: top + 36, left: 900, right: 936, width: 36, height: 36, x: 900, y: top, toJSON: () => null });
     };
@@ -245,7 +235,7 @@ describe('SetPageComponent, track options', () => {
   it('offers the menu in a read-only playlist too: a correction is theirs, not the playlist’s', async () => {
     await open(false);
 
-    expect(sourceRows().map((row) => more(row) !== null)).toEqual([true, false, true]);
+    expect(sourceRows().map((row) => bpm(row) !== null)).toEqual([true, false, true]);
   });
 
   it('doubles a BPM from the menu: the menu closes, the row shows the corrected BPM with its marker, and the menu offers the way back', async () => {
@@ -254,7 +244,7 @@ describe('SetPageComponent, track options', () => {
 
     await choose(sourceRows()[2], 'BPM ×2');
     expect(menu()).toBeNull();
-    expect(document.activeElement).toBe(more(sourceRows()[2]));
+    expect(document.activeElement).toBe(bpm(sourceRows()[2]));
     await corrected('rec-Copper Wire', 2);
     http.expectOne({ method: 'GET', url: '/api/playlists/p-1' }).flush(playlist([ochre, lantern, doubledCopper]));
     await settle();
@@ -329,13 +319,15 @@ describe('SetPageComponent, track options', () => {
     expect(matches().map(marker)).toEqual(['corrected ×2 from 59']);
   });
 
-  it('marks the corrected BPM of the selected track in its card, without a menu there', async () => {
+  it('marks the corrected BPM of the selected track in its card, and offers the menu there too', async () => {
     http.expectOne({ method: 'GET', url: '/api/playlists/p-1' }).flush(playlist([ochre, lantern, doubledCopper]));
     await settle();
     await selectCopper();
+    const card = root().querySelector('app-selected-track') ?? undefined;
 
-    expect(marker(root().querySelector('app-selected-track') ?? undefined)).toBe('corrected ×2 from 56');
-    expect(root().querySelector('app-selected-track app-track-options')).toBeNull();
+    expect(marker(card)).toBe('corrected ×2 from 56');
+    await openMenu(card);
+    expect(items().map(words)).toEqual(['Reset BPM (56)']);
   });
 
   it('offers the menu in an opened playlist of mode Playlists, and reads it again after a correction', async () => {
@@ -351,8 +343,8 @@ describe('SetPageComponent, track options', () => {
     await settle();
     const rows = (): HTMLTableRowElement[] => Array.from(root().querySelectorAll<HTMLTableRowElement>('app-playlists-mode tbody tr'));
 
-    expect(rows().map((row) => more(row) !== null)).toEqual([true, true]);
-    expect(Array.from(root().querySelectorAll('app-playlists-mode th'), words)).toEqual(['Play', '#', 'Track', 'Key', 'BPM', 'Found', 'More options']);
+    expect(rows().map((row) => bpm(row) !== null)).toEqual([true, true]);
+    expect(Array.from(root().querySelectorAll('app-playlists-mode th'), words)).toEqual(['Play', '#', 'Track', 'Key', 'BPM', 'Found']);
 
     await choose(rows()[1], 'BPM ×2');
     await corrected('rec-Tide Pool', 2);

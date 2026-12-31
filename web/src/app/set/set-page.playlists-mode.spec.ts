@@ -155,7 +155,7 @@ describe('SetPageComponent, mode Playlists', () => {
 
     expect(playlistRows()[1]?.getAttribute('aria-expanded')).toBe('true');
     expect(text('app-playlists-mode .plrow[aria-expanded=true]')).toBe('▾ Perjantaitanssit 12.9.2025 #9 of 12');
-    expect(all('app-playlists-mode thead th')).toEqual(['Play', '#', 'Track', 'Key', 'BPM', 'Found', 'More options']);
+    expect(all('app-playlists-mode thead th')).toEqual(['Play', '#', 'Track', 'Key', 'BPM', 'Found']);
     expect(all('app-playlists-mode tbody tr')).toEqual([
       '7 Opener 6 Nordvik Collective 8A 112 2023',
       '8 Ochre Morning Nordvik Collective · already in source playlist 4A 92 –',
@@ -208,7 +208,7 @@ describe('SetPageComponent, mode Playlists', () => {
       '13 Iron Lattice Nordvik Collective 9A 117 2023',
     ]);
     const greyed = root().querySelector('app-playlists-mode tr.other');
-    expect(greyed?.querySelectorAll('button, app-play-button, app-track-options')).toHaveLength(0);
+    expect(greyed?.querySelectorAll('button, app-play-button, app-bpm-menu')).toHaveLength(0);
     expect(greyed?.hasAttribute('title')).toBe(false);
     expect(text('app-playlists-mode .link')).toBe('Show all (15)');
 
