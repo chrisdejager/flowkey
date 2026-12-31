@@ -973,7 +973,7 @@ other `NotLoggedIn` (nobody acting) is a programming error and fails as `source_
 ## External
 
 At runtime the host nginx of compose-deploy on the VPS, without basic auth. CI needs the
-repository variables `PREVIEW_SSH_HOST` and `PREVIEW_SSH_KNOWN_HOSTS` and the secret `PREVIEW_SSH_KEY` (a key that may
+repository variables `DEPLOY_SSH_HOST` and `DEPLOY_SSH_KNOWN_HOSTS` and the secret `DEPLOY_SSH_KEY` (a key that may
 only run `compose-deploy ssh`), `docs/deploy.md`. The Spotify app in Spotify's developer dashboard holds the redirect
 URI of `main` and the tester list (Development Mode: at most 5), `docs/external/README.md`. No third-party API
 at runtime but Spotify on `main`: the accounts service (`accounts.spotify.com`, the login with PKCE and the token

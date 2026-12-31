@@ -1,24 +1,24 @@
-# The preview build: what a pull request with the label `preview` gets, and what she uses: `main` is also an environment
+# The prod build: what a pull request with the label `preview` gets, and what she uses: `main` is also an environment
 # with its own hostname, dumped before every deploy by the `dump` service below (compose-deploy,
 # .github/workflows/prod-images.yml, docs/deploy.md). On the server, `compose-deploy deploy` runs this file alone with
 # DEPLOY_SHA set to the pushed commit: the images are pulled from GHCR, never built there, and the host nginx in front
 # does HTTPS (no basic auth: main, the demo and every preview are public, docs/deploy.md). The demo
 # (demo-flowkey) is an environment of its own with no branch behind it, deployed by a release tag
-# (.github/workflows/release.yml). Locally `make preview`
-# builds the same images with the tag `local` and starts this file as its own project, on FLOWKEY_PREVIEW_PORT;
+# (.github/workflows/release.yml). Locally `make prod-local`
+# builds the same images with the tag `local` and starts this file as its own project, on FLOWKEY_PROD_PORT;
 # `make e2e` runs Playwright against it.
 #
 # compose-deploy's rules: a service `nginx` on port 80, no bind mounts of code, no container_name. Published ports
 # are removed on the server. Without compose-deploy, on a server of your own, the same file runs with plain
 # `docker compose`, DEPLOY_SHA a release's version and a reverse proxy to the published port (docs/deploy.md,
 # *Running your own*).
-name: flowkey-preview
+name: flowkey-prod-local
 
 services:
   nginx:
     image: ghcr.io/chrisdejager/flowkey-prod-nginx:${DEPLOY_SHA:-local}
     ports:
-      - "127.0.0.1:${FLOWKEY_PREVIEW_PORT:-8090}:80"
+      - "127.0.0.1:${FLOWKEY_PROD_PORT:-8090}:80"
     depends_on:
       php:
         condition: service_healthy
@@ -29,7 +29,7 @@ services:
     # flowkey/.env, shared by main and every preview) with --env-file: only what is the same everywhere, like
     # ${DB_PASSWORD} below. What one instance needs (FLOWKEY_SOURCE, FLOWKEY_COOKIE_SECURE, APP_SECRET, the Spotify
     # settings, FLOWKEY_DEMO) goes in its own optional file ${DEPLOY_CONFIG}/${DEPLOY_NAME}.env, which only main and the
-    # demo have: previews and the local preview (no such variables, no such file) run on fakes with the defaults of
+    # demo have: previews and the local prod build (no such variables, no such file) run on fakes with the defaults of
     # api/.env in the image. Not in `environment:`, which would override the file.
     env_file: &instance-settings
       - path: ${DEPLOY_CONFIG:-/nonexistent}/${DEPLOY_NAME:-local}.env
@@ -43,7 +43,7 @@ services:
       # A read waiting for that budget goes on once there is room for this many calls again.
       SPOTIFY_READ_RESUME_MARGIN: "${SPOTIFY_READ_RESUME_MARGIN:-50}"
       # The "Source code" link in the footer (GET /api/about), the AGPL offer: the commit that runs, so the link opens
-      # exactly this version (`local` for the local preview: the repository itself), and the repository, which a fork
+      # exactly this version (`local` for the local prod build: the repository itself), and the repository, which a fork
       # that runs its own changes sets in the repo's one .env (not the instance file, which `environment:` overrides).
       FLOWKEY_COMMIT: "${DEPLOY_SHA:-local}"
       FLOWKEY_SOURCE_URL: "${FLOWKEY_SOURCE_URL:-https://github.com/chrisdejager/flowkey}"
@@ -104,7 +104,7 @@ services:
     # shared_buffers (128MB) is held by every instance; PHP-FPM has at most 5 workers.
     command: ["postgres", "-c", "shared_buffers=32MB", "-c", "max_connections=20"]
     # Only reachable inside this project's network, so a fixed password is no exposure; set DB_PASSWORD in the
-    # preview .env to change it.
+    # repo's one .env on the server to change it.
     environment:
       POSTGRES_DB: flowkey
       POSTGRES_USER: flowkey

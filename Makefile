@@ -1,14 +1,14 @@
 .DEFAULT_GOAL := help
 .PHONY: help setup up down sh logs psql php-image fixtures test phpunit behat phpstan coverage coverage-check coverage-unit crap infection infection-all \
 	quality audit db-migrate db-test-reset docs-check worker-logs fe-sh fe-test fe-coverage fe-coverage-check fe-build fe-lint fe-mutation fe-mutation-all fe-quality \
-	preview-images preview e2e
+	prod-images prod-local e2e
 
 # Containers run as the host user, so the files they create are yours.
 export UID := $(shell id -u)
 export GID := $(shell id -g)
 
 # Settings for one machine, git-ignored (written by .claude/hooks/cloud-up.sh in a Claude cloud session): UID and GID
-# to run the containers as another user, BUILD_CA_CERTS for the preview image builds (preview-images).
+# to run the containers as another user, BUILD_CA_CERTS for the prod image builds (prod-images).
 -include local.mk
 
 # The php dev image is built in CI (.github/workflows/dev-image.yml) and tagged by a hash of docker/php/, so the
@@ -208,11 +208,11 @@ fe-mutation-all: ## Mutation testing on all logic files of web/src (STRYKER_ARGS
 # fe-coverage-check runs every Vitest test, so fe-test is not here.
 fe-quality: fe-build fe-lint fe-coverage-check fe-mutation ## The frontend gates: strict build, typed lint, tests with every line run, mutation testing on the changed logic
 
-# The preview build (compose.deploy.yml): the images the server runs, built here with the tag `local` (CI tags them
+# The prod build (compose.deploy.yml): the images the server runs, built here with the tag `local` (CI tags them
 # with the commit, .github/workflows/prod-images.yml). It runs as its own compose project next to the dev stack, on
-# http://localhost:$FLOWKEY_PREVIEW_PORT (default 8090). Stop it with `docker compose -p flowkey-preview down`.
+# http://localhost:$FLOWKEY_PROD_PORT (default 8090). Stop it with `docker compose -p flowkey-prod-local down`.
 # docs/deploy.md.
-PREVIEW := docker compose -f compose.deploy.yml -f compose.e2e.yml
+PROD_LOCAL := docker compose -f compose.deploy.yml -f compose.e2e.yml
 
 # Behind a TLS-intercepting proxy, BUILD_CA_CERTS is a CA bundle (the usual roots plus the proxy's): the builds pass it
 # as the optional secret ca-certificates, which composer install and npm ci in the Dockerfiles then trust. Unset (a
@@ -220,20 +220,20 @@ PREVIEW := docker compose -f compose.deploy.yml -f compose.e2e.yml
 comma := ,
 BUILD_SECRETS := $(if $(BUILD_CA_CERTS),--secret id=ca-certificates$(comma)src=$(BUILD_CA_CERTS))
 
-preview-images: ## Build the preview images (php prod stage, nginx with the built app) with the tag `local`
+prod-images: ## Build the prod images (php prod stage, nginx with the built app) with the tag `local`
 	docker buildx build docker/php --target prod --build-context app=. $(BUILD_SECRETS) --load -t ghcr.io/chrisdejager/flowkey-prod-php:local
 	docker buildx build docker/nginx --build-context app=. $(BUILD_SECRETS) --load -t ghcr.io/chrisdejager/flowkey-prod-nginx:local
 
-preview: preview-images ## Build and start the preview build locally (keeps its data), on FLOWKEY_PREVIEW_PORT (8090)
-	$(PREVIEW) up -d --wait
-	@echo "Flowkey preview: http://localhost:$${FLOWKEY_PREVIEW_PORT:-8090}"
+prod-local: prod-images ## Build and start the prod build locally (keeps its data), on FLOWKEY_PROD_PORT (8090)
+	$(PROD_LOCAL) up -d --wait
+	@echo "Flowkey prod build: http://localhost:$${FLOWKEY_PROD_PORT:-8090}"
 
-# Every run starts from an empty preview (its volumes removed: no user, no index) and the fake source reset to the
+# Every run starts from an empty prod build (its volumes removed: no user, no index) and the fake source reset to the
 # fixtures, so the first flow logs in for the first time and watches the sidebar fill while the worker reads (paced
 # at a call a second, FAKE_SOURCE_CALL_INTERVAL_MS), and the insert flow finds the fixture state. E2E_ARGS goes to
 # Playwright, e.g. make e2e E2E_ARGS='--grep insert'.
-e2e: preview-images ## End-to-end tests (Playwright, Chromium) against the local preview build, from an empty preview and the fixture state
-	$(PREVIEW) down --volumes
-	FAKE_SOURCE_CALL_INTERVAL_MS=1000 $(PREVIEW) up -d --wait
-	$(PREVIEW) exec php bin/console flowkey:fake-source:seed ../fixtures/exportify-sample
-	$(PREVIEW) run --rm e2e npx playwright test $(E2E_ARGS)
+e2e: prod-images ## End-to-end tests (Playwright, Chromium) against the local prod build, from empty and the fixture state
+	$(PROD_LOCAL) down --volumes
+	FAKE_SOURCE_CALL_INTERVAL_MS=1000 $(PROD_LOCAL) up -d --wait
+	$(PROD_LOCAL) exec php bin/console flowkey:fake-source:seed ../fixtures/exportify-sample
+	$(PROD_LOCAL) run --rm e2e npx playwright test $(E2E_ARGS)

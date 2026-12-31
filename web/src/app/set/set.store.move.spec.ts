@@ -238,9 +238,10 @@ describe('SetStore, moving a track', () => {
       expect(store.changeError()?.code).toBe('playlist_changed');
     });
 
-    it('and the selected track is gone from Spotify, nothing is selected', async () => {
+    it('and the selected track is gone from Spotify, nothing is selected and the candidate goes', async () => {
       await opened();
       await selected(3);
+      store.setCandidate(suggestion('Match', '9A', 117.02, 2025));
 
       const moving = store.move({ from: 0, to: 1 });
       sentMove().flush({ error: 'playlist_changed', requestId: 'r-1' }, REFUSED);
@@ -250,6 +251,7 @@ describe('SetStore, moving a track', () => {
 
       expect(store.selected()).toBeNull();
       expect(store.suggestions()).toBeNull();
+      expect(store.candidate()).toBeNull();
     });
   });
 

@@ -3,7 +3,7 @@ import { libraryRead, logIn } from './login';
 
 /*
  * Two critical flows of phase 1 in a real browser (03-program-design, test plan), choosing the device of the player sync
- * follow-up, and opening another playlist from far down a long one (the UI refresh's success metric), on the preview build with the fixture sample, each after logging in through the login screen
+ * follow-up, and opening another playlist from far down a long one (the UI refresh's success metric), on the prod build with the fixture sample, each after logging in through the login screen
  * (login.ts). Elements are found by role and accessible name only. The insert changes the fake source; make e2e resets
  * it to the fixtures before every run, and the play flows do not depend on the insert.
  */
