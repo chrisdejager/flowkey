@@ -154,3 +154,7 @@ the room of what is above them. The labels screen drops to one column under 560p
 
 Mode tabs are a `nav` of three buttons (Suggestions, Playlists, Search), 600 in `--text-muted`, the active one in `--text` on `--surface-raised`
 (`aria-current="page"`).
+
+The page during a deploy (`web/public/updating.html`) stands alone: the app is down then, so it repeats the Dusk values instead
+of using the tokens, and shows the system font. Change a colour here, change it there. Its wheel of twelve key colours turns
+once per refresh (5 s), and stands still with `prefers-reduced-motion`.
