@@ -111,6 +111,7 @@ describe('lookupText', () => {
 
   it('says that key and BPM are looked up', () => {
     expect(lookupText({ state: 'looking_up', resumesAt: null }, now)).toBe('looking up');
+    expect(lookupText({ state: 'looking_up', resumesAt: new Date(2026, 11, 29, 14, 30).toISOString() }, now)).toBe('looking up');
   });
 
   it('says when a lookup that waits goes on, with the date when not today', () => {

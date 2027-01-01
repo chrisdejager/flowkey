@@ -421,7 +421,7 @@ describe('PlayerBarComponent', () => {
       button('Added to your Liked songs').click();
       await settle();
 
-      await synced(plays({ ...sundayBells, title: 'Monday Bells', reference: 'ref-m' } as SyncedTrack));
+      await synced(plays({ ...sundayBells, title: 'Monday Bells', reference: 'ref-m' }));
       expect(text('.now .sub')).toBe('Ama Lindqvist, Oro · Not in your library');
     });
 

@@ -40,7 +40,7 @@ export class IndexStore {
   /** Null until the first answer; the sidebar shows nothing for it then. */
   readonly status = this.statusState.asReadonly();
   /** Whether key and BPM are being looked up, now or after a wait for their source. */
-  readonly lookingUp = computed(() => this.status() !== null && this.status()?.lookup.state !== 'idle');
+  readonly lookingUp = computed(() => (this.status()?.lookup.state ?? 'idle') !== 'idle');
   /**
    * True once the status says none of the DJ's tracks has a key and BPM (none looked up yet, or no source turned on):
    * nothing can match, so mode Suggestions shows a notice instead (`SuggestionsComponent`, `SetStore`). A
