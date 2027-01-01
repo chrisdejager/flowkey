@@ -10,9 +10,8 @@ Mode: autopilot (2026-12-29, all slices). One branch and draft pull request per 
 of the plan docs to `main` as their base. Never merged by an agent.
 
 ## Resume here
-Slices 1 to 5 done (3 stacked on 2, 5 on 3, 4 on 5). Next, in autopilot (`04-slices.md`): slices 6 and 7, independent
-of each other, stacked on slice 4. No stop for `main`'s settings: the maintainer sets them at the deploy after
-every slice is merged (2026-12-29); slices 2 and 7 are proven locally and in CI.
+All seven slices are done. What is left is for the maintainer: `FLOWKEY_NIGHTLY_READ=true` in `main`'s settings file, and a
+look the morning after (`docs/debugging.md`, *The nightly read*).
 
 ## Slices
 Plan per slice in `04-slices.md`; the log per slice in `slices/`.
@@ -22,8 +21,8 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
 - [x] 3. From now back into the past — `slices/03-newest-first.md`
 - [x] 4. A busy or failing source waits — `slices/04-source-waits.md`
 - [x] 5. Found by artist and title — `slices/05-search.md`
-- [ ] 6. The DJ sees the lookup — `slices/06-lookup-status.md`
-- [ ] 7. The nightly read — `slices/07-nightly-read.md`
+- [x] 6. The DJ sees the lookup (2027-01-01)
+- [x] 7. The nightly read, and a lookup that stalls starts again (2027-01-01)
 
 ## Decisions
 - 2026-12-27 (Gate 1 inputs): the success metric is the share of the DJ's library with key and BPM; production
@@ -54,10 +53,8 @@ Plan per slice in `04-slices.md`; the log per slice in `slices/`.
   decision 4 amended).
 
 ## Assumptions and open questions
-- Open for the maintainer after the slice-1 review (`slices/01-lookup-step.md`, *Review*): a stall rule so a lookup stuck
-  queued/running for ~10 minutes counts as idle; checking `FLOWKEY_AUDIO_SOURCES` when the instance starts instead of
-  when the service is built (a typo now gives 500s on insert and remove); AGENTS.md's *Stack* section still names
-  `ReadLibrary` as the one async message.
+- Open after the slice-1 review (`slices/01-lookup-step.md`, *Review*): checking `FLOWKEY_AUDIO_SOURCES` when the instance
+  starts instead of when the service is built (a typo now gives 500s on insert and remove). The stall rule is in.
 - The analyser runs for `main` alone (2026-12-31): `COMPOSE_PROFILES=analysis-flowkey--main` in the `.env` that all
   instances share, as the analyser's second profile holds the instance's name (`compose.deploy.yml`).
 - From the spec, to be answered by the spike: may key/BPM from each source be kept for good; the real free limits; how

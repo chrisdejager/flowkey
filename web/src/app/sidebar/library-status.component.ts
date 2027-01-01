@@ -1,10 +1,10 @@
 import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { waitingText } from '../api/source-busy';
+import { lookupText, waitingText } from '../api/source-busy';
 import { IndexStore } from '../index/index.store';
 
 /**
- * The DJ's library in the sidebar: how many of its tracks have a key and BPM, and Refresh, a read of the whole library
+ * The DJ's library in the sidebar: how many of its tracks have a key and BPM and whether more are looked up, and Refresh, a read of the whole library
  * by the worker. While a read is on its way it says how far that is, or until when Spotify asks it to wait; one that
  * failed says so, and Refresh becomes "Try again". `IndexStore` follows the read, this only shows it.
  */
@@ -44,7 +44,7 @@ import { IndexStore } from '../index/index.store';
     }
     <div class="line">
       @if (index.status(); as status) {
-        <p class="count muted sub">{{ status.withKeyAndBpm | number }} of {{ status.tracks | number }} tracks with key and BPM</p>
+        <p class="count muted sub">{{ status.withKeyAndBpm | number }} of {{ status.tracks | number }} tracks with key and BPM@if (lookup(); as lookup) { · {{ lookup }}}</p>
       }
       <button type="button" class="btn ghost" [class.icon]="!again()" [attr.aria-label]="again() ? null : 'Refresh'" [title]="again() ? '' : 'Read your library again'" [disabled]="index.refreshing()" (click)="index.refresh()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>{{ again() ? 'Try again' : '' }}</button>
     </div>
@@ -64,6 +64,11 @@ export class LibraryStatusComponent {
   protected readonly listing = computed(() => {
     const read = this.index.read();
     return read?.state === 'running' ? read : null;
+  });
+  /** While key and BPM are looked up: that they are, or when it goes on. */
+  protected readonly lookup = computed(() => {
+    const status = this.index.status();
+    return status === null ? null : lookupText(status.lookup);
   });
   /** While Spotify asks the read the DJ follows to wait: until when, in place of how far it is. */
   protected readonly waiting = computed(() => waitingText(this.index.read()));

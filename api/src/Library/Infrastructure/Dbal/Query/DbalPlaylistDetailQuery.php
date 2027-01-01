@@ -38,9 +38,9 @@ final readonly class DbalPlaylistDetailQuery implements PlaylistDetailQuery
         $bpmSql = CorrectedBpm::BPM;
         $factorSql = CorrectedBpm::FACTOR;
         // Found year in UTC, like every timestamp the API hands out.
-        /** @var list<array{position: int, recording_id: string, title: string, artists: string, camelot_key: string|null, bpm: float|string|null, bpm_factor: float|string, found_year: int|null, duration_ms: int, source: string, external_id: string, labels: string}> $rows */
+        /** @var list<array{position: int, recording_id: string, title: string, artists: string, camelot_key: string|null, bpm: float|string|null, bpm_factor: float|string, key_bpm_status: 'found'|'not_found'|'pending', found_year: int|null, duration_ms: int, source: string, external_id: string, labels: string}> $rows */
         $rows = $this->connection->fetchAllAssociative(<<<SQL
-            SELECT i.position, r.id AS recording_id, r.title, array_to_json(r.artists) AS artists, af.camelot_key, {$bpmSql} AS bpm, {$factorSql},
+            SELECT i.position, r.id AS recording_id, r.title, array_to_json(r.artists) AS artists, af.camelot_key, {$bpmSql} AS bpm, {$factorSql}, coalesce(af.status, 'pending') AS key_bpm_status,
                    CAST(extract(year FROM f.found_on AT TIME ZONE 'UTC') AS integer) AS found_year, r.duration_ms, i.source, i.external_id,
                    {$labelsSql}
             FROM playlist_item i
@@ -62,7 +62,7 @@ final readonly class DbalPlaylistDetailQuery implements PlaylistDetailQuery
                 $artists = json_decode($row['artists'], true, flags: \JSON_THROW_ON_ERROR);
 
                 return new PlaylistItemView($row['position'], $positions->ofTrack($row['position']), $row['recording_id'], $row['title'], $artists, $row['camelot_key'],
-                    null === $row['bpm'] ? null : (float) $row['bpm'], (float) $row['bpm_factor'], $row['found_year'], $row['duration_ms'], $row['source'], $row['external_id'],
+                    null === $row['bpm'] ? null : (float) $row['bpm'], (float) $row['bpm_factor'], $row['key_bpm_status'], $row['found_year'], $row['duration_ms'], $row['source'], $row['external_id'],
                     array_map(static fn (LabelTag $tag): string => $tag->name, RecordingLabels::tags($row['labels'])));
             },
             $rows,

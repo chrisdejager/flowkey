@@ -2,10 +2,11 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { Suggestions } from '../api/types';
+import { IndexStatus, Suggestions } from '../api/types';
 import { IndexStore } from '../index/index.store';
 import { SetPageComponent } from './set-page.component';
 import { NO_RECENT, item, playlist, slotsReady, suggestion, suggestions, words } from './set.testing';
+import { IDLE } from '../index/index.testing';
 
 describe('SetPageComponent', () => {
   let fixture: ComponentFixture<SetPageComponent>;
@@ -163,23 +164,56 @@ describe('SetPageComponent', () => {
     expect(root().querySelector('app-suggestions ul')).toBeNull();
   });
 
-  it('says why a track without key or BPM gets no suggestions', async () => {
+  it('says why a track without key or BPM gets no suggestions: not looked up yet, or not found', async () => {
     await open();
     await select(1, noKey);
 
     expect(text('app-selected-track')).toBe('Lantern Steps #2 · Nordvik Collective Key – BPM –');
-    expect(text('app-suggestions .summary')).toBe('No key or BPM known for this track, so no suggestions.');
+    expect(notice()).toBe(
+      'This track has no key and BPM yet. It has not been looked up; suggestions show once it has them. Until then, Playlists shows every earlier set it was in.',
+    );
+    expect(root().querySelector('app-suggestions .controls')).toBeNull();
   });
 
-  async function indexStatus(withKeyAndBpm: number): Promise<void> {
+  it('says so when no key and BPM were found for the selected track', async () => {
+    http.expectOne('/api/playlists/p-1').flush(playlist([item(0, 'Copper Wire', '8A', 112.11), { ...item(1, 'Glass Feathers', null, 104), keyBpmStatus: 'not_found' }]));
+    await settle();
+    await select(1, noKey);
+
+    expect(notice()).toBe('No key and BPM found for this track. So it gets no suggestions. Playlists shows every earlier set it was in.');
+  });
+
+  /** As the DJ reads it: the text as the page has it, so a lost space between the parts shows. */
+  const notice = (): string | undefined => root().querySelector('app-suggestions [role=note]')?.textContent.replace(/\s+/g, ' ').trim();
+
+  it('says under the count that more matches can follow while key and BPM are looked up', async () => {
+    await indexStatus(2140, 10083, { state: 'looking_up', resumesAt: null });
+    await open();
+    await select(2, suggestions([]));
+
+    expect(text('app-suggestions .summary')).toBe('0 matches in key, within 10 BPM From the 2,140 of 10,083 tracks with key and BPM so far.');
+  });
+
+  async function indexStatus(withKeyAndBpm: number, tracks = 3, lookup: IndexStatus['lookup'] = IDLE): Promise<void> {
     const loading = TestBed.inject(IndexStore).load();
-    http.expectOne('/api/index').flush({ tracks: 3, withKeyAndBpm });
+    http.expectOne('/api/index').flush({ tracks, withKeyAndBpm, lookup });
     await settle();
     http.expectOne('/api/sync').flush({ state: 'done', finishedAt: '2026-12-15T10:00:00Z', error: null });
     await loading;
   }
 
-  it('while none of their tracks has a key and BPM, says suggestions are coming for the selected track, and asks for none', async () => {
+  it('while none of their tracks has a key and BPM but they are being looked up, says so', async () => {
+    await indexStatus(0, 3, { state: 'looking_up', resumesAt: null });
+    await open();
+    rows()[1]?.click();
+    await settle();
+
+    expect(notice()).toBe(
+      'Key and BPM are being looked up. None of your tracks has them yet; suggestions show as they come in, the tracks you added last first. Until then, Playlists shows every earlier set this track was in.',
+    );
+  });
+
+  it('while none of their tracks has a key and BPM, says so for the selected track, and asks for none', async () => {
     await indexStatus(0);
     await open();
 
@@ -189,10 +223,7 @@ describe('SetPageComponent', () => {
     await settle();
 
     expect(text('app-selected-track')).toBe('Lantern Steps #2 · Nordvik Collective Key – BPM –');
-    // As the DJ reads it: the text as the page has it, so a lost space between the parts shows.
-    expect(root().querySelector('app-suggestions [role=note]')?.textContent.replace(/\s+/g, ' ').trim()).toBe(
-      'Suggestions by key and BPM are coming. Your tracks have no key and BPM yet; the next update adds them. Until then, Playlists shows every earlier set this track was in.',
-    );
+    expect(notice()).toBe('Your tracks have no key and BPM yet. Suggestions need them. Playlists shows every earlier set this track was in.');
     expect(root().querySelector('app-suggestions .controls')).toBeNull();
     http.expectNone('/api/playlists/p-1/items/1/suggestions');
   });

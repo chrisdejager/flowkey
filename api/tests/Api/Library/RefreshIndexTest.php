@@ -25,7 +25,7 @@ final class RefreshIndexTest extends ApiTestCase
         $this->client->request('GET', '/api/index');
 
         self::assertResponseIsSuccessful();
-        self::assertSame(['tracks' => 0, 'withKeyAndBpm' => 0], $this->json());
+        self::assertSame(['tracks' => 0, 'withKeyAndBpm' => 0, 'lookup' => ['state' => 'idle', 'resumesAt' => null]], $this->json());
     }
 
     #[Test]
@@ -62,7 +62,7 @@ final class RefreshIndexTest extends ApiTestCase
         self::assertIsString($read['finishedAt']);
         self::assertMatchesRegularExpression('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/', $read['finishedAt']);
         $this->client->request('GET', '/api/index');
-        self::assertSame(['tracks' => 3, 'withKeyAndBpm' => 2], $this->json(), 't1 is in both places and counts once; t2 has no key');
+        self::assertSame(['tracks' => 3, 'withKeyAndBpm' => 2, 'lookup' => ['state' => 'idle', 'resumesAt' => null]], $this->json(), 't1 is in both places and counts once; t2 has no key');
     }
 
     #[Test]

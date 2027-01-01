@@ -66,6 +66,8 @@ export interface PlaylistItem {
   /** Corrected by the DJ's factor; null when unknown. */
   readonly bpm: number | null;
   readonly bpmFactor: BpmFactor;
+  /** Whether its key and BPM were looked up; pending: not yet. */
+  readonly keyBpmStatus: 'found' | 'not_found' | 'pending';
   /** The year the DJ first added it anywhere; null when unknown. */
   readonly foundYear: number | null;
   /** The length of the track, for the player bar's end of track. */
@@ -327,6 +329,8 @@ export interface RefreshSourcePlaylist {
 export interface IndexStatus {
   readonly tracks: number;
   readonly withKeyAndBpm: number;
+  /** The lookup of key and BPM of the tracks without them; `resumesAt` says when one that waits for its source goes on. */
+  readonly lookup: { readonly state: 'idle' | 'looking_up' | 'waiting'; readonly resumesAt: string | null };
 }
 
 /** GET /api/about, without a login: where the source of the version that runs is (the footer's "Source code"). */

@@ -10,6 +10,9 @@ export const READ_POLL_MS = 2000;
 /** How often a read that waits for Spotify is asked after, at most: such a wait can last hours. */
 export const WAITING_POLL_MS = 60_000;
 
+/** How often the status is asked again while key and BPM are looked up, so the count moves with it. */
+export const LOOKUP_POLL_MS = 60_000;
+
 /** What the sidebar says went wrong: the DJ's library read failed (in the worker), or a request of theirs did. */
 export type IndexFailure = { readonly kind: 'read' } | { readonly kind: 'request'; readonly requestId: string | null };
 
@@ -30,13 +33,17 @@ export class IndexStore {
   private readonly refreshingState = signal(false);
   private readonly errorState = signal<IndexFailure | null>(null);
   private readonly refreshesState = signal(0);
+  /** The next question for the status while a lookup is on its way. */
+  private nextStatus: ReturnType<typeof setTimeout> | undefined;
   private readonly readState = signal<LibraryReadStatus | null>(null);
 
   /** Null until the first answer; the sidebar shows nothing for it then. */
   readonly status = this.statusState.asReadonly();
+  /** Whether key and BPM are being looked up, now or after a wait for their source. */
+  readonly lookingUp = computed(() => this.status() !== null && this.status()?.lookup.state !== 'idle');
   /**
-   * True once the status says none of the DJ's tracks has a key and BPM (their real library until phase 3 adds a
-   * provider): nothing can match, so mode Suggestions shows a notice instead (`SuggestionsComponent`, `SetStore`). A
+   * True once the status says none of the DJ's tracks has a key and BPM (none looked up yet, or no source turned on):
+   * nothing can match, so mode Suggestions shows a notice instead (`SuggestionsComponent`, `SetStore`). A
    * single track without them, or a status not loaded yet, keeps the suggestions as they are.
    */
   readonly noKeyOrBpm = computed(() => this.statusState()?.withKeyAndBpm === 0);
@@ -88,11 +95,16 @@ export class IndexStore {
     await this.follow(() => this.api.refreshIndex());
   }
 
+  /** Loads the status, and again every LOOKUP_POLL_MS while a lookup of key and BPM is on its way. */
   private async loadStatus(): Promise<void> {
     try {
       this.statusState.set(await this.api.indexStatus());
     } catch {
-      // The status is information only: the sidebar stays without it.
+      // The status is information only: the sidebar stays as it is.
+    }
+    clearTimeout(this.nextStatus);
+    if (this.lookingUp()) {
+      this.nextStatus = setTimeout(() => void this.loadStatus(), LOOKUP_POLL_MS);
     }
   }
 

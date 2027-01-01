@@ -26,6 +26,7 @@ export function item(
     key,
     bpm,
     bpmFactor,
+    keyBpmStatus: key === null || bpm === null ? 'pending' : 'found',
     foundYear: 2023,
     durationMs: 200000,
     source: 'fake',

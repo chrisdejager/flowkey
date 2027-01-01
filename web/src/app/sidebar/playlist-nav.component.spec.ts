@@ -9,6 +9,7 @@ import { SessionStore } from '../session/session.store';
 import { REFILL_MS } from '../playlists/playlist-pages';
 import { RecentPlaylists } from '../playlists/recent-playlists';
 import { PlaylistNavComponent } from './playlist-nav.component';
+import { IDLE } from '../index/index.testing';
 
 describe('PlaylistNavComponent', () => {
   let fixture: ComponentFixture<PlaylistNavComponent>;
@@ -399,7 +400,7 @@ describe('PlaylistNavComponent', () => {
     /** App follows the DJ's first read (IndexStore.load): the list sees how far it is. */
     async function followTheRead(playlistsDone: number): Promise<void> {
       void TestBed.inject(IndexStore).load();
-      http.expectOne('/api/index').flush({ tracks: 0, withKeyAndBpm: 0 });
+      http.expectOne('/api/index').flush({ tracks: 0, withKeyAndBpm: 0, lookup: IDLE });
       await vi.advanceTimersByTimeAsync(0);
       http.expectOne('/api/sync').flush(reading(playlistsDone));
       await render();
@@ -441,7 +442,7 @@ describe('PlaylistNavComponent', () => {
       await vi.advanceTimersByTimeAsync(2000);
       http.expectOne('/api/sync').flush({ ...reading(47), state: 'done', likedSongs: true, finishedAt: '2026-12-19T12:00:00Z' });
       await render();
-      http.expectOne('/api/index').flush({ tracks: 5, withKeyAndBpm: 0 });
+      http.expectOne('/api/index').flush({ tracks: 5, withKeyAndBpm: 0, lookup: IDLE });
       await render();
       http.expectOne('/api/playlists?ids=p-1').flush({ items: [library[0]], total: 1 });
       await vi.advanceTimersByTimeAsync(REFILL_MS);

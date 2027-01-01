@@ -124,9 +124,11 @@ entries counted (2026-12-16).
 
 **Mode Suggestions** shows matches from the pool (see Matching rules). On top: a multi-select label filter and the
 sort order: newest found (default), newest release or closest BPM. Each match shows title, artist, key, BPM and labels,
-and where there is room (not on a phone) the year it was found and the release year. While none of the tracks in the DJ's library has a key and BPM (their real
-library until key and BPM arrive in phase 3), nothing can match: for the selected track mode Suggestions shows "Suggestions by key and
-BPM are coming" instead, and key and BPM show "–" everywhere, the player bar included.
+and where there is room (not on a phone) the year it was found and the release year. A track without a key and BPM gets
+no suggestions; a notice says whether it has not been looked up yet or was not found, and what Playlists still shows.
+While key and BPM are being looked up, a line under the count says from how many of the DJ's tracks the matches come, and
+the sidebar says so after its count ("· looking up", or "· goes on at 14:30" while the source asks to wait). Every night
+Flowkey can read the library by itself and look up the new tracks.
 
 **Mode Playlists:**
 
