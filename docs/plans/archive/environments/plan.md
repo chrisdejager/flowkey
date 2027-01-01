@@ -99,7 +99,7 @@ Branch `environments`, one PR, after step 1 is tagged. No code changes.
   `exec -T db pg_dump -U flowkey -Fc flowkey` (the postgres image trusts local connections, so no password); where
   the dumps are and how to list them. Restore follows in step 3.
 - `compose.preview.yml`: the header comment mentions the environment.
-- `docs/plans/phase-1-interaction/00-status.md`: the decision of 2026-12-02 and *Resume here* brought up to date.
+- `docs/plans/archive/phase-1-interaction/00-status.md`: the decision of 2026-12-02 and *Resume here* brought up to date.
 - `make docs-check` green.
 
 ## Server, by the maintainer (after step 1)

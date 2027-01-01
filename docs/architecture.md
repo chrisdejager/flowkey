@@ -9,8 +9,8 @@ settings file is on the server (`docs/external/README.md`); everything else runs
 `audio_lookups`, behind one chain of key/BPM sources (`App\AudioSources`): the fake one, and `deezer_preview`, which
 has the `analyser` container analyse a track's Deezer preview (on `main` once its settings name it, `docs/deploy.md`).
 Brought over from
-`plans/phase-1-interaction/02-architecture.md` at the start of phase 2; that plan file is frozen and this page is
-updated by every slice. Phase 2 is designed in `plans/phase-2-spotify/02-architecture.md`. *Decisions* below are phase
+`plans/archive/phase-1-interaction/02-architecture.md` at the start of phase 2; that plan file is frozen and this page is
+updated by every slice. Phase 2 is designed in `plans/archive/phase-2-spotify/02-architecture.md`. *Decisions* below are phase
 1's and phase 2's, with why.
 
 ## Fit
@@ -719,7 +719,7 @@ is saved: the playlist may be in Spotify then, the next library read adds it, an
 So the dialog says to look in Spotify before the DJ tries again, after a 5xx and without an answer. It does not after a
 4xx or a `503` that names a `retryAt` (Spotify's rate limit): nothing was made then. The playlist has no
 `source_position` until the next read, so under "All playlists" it comes last. On Spotify it is public: Spotify ignores
-`public: false` (`docs/plans/ui-refresh/spike.md`), so the adapter sends the name only and the dialog says so.
+`public: false` (`docs/plans/archive/ui-refresh/spike.md`), so the adapter sends the name only and the dialog says so.
 
 **The web app's shell** (`App`). Every screen after login is one frame as high as the window: the test-data banner, the
 sidebar beside the screen, the player bar. The page itself does not scroll: the sidebar's list does, the set screen's two
@@ -1218,7 +1218,7 @@ adapters, the fixture format, the host nginx config and the deploy.
    login. Changed in phase 2 slice 1: Symfony Security with a custom authenticator for the callback, remember-me for a
    year, the acting user behind `CurrentUser`; the seeded user and the phase 1 test data are gone (migration
    `Version20261215000001`).
-9. The spike lived in `spike/`, outside `make quality`; `plans/phase-1-interaction/spike.md` is the record.
+9. The spike lived in `spike/`, outside `make quality`; `plans/archive/phase-1-interaction/spike.md` is the record.
    Removed at the end of phase 2 (2026-12-16), later than planned.
 10. Opening a source playlist: a plain list of the DJ's editable playlists (`GET /api/playlists`), not mocked at Gate 1
     — the smallest screen that lets the DJ pick one. Changed in the phase 2 follow-up (F4, 2026-12-19): paged and
@@ -1244,7 +1244,7 @@ adapters, the fixture format, the host nginx config and the deploy.
 
 ## Decisions (phase 2)
 
-From `plans/phase-2-spotify/02-architecture.md`, `03-program-design.md` and its `00-status.md`, *Decisions*.
+From `plans/archive/phase-2-spotify/02-architecture.md`, `03-program-design.md` and its `00-status.md`, *Decisions*.
 
 1. **The backend does the OAuth exchange and keeps the tokens** (Authorization Code with PKCE, no client secret); the
    browser only has our session cookie. The background read needs the DJ's tokens, and tokens in local storage are

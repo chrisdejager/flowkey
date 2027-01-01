@@ -80,7 +80,7 @@ final readonly class SpotifyMusicSource implements MusicSource
         return new SnapshotId(SpotifyJson::string($this->api->get('playlists/'.rawurlencode($playlist->externalId), ['fields' => 'snapshot_id']), 'snapshot_id'));
     }
 
-    /** Only the name: Spotify makes the playlist public whatever `public` says (docs/plans/ui-refresh/spike.md). */
+    /** Only the name: Spotify makes the playlist public whatever `public` says (docs/plans/archive/ui-refresh/spike.md). */
     public function create(PlaylistName $name): CreatedPlaylist
     {
         $playlist = $this->change('POST', 'me/playlists', ['name' => $name->value]);
@@ -105,7 +105,7 @@ final readonly class SpotifyMusicSource implements MusicSource
     /**
      * Only two positions: the same call with `uris` replaces the whole playlist (SpotifyApi refuses to send that).
      * `insert_before` counts before the track is taken out, so on the way down it is one more than where the track ends
-     * (docs/plans/ui-refresh/spike.md).
+     * (docs/plans/archive/ui-refresh/spike.md).
      */
     public function move(PlaylistReference $playlist, Position $from, Position $to): SnapshotId
     {

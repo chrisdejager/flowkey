@@ -6,7 +6,7 @@
 - Gate 4 — Slice plan: APPROVED 2026-12-31
 
 Mode: autopilot since 2026-12-31, all six slices, one after another on one branch, with one pull request at the end
-(the maintainer). Runs in parallel with phase 3 (`../phase-3-key-bpm/`).
+(the maintainer). Runs in parallel with phase 3 (`../../phase-3-key-bpm/`).
 
 ## Resume here
 All six slices are done. What is left is for the maintainer: the checks after the deploy and the questions for the DJ, both below.

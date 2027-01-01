@@ -157,8 +157,8 @@ The DJ makes a track the candidate by clicking it or playing it. While there is 
 two dashed rows, "+ Insert here: <title>", directly above and directly below the selected track. Clicking one inserts
 the candidate at that spot. The lists on the right have no insert buttons.
 
-Mockups: [`plans/phase-1-interaction/mockups/`](plans/phase-1-interaction/mockups/), and for the look, the sidebar, a new
-playlist and a narrow screen [`plans/ui-refresh/mockups/app.html`](plans/ui-refresh/mockups/app.html).
+Mockups: [`plans/archive/phase-1-interaction/mockups/`](plans/archive/phase-1-interaction/mockups/), and for the look, the sidebar, a new
+playlist and a narrow screen [`plans/archive/ui-refresh/mockups/app.html`](plans/archive/ui-refresh/mockups/app.html).
 
 ## User stories
 

@@ -99,7 +99,7 @@ What matched, and why it stays:
   list of the genre's best-known acts would be: public names, not their export. They stay.
 - **`api/tests/Fixtures/spotify/*.json`**: made-up API responses ("The DJ", "A Friend", "Friday Flow 2026-12"); the
   playlist id `3cEYpjA9oz9GiPac4AsH4n` is the example id of Spotify's own Web API docs. No id of the DJ's library.
-- **The 5 PNGs** (`docs/plans/phase-2-spotify/slices/f8-demo-reset/`), checked by eye: the demo on the made-up
+- **The 5 PNGs** (`docs/plans/archive/phase-2-spotify/slices/f8-demo-reset/`), checked by eye: the demo on the made-up
   library, signed in as Test DJ, and the login screen.
 - **Other paths that held CSVs or exports**: `fixtures/exportify-sample` (made up, its README), `tools/library-sample`
   (F6's generator, made-up output), `spike/` (Python scripts and their bytecode: no ids, no tokens, no playlist names;

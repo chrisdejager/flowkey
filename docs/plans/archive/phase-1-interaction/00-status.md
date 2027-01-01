@@ -10,7 +10,7 @@ Mode: autopilot (since 2026-11-23). Slices 1–5b on `phase-1-interaction/01-10`
 
 ## Resume here
 Slices 1–13 are merged (slice 11, the spike, in PR #27). `main` runs as an environment at `flowkey.example.com`
-(since 2026-12-03, dumped before every deploy; plan `docs/plans/environments/plan.md`); other branches are previews. In
+(since 2026-12-03, dumped before every deploy; plan `docs/plans/archive/environments/plan.md`); other branches are previews. In
 Claude cloud sessions `.claude/hooks/cloud-up.sh` starts docker and the gates run as they are (`docs/debugging.md`).
 Open on the server: basic auth (`htpasswd`, `docs/deploy.md`); without it no instance is password protected. Slice 11
 (spike) done 2026-12-10, findings in `spike.md`: nothing blocks phase 2; its *Summary* lists what the phase 2 adapter,
@@ -128,7 +128,7 @@ Each with its cost to change; details in the slice logs.
 
 - 2026-12-02: `main` becomes an **environment** on its own hostname (`flowkey.example.com`), dumped
   before every deploy and never pruned; previews stay disposable and start empty. Built in branch-previews, so it
-  suits any app; plan in `docs/plans/environments/plan.md`. The rename away from "preview" names comes later.
+  suits any app; plan in `docs/plans/archive/environments/plan.md`. The rename away from "preview" names comes later.
 
 - 2026-12-10 (spike): Spotify allows a Development Mode app at most 5 users (owner needs Premium); extended
   quota needs a business with 250k monthly users. So Flowkey stays one app for the maintainer and the DJ, no per-user apps: the

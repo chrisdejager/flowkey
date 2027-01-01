@@ -26,7 +26,8 @@ harmonic key and BPM, sees which earlier sets a track was in, and inserts tracks
   workflow) with `full=true` it mutates all unit-tested code, e.g. at the end of a phase.
 - Pull requests: the label `preview` gives one a preview; its link is the commit status `deploy`, not something to write
   in the body.
-- Spec: `docs/spec.md`. Roadmap and phases: `docs/roadmap.md`. Plans and progress: `docs/plans/<phase>/`. At the
+- Spec: `docs/spec.md`. Roadmap and phases: `docs/roadmap.md`. Plans and progress: `docs/plans/<phase>/`,
+  finished ones in `docs/plans/archive/` (frozen: read them only for why something is as it is). At the
   start of a session, read `00-status.md` of the current phase and continue from there. Current phase:
   `docs/plans/phase-3-key-bpm/`.
 - Current architecture (after a phase is done): `docs/architecture.md`. Debugging: `docs/debugging.md`. Installing on a
