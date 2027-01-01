@@ -8,7 +8,7 @@ use App\Library\Domain\BpmFactor;
 use App\Library\Domain\Label\LabelTag;
 use App\Library\Domain\Matching\Candidate;
 
-/** One suggestion, as the UI shows it: years only, the source reference to insert and play it. */
+/** One suggestion, as the UI shows it, with the source reference to insert and play it. */
 final readonly class SuggestionView
 {
     /**
@@ -16,6 +16,7 @@ final readonly class SuggestionView
      * @param list<string> $artists
      * @param float        $bpm       corrected by the DJ's factor (spec, US10)
      * @param float        $bpmFactor the DJ's BPM correction: 0.5 or 2, 1 when the DJ made none
+     * @param string|null  $released  as precise as the source gives it: "2019", "2019-03" or "2019-03-15"; null when unknown
      * @param list<string> $labels    the names of its labels, in the DJ's label order
      */
     public function __construct(
@@ -26,7 +27,7 @@ final readonly class SuggestionView
         public float $bpm,
         public float $bpmFactor,
         public ?int $foundYear,
-        public ?int $releaseYear,
+        public ?string $released,
         public int $durationMs,
         public string $source,
         public string $reference,
@@ -44,7 +45,7 @@ final readonly class SuggestionView
             $candidate->bpm->value,
             $candidate->bpmCorrection?->number() ?? BpmFactor::NONE,
             null === $candidate->foundOn ? null : (int) $candidate->foundOn->format('Y'),
-            $candidate->released?->year(),
+            $candidate->released?->toSourceString(),
             $candidate->durationMs,
             $candidate->reference->source->value,
             $candidate->reference->externalId,

@@ -66,7 +66,7 @@ describe('SetPageComponent, BPM menu', () => {
     await fixture.whenStable();
     http
       .expectOne('/api/playlists/p-1/items/5/suggestions')
-      .flush(suggestions([suggestion('Iron Lattice', '9A', 58.51, 2025), suggestion('Basalt Choir', '8A', 112.02, 2025, 2024, [], 0.5)]));
+      .flush(suggestions([suggestion('Iron Lattice', '9A', 58.51, 2025), suggestion('Basalt Choir', '8A', 112.02, 2025, '2024', [], 0.5)]));
     await settle();
   }
 
@@ -313,7 +313,7 @@ describe('SetPageComponent, BPM menu', () => {
     http.expectOne('/api/playlists/p-1').flush(playlist([ochre, lantern, copper]));
     http
       .expectOne('/api/playlists/p-1/items/5/suggestions')
-      .flush(suggestions([suggestion('Iron Lattice', '9A', 117.02, 2025, 2024, [], 2)]));
+      .flush(suggestions([suggestion('Iron Lattice', '9A', 117.02, 2025, '2024', [], 2)]));
     await settle();
 
     expect(matches().map(marker)).toEqual(['corrected ×2 from 59']);

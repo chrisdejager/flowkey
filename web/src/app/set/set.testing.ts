@@ -44,7 +44,7 @@ export function suggestion(
   key: string,
   bpm: number,
   foundYear: number | null,
-  releaseYear: number | null = 2024,
+  released: string | null = '2024',
   labels: readonly string[] = [],
   bpmFactor: BpmFactor = 1,
 ): Suggestion {
@@ -56,7 +56,7 @@ export function suggestion(
     bpm,
     bpmFactor,
     foundYear,
-    releaseYear,
+    released,
     durationMs: 200000,
     source: 'fake',
     reference: `ref-${title}`,

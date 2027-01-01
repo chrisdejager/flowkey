@@ -13,8 +13,8 @@ The phasing of this scope is in [`roadmap.md`](roadmap.md). Terms are defined in
 
 - Spotify login, open a playlist, select a track
 - Labels the DJ defines (e.g. the DJ's rhythms), each fed by one or more playlists
-- Mode **Suggestions**: matching tracks from the DJ's whole library (the pool: Liked songs plus every track in their playlists) by key (Camelot) and BPM, with labels and the year the DJ
-  found the track shown, an optional label filter, and a sort choice: newest found (default), newest release or
+- Mode **Suggestions**: matching tracks from the DJ's whole library (the pool: Liked songs plus every track in their playlists) by key (Camelot) and BPM, with labels and the release
+  date shown, an optional label filter, and a sort choice: newest added (default), newest release or
   closest BPM
 - Mode **Playlists**: every playlist that contains the selected track, alphabetically, with the 2 tracks before and
   after it
@@ -123,8 +123,10 @@ They have no play, insert or remove button, no handle and no labels. Every row n
 entries counted (2026-12-16).
 
 **Mode Suggestions** shows matches from the pool (see Matching rules). On top: a multi-select label filter and the
-sort order: newest found (default), newest release or closest BPM. Each match shows title, artist, key, BPM and labels,
-and where there is room (not on a phone) the year it was found and the release year. A track without a key and BPM gets
+sort order: newest added (default), newest release or closest BPM. Each match shows title, artist, key, BPM and labels,
+and where there is room (not on a phone) when it was released, in a column under the heading
+"Released": month and year ("Nov 2026") when it came out in the last twelve months, so new music stands out, otherwise
+the year ("–" when unknown); the tooltip gives the date as precisely as the source does. A track without a key and BPM gets
 no suggestions; a notice says whether it has not been looked up yet or was not found, and what Playlists still shows.
 While key and BPM are being looked up, a line under the count says from how many of the DJ's tracks the matches come, and
 the sidebar says so after its count ("· looking up", or "· goes on at 14:30" while the source asks to wait). Every night
@@ -239,7 +241,6 @@ Scenario: Newest finds first
   Given "Track L" was found on 3 March 2026 and "Track M" on 12 October 2026
   And both match the selected track
   Then "Track M" is above "Track L"
-  And "Track M" shows the year 2026
 
 Scenario: Sort by closest BPM
   Given the selected track is at 110 BPM
@@ -254,7 +255,7 @@ Scenario: Sort by newest release
 
 Scenario: A classic keeps the year it was found
   Given "Track N" was added to "Flowing 2023" in 2023 and to "Flowing 2026" in 2026
-  Then "Track N" shows the year 2023
+  Then "Track N" counts as found in 2023
 
 Scenario: Suggestions come from my whole library
   Given "Track H" matches but is in none of my playlists and not in my Liked songs
@@ -627,7 +628,7 @@ Recordings without the sorted date go last.
 
 | Sort | Rule |
 | --- | --- |
-| Newest found (default) | Latest found on first. |
+| Newest added (default) | Latest found on first. |
 | Newest release | Latest release date first (as precise as the source gives it: year, month or day). |
 | Closest BPM | Ascending absolute BPM difference, then latest found on first. |
 

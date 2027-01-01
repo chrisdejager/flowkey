@@ -32,7 +32,7 @@ final class SuggestionsTest extends ApiTestCase
         );
         self::assertSame(
             ['recordingId' => $this->recordingId('Iron Lattice'), 'title' => 'Iron Lattice', 'artists' => ['Mika Holm'], 'key' => '9A', 'bpm' => 117.02,
-                'bpmFactor' => 1, 'foundYear' => 2025, 'releaseYear' => 2026,
+                'bpmFactor' => 1, 'foundYear' => 2025, 'released' => '2026-04-10',
                 'durationMs' => 214000, 'source' => 'fake', 'reference' => 'Xr3wsk4HtE2keQBZ8PVcAu', 'labels' => []],
             $body['suggestions'][1],
         );
@@ -68,9 +68,9 @@ final class SuggestionsTest extends ApiTestCase
 
         self::assertResponseIsSuccessful();
         self::assertSame(
-            ['Iron Lattice' => 2026, 'Basalt Choir' => 2025, 'Ember Path' => 2024, 'Velvet Static' => 2024, 'Night Market Loop' => 2024,
-                'Paper Thunder' => 2023, 'Tremor Garden' => 2021, 'Hollow Sun' => 2019, 'Moss & Ember' => 2017, 'Stone Circle' => 2013, 'Red Clay Dance' => 2008],
-            array_column($this->suggestions(), 'releaseYear', 'title'),
+            ['Iron Lattice' => '2026-04-10', 'Basalt Choir' => '2025-10-03', 'Ember Path' => '2024-10-18', 'Velvet Static' => '2024-07-05', 'Night Market Loop' => '2024-03-01',
+                'Paper Thunder' => '2023-12-01', 'Tremor Garden' => '2021-07', 'Hollow Sun' => '2019-08-30', 'Moss & Ember' => '2017-04-14', 'Stone Circle' => '2013-05-20', 'Red Clay Dance' => '2008'],
+            array_column($this->suggestions(), 'released', 'title'),
         );
     }
 

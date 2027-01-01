@@ -11,6 +11,8 @@ use App\Library\Application\Query\PlaylistsQuery;
 use App\Library\Application\Query\SearchWords;
 use App\Library\Domain\Label\LabelTag;
 use App\Library\Domain\PlaylistId;
+use App\Library\Domain\ReleaseDate;
+use App\Library\Domain\ReleasePrecision;
 use App\Shared\Domain\UserId;
 use Doctrine\DBAL\Connection;
 
@@ -45,11 +47,11 @@ final readonly class DbalLibrarySearchQuery implements LibrarySearchQuery
         $correctionSql = CorrectedBpm::JOIN;
         $bpmSql = CorrectedBpm::BPM;
         $factorSql = CorrectedBpm::FACTOR;
-        // Years in UTC, like every timestamp the API hands out.
-        /** @var list<array{id: string, title: string, artists: string, camelot_key: string|null, bpm: float|string|null, bpm_factor: float|string, found_year: int|null, release_year: int|null, duration_ms: int, source: string, external_id: string, labels: string, in_playlist: bool, total: int}> $rows */
+        // The year in UTC, like every timestamp the API hands out.
+        /** @var list<array{id: string, title: string, artists: string, camelot_key: string|null, bpm: float|string|null, bpm_factor: float|string, found_year: int|null, release_date: string|null, release_precision: string|null, duration_ms: int, source: string, external_id: string, labels: string, in_playlist: bool, total: int}> $rows */
         $rows = $this->connection->fetchAllAssociative(<<<SQL
             WITH track AS (
-                SELECT DISTINCT ON (r.id) r.id, r.title, r.artists, r.release_date, r.duration_ms, sr.source, sr.external_id
+                SELECT DISTINCT ON (r.id) r.id, r.title, r.artists, r.release_date, r.release_precision, r.duration_ms, sr.source, sr.external_id
                 FROM {$poolSql} pool
                 JOIN source_reference sr ON sr.source = pool.source AND sr.external_id = pool.external_id
                 JOIN recording r ON r.id = sr.recording_id
@@ -67,8 +69,7 @@ final readonly class DbalLibrarySearchQuery implements LibrarySearchQuery
             )
             SELECT r.id, r.title, array_to_json(r.artists) AS artists, af.camelot_key, {$bpmSql} AS bpm, {$factorSql},
                    CAST(extract(year FROM r.found_on AT TIME ZONE 'UTC') AS integer) AS found_year,
-                   CAST(extract(year FROM r.release_date) AS integer) AS release_year,
-                   r.duration_ms, r.source, r.external_id, {$labelsSql},
+                   r.release_date, r.release_precision, r.duration_ms, r.source, r.external_id, {$labelsSql},
                    EXISTS (
                        SELECT 1 FROM playlist_item i
                        JOIN source_reference isr ON isr.source = i.source AND isr.external_id = i.external_id
@@ -85,7 +86,10 @@ final readonly class DbalLibrarySearchQuery implements LibrarySearchQuery
             $artists = json_decode($row['artists'], true, flags: \JSON_THROW_ON_ERROR);
 
             return new FoundTrackView($row['id'], $row['title'], $artists, $row['camelot_key'], null === $row['bpm'] ? null : (float) $row['bpm'], (float) $row['bpm_factor'],
-                $row['found_year'], $row['release_year'], $row['duration_ms'], $row['source'], $row['external_id'],
+                $row['found_year'],
+                null === $row['release_date'] || null === $row['release_precision'] ? null
+                    : ReleaseDate::fromStored($row['release_date'], ReleasePrecision::from($row['release_precision']))->toSourceString(),
+                $row['duration_ms'], $row['source'], $row['external_id'],
                 array_map(static fn (LabelTag $tag): string => $tag->name, RecordingLabels::tags($row['labels'])), $row['in_playlist']);
         }, $rows), $rows[0]['total'] ?? 0);
     }

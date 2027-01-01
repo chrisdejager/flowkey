@@ -78,8 +78,8 @@ describe('SetPageComponent, mode Search', () => {
     expect(text('app-library-search [role=status]')).toBe('2 tracks, whatever the key and BPM');
     expect(root().querySelector('app-library-search ul')?.getAttribute('aria-label')).toBe('Found tracks');
     expect(rows()).toEqual([
-      'Track P Nomad Choir Flowing Key 3B BPM 90 Found 2024 Released rel. 2024',
-      'Undated Mika Holm, Lune Key – BPM – Found 2024 Released rel. 2024',
+      'Track P Nomad Choir Flowing Key 3B BPM 90 Released 2024',
+      'Undated Mika Holm, Lune Key – BPM – Released 2024',
     ]);
   });
 
