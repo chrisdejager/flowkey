@@ -738,5 +738,7 @@ usable in the meantime with the tracks that already have key and BPM, and shows 
 - A found-on year per label playlist as a fallback, if added at turns out wrong for re-created playlists
 - Half/double tempo as a match (a track at 60 matching one at 120 as it is, unlike US10, which corrects a wrong BPM),
   and a configurable BPM margin
+- Bolder key changes as an extra choice beside the four keys that match now, e.g. two steps up the wheel for more energy
+  (8A → 10A) or diagonal (8A → 9B)
 - Other sources than Spotify (streaming services, local files); multiple users with their own Spotify client id, plus
   global and personal label ratings
