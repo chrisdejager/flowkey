@@ -33,6 +33,18 @@ interface MusicSource
     /** @return list<SourceTrack> the current user's Liked songs, with their added at */
     public function likedSongs(): array;
 
+    /**
+     * Adds one track to the current user's Liked songs; one that is there already stays.
+     *
+     * @param \DateTimeImmutable $at the moment the DJ asked, which becomes its added at
+     *
+     * @return SourceTrack the track as the source names it, for the index
+     *
+     * @throws PermissionMissing when the DJ's login does not allow it
+     * @throws ChangeRefused     when the source refuses it otherwise; nothing changed then
+     */
+    public function like(TrackReference $track, \DateTimeImmutable $at): SourceTrack;
+
     /** The playlist's current version in the source (Spotify's can be up to a minute old after a change). */
     public function snapshotOf(PlaylistReference $playlist): SnapshotId;
 

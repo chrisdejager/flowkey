@@ -9,6 +9,7 @@ use App\Library\Application\Port\CreatedPlaylist;
 use App\Library\Application\Port\ItemsNotReadable;
 use App\Library\Application\Port\OtherEntry;
 use App\Library\Application\Port\OtherEntryKind;
+use App\Library\Application\Port\PermissionMissing;
 use App\Shared\Application\NotLoggedIn;
 use App\Shared\Application\SourceBusy;
 use App\Library\Domain\Playlist\PlaylistName;
@@ -286,6 +287,52 @@ final class SpotifyMusicSourceTest extends TestCase
             self::fail('The create should be refused.');
         } catch (ChangeRefused $refused) {
             self::assertSame(\sprintf('Spotify refused POST /v1/me/playlists with %d.', $status), $refused->getMessage());
+        }
+    }
+
+    private const array TRACK = ['id' => '4uLU6hMCjMI75M1A2tKUQC', 'type' => 'track', 'name' => 'Sunday Bells', 'artists' => [['name' => 'Ama Lindqvist']],
+        'duration_ms' => 305000, 'external_ids' => ['isrc' => 'FI0000000001'], 'album' => ['release_date' => '2024-05', 'release_date_precision' => 'month']];
+
+    #[Test]
+    public function like_saves_the_track_in_the_library_and_returns_it_as_added_now(): void
+    {
+        $source = $this->source([SpotifyTesting::json(self::TRACK), new MockResponse('')]);
+
+        $liked = $source->like(new TrackReference(Source::Spotify, '4uLU6hMCjMI75M1A2tKUQC'), new \DateTimeImmutable('2027-01-01T20:00:00+00:00'));
+
+        self::assertSame(['GET https://api.spotify.com/v1/tracks/4uLU6hMCjMI75M1A2tKUQC',
+            'PUT https://api.spotify.com/v1/me/library?uris=spotify:track:4uLU6hMCjMI75M1A2tKUQC'], $this->calls);
+        self::assertSame(['4uLU6hMCjMI75M1A2tKUQC', 'Sunday Bells', ['Ama Lindqvist'], 305000, 'FI0000000001', '2027-01-01T20:00:00+00:00'],
+            [$liked->reference->externalId, $liked->title, $liked->artists, $liked->durationMs, $liked->isrc, $liked->addedAt?->format(\DATE_ATOM)]);
+    }
+
+    #[Test]
+    public function a_like_their_login_does_not_allow_yet_misses_a_permission(): void
+    {
+        $source = $this->source([SpotifyTesting::json(self::TRACK), SpotifyTesting::json(['error' => ['status' => 403]], 403)]);
+
+        try {
+            $source->like(new TrackReference(Source::Spotify, '4uLU6hMCjMI75M1A2tKUQC'), new \DateTimeImmutable());
+            self::fail('The like should be refused.');
+        } catch (PermissionMissing $missing) {
+            self::assertSame('Spotify refused PUT /v1/me/library?uris=spotify:track:4uLU6hMCjMI75M1A2tKUQC with 403.', $missing->getMessage());
+            self::assertInstanceOf(SpotifyRefused::class, $missing->getPrevious());
+        }
+    }
+
+    #[Test]
+    public function a_track_spotify_does_not_have_is_not_liked(): void
+    {
+        $unknown = $this->source([SpotifyTesting::json(['error' => ['status' => 404]], 404)]);
+        $withoutId = $this->source([SpotifyTesting::json(['id' => null] + self::TRACK)]);
+
+        foreach ([$unknown, $withoutId] as $source) {
+            try {
+                $source->like(new TrackReference(Source::Spotify, '4uLU6hMCjMI75M1A2tKUQC'), new \DateTimeImmutable());
+                self::fail('The like should be refused.');
+            } catch (ChangeRefused) {
+                self::assertSame('GET https://api.spotify.com/v1/tracks/4uLU6hMCjMI75M1A2tKUQC', array_last($this->calls));
+            }
         }
     }
 

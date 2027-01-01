@@ -194,6 +194,9 @@ export interface PlayCommand {
   readonly playlistId?: string;
 }
 
+/** POST /api/commands/like-track: a track that plays but is not in the DJ's library goes into their Liked songs. */
+export type LikeTrack = Pick<PlayCommand, 'source' | 'reference'>;
+
 /** The DJ's moment that makes the player bar ask Spotify what plays: the window got focus back, or a track ran out. */
 export type SyncReason = 'focus' | 'track_end';
 

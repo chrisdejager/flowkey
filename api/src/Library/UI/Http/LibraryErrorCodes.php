@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Library\UI\Http;
 
 use App\Library\Application\Port\ChangeRefused;
+use App\Library\Application\Port\PermissionMissing;
 use App\Library\Domain\Label\InvalidLabelName;
 use App\Library\Domain\Label\LabelNameTaken;
 use App\Library\Domain\Label\UnknownLabel;
@@ -30,6 +31,7 @@ final class LibraryErrorCodes implements ErrorCodeMap
             PlaylistNotEditable::class => [409, 'playlist_not_editable'],
             PlaylistHoldsOtherEntries::class => [409, 'playlist_holds_other_entries'],
             ChangeRefused::class => [409, 'change_refused'],
+            PermissionMissing::class => [409, 'permission_missing'],
             UnknownLabel::class => [404, 'unknown_label'],
             LabelNameTaken::class => [409, 'label_name_taken'],
             InvalidLabelName::class => [400, 'invalid_label_name'],

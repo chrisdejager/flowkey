@@ -272,7 +272,9 @@ flowchart LR
   A move is Spotify's reorder call, `PUT /playlists/{id}/items`, and **the same call with `uris` replaces the whole playlist**.
   Its body (`range_start`, `insert_before`, `range_length: 1`) is built in one place from two positions
   (`SpotifyMusicSource::move`; `insert_before` counts from before the move, so going down it is one more than the new
-  position), and `SpotifyApi` throws a `LogicException` before it sends any other `PUT` than such a body or a player command.
+  position), and `SpotifyApi` throws a `LogicException` before it sends any other `PUT` than such a body, a player command or a like.
+  A like is `GET /tracks/{id}` for the track's data, then `PUT /me/library?uris=spotify:track:{id}` (it replaced
+  `PUT /me/tracks` in February 2026); a `403` is `PermissionMissing`.
   A playlist that holds other entries (`playlist.holds_other_entries`) is not changed from Flowkey: the index leaves
   them out, so its positions behind the first one are lower than Spotify's (`409 playlist_holds_other_entries`; the
   API shows it as not editable, the page says why).
@@ -368,6 +370,7 @@ form cannot send JSON.
 | `POST /api/commands/insert-track` | `{playlistId, snapshotId, position, source, reference}`: insert one track at a position, after checking the playlist in the source; `409 playlist_changed` (also when the source's items differ: the playlist is reloaded) / `playlist_not_editable` / `playlist_holds_other_entries` / `change_refused`, `503 source_unavailable`, `400 invalid_command` for a malformed body |
 | `POST /api/commands/remove-track` | `{playlistId, snapshotId, position, source, reference}`: remove the one item at that position (the track must be the one there), checked as for insert; `409 playlist_changed` / `playlist_not_editable` / `playlist_holds_other_entries` / `change_refused`, `503 source_unavailable`, `404 no_item_at_position` |
 | `POST /api/commands/move-track` | `{playlistId, snapshotId, from, to, source, reference}`: move the one item at `from` (the track must be the one there) so that it is at `to`, both 0-based positions of tracks, `to` counted after the move; checked as for insert. `from` equal to `to` is `204` without asking the source. `409 playlist_changed` / `playlist_not_editable` / `playlist_holds_other_entries` / `change_refused`, `503 source_unavailable`, `404 no_item_at_position`, `400 invalid_command` for a place outside the playlist |
+| `POST /api/commands/like-track` | `{source, reference}`: adds the track to the DJ's Liked songs in the source, then to the index (recording, `liked_song`, found on) and queues the key/BPM lookup; one that is there already stays. `409 permission_missing` when the DJ's login is from before Flowkey asked for `user-library-modify` (logging in once more gives it), `409 change_refused`, `503 source_unavailable` |
 | `POST /api/commands/refresh-source-playlist` | `{playlistId}`: sync 2, reload when the snapshot id or the items differ from the index |
 | `POST /api/commands/refresh-index` | Queues a library read (sync 1 for all the DJ's playlists and Liked songs, by the worker) and answers `204` at once; none while one is queued, running or waiting |
 | `POST /api/commands/create-label` | `{labelId, name}`, the id made by the client so a retry is a no-op |
@@ -878,7 +881,9 @@ then drops `select` from the URL; nothing opens on its own. Another playlist tha
 (`ParamsRouteReuseStrategy`: Angular would keep the screen and only change its `playlistId`); on the open one the page
 stays and only selects. A track that is not in the DJ's library (`track.inLibrary: false`: `SourceTrack` in the web,
 `PlayTrack` a union on `inLibrary`) shows Spotify's title and artists and "Not in your library" in place of key and
-BPM; play, pause, ±10 and the progress work, a BPM correction does not touch it, and nothing in the set screen takes it
+BPM, and a heart that adds it to the DJ's Liked songs (`PlayerStore.like`, `POST /api/commands/like-track`). Then the bar
+says "Added to your Liked songs" and the sidebar's count is asked again; key and BPM come with Spotify's next answer, as
+the bar asks Spotify nothing extra for it. Play, pause, ±10 and the progress work, a BPM correction does not touch it, and nothing in the set screen takes it
 as a candidate or for labels (the bar's track never feeds those). An episode or a local file has no reference: once
 stopped or ended its play button is disabled (`PlayerStore.canToggle`), and a `no_active_device` refusal comes without
 the "Open … in Spotify" link. An answer that names the device it plays on replaces the bar's (`PlayerStore.device`);

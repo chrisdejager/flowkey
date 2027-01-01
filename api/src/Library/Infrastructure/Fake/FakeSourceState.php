@@ -61,6 +61,18 @@ final readonly class FakeSourceState
         return new self([$playlist, ...$this->playlists], $this->tracks, $this->likedSongs, $this->busyUntil);
     }
 
+    /** This state with one more Liked song, the newest first; one that is there already stays. */
+    public function withLiked(FakeItem $item): self
+    {
+        foreach ($this->likedSongs as $liked) {
+            if ($liked->track === $item->track) {
+                return $this;
+            }
+        }
+
+        return new self($this->playlists, $this->tracks, [$item, ...$this->likedSongs], $this->busyUntil);
+    }
+
     /** This state, busy until $until (null: not busy). */
     public function withBusyUntil(?\DateTimeImmutable $until): self
     {

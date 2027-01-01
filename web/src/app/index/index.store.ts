@@ -96,7 +96,7 @@ export class IndexStore {
   }
 
   /** Loads the status, and again every LOOKUP_POLL_MS while a lookup of key and BPM is on its way. */
-  private async loadStatus(): Promise<void> {
+  async loadStatus(): Promise<void> {
     try {
       this.statusState.set(await this.api.indexStatus());
     } catch {

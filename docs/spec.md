@@ -37,7 +37,7 @@ The phasing of this scope is in [`roadmap.md`](roadmap.md). Terms are defined in
 - Suggesting new label playlists during sync (e.g. "Flowing 2027" for the label Flowing)
 - Label groups (e.g. rhythm and energy, filtered with "or" inside a group and "and" across groups)
 - Building whole sets automatically
-- Copying tracks to Liked songs
+- Copying tracks to Liked songs, but for the one that plays (*Player bar*)
 - Dragging a suggestion into the source playlist, moving several tracks at once
 
 ## Terms
@@ -416,6 +416,13 @@ Scenario: A track not in the DJ's library
   When the app gets focus again
   Then the player bar shows "Sunday Bells" and "Ama Lindqvist · Not in your library" instead of key and BPM
   And play, pause, −10, +10 and the progress bar work
+
+Scenario: Add the playing track to my Liked songs
+  Given Spotify plays "Sunday Bells", which is not in my library
+  When I click the heart in the player bar
+  Then "Sunday Bells" is in my Liked songs in Spotify and in my library
+  And its key and BPM are looked up, so it can turn up in my matches
+  But when my login is from before Flowkey asked for this, I am asked to log in once more
 
 Scenario: Play on another device
   Given "Track A" is playing in Spotify on my laptop

@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { PlayableTrack, PlayerSnapshot, SyncedTrack } from '../api/types';
+import { IDLE } from '../index/index.testing';
 import { PlayerBarComponent } from './player-bar.component';
 import { PlayerStore } from './player.store';
 
@@ -405,6 +406,49 @@ describe('PlayerBarComponent', () => {
       button('Forward 10 seconds').click();
       await answer('/api/commands/seek', { positionMs: 58_000 });
       expect(text('.prog .time:first-child')).toBe('0:58');
+    });
+
+    it('adds it to the Liked songs with the heart, once, and asks the count again', async () => {
+      await synced(plays(sundayBells));
+
+      button('Add to your Liked songs').click();
+      await answer('/api/commands/like-track', { source: 'fake', reference: 'ref-s' });
+      http.expectOne('/api/index').flush({ tracks: 2, withKeyAndBpm: 1, lookup: IDLE });
+      await settle();
+
+      expect(text('.now .sub')).toBe('Ama Lindqvist, Oro · Added to your Liked songs');
+      expect(button('Added to your Liked songs').getAttribute('aria-disabled')).toBe('true');
+      button('Added to your Liked songs').click();
+      await settle();
+
+      await synced(plays({ ...sundayBells, title: 'Monday Bells', reference: 'ref-m' } as SyncedTrack));
+      expect(text('.now .sub')).toBe('Ama Lindqvist, Oro · Not in your library');
+    });
+
+    it('asks to log in once more when the login does not allow it yet, and says so when Spotify refuses', async () => {
+      await synced(plays(sundayBells));
+      const refuse = async (error: string): Promise<void> => {
+        button('Add to your Liked songs').click();
+        http.expectOne('/api/commands/like-track').flush({ error }, { status: 409, statusText: 'Conflict' });
+        await settle();
+      };
+
+      await refuse('permission_missing');
+      expect(text('.alert')).toBe('Flowkey may not add to your Liked songs yet. Log in with Spotify once more to allow it.');
+      expect(root().querySelector('.alert a')?.getAttribute('href')).toBe('/api/auth/login');
+      await refuse('change_refused');
+      expect(text('.alert')).toBe('Spotify did not add Sunday Bells to your Liked songs.');
+      expect(text('.now .sub')).toBe('Ama Lindqvist, Oro · Not in your library');
+    });
+
+    it('has no heart for a local file, nor for a track of the library', async () => {
+      await synced(plays(localFile));
+      expect(root().querySelector('.like')).toBeNull();
+      await store.like();
+
+      await synced(snapshot('playing'));
+      expect(root().querySelector('.like')).toBeNull();
+      await store.like();
     });
 
     it('says only "Not in your library" for a local file without artists', async () => {

@@ -17,9 +17,9 @@ look with a colour per key, searching the DJ's library, creating a playlist, mov
 
 - **Done**: phase 1, phase 2 and the UI refresh. Their plans are in [`plans/archive/`](plans/archive/), frozen; what they
   built is described in [`architecture.md`](architecture.md).
-- **Now**: phase 3. Key and BPM are looked up for the DJ's real library on `main`. Left
-  ([`04-slices.md`](plans/phase-3-key-bpm/04-slices.md)): slice 6, the DJ sees how the lookup goes, and slice 7, the
-  library read by itself every night.
+- **Built**: phase 3. Key and BPM are looked up for the DJ's real library on `main`, the DJ sees how that goes, and the
+  library can be read by itself every night, once `FLOWKEY_NIGHTLY_READ=true` is set ([`deploy.md`](deploy.md)).
+- **Also built** (2027-01-01): adding the playing track to Liked songs from the player bar.
 - **Next**: phase 4, which starts at its own Gate 1.
 
 Still open from the finished phases:
@@ -31,10 +31,6 @@ Still open from the finished phases:
 
 ## Later (after v1)
 
-- **Add the playing track to Liked songs** (2027-01-01). While something plays that is not in the DJ's library, the player
-  bar offers to add it to their Liked songs, so it is in the pool from then on and its key and BPM are looked up. It
-  needs one more permission from Spotify (`user-library-modify`), so the DJ logs in once more. The first candidate after
-  phase 3: small, and it brings new music into the suggestions.
 - **Export a playlist** (2027-01-01, longer term) to a common file format, with the key, BPM and labels Flowkey knows.
   Open: which format (CSV for a spreadsheet, M3U8 or Rekordbox XML for DJ software, which look for files on a disk), and
   what Spotify's developer terms allow.

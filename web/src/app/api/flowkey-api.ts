@@ -12,6 +12,7 @@ import {
   Label,
   LabelPlaylistLink,
   LibraryReadStatus,
+  LikeTrack,
   ListedDevice,
   Me,
   MoveTrack,
@@ -171,6 +172,11 @@ export class FlowkeyApi {
   /** Sets the volume of the device it plays on; 409 volume_not_allowed (it sets its own), 409 no_active_device. */
   async setVolume(command: SetVolumeCommand): Promise<void> {
     await firstValueFrom(this.http.post('/api/commands/set-volume', command));
+  }
+
+  /** Adds a track to the DJ's Liked songs; 409 permission_missing when they have to log in once more for it. */
+  async likeTrack(command: LikeTrack): Promise<void> {
+    await firstValueFrom(this.http.post('/api/commands/like-track', command));
   }
 
   labels(): Promise<readonly Label[]> {
