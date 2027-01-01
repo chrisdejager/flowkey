@@ -1,13 +1,13 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { BpmComponent } from '../bpm/bpm.component';
 import { KeyComponent } from '../key/key.component';
+import { BpmMenuComponent } from './bpm-menu.component';
 import { LabelChipsComponent } from './label-chips.component';
 import { SetStore } from './set.store';
 
-/** On top of the right column: the selected track, its place in the playlist, its artists and labels, its key and BPM. */
+/** On top of the right column: the selected track, its place in the playlist, its artists and labels, its key and its BPM, which the DJ can correct there too. */
 @Component({
   selector: 'app-selected-track',
-  imports: [BpmComponent, KeyComponent, LabelChipsComponent],
+  imports: [BpmMenuComponent, KeyComponent, LabelChipsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (store.selectedItem(); as item) {
@@ -19,7 +19,7 @@ import { SetStore } from './set.store';
         </div>
         <dl>
           <div><dt class="visually-hidden">Key</dt><dd><app-key [code]="item.key" /></dd></div>
-          <div class="bpm"><dt>BPM</dt><dd><app-bpm [bpm]="item.bpm" [factor]="item.bpmFactor" /></dd></div>
+          <div class="bpm"><dt>BPM</dt><dd><app-bpm-menu [track]="item" /></dd></div>
         </dl>
       </section>
     } @else {
@@ -35,7 +35,7 @@ import { SetStore } from './set.store';
     dl { flex: none; margin: 0; display: flex; align-items: center; gap: var(--space-3); }
     dd { margin: 0; }
     /* Read as "BPM 112", shown as "112 BPM". */
-    .bpm { display: flex; flex-direction: row-reverse; gap: var(--space-1); }
+    .bpm { --bpm-height: 28px; display: flex; flex-direction: row-reverse; align-items: center; }
   `,
 })
 export class SelectedTrackComponent {

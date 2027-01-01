@@ -4,14 +4,13 @@ import { PlaylistItem } from '../api/types';
 import { PlayButtonComponent } from '../player/play-button.component';
 import { Screen } from '../screen';
 import { IgnoreHeldEnterDirective } from '../ignore-held-enter.directive';
-import { BpmComponent } from '../bpm/bpm.component';
 import { KeyComponent } from '../key/key.component';
+import { BpmMenuComponent } from './bpm-menu.component';
 import { LabelChipsComponent } from './label-chips.component';
 import { Move, edgeScroll } from './moving';
 import { PlaylistAlertsComponent } from './playlist-alerts.component';
 import { RowKey, otherEntryText, playlistRows } from './playlist-rows';
 import { SetStore } from './set.store';
-import { TrackOptionsComponent } from './track-options.component';
 
 /** How long insert slots that just came or moved take no click: a second click of the gesture that brought them would insert. */
 const SLOT_PAUSE_MS = 400;
@@ -22,7 +21,7 @@ const SHIELD_MS = 600;
 
 /**
  * The left column: the source playlist, one row per item (its name, length and Refresh are above the columns: the page), numbered as in Spotify; a click selects the track, and an editable playlist has a remove
- * button per row. Its other entries (a local file, an episode, a track Spotify removed) sit between them at their own positions as greyed rows without buttons. At the end of a row its more-options menu (⋯), shown while the row is hovered. Hovering a row highlights all of it, play and remove buttons included. While there is a candidate and the playlist is editable, two dashed insert
+ * button per row. Its other entries (a local file, an episode, a track Spotify removed) sit between them at their own positions as greyed rows without buttons. A track's BPM is a button of its own, which corrects it. Hovering a row highlights all of it, play and remove buttons included. While there is a candidate and the playlist is editable, two dashed insert
  * slots sit directly above and below the selected track; new ones take no click for a moment (`slotsReady`). The rows scroll by themselves.
  * In an editable playlist every row starts with a handle: the DJ drags it (Angular CDK; at its edges the list scrolls), or shows
  * the track at another place with the arrow keys on it; Enter moves it there, Escape or leaving the handle puts it back.
@@ -31,7 +30,7 @@ const SHIELD_MS = 600;
  */
 @Component({
   selector: 'app-source-playlist',
-  imports: [BpmComponent, CdkDrag, CdkDragHandle, CdkDropList, IgnoreHeldEnterDirective, KeyComponent, LabelChipsComponent, PlayButtonComponent, PlaylistAlertsComponent, TrackOptionsComponent],
+  imports: [BpmMenuComponent, CdkDrag, CdkDragHandle, CdkDropList, IgnoreHeldEnterDirective, KeyComponent, LabelChipsComponent, PlayButtonComponent, PlaylistAlertsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (store.playlist(); as playlist) {
@@ -80,14 +79,15 @@ const SHIELD_MS = 600;
                   (pointerdown)="grab(item)" (keydown)="key($event, item)" (blur)="leave()"><svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor" aria-hidden="true"><circle cx="2" cy="2" r="1.6"/><circle cx="8" cy="2" r="1.6"/><circle cx="2" cy="8" r="1.6"/><circle cx="8" cy="8" r="1.6"/><circle cx="2" cy="14" r="1.6"/><circle cx="8" cy="14" r="1.6"/></svg></button>
               }
               <app-play-button [track]="item" [playlistId]="playlist.id" />
+              <div class="main">
               <button #rowButton type="button" class="row" appIgnoreHeldEnter [class.selected]="selected" [attr.aria-pressed]="selected"
                 (click)="store.select(item.position)">
                 <span class="number muted">{{ item.sourcePosition + 1 }}</span>
                 <span class="track"><span class="name"><span class="title" [title]="item.title">{{ item.title }}</span> <span class="artists muted" [title]="item.artists.join(', ')">{{ item.artists.join(', ') }}</span></span> <app-label-chips [labels]="item.labels" /></span>
-                <app-key [code]="item.key" />
-                <span class="bpm"><app-bpm [bpm]="item.bpm" [factor]="item.bpmFactor" /></span>
               </button>
-              <app-track-options class="tail" [track]="item" />
+              <app-key [code]="item.key" />
+              <app-bpm-menu class="bpm" [track]="item" />
+              </div>
               @if (playlist.editable) {
                 <button type="button" class="remove btn ghost icon" [disabled]="store.changing()" [attr.aria-label]="'Remove ' + item.title"
                   (click)="store.remove(item.position)"></button>
@@ -117,7 +117,6 @@ const SHIELD_MS = 600;
     .nothing-title { margin-bottom: var(--space-2); font-size: 18px; font-weight: 800; line-height: 1.2; }
     .lead { flex: none; width: var(--touch); }
     .tail { flex: none; width: var(--icon-width, var(--touch)); }
-    .item:hover app-track-options, .item:has(:focus-visible) app-track-options { opacity: 1; }
     .slot-row { padding: 3px 0; }
     .slot {
       display: block; width: 100%; min-height: var(--touch-large); padding: var(--space-1) 10px; font: inherit; font-weight: 600; text-align: center; overflow-wrap: anywhere;
@@ -144,13 +143,16 @@ const SHIELD_MS = 600;
     .remove { flex: none; font-size: 18px; }
     .remove::before { content: '×'; }
     .remove:hover:not(:disabled) { color: var(--danger); }
+    .main { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto 44px; gap: 6px; align-items: center; }
+    /* The button of the track goes on under the key beside it, so a click there selects the track too. The BPM is a button of its own: it comes later, so it is on top. */
+    button.row { position: relative; }
+    button.row::after { content: ''; position: absolute; inset: 0 -54px 0 100%; }
     .row {
-      flex: 1; min-width: 0; min-height: var(--touch-large); display: grid; grid-template-columns: 28px minmax(0, 1fr) auto 36px; gap: 6px; align-items: center; padding: var(--space-1);
+      flex: 1; min-width: 0; min-height: var(--touch-large); display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 6px; align-items: center; padding: var(--space-1);
       border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
     }
     .number { font-size: var(--text-sm); text-align: right; padding-right: var(--space-1); }
     app-key { min-width: 48px; font-size: var(--text-md); text-align: center; }
-    .bpm { text-align: right; }
     .item.other:hover { background: none; }
     .item.other .row { cursor: default; }
     .item.other .title { color: var(--text-muted); font-weight: 400; }
@@ -160,25 +162,26 @@ const SHIELD_MS = 600;
     @container (max-width: 480px) {
       .remove, .tail { --icon-width: 28px; }
       .handle { width: 24px; }
-      .row { grid-template-columns: 22px minmax(0, 1fr) auto 36px; gap: 4px; }
+      .main { gap: 4px; }
+      .row { grid-template-columns: 22px minmax(0, 1fr); gap: 4px; }
       .track { --chips-width: 100%; flex-direction: column; align-items: stretch; gap: 3px; }
       .name { flex: none; }
     }
-    /* For a finger every button is as wide as it is high. In a narrow column the number and title share their line with the key, and the artists theirs with the BPM; labels go under them, and ⋯ shows on the selected row only. */
+    /* For a finger every button is as wide as it is high. In a narrow column the BPM goes under the key, and the artists and labels under the title. */
     @media (pointer: coarse) { .handle { width: var(--touch); } }
     @container (max-width: 480px) {
       @media (pointer: coarse) {
         .remove, .tail { --icon-width: var(--touch); }
         .handle { width: var(--touch); margin-left: -8px; }
-        .item:not(.selected) .tail { display: none; }
-        .row { grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 6px; padding: 3px 2px 3px 10px; }
+        .main { --bpm-height: 24px; grid-template: auto auto 1fr / minmax(0, 1fr) 52px; gap: 0 6px; padding: 2px 0; }
+        .row { grid-area: 1 / 1 / 4; align-self: start; align-content: start; grid-template-columns: auto minmax(0, 1fr); gap: 2px 6px; padding: 2px 0 2px 10px; }
         .track, .name { display: contents; }
         .number { grid-area: 1 / 1; align-self: baseline; min-width: 2.2ch; padding-right: 0; text-align: left; }
         .title { grid-area: 1 / 2; align-self: baseline; }
         .artists { grid-area: 2 / 2; }
-        app-key { grid-area: 1 / 3; min-width: 0; text-align: right; }
-        .bpm { grid-area: 2 / 3; }
-        app-label-chips { display: block; grid-area: 3 / 2 / auto / -1; }
+        app-key { grid-area: 1 / 2; min-width: 0; padding-right: var(--space-1); text-align: right; }
+        .bpm { grid-area: 2 / 2; align-self: start; justify-self: end; }
+        app-label-chips { display: block; grid-area: 3 / 2; margin: 2px -56px 0 0; }
         app-label-chips:empty { display: none; }
       }
     }

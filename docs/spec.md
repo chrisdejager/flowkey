@@ -148,9 +148,9 @@ first track": the track the DJ clicks is inserted at once (US11).
 **Moving a track.** The DJ drags it by its handle, or moves it with the arrow keys on the handle and Enter; Escape puts it back. The
 new order shows at once and goes to Spotify (US13).
 
-**BPM correction.** Hovering a track row (source playlist, suggestions, an opened playlist) shows a more-options
-button (⋯) at the end of the row (in the source playlist before ×). Its menu holds "BPM ×2" and "BPM ½", or "Reset BPM (56)" (the provider's BPM) once
-corrected; a track without a BPM has no ⋯. On a touch screen ⋯ always shows, on a phone on the selected track and the candidate only. A corrected BPM carries a small marker wherever it shows (US10).
+**BPM correction.** The BPM of a track (source playlist, suggestions, Search, an opened playlist, the selected track) is a
+button. It opens a menu with "BPM ×2" and "BPM ½", or "Reset BPM (56)" (the provider's BPM) once corrected; an unknown BPM is
+a dash, not a button. A corrected BPM carries a small marker wherever it shows (US10).
 
 **Candidate and insert slots.** In the suggestions, an opened playlist and Search there is always at most one candidate.
 The DJ makes a track the candidate by clicking it or playing it. While there is a candidate, the source playlist shows
@@ -548,11 +548,9 @@ Scenario: Back to the provider's BPM
   When I take the correction away
   Then "Track P" shows 61 BPM without a marker
 
-Scenario: The options show on hover only
+Scenario: The correction is on the BPM itself
   Given the source playlist shows "Track P" at 61 BPM
-  Then I see no more-options button on its row
-  When I hover the row of "Track P"
-  And I open its more options
+  When I click the BPM of "Track P"
   Then I see "BPM ×2" and "BPM ½"
 ```
 

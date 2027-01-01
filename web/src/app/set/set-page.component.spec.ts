@@ -31,6 +31,8 @@ describe('SetPageComponent', () => {
   const text = (selector: string): string => words(root().querySelector(selector));
   const all = (selector: string): string[] => Array.from(root().querySelectorAll(selector), words);
   const rows = (): HTMLButtonElement[] => Array.from(root().querySelectorAll<HTMLButtonElement>('app-source-playlist button.row'));
+  /** A row with its key and BPM, which are beside its button. */
+  const lines = (): string[] => all('app-source-playlist .main');
 
   async function settle(): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve));
@@ -64,7 +66,7 @@ describe('SetPageComponent', () => {
     expect(text('h1')).toBe('Perjantaitanssit 21.11.2026');
     expect(text('.count')).toBe('3 tracks · 10 min');
     expect(text('app-source-playlist h2')).toBe('Source playlist');
-    expect(rows().map(words)).toEqual([
+    expect(lines()).toEqual([
       '1 Ochre Morning Nordvik Collective 4A 92',
       '2 Lantern Steps Nordvik Collective – –',
       '6 Copper Wire Nordvik Collective 8A 112',
@@ -106,7 +108,7 @@ describe('SetPageComponent', () => {
       '5 Unavailable track Spotify no longer has this track: Flowkey cannot play or change it.',
     ]);
     const greyed = Array.from(root().querySelectorAll('app-source-playlist li.other'));
-    expect(greyed.map((row) => row.querySelectorAll('button, app-play-button, app-track-options').length)).toEqual([0, 0, 0]);
+    expect(greyed.map((row) => row.querySelectorAll('button, app-play-button, app-bpm-menu').length)).toEqual([0, 0, 0]);
     // One accessible text, the visually hidden sentence: no title saying it again.
     expect(greyed.map((row) => row.hasAttribute('title'))).toEqual([false, false, false]);
     expect(greyed[2]?.querySelector('.visually-hidden')?.textContent).toBe('Spotify no longer has this track: Flowkey cannot play or change it.');
@@ -325,7 +327,7 @@ describe('SetPageComponent', () => {
     await settle();
 
     expect(text('app-source-playlist [role=alert]')).toBe('Spotify refused the change. The playlist now shows what Spotify has. Request id: r-7');
-    expect(rows().map(words)).toEqual(['1 Lantern Steps Nordvik Collective – –', '2 Copper Wire Nordvik Collective 8A 112']);
+    expect(lines()).toEqual(['1 Lantern Steps Nordvik Collective – –', '2 Copper Wire Nordvik Collective 8A 112']);
   });
 
   it('a changed playlist says so; another failure says it could not insert', async () => {
@@ -433,7 +435,7 @@ describe('SetPageComponent', () => {
     await settle();
 
     expect(text('app-source-playlist [role=alert]')).toBe('Spotify refused the change. The playlist now shows what Spotify has. Request id: r-10');
-    expect(rows().map(words)).toEqual(['1 Copper Wire Nordvik Collective 8A 112']);
+    expect(lines()).toEqual(['1 Copper Wire Nordvik Collective 8A 112']);
   });
 
   it('shows the labels of a track on its row, on the selected track and on every suggestion', async () => {
@@ -441,7 +443,7 @@ describe('SetPageComponent', () => {
       .expectOne({ method: 'GET', url: '/api/playlists/p-1' })
       .flush(playlist([item(0, 'Ochre Morning', '4A', 91.88), item(1, 'Warm Field', '8A', 110.55, ['Flowing', 'Lyrisch']), item(5, 'Copper Wire', '8A', 112.11)]));
     await settle();
-    expect(rows().map(words)).toEqual([
+    expect(lines()).toEqual([
       '1 Ochre Morning Nordvik Collective 4A 92',
       '2 Warm Field Nordvik Collective Flowing Lyrisch 8A 111',
       '6 Copper Wire Nordvik Collective 8A 112',

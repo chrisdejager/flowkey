@@ -1,12 +1,11 @@
 import { ChangeDetectionStrategy, Component, inject, output } from '@angular/core';
 import { PlayButtonComponent } from '../player/play-button.component';
-import { BpmComponent } from '../bpm/bpm.component';
+import { BpmMenuComponent } from './bpm-menu.component';
 import { KeyComponent } from '../key/key.component';
 import { LabelChipsComponent } from './label-chips.component';
 import { otherEntryText, playlistRows } from './playlist-rows';
 import { playlistWindow } from './playlist-window';
 import { SetStore } from './set.store';
-import { TrackOptionsComponent } from './track-options.component';
 
 /**
  * Mode Playlists: every other playlist that holds the selected track, alphabetically, each with the track's position
@@ -17,7 +16,7 @@ import { TrackOptionsComponent } from './track-options.component';
  */
 @Component({
   selector: 'app-playlists-mode',
-  imports: [BpmComponent, KeyComponent, LabelChipsComponent, PlayButtonComponent, TrackOptionsComponent],
+  imports: [BpmMenuComponent, KeyComponent, LabelChipsComponent, PlayButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (store.selectedItem(); as selected) {
@@ -58,7 +57,7 @@ import { TrackOptionsComponent } from './track-options.component';
                     @let shown = window(rows, at, 2, store.showAll());
                     <div class="scroll"><table>
                       <thead>
-                        <tr><th scope="col"><span class="visually-hidden">Play</span></th><th scope="col">#</th><th scope="col">Track</th><th scope="col">Key</th><th scope="col">BPM</th><th scope="col">Found</th><th scope="col" class="more"><span class="visually-hidden">More options</span></th></tr>
+                        <tr><th scope="col"><span class="visually-hidden">Play</span></th><th scope="col">#</th><th scope="col">Track</th><th scope="col">Key</th><th scope="col" class="bpm">BPM</th><th scope="col">Found</th></tr>
                       </thead>
                       <tbody>
                         @for (row of shown; track row.sourcePosition) {
@@ -72,7 +71,7 @@ import { TrackOptionsComponent } from './track-options.component';
                                 <span class="artists muted">{{ other.detail }}</span>
                                 <span class="visually-hidden">{{ other.reason }}</span>
                               </td>
-                              <td colspan="4"></td>
+                              <td colspan="3"></td>
                             </tr>
                           } @else {
                           @let item = row.item;
@@ -100,9 +99,8 @@ import { TrackOptionsComponent } from './track-options.component';
                               }
                             </td>
                             <td class="key"><app-key [code]="item.key" /></td>
-                            <td class="bpm"><app-bpm [bpm]="item.bpm" [factor]="item.bpmFactor" /></td>
+                            <td class="bpm"><app-bpm-menu [track]="item" /></td>
                             <td class="found">{{ item.foundYear ?? '–' }}</td>
-                            <td class="more"><app-track-options [track]="item" /></td>
                           </tr>
                           }
                         }
@@ -141,6 +139,7 @@ import { TrackOptionsComponent } from './track-options.component';
     th:first-child { width: 48px; }
     td { padding: 0 8px 0 0; height: 50px; }
     td.play { padding-left: var(--space-1); }
+    .bpm { text-align: right; }
     .number { font-size: var(--text-sm); }
     .title { display: block; font-weight: 600; }
     .artists { font-size: var(--text-sm); }
@@ -149,8 +148,6 @@ import { TrackOptionsComponent } from './track-options.component';
     .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
     button.choose { cursor: pointer; }
     tbody tr:hover { background: var(--surface-hover); }
-    .more { width: var(--icon-width, var(--touch)); padding: 0; }
-    tr:hover app-track-options, tr:has(:focus-visible) app-track-options { opacity: 1; }
     /* The track the DJ looks up is only marked; the ring is for what the DJ picks, as in every list. */
     tbody tr.selected, tbody tr.candidate { --button-bg: var(--surface-raised); background: var(--accent-bg); }
     tr.candidate { box-shadow: inset 0 0 0 2px var(--accent); }
@@ -162,19 +159,17 @@ import { TrackOptionsComponent } from './track-options.component';
     @container (max-width: 480px) {
       .choose { --chips-width: 100%; flex-direction: column; align-items: stretch; justify-content: center; gap: 3px; }
       .name { flex: none; }
-      .more { --icon-width: 28px; }
-      /* For a finger ⋯ is as wide as it is high; the key and BPM go on the right, one under the other, for that, ⋯ shows on the candidate only, and the year is left out, as in the other lists. */
+      /* On a phone the key and BPM go on the right, one under the other, and the year is left out, as in the other lists. */
       @media (pointer: coarse) {
         thead { position: absolute; clip-path: inset(50%); }
-        tr { display: grid; grid-template-columns: 48px 2.4ch minmax(0, 1fr) auto auto; column-gap: 6px; align-items: center; padding: 3px 0; border-radius: var(--radius-row); }
+        tr { --bpm-height: 28px; display: grid; grid-template-columns: 48px 2.4ch minmax(0, 1fr) auto; column-gap: 6px; align-items: center; padding: 3px 0; border-radius: var(--radius-row); }
         td { height: auto; padding: 0; }
         td.play { grid-area: 1 / 1 / 3; }
         td.track { grid-area: 1 / 3 / 3; }
         td.number { grid-area: 1 / 2; align-self: start; padding-top: 4px; }
         td.key { grid-area: 1 / 4; align-self: end; padding-right: var(--space-2); text-align: right; }
-        td.bpm { grid-area: 2 / 4; align-self: start; padding-right: var(--space-2); text-align: right; }
-        td.found, tr:not(.candidate) td.more { display: none; }
-        td.more { --icon-width: var(--touch); grid-area: 1 / 5 / 3; }
+        td.bpm { grid-area: 2 / 4; align-self: start; padding-right: var(--space-1); text-align: right; }
+        td.found { display: none; }
         .choose { min-height: 0; padding: 3px 0; }
         td[colspan] { display: none; }
       }

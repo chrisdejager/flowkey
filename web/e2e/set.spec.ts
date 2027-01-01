@@ -1,4 +1,4 @@
-import { type Locator, type Page, expect, test } from '@playwright/test';
+import { type Page, expect, test } from '@playwright/test';
 import { libraryRead, logIn } from './login';
 
 /*
@@ -24,24 +24,12 @@ async function openSet(page: Page): Promise<void> {
 
 test('select, choose a candidate, insert it below: the inserted track is selected', async ({ page }) => {
   await openSet(page);
-  // A row's select button is named by its position, title, artist, key and BPM ("6 Copper Wire Nordvik ...").
+  // A row's select button is named by its position, title and artist ("6 Copper Wire Nordvik").
   const copperWire = page.getByRole('button', { name: /^6 Copper Wire / });
 
-  // The more-options button of a row (⋯) is out of sight until the DJ hovers the row or comes there with the Tab key;
-  // its menu holds the BPM correction.
-  const more = page.getByRole('button', { name: 'More options for Copper Wire' });
-  await page.mouse.move(0, 0);
-  await expect.poll(() => opacity(more)).toBe(0);
-  await page.getByRole('button', { name: 'Remove Copper Wire' }).focus();
-  await page.keyboard.press('Shift+Tab');
-  await expect(more).toBeFocused();
-  await expect.poll(() => opacity(more)).toBe(1);
-  await page.getByRole('searchbox', { name: 'Search playlists' }).focus();
-  await expect.poll(() => opacity(more)).toBe(0);
-  await copperWire.hover();
-  await expect.poll(() => opacity(more)).toBe(1);
-  await more.click();
-  const menu = page.getByRole('menu', { name: 'Options for Copper Wire' });
+  // The BPM of a row is a button of its own, with the correction in its menu.
+  await page.getByRole('region', { name: 'Source playlist' }).getByRole('button', { name: /^BPM \d+ of Copper Wire$/ }).click();
+  const menu = page.getByRole('menu', { name: 'Correct the BPM of Copper Wire' });
   await expect(menu.getByRole('menuitem')).toHaveText(['BPM ×2', 'BPM ½']);
   await page.keyboard.press('Escape');
   await expect(menu).toBeHidden();
@@ -49,8 +37,8 @@ test('select, choose a candidate, insert it below: the inserted track is selecte
   await copperWire.click();
   await expect(page.getByRole('region', { name: 'Selected track' })).toContainText('Copper Wire');
 
-  // A suggestion's choose button (not its "Play Basalt Choir" button, nor its "More options for Basalt Choir") makes it the candidate.
-  await page.getByRole('button', { name: /^(?!Play |More options ).*Basalt Choir/ }).click();
+  // A suggestion's choose button (not its "Play Basalt Choir" button, nor its "BPM 112 of Basalt Choir") makes it the candidate.
+  await page.getByRole('button', { name: /^(?!Play |BPM ).*Basalt Choir/ }).click();
   const inserted = page.waitForResponse((response) => response.url().endsWith('/api/commands/insert-track'));
   await page.getByRole('button', { name: 'Insert Basalt Choir below Copper Wire' }).click();
   expect((await inserted).status()).toBe(204);
@@ -162,17 +150,6 @@ test('from track 40 of a long playlist one click opens a recent playlist, and th
   await expect(list).toBeVisible();
   expect(await list.evaluate((element) => element.scrollWidth - element.clientWidth)).toBe(0);
 });
-
-/** How much of an element the DJ sees: its own opacity and that of everything it is in. */
-function opacity(locator: Locator): Promise<number> {
-  return locator.evaluate((element) => {
-    let seen = 1;
-    for (let at: Element | null = element; at !== null; at = at.parentElement) {
-      seen *= Number(getComputedStyle(at).opacity);
-    }
-    return seen;
-  });
-}
 
 /** The parts of the page around the columns that scrolled or could scroll: none, on the set screen. */
 function scrolled(page: Page): Promise<string[]> {
