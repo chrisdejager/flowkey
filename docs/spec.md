@@ -14,7 +14,7 @@ The phasing of this scope is in [`roadmap.md`](roadmap.md). Terms are defined in
 - Spotify login, open a playlist, select a track
 - Labels the DJ defines (e.g. the DJ's rhythms), each fed by one or more playlists
 - Mode **Suggestions**: matching tracks from the DJ's whole library (the pool: Liked songs plus every track in their playlists) by key (Camelot) and BPM, with labels and the release
-  date shown, an optional label filter, and a sort choice: newest added (default), newest release or
+  date shown, optional label and key filters, and a sort choice: newest added (default), newest release or
   closest BPM
 - Mode **Playlists**: every playlist that contains the selected track, alphabetically, with the 2 tracks before and
   after it
@@ -122,8 +122,9 @@ at their own positions as greyed rows: a local file or an episode with its name,
 They have no play, insert or remove button, no handle and no labels. Every row number and position the DJ sees is Spotify's, these
 entries counted (2026-12-16).
 
-**Mode Suggestions** shows matches from the pool (see Matching rules). On top: a multi-select label filter and the
-sort order: newest added (default), newest release or closest BPM. Each match shows title, artist, key, BPM and labels,
+**Mode Suggestions** shows matches from the pool (see Matching rules). On top: a multi-select label filter, a multi-select
+key filter (the keys that match the selected track; none chosen shows them all, and another
+selected track starts without one) and the sort order: newest added (default), newest release or closest BPM. Each match shows title, artist, key, BPM and labels,
 and where there is room (not on a phone) when it was released, in a column under the heading
 "Released": month and year ("Nov 2026") when it came out in the last twelve months, so new music stands out, otherwise
 the year ("–" when unknown); the tooltip gives the date as precisely as the source does. A track without a key and BPM gets
@@ -236,6 +237,12 @@ Scenario: Only matches within the limits
   Given the selected track is 8A at 110 BPM
   Then the suggestions only contain tracks in 8A, 7A, 9A or 8B
   And only tracks between 100 and 120 BPM
+
+Scenario: Only the keys I choose
+  Given the selected track is 8A
+  When I choose 9A in the key filter
+  Then the suggestions only contain tracks in 9A
+  And the key filter is empty again when I select another track
 
 Scenario: Newest finds first
   Given "Track L" was found on 3 March 2026 and "Track M" on 12 October 2026

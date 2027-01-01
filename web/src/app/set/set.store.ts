@@ -81,6 +81,7 @@ export class SetStore {
   private readonly changingState = signal(false);
   private readonly changeFailure = signal<ChangeFailure | null>(null);
   private readonly labelFilterState = signal<readonly string[]>([]);
+  private readonly keyFilterState = signal<readonly string[]>([]);
   private readonly sortState = signal<SuggestionSort>('found');
   private readonly refreshingState = signal(false);
   private readonly refreshFailure = signal<SourceFailure | null>(null);
@@ -98,6 +99,8 @@ export class SetStore {
   private readonly held = new Set<Sync>();
   /** Ends when the read on its way does, whatever came of it. */
   private syncDone: Promise<void> = Promise.resolve();
+  /** The recording the key filter was chosen for: the last one selected. */
+  private filteredFor: string | null = null;
   /** The selected track in the playlist it was selected in; null before a selection and after the last track is removed. */
   private current: { readonly playlistId: string; readonly position: number } | null = null;
 
@@ -122,8 +125,12 @@ export class SetStore {
   });
   /** The move the DJ is making, in positions of before it; null when there is none. */
   readonly moving = this.moveState.asReadonly();
-  /** For the selected track; null while loading. */
-  readonly suggestions = this.suggestionsState.asReadonly();
+  /** For the selected track, in the keys the DJ chose; null while loading. */
+  readonly suggestions = computed(() => {
+    const all = this.suggestionsState();
+    const keys = this.keyFilterState();
+    return all === null || keys.length === 0 ? all : { ...all, suggestions: all.suggestions.filter((match) => keys.includes(match.key)) };
+  });
   readonly failure = this.playlistFailure.asReadonly();
   readonly suggestionsError = this.suggestionsFailure.asReadonly();
   /** The track the DJ would insert: at most one, made by a click in the list of the active mode; the insert slots show only with one. */
@@ -149,6 +156,8 @@ export class SetStore {
   readonly correctionError = this.correctionFailure.asReadonly();
   /** The ids of the labels the DJ filters on, in the order the DJ picked them; none: no filter. Stays when the DJ selects another track. */
   readonly labelFilter = this.labelFilterState.asReadonly();
+  /** The keys the DJ filters on; none: all that match. Empty again when another track is selected, as other keys match that one. */
+  readonly keyFilter = this.keyFilterState.asReadonly();
   readonly sort = this.sortState.asReadonly();
   private readonly sourceTracks = computed(() => new Set(this.playlistState()?.items.map(trackOf)));
   /** The DJ picked a candidate (in mode Search) and could insert it, but the insert slots only show at a selected track. */
@@ -158,7 +167,7 @@ export class SetStore {
   readonly matchCount = computed(() => {
     switch (this.modeState()) {
       case 'suggestions':
-        return this.suggestionsState()?.suggestions.length ?? null;
+        return this.suggestions()?.suggestions.length ?? null;
       case 'playlists':
         return this.playlistsState()?.length ?? null;
       default:
@@ -247,9 +256,13 @@ export class SetStore {
 
   /** Adds the label to the filter, or takes it out when it is in; the suggestions are loaded again. */
   async toggleLabel(labelId: string): Promise<void> {
-    const chosen = this.labelFilterState();
-    this.labelFilterState.set(chosen.includes(labelId) ? chosen.filter((id) => id !== labelId) : [...chosen, labelId]);
+    this.labelFilterState.update((chosen) => toggled(chosen, labelId));
     await this.reloadSuggestions();
+  }
+
+  /** Adds the key to the filter, or takes it out when it is in. The matches in every key are here already, so nothing is loaded. */
+  toggleKey(key: string): void {
+    this.keyFilterState.update((chosen) => toggled(chosen, key));
   }
 
   async setSort(sort: SuggestionSort): Promise<void> {
@@ -762,6 +775,11 @@ export class SetStore {
       return;
     }
     this.selectedState.set(position);
+    const recordingId = playlist.items.find((item) => item.position === position)?.recordingId ?? null;
+    if (recordingId !== this.filteredFor) {
+      this.filteredFor = recordingId;
+      this.keyFilterState.set([]);
+    }
     if (this.modeState() !== 'search') {
       this.candidateState.set(null);
     }
@@ -899,4 +917,9 @@ function placeIn(later: PlaylistDetail, before: PlaylistDetail, position: number
   const track = before.items.filter((item) => item.position === position).map(trackOf);
   const places = later.items.filter((item) => track.includes(trackOf(item))).map((item) => item.position);
   return places.sort((a, b) => Math.abs(a - position) - Math.abs(b - position))[0] ?? null;
+}
+
+/** The list with the value added, or without it when it is in. */
+function toggled(chosen: readonly string[], value: string): readonly string[] {
+  return chosen.includes(value) ? chosen.filter((other) => other !== value) : [...chosen, value];
 }

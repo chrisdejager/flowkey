@@ -518,7 +518,7 @@ describe('SetPageComponent', () => {
     expect(Array.from(root().querySelectorAll('.track-list'), (list) => list.getAttribute('role'))).toEqual(['list', 'list']);
   });
 
-  const pills = (): HTMLButtonElement[] => Array.from(root().querySelectorAll<HTMLButtonElement>('app-suggestions .filter'));
+  const pills = (): HTMLButtonElement[] => Array.from(root().querySelectorAll<HTMLButtonElement>('app-suggestions .filters .filter'));
   const sortSelect = (): HTMLSelectElement => root().querySelector<HTMLSelectElement>('app-suggestions select')!;
 
   it('lists their labels in their order as filter buttons and the three sorts, newest added chosen', async () => {
@@ -531,6 +531,20 @@ describe('SetPageComponent', () => {
     expect(sortSelect().value).toBe('found');
     expect(root().querySelector('app-suggestions [role=group]')?.getAttribute('aria-label')).toBe('Filter by label');
     expect(sortSelect().getAttribute('aria-label')).toBe('Sort');
+  });
+
+  it('a key button shows only the matches in that key', async () => {
+    await open();
+    await select(2, suggestions([suggestion('Iron Lattice', '9A', 117.02, 2025), suggestion('Basalt Choir', '8A', 112, 2024)]));
+    const keys = (): HTMLButtonElement[] => Array.from(root().querySelectorAll<HTMLButtonElement>('app-suggestions [aria-label="Filter by key"] button'));
+    expect(keys().map(words)).toEqual(['8A', '7A', '9A', '8B']);
+
+    keys()[2]?.click();
+    await fixture.whenStable();
+
+    expect(keys().map((key) => key.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true', 'false']);
+    expect(all('app-suggestions li')).toEqual(['Iron Lattice Mika Holm, Lune Key 9A BPM 117 Released 2024']);
+    expect(text('app-suggestions .summary')).toBe('1 match in key, within 10 BPM');
   });
 
   it('shows no filter or sort before a track is selected', async () => {
