@@ -114,7 +114,9 @@ flowchart LR
   php container migrates and, on fakes, the first time only, seeds the fake source with the made-up library and reads
   it for Test DJ in the foreground (`flowkey:fake-source:seed`, then `flowkey:fake-source:read-for-test-dj`), before
   php-fpm starts, so the demo login lands in a library that is ready. The worker runs the same image. The fake source's
-  state lives in a named volume, so it survives a redeploy; removing the preview resets it.
+  state lives in a named volume, so it survives a redeploy; removing the preview resets it. While a deploy replaces the
+  containers, visitors see `web/public/updating.html`: the build puts it in the nginx image, and compose-deploy copies
+  it out of the running container just before that stops, so a changed page shows from the next deploy on.
 - The library read (all the DJ's playlists and Liked songs into the index) runs in the `worker` container: the first
   login and "Refresh" queue a `ReadLibrary` message on Messenger's Doctrine transport (table `messenger_messages`, queue
   `library_reads`), the worker consumes it (on fakes, Test DJ's read right after the seed is consumed in the foreground

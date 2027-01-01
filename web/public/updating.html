@@ -1,0 +1,55 @@
+<!doctype html>
+<!-- What visitors see while a deploy replaces the app. compose-deploy copies this file out of the nginx container just
+     before it stops (docs/architecture.md), so nothing else of the app can be loaded: everything is in this file. The colours
+     are the Dusk tokens of web/src/styles.css and the key colours of web/src/app/key/key-colour.ts. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Flowkey is being updated</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#24131f" />
+    <!-- The same address again, until the app answers there. -->
+    <meta http-equiv="refresh" content="5" />
+    <link rel="icon" href="data:," />
+    <style>
+      :root { color-scheme: dark; }
+      body {
+        margin: 0; min-height: 100vh; min-height: 100dvh; box-sizing: border-box; padding: 24px;
+        display: grid; place-content: center; justify-items: center; text-align: center;
+        background: #24131f; color: #fff3ec; font: 15px/1.5 Figtree, system-ui, sans-serif;
+      }
+      /* The wheel of keys. One turn takes as long as the refresh, so a reload does not make it jump. */
+      .wheel {
+        width: 112px; aspect-ratio: 1; border-radius: 50%; margin-bottom: 24px; animation: turn 5s linear infinite;
+        background: conic-gradient(
+          oklch(0.76 0.14 20) 0deg 27deg, transparent 27deg 30deg,
+          oklch(0.76 0.14 50) 30deg 57deg, transparent 57deg 60deg,
+          oklch(0.76 0.14 80) 60deg 87deg, transparent 87deg 90deg,
+          oklch(0.76 0.14 110) 90deg 117deg, transparent 117deg 120deg,
+          oklch(0.76 0.14 140) 120deg 147deg, transparent 147deg 150deg,
+          oklch(0.76 0.14 170) 150deg 177deg, transparent 177deg 180deg,
+          oklch(0.76 0.14 200) 180deg 207deg, transparent 207deg 210deg,
+          oklch(0.76 0.14 230) 210deg 237deg, transparent 237deg 240deg,
+          oklch(0.76 0.14 260) 240deg 267deg, transparent 267deg 270deg,
+          oklch(0.76 0.14 290) 270deg 297deg, transparent 297deg 300deg,
+          oklch(0.76 0.14 320) 300deg 327deg, transparent 327deg 330deg,
+          oklch(0.76 0.14 350) 330deg 357deg, transparent 357deg 360deg
+        );
+        -webkit-mask: radial-gradient(closest-side, transparent 64%, #000 65% 98%, transparent);
+        mask: radial-gradient(closest-side, transparent 64%, #000 65% 98%, transparent);
+      }
+      @keyframes turn { to { transform: rotate(1turn); } }
+      @media (prefers-reduced-motion: reduce) { .wheel { animation: none; } }
+      h1 { margin: 0 0 8px; font-size: 26px; font-weight: 800; line-height: 1.1; }
+      p { margin: 0; max-width: 36ch; color: #d3b1bf; }
+    </style>
+  </head>
+  <body>
+    <div class="wheel" aria-hidden="true"></div>
+    <main>
+      <h1>Flowkey is being updated</h1>
+      <p>A new version is starting. This page reloads by itself, usually within a minute.</p>
+    </main>
+  </body>
+</html>
