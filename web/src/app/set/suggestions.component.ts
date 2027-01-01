@@ -3,13 +3,14 @@ import { ChangeDetectionStrategy, Component, computed, inject, output } from '@a
 import { LabelPalette } from '../labels/label-palette';
 import { SuggestionSort } from '../api/types';
 import { IndexStore } from '../index/index.store';
+import { KeyComponent } from '../key/key.component';
 import { MatchRowComponent } from './match-row.component';
 import { matchSummary } from './matching';
 import { SetStore } from './set.store';
 
 /**
- * Mode Suggestions: the matches of the selected track, one row each, newest added first. On top the multi-select label filter,
- * then one line that says how many matches are left and how they were chosen, with the sort choice.
+ * Mode Suggestions: the matches of the selected track, one row each, newest added first. On top the multi-select filters,
+ * the labels and the keys that match, then one line that says how many matches are left and how they were chosen, with the sort choice.
  * A click on a match makes it the candidate without playing it; its play button plays it and makes it the candidate too.
  * While none of the DJ's tracks has a key and BPM (`IndexStore.noKeyOrBpm`) nothing can match: for a selected track a
  * notice says so instead, and `SetStore` asks for no suggestions. So does one for a selected track without a key or BPM:
@@ -18,7 +19,7 @@ import { SetStore } from './set.store';
  */
 @Component({
   selector: 'app-suggestions',
-  imports: [DecimalPipe, MatchRowComponent],
+  imports: [DecimalPipe, KeyComponent, MatchRowComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (index.noKeyOrBpm() && store.selectedItem() !== null) {
@@ -49,6 +50,14 @@ import { SetStore } from './set.store';
             }
           </div>
         }
+        <!-- There while the matches load too, so the list does not jump. -->
+        <div class="keys" role="group" aria-label="Filter by key">
+          @for (key of store.suggestions()?.keys; track key) {
+            <button type="button" class="filter key" [attr.aria-pressed]="store.keyFilter().includes(key)" (click)="store.toggleKey(key)">
+              <app-key [code]="key" />
+            </button>
+          }
+        </div>
         <div class="meta">
           @if (store.suggestionsError(); as failure) {
             <p class="alert" role="alert">
@@ -104,13 +113,17 @@ import { SetStore } from './set.store';
     .filter { font: inherit; font-size: var(--text-md); font-weight: 600; min-height: 36px; padding: 0 var(--space-3); border-radius: var(--radius-pill); border: 1px solid var(--border-control); background: transparent; color: var(--text); cursor: pointer; }
     .filter:hover { background: var(--surface-hover); }
     .filter[aria-pressed='true'] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+    .keys { display: flex; flex-wrap: wrap; gap: 6px; min-height: 36px; }
+    .key { padding: 0 5px; }
+    /* A key keeps its own colour, so a chosen one has the look of a selected row. */
+    .filter.key[aria-pressed='true'] { background: var(--accent-bg); border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); color: var(--text); }
     .meta { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
     .meta select { flex: none; min-height: var(--touch); padding: 0 var(--space-1); font-size: var(--text-md); font-weight: 600; background: var(--surface); border-color: transparent; }
     /* Takes the height that is left; when that is less than some three rows, the column scrolls (SetPageComponent). */
     .track-list { flex: 1 1 0; min-height: 180px; overflow-y: auto; }
     /* On a phone the column scrolls as a whole (SetPageComponent). */
     @media (max-width: 559.98px), (max-width: 999.98px) and (max-height: 599.98px) { .track-list { flex: none; min-height: 0; } }
-    @media (pointer: coarse) { .filter { min-height: var(--touch); } .filters { max-height: 104px; } .meta select { font-size: 16px; } }
+    @media (pointer: coarse) { .filter, .keys { min-height: var(--touch); } .filters { max-height: 104px; } .meta select { font-size: 16px; } }
   `,
 })
 export class SuggestionsComponent {

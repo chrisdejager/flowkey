@@ -246,7 +246,54 @@ describe('SetStore', () => {
     expect(store.candidate()?.title).toBe('Basalt Choir');
   });
 
-  it('the filter and sort stay when the DJ selects another track', async () => {
+  it('shows the matches in the keys the DJ chose, without loading', async () => {
+    await opened();
+    const selecting = store.select(1);
+    http.expectOne('/api/playlists/p-1/items/1/suggestions').flush(
+      suggestions([suggestion('Basalt Choir', '8A', 111, 2025), suggestion('Iron Lattice', '9A', 117.02, 2025), suggestion('Tremor Garden', '8B', 106, 2025), suggestion('Ember Path', '9A', 110, 2024)]),
+    );
+    await selecting;
+    const shown = () => store.suggestions()?.suggestions.map((s) => s.title);
+    expect(store.keyFilter()).toEqual([]);
+
+    store.toggleKey('9A');
+    expect(shown()).toEqual(['Iron Lattice', 'Ember Path']);
+    expect(store.matchCount()).toBe(2);
+
+    store.toggleKey('8B');
+    expect(store.keyFilter()).toEqual(['9A', '8B']);
+    expect(shown()).toEqual(['Iron Lattice', 'Tremor Garden', 'Ember Path']);
+
+    store.toggleKey('9A');
+    expect(shown()).toEqual(['Tremor Garden']);
+    store.toggleKey('8B');
+    expect(shown()).toHaveLength(4);
+  });
+
+  it('the chosen keys stay for the same track and go with another one', async () => {
+    expect(store.keyFilter()).toEqual([]);
+    await opened(['Ochre Morning', 'Copper Wire', 'Warm Field']);
+    const select = async (position: number): Promise<void> => {
+      const selecting = store.select(position);
+      expect(store.suggestions()).toBeNull();
+      http.expectOne(`/api/playlists/p-1/items/${position}/suggestions`).flush(suggestions([]));
+      await selecting;
+    };
+    await select(1);
+    store.toggleKey('9A');
+
+    await select(1);
+    expect(store.keyFilter()).toEqual(['9A']);
+
+    await select(2);
+    expect(store.keyFilter()).toEqual([]);
+
+    store.toggleKey('9A');
+    await select(7); // the playlist holds no track there
+    expect(store.keyFilter()).toEqual([]);
+  });
+
+  it('the label filter and sort stay when the DJ selects another track', async () => {
     await withACandidate();
     const toggling = store.toggleLabel('l-2');
     http.expectOne('/api/playlists/p-1/items/1/suggestions?labels=l-2').flush(suggestions([]));
