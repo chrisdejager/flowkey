@@ -9,7 +9,7 @@ use Doctrine\Migrations\AbstractMigration;
 
 /**
  * Slice 5: the DJ's labels and the playlists that feed them. Data model:
- * docs/plans/phase-1-interaction/02-architecture.md.
+ * docs/plans/archive/phase-1-interaction/02-architecture.md.
  */
 final class Version20261123000003 extends AbstractMigration
 {

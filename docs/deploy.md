@@ -132,6 +132,13 @@ echo 'FLOWKEY_AUDIO_SOURCES=deezer_preview' >> flowkey.env
 docker compose up -d --wait
 ```
 
+To have Flowkey read every DJ's library by itself each night at 03:00 Finnish time, and look up the new tracks:
+
+```bash
+echo 'FLOWKEY_NIGHTLY_READ=true' >> flowkey.env
+docker compose up -d --wait
+```
+
 The lookup starts after the next read of the library (a login, or "Refresh") and takes about 0.7 seconds per track.
 
 ## Settings you may want to change
@@ -143,6 +150,7 @@ The lookup starts after the next read of the library (a login, or "Refresh") and
 | `SPOTIFY_CALL_INTERVAL_MS` | `.env` | The least time between two Spotify calls of a library read (1000) |
 | `DEEZER_CALL_INTERVAL_MS` | `flowkey.env` | The least time between two Deezer calls (200) |
 | `FLOWKEY_SOURCE_URL` | `.env` | The repository that "Source code" links to; see *Your own changes* |
+| `FLOWKEY_NIGHTLY_READ`, `FLOWKEY_NIGHTLY_READ_AT` | `flowkey.env` | `true` reads every library by itself each night, at this time (`03:00`, Finnish time) |
 | `FLOWKEY_DEMO` | `flowkey.env` | `true` makes an instance on the made-up library a public demo that is reset every night at 04:00 Finnish time |
 
 Run `docker compose up -d --wait` after a change.

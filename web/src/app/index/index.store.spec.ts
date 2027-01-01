@@ -2,7 +2,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { IndexStore, READ_POLL_MS, WAITING_POLL_MS, readPollMs } from './index.store';
+import { IndexStore, LOOKUP_POLL_MS, READ_POLL_MS, WAITING_POLL_MS, readPollMs } from './index.store';
+import { IDLE } from './index.testing';
 
 describe('IndexStore', () => {
   let store: IndexStore;
@@ -36,12 +37,12 @@ describe('IndexStore', () => {
 
   it('loads the status, and finds no read on its way', async () => {
     const loading = store.load();
-    http.expectOne({ method: 'GET', url: '/api/index' }).flush({ tracks: 10083, withKeyAndBpm: 7412 });
+    http.expectOne({ method: 'GET', url: '/api/index' }).flush({ tracks: 10083, withKeyAndBpm: 7412, lookup: IDLE });
     await tick();
     http.expectOne({ method: 'GET', url: '/api/sync' }).flush(read('done'));
     await loading;
 
-    expect(store.status()).toEqual({ tracks: 10083, withKeyAndBpm: 7412 });
+    expect(store.status()).toEqual({ tracks: 10083, withKeyAndBpm: 7412, lookup: IDLE });
     expect(store.noKeyOrBpm()).toBe(false);
     expect(store.refreshing()).toBe(false);
     expect(store.read()).toBeNull();
@@ -49,12 +50,66 @@ describe('IndexStore', () => {
 
   it('knows when none of their tracks has a key and BPM yet', async () => {
     const loading = store.load();
-    http.expectOne('/api/index').flush({ tracks: 10083, withKeyAndBpm: 0 });
+    http.expectOne('/api/index').flush({ tracks: 10083, withKeyAndBpm: 0, lookup: IDLE });
     await tick();
     http.expectOne('/api/sync').flush(read('done'));
     await loading;
 
     expect(store.noKeyOrBpm()).toBe(true);
+  });
+
+  it('asks for the status every minute while key and BPM are looked up or wait, also after a failed answer, and stops when idle', async () => {
+    const answer = (withKeyAndBpm: number, state: string): object => ({ tracks: 10, withKeyAndBpm, lookup: { state, resumesAt: null } });
+    vi.useFakeTimers();
+    try {
+      expect(LOOKUP_POLL_MS).toBe(60_000);
+      expect(store.lookingUp()).toBe(false);
+      const loading = store.load();
+      http.expectOne('/api/index').flush(answer(1, 'looking_up'));
+      await vi.advanceTimersByTimeAsync(0);
+      http.expectOne('/api/sync').flush(read('done'));
+      await loading;
+      expect(store.lookingUp()).toBe(true);
+
+      await vi.advanceTimersByTimeAsync(LOOKUP_POLL_MS - 1);
+      http.expectNone('/api/index');
+      await vi.advanceTimersByTimeAsync(1);
+      http.expectOne('/api/index').flush(null, { status: 502, statusText: 'Bad Gateway' });
+      await vi.advanceTimersByTimeAsync(LOOKUP_POLL_MS);
+      http.expectOne('/api/index').flush(answer(5, 'waiting'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(store.status()).toEqual(answer(5, 'waiting'));
+      expect(store.lookingUp()).toBe(true);
+
+      await vi.advanceTimersByTimeAsync(LOOKUP_POLL_MS);
+      http.expectOne('/api/index').flush(answer(9, 'idle'));
+      await vi.advanceTimersByTimeAsync(LOOKUP_POLL_MS * 2);
+      http.expectNone('/api/index');
+      expect(store.lookingUp()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('asks once a minute, also when a read ends while key and BPM are looked up', async () => {
+    const answer = { tracks: 10, withKeyAndBpm: 1, lookup: { state: 'looking_up', resumesAt: null } };
+    vi.useFakeTimers();
+    try {
+      void store.load();
+      http.expectOne('/api/index').flush(answer);
+      await vi.advanceTimersByTimeAsync(0);
+      http.expectOne('/api/sync').flush(read('running'));
+      await vi.advanceTimersByTimeAsync(READ_POLL_MS);
+      http.expectOne('/api/sync').flush(read('done'));
+      await vi.advanceTimersByTimeAsync(0);
+      http.expectOne('/api/index').flush(answer);
+
+      await vi.advanceTimersByTimeAsync(LOOKUP_POLL_MS);
+      http.expectOne('/api/index').flush({ ...answer, lookup: IDLE });
+      await vi.advanceTimersByTimeAsync(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps the status null when it cannot be loaded, and asks for a read before their first one in vain', async () => {
@@ -73,7 +128,7 @@ describe('IndexStore', () => {
   it('sends the DJ to the login screen when their latest read, ended before the DJ came, waits for their login', async () => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     const loading = store.load();
-    http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1 });
+    http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1, lookup: IDLE });
     await tick();
     http.expectOne('/api/sync').flush(read('failed', 'login_required'));
     await loading;
@@ -86,7 +141,7 @@ describe('IndexStore', () => {
   it('shows a read that failed before the DJ came, so the DJ can try again (their first read too)', async () => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
     const loading = store.load();
-    http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1 });
+    http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1, lookup: IDLE });
     await tick();
     http.expectOne('/api/sync').flush(read('failed', 'stalled'));
     await loading;
@@ -100,7 +155,7 @@ describe('IndexStore', () => {
     vi.useFakeTimers();
     try {
       const loading = store.load();
-      http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1 });
+      http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1, lookup: IDLE });
       await vi.advanceTimersByTimeAsync(0);
       http.expectOne('/api/sync').flush(read('running', null, 612, 1503));
       await vi.advanceTimersByTimeAsync(0);
@@ -114,13 +169,13 @@ describe('IndexStore', () => {
       await vi.advanceTimersByTimeAsync(1);
       http.expectOne('/api/sync').flush(read('done', null, 1503, 1503));
       await vi.advanceTimersByTimeAsync(0);
-      http.expectOne('/api/index').flush({ tracks: 5, withKeyAndBpm: 5 });
+      http.expectOne('/api/index').flush({ tracks: 5, withKeyAndBpm: 5, lookup: IDLE });
       await loading;
     } finally {
       vi.useRealTimers();
     }
 
-    expect(store.status()).toEqual({ tracks: 5, withKeyAndBpm: 5 });
+    expect(store.status()).toEqual({ tracks: 5, withKeyAndBpm: 5, lookup: IDLE });
     expect(store.refreshing()).toBe(false);
     expect(store.read()).toBeNull();
     expect(store.refreshes()).toBe(1);
@@ -131,7 +186,7 @@ describe('IndexStore', () => {
     vi.useFakeTimers();
     try {
       const loading = store.load();
-      http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1 });
+      http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1, lookup: IDLE });
       await vi.advanceTimersByTimeAsync(0);
       http.expectOne('/api/sync').flush(waiting);
       await vi.advanceTimersByTimeAsync(0);
@@ -143,7 +198,7 @@ describe('IndexStore', () => {
       await vi.advanceTimersByTimeAsync(READ_POLL_MS);
       http.expectOne('/api/sync').flush(read('done', null, 10000, 10000));
       await vi.advanceTimersByTimeAsync(0);
-      http.expectOne('/api/index').flush({ tracks: 5, withKeyAndBpm: 5 });
+      http.expectOne('/api/index').flush({ tracks: 5, withKeyAndBpm: 5, lookup: IDLE });
       await loading;
     } finally {
       vi.useRealTimers();
@@ -159,7 +214,7 @@ describe('IndexStore', () => {
     const waiting = { ...read('waiting', null, 120, 10000), resumesAt: '2026-12-19T14:30:00Z' };
     try {
       const loading = store.load();
-      http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1 });
+      http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1, lookup: IDLE });
       await vi.advanceTimersByTimeAsync(0);
       http.expectOne('/api/sync').flush(waiting);
       await vi.advanceTimersByTimeAsync(WAITING_POLL_MS - 1);
@@ -173,7 +228,7 @@ describe('IndexStore', () => {
       await vi.advanceTimersByTimeAsync(READ_POLL_MS);
       http.expectOne('/api/sync').flush(read('done', null, 10000, 10000));
       await vi.advanceTimersByTimeAsync(0);
-      http.expectOne('/api/index').flush({ tracks: 5, withKeyAndBpm: 5 });
+      http.expectOne('/api/index').flush({ tracks: 5, withKeyAndBpm: 5, lookup: IDLE });
       await loading;
     } finally {
       vi.useRealTimers();
@@ -182,7 +237,7 @@ describe('IndexStore', () => {
 
   it('does not follow a read twice when a refresh started while it loaded', async () => {
     const loading = store.load();
-    http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1 });
+    http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1, lookup: IDLE });
     await tick();
     const sync = http.expectOne('/api/sync');
     const refreshing = store.refresh();
@@ -192,7 +247,7 @@ describe('IndexStore', () => {
     await tick();
     http.expectOne('/api/sync').flush(read('done'));
     await tick();
-    http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1 });
+    http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1, lookup: IDLE });
     await refreshing;
 
     expect(store.refreshes()).toBe(1);
@@ -219,14 +274,14 @@ describe('IndexStore', () => {
       http.expectOne('/api/sync').flush(read('done'));
       await vi.advanceTimersByTimeAsync(0);
       expect(store.refreshes()).toBe(0);
-      http.expectOne({ method: 'GET', url: '/api/index' }).flush({ tracks: 5, withKeyAndBpm: 5 });
+      http.expectOne({ method: 'GET', url: '/api/index' }).flush({ tracks: 5, withKeyAndBpm: 5, lookup: IDLE });
       await refreshing;
     } finally {
       vi.useRealTimers();
     }
 
     expect(READ_POLL_MS).toBe(2000);
-    expect(store.status()).toEqual({ tracks: 5, withKeyAndBpm: 5 });
+    expect(store.status()).toEqual({ tracks: 5, withKeyAndBpm: 5, lookup: IDLE });
     expect(store.refreshing()).toBe(false);
     expect(store.refreshes()).toBe(1);
     expect(store.error()).toBeNull();
@@ -240,7 +295,7 @@ describe('IndexStore', () => {
     await tick();
     http.expectOne('/api/sync').flush(read('done'));
     await tick();
-    http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1 });
+    http.expectOne('/api/index').flush({ tracks: 1, withKeyAndBpm: 1, lookup: IDLE });
     await first;
   });
 

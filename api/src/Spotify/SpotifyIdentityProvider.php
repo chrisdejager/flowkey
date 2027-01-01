@@ -26,9 +26,9 @@ final readonly class SpotifyIdentityProvider implements IdentityProvider
 {
     public const string SOURCE = 'spotify';
     private const string AUTHORIZE = 'https://accounts.spotify.com/authorize';
-    /** Read the DJ's library, change their playlists, play in their Spotify app (spike, Setup). */
+    /** Read the DJ's library, change their playlists, add to their Liked songs, play in their Spotify app (spike, Setup). */
     private const array SCOPES = ['playlist-read-private', 'playlist-read-collaborative', 'playlist-modify-private', 'playlist-modify-public',
-        'user-library-read', 'user-read-playback-state', 'user-modify-playback-state'];
+        'user-library-read', 'user-library-modify', 'user-read-playback-state', 'user-modify-playback-state'];
 
     public function __construct(
         private HttpClientInterface $spotifyAccounts,

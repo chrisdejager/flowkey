@@ -6,6 +6,7 @@ import { IndexStore } from '../index/index.store';
 import { RecentPlaylists } from '../playlists/recent-playlists';
 import { SetStore } from './set.store';
 import { NO_RECENT, item, playlist, suggestion, suggestions } from './set.testing';
+import { IDLE } from '../index/index.testing';
 
 describe('SetStore', () => {
   let store: SetStore;
@@ -574,7 +575,7 @@ describe('SetStore', () => {
   describe('while none of their tracks has a key and BPM', () => {
     beforeEach(async () => {
       const loading = TestBed.inject(IndexStore).load();
-      http.expectOne('/api/index').flush({ tracks: 2, withKeyAndBpm: 0 });
+      http.expectOne('/api/index').flush({ tracks: 2, withKeyAndBpm: 0, lookup: IDLE });
       await settled();
       http.expectOne('/api/sync').flush({ state: 'done', finishedAt: '2026-12-15T10:00:00Z', error: null });
       await loading;

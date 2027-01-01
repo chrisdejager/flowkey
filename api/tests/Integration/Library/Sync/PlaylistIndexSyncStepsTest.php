@@ -8,6 +8,7 @@ use App\Library\Application\Port\CreatedPlaylist;
 use App\Library\Application\Port\MusicSource;
 use App\Library\Application\Port\SourceItems;
 use App\Library\Application\Port\SourcePlaylistPage;
+use App\Library\Application\Port\SourceTrack;
 use App\Library\Application\Lookup\AudioLookupQueue;
 use App\Library\Application\Sync\PlaylistIndexSync;
 use App\Library\Application\Sync\RecordingResolver;
@@ -312,6 +313,11 @@ final class PlaylistIndexSyncStepsTest extends DatabaseTestCase
             public function snapshotOf(Reference $playlist): SnapshotId
             {
                 return $this->inner->snapshotOf($playlist);
+            }
+
+            public function like(TrackReference $track, \DateTimeImmutable $at): SourceTrack
+            {
+                throw new \LogicException('Not in this test.');
             }
 
             public function create(PlaylistName $name): CreatedPlaylist

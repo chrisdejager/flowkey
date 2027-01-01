@@ -9,7 +9,7 @@ use Doctrine\Migrations\AbstractMigration;
 
 /**
  * Slice 1: the seeded user and the playlist index (names, snapshot, editable, track count); items follow in slice 2.
- * Data model: docs/plans/phase-1-interaction/02-architecture.md, Data.
+ * Data model: docs/plans/archive/phase-1-interaction/02-architecture.md, Data.
  */
 final class Version20261123000001 extends AbstractMigration
 {

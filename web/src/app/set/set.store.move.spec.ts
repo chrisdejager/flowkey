@@ -5,6 +5,7 @@ import { PlaylistDetail } from '../api/types';
 import { IndexStore } from '../index/index.store';
 import { SetStore } from './set.store';
 import { NO_RECENT, item, playlist, suggestion, suggestions } from './set.testing';
+import { IDLE } from '../index/index.testing';
 
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
 const REFUSED = { status: 409, statusText: 'Conflict' };
@@ -597,7 +598,7 @@ describe('SetStore, moving a track', () => {
       await settled();
       http.expectOne('/api/sync').flush({ state: 'done', finishedAt: '2026-12-15T10:00:00Z', error: null });
       await settled();
-      http.expectOne('/api/index').flush({ tracks: 3, withKeyAndBpm: 3 });
+      http.expectOne('/api/index').flush({ tracks: 3, withKeyAndBpm: 3, lookup: IDLE });
       await refreshing;
       TestBed.tick();
       await settled();

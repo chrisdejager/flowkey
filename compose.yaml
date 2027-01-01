@@ -29,13 +29,13 @@ services:
 
   # Reads the DJ's library in the background (ReadLibrary from the table messenger_messages), looks up the key and BPM
   # of the new tracks after a read (LookUpAudioFeatures, queue audio_lookups) and runs the scheduled tasks
-  # (the schedule `demo`: empty unless FLOWKEY_DEMO=true), as on the server (compose.deploy.yml). --limit=1: it exits
+  # (the schedules `nightly` and `demo`: empty unless FLOWKEY_NIGHTLY_READ or FLOWKEY_DEMO is true), as on the server (compose.deploy.yml). --limit=1: it exits
   # after each message and docker starts it again, so every read runs on the code as it is on disk now. Its log:
   # make worker-logs.
   worker:
     image: ${PHP_IMAGE:-ghcr.io/chrisdejager/flowkey-php}:${PHP_IMAGE_TAG:-local}
     user: "${UID:-1000}:${GID:-1000}"
-    command: ["bin/console", "messenger:consume", "library_reads", "audio_lookups", "scheduler_demo", "--limit=1", "-vv"]
+    command: ["bin/console", "messenger:consume", "library_reads", "scheduler_nightly", "audio_lookups", "scheduler_demo", "--limit=1", "-vv"]
     restart: unless-stopped
     environment:
       XDEBUG_MODE: "${XDEBUG_MODE:-debug}"

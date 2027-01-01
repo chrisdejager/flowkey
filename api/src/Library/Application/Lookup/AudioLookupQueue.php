@@ -12,7 +12,7 @@ use App\Shared\Application\Transaction;
 use Psr\Clock\ClockInterface;
 
 /**
- * Starts the key/BPM lookup after a read (PlaylistIndexSync): an idle lookup is queued and its first step sent to the
+ * Starts the key/BPM lookup after a read (PlaylistIndexSync): an idle lookup, or one that stalled, is queued and its first step sent to the
  * worker, in one transaction under the lookup's lock; a lookup on its way already takes the new recordings in its next
  * steps, so nothing is sent. Without a provider nothing is queued (one-way door 10).
  */

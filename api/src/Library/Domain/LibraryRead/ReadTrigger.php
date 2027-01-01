@@ -11,4 +11,6 @@ enum ReadTrigger: string
     case FirstLogin = 'first_login';
     /** "Refresh" in the sidebar: the DJ keeps working meanwhile. */
     case Refresh = 'refresh';
+    /** Every night by itself, on an instance that turned it on (the schedule `nightly`). */
+    case Nightly = 'nightly';
 }

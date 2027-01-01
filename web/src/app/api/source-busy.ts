@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { LibraryReadStatus } from './types';
+import { IndexStatus, LibraryReadStatus } from './types';
 
 const MINUTE_MS = 60_000;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -42,6 +42,15 @@ export function waitingText(read: LibraryReadStatus | null, now: Date = new Date
   }
   const why = read.waitReason === 'budget' ? 'Daily Spotify budget used' : 'Spotify asks Flowkey to wait';
   return `${why}; reading goes on at ${momentText(resumesAt, now)}.`;
+}
+
+/** What stands after the count of tracks with a key and BPM while more are looked up, or until when that waits; null when it does neither. */
+export function lookupText(lookup: IndexStatus['lookup'], now: Date = new Date()): string | null {
+  if (lookup.state === 'idle') {
+    return null;
+  }
+  const resumesAt = momentOf(String(lookup.resumesAt));
+  return lookup.state === 'waiting' && resumesAt !== null ? `goes on at ${momentText(resumesAt, now)}` : 'looking up';
 }
 
 function momentOf(iso: string): Date | null {

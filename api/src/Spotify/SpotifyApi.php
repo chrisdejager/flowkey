@@ -35,6 +35,9 @@ final readonly class SpotifyApi
     /** Where every call goes, `next` links included: the DJ's token is sent nowhere else. */
     public const string BASE = 'https://api.spotify.com/v1/';
 
+    /** Where a PUT with `uris` adds to what the DJ saved: no playlist's items. */
+    public const string LIBRARY = 'me/library';
+
     /** The body of the one PUT a playlist gets. */
     private const array MOVE = ['range_start', 'insert_before', 'range_length'];
 
@@ -84,7 +87,7 @@ final readonly class SpotifyApi
     }
 
     /**
-     * A player command (SpotifyPlayer): Spotify answers it with 204 and no body, so nothing is read. Without $json the
+     * A player command (SpotifyPlayer) or a like: Spotify answers it without a body, so nothing is read. Without $json the
      * body is empty with its length stated: Spotify has answered 411 Length Required to a PUT without one.
      *
      * @param array<string, mixed>      $query
@@ -186,14 +189,14 @@ final readonly class SpotifyApi
 
     /**
      * A PUT to a playlist's items replaces them all when it holds `uris`, in the body or the query: the DJ's set and
-     * its transitions would be gone. So outside the DJ's player only the exact body of a move
-     * (SpotifyMusicSource::move) goes out.
+     * its transitions would be gone. So outside the DJ's player and their library (LIBRARY, which
+     * only adds) only the exact body of a move (SpotifyMusicSource::move) goes out.
      *
      * @param array<string, mixed> $options
      */
     private static function assertReplacesNoPlaylist(string $method, string $path, array $options): void
     {
-        if ('PUT' !== $method || 1 === preg_match('~^me/player(/|$)~', $path)) {
+        if ('PUT' !== $method || self::LIBRARY === $path || 1 === preg_match('~^me/player(/|$)~', $path)) {
             return;
         }
         $body = $options['json'] ?? null;

@@ -57,7 +57,7 @@ final class SpotifyIdentityProviderTest extends TestCase
             'code_challenge_method' => 'S256',
             'code_challenge' => 'challenge_-1',
             'state' => 'state+1',
-            'scope' => 'playlist-read-private playlist-read-collaborative playlist-modify-private playlist-modify-public user-library-read user-read-playback-state user-modify-playback-state',
+            'scope' => 'playlist-read-private playlist-read-collaborative playlist-modify-private playlist-modify-public user-library-read user-library-modify user-read-playback-state user-modify-playback-state',
         ], $query);
         self::assertStringContainsString('scope=playlist-read-private%20playlist-read-collaborative', $url);
     }

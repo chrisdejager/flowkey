@@ -13,6 +13,7 @@ final readonly class PlaylistItemView
      * @param string       $recordingId our id of the recording, for the DJ's BPM correction
      * @param list<string> $artists
      * @param string|null  $key       Camelot code; null when unknown
+     * @param 'found'|'not_found'|'pending' $keyBpmStatus whether its key and BPM were looked up: pending means not yet
      * @param float|null   $bpm       corrected by the DJ's factor (spec, US10); null when unknown
      * @param float        $bpmFactor the DJ's BPM correction: 0.5 or 2, 1 when the DJ made none
      * @param int|null     $foundYear  the year of found on; null when unknown
@@ -28,6 +29,7 @@ final readonly class PlaylistItemView
         public ?string $key,
         public ?float $bpm,
         public float $bpmFactor,
+        public string $keyBpmStatus,
         public ?int $foundYear,
         public int $durationMs,
         public string $source,

@@ -6,6 +6,7 @@ import { appConfig } from './app.config';
 import { About, CreatePlaylist, Me } from './api/types';
 import { PlayerStore } from './player/player.store';
 import { modalDialogs } from './sidebar/dialog.testing';
+import { IDLE } from './index/index.testing';
 
 const TEST_DJ: Me = { name: 'Test DJ', testData: true, demo: false };
 /** The sidebar's first page: the first 20 of all the DJ's playlists. */
@@ -171,7 +172,7 @@ describe('App', () => {
     http.expectOne(FIRST_PAGE).flush({ items: [], total: 0 });
     vi.useFakeTimers();
     try {
-      http.expectOne('/api/index').flush({ tracks: 0, withKeyAndBpm: 0 });
+      http.expectOne('/api/index').flush({ tracks: 0, withKeyAndBpm: 0, lookup: IDLE });
       await vi.advanceTimersByTimeAsync(0);
       http.expectOne('/api/sync').flush({ state: 'running', playlistsDone: 3, playlistsTotal: 47, playlistsListed: 47, likedSongs: false,
         finishedAt: null, error: null, resumesAt: null });
@@ -205,7 +206,7 @@ describe('App', () => {
     const fixture = await openAs('/');
     const http = TestBed.inject(HttpTestingController);
     http.expectOne(FIRST_PAGE).flush({ items: [], total: 0 });
-    http.expectOne('/api/index').flush({ tracks: 10083, withKeyAndBpm: 7412 });
+    http.expectOne('/api/index').flush({ tracks: 10083, withKeyAndBpm: 7412, lookup: IDLE });
     await new Promise((resolve) => setTimeout(resolve));
     http.expectOne('/api/sync').flush({ state: 'failed', playlistsDone: 612, playlistsTotal: 1503, likedSongs: false, finishedAt: '2026-12-16T10:00:00Z', error: 'login_required' });
     await new Promise((resolve) => setTimeout(resolve));

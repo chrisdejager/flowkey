@@ -50,6 +50,20 @@ final class DbalSourceAccountRepositoryTest extends DatabaseTestCase
     }
 
     #[Test]
+    public function names_everyone_with_an_account_at_a_source(): void
+    {
+        $first = $this->repository->nextUserId();
+        $second = $this->repository->nextUserId();
+        $this->repository->save(SourceAccount::opened($first, 'fake', 'first', 'First DJ', self::tokens()));
+        $this->repository->save(SourceAccount::opened($second, 'fake', 'second', 'Second DJ', self::tokens()));
+        $this->repository->save(SourceAccount::opened($this->repository->nextUserId(), 'spotify', 'third', 'Third DJ', self::tokens()));
+
+        $users = array_map(static fn (UserId $user): string => $user->toString(), $this->repository->usersOf('fake'));
+
+        self::assertEqualsCanonicalizing([$first->toString(), $second->toString()], $users);
+    }
+
+    #[Test]
     public function the_id_is_per_source(): void
     {
         $this->repository->save(SourceAccount::opened($this->repository->nextUserId(), 'fake', 'fake-dj', 'Test DJ', self::tokens()));

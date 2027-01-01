@@ -8,6 +8,7 @@ use App\Library\Application\Port\ChangeRefused;
 use App\Library\Application\Port\CreatedPlaylist;
 use App\Library\Application\Port\MusicSource;
 use App\Library\Application\Port\OtherEntry;
+use App\Library\Application\Port\PermissionMissing;
 use App\Library\Application\Port\SourceItems;
 use App\Library\Application\Port\SourcePlaylist;
 use App\Library\Application\Port\SourcePlaylistPage;
@@ -42,6 +43,7 @@ use Symfony\Component\Clock\NativeClock;
 final class FakeMusicSource implements MusicSource
 {
     private bool $refuseNext = false;
+    private bool $permissionMissingNext = false;
     private bool $busyNext = false;
     private ?\DateTimeImmutable $busyUntil = null;
     private bool $refuseLoginNext = false;
@@ -65,10 +67,16 @@ final class FakeMusicSource implements MusicSource
     ) {
     }
 
-    /** Tests and the "Spotify refuses a change" scenario: the next change (create, insert, remove or move) throws ChangeRefused. */
+    /** Tests and the "Spotify refuses a change" scenario: the next change (create, insert, remove, move or like) throws ChangeRefused. */
     public function refuseNextChange(): void
     {
         $this->refuseNext = true;
+    }
+
+    /** Tests: the next like throws PermissionMissing, as Spotify does for a login from before Flowkey asked for it. */
+    public function missPermissionNext(): void
+    {
+        $this->permissionMissingNext = true;
     }
 
     /**
@@ -142,6 +150,32 @@ final class FakeMusicSource implements MusicSource
         $this->logger->info('fake_source.liked_songs', ['count' => \count($likedSongs)]);
 
         return $likedSongs;
+    }
+
+    public function like(TrackReference $track, \DateTimeImmutable $at): SourceTrack
+    {
+        $this->call('like');
+        $item = new FakeItem($track->externalId, $at->format(\DATE_ATOM));
+        try {
+            if ($this->permissionMissingNext) {
+                $this->permissionMissingNext = false;
+                throw new PermissionMissing('The fake source does not allow this, as asked (missPermissionNext).');
+            }
+            $state = $this->store->change(function (FakeSourceState $state) use ($track, $item): FakeSourceState {
+                $this->assertNotRefused();
+                self::assertHolds($state, $track);
+
+                return $state->withLiked($item);
+            });
+        } catch (ChangeRefused|PermissionMissing $refused) {
+            $this->logger->info('fake_source.refused', ['reason' => $refused->getMessage()]);
+
+            throw $refused;
+        }
+
+        $this->logger->info('fake_source.like', ['track' => $track->externalId]);
+
+        return $this->tracks($state, [$item])[0];
     }
 
     public function snapshotOf(PlaylistReference $playlist): SnapshotId
@@ -312,10 +346,7 @@ final class FakeMusicSource implements MusicSource
     /** @throws ChangeRefused */
     private function assertMayChange(FakePlaylist $playlist): void
     {
-        if ($this->refuseNext) {
-            $this->refuseNext = false;
-            throw new ChangeRefused('The fake source refuses this change, as asked (refuseNextChange).');
-        }
+        $this->assertNotRefused();
         if (!$playlist->editable) {
             throw new ChangeRefused(\sprintf('Playlist %s is not theirs to change.', $playlist->id));
         }
@@ -332,6 +363,21 @@ final class FakeMusicSource implements MusicSource
         if ($at->value > \count($playlist->items)) {
             throw new ChangeRefused(\sprintf('Playlist %s has %d items, no position %d.', $playlist->id, \count($playlist->items), $at->value));
         }
+        self::assertHolds($state, $track);
+    }
+
+    /** @throws ChangeRefused once after refuseNextChange */
+    private function assertNotRefused(): void
+    {
+        if ($this->refuseNext) {
+            $this->refuseNext = false;
+            throw new ChangeRefused('The fake source refuses this change, as asked (refuseNextChange).');
+        }
+    }
+
+    /** @throws ChangeRefused */
+    private static function assertHolds(FakeSourceState $state, TrackReference $track): void
+    {
         if (Source::Fake !== $track->source || !$state->hasTrack($track->externalId)) {
             throw new ChangeRefused(\sprintf('The fake source has no track "%s".', $track->externalId));
         }

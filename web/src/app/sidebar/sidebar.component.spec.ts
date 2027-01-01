@@ -8,6 +8,7 @@ import { PlayerStore } from '../player/player.store';
 import { resizeTo } from '../screen.testing';
 import { modalDialogs } from './dialog.testing';
 import { MissedPlaylist } from './missed-playlist.component';
+import { IDLE } from '../index/index.testing';
 
 /** The sidebar in the shell (App): collapsed to its icons on a wide screen, over the page on a narrow one. */
 describe('SidebarComponent, in the shell', () => {
@@ -101,7 +102,7 @@ describe('SidebarComponent, in the shell', () => {
 
   it('collapsed says at its button that there is a message about their library', async () => {
     await start();
-    http.expectOne('/api/index').flush({ tracks: 0, withKeyAndBpm: 0 });
+    http.expectOne('/api/index').flush({ tracks: 0, withKeyAndBpm: 0, lookup: IDLE });
     await settle();
     http.expectOne('/api/sync').flush({ state: 'failed', playlistsDone: 0, playlistsTotal: 1, likedSongs: false, finishedAt: null, error: 'internal' });
     await settle();

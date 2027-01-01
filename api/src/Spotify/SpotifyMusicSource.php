@@ -9,9 +9,11 @@ use App\Library\Application\Port\ChangeRefused;
 use App\Library\Application\Port\CreatedPlaylist;
 use App\Library\Application\Port\ItemsNotReadable;
 use App\Library\Application\Port\MusicSource;
+use App\Library\Application\Port\PermissionMissing;
 use App\Library\Application\Port\SourceItems;
 use App\Library\Application\Port\SourcePlaylist;
 use App\Library\Application\Port\SourcePlaylistPage;
+use App\Library\Application\Port\SourceTrack;
 use App\Library\Domain\Playlist\PlaylistName;
 use App\Library\Domain\PlaylistReference;
 use App\Library\Domain\Position;
@@ -75,12 +77,29 @@ final readonly class SpotifyMusicSource implements MusicSource
         return $this->entries('me/tracks', ['limit' => self::SAVED_TRACKS_PER_PAGE], SpotifyTrackMapper::SAVED_TRACK)->tracks;
     }
 
+    /**
+     * Its data first, as the call that likes it answers nothing. A 403 on that call is a login without
+     * `user-library-modify`, which Flowkey asks for since 2027-01-01.
+     */
+    public function like(TrackReference $track, \DateTimeImmutable $at): SourceTrack
+    {
+        try {
+            $entry = [SpotifyTrackMapper::SAVED_TRACK => $this->api->get('tracks/'.rawurlencode($track->externalId)), 'added_at' => $at->format(\DATE_ATOM)];
+            $liked = SpotifyTrackMapper::sourceTrack($entry, SpotifyTrackMapper::SAVED_TRACK) ?? throw new ChangeRefused('Spotify has no such track to like.');
+            $this->api->put(SpotifyApi::LIBRARY, ['uris' => 'spotify:track:'.$track->externalId]);
+        } catch (SpotifyRefused $refused) {
+            throw 403 === $refused->status ? new PermissionMissing($refused->getMessage(), previous: $refused) : self::asRefusedChange($refused);
+        }
+
+        return $liked;
+    }
+
     public function snapshotOf(PlaylistReference $playlist): SnapshotId
     {
         return new SnapshotId(SpotifyJson::string($this->api->get('playlists/'.rawurlencode($playlist->externalId), ['fields' => 'snapshot_id']), 'snapshot_id'));
     }
 
-    /** Only the name: Spotify makes the playlist public whatever `public` says (docs/plans/ui-refresh/spike.md). */
+    /** Only the name: Spotify makes the playlist public whatever `public` says (docs/plans/archive/ui-refresh/spike.md). */
     public function create(PlaylistName $name): CreatedPlaylist
     {
         $playlist = $this->change('POST', 'me/playlists', ['name' => $name->value]);
@@ -105,7 +124,7 @@ final readonly class SpotifyMusicSource implements MusicSource
     /**
      * Only two positions: the same call with `uris` replaces the whole playlist (SpotifyApi refuses to send that).
      * `insert_before` counts before the track is taken out, so on the way down it is one more than where the track ends
-     * (docs/plans/ui-refresh/spike.md).
+     * (docs/plans/archive/ui-refresh/spike.md).
      */
     public function move(PlaylistReference $playlist, Position $from, Position $to): SnapshotId
     {
@@ -140,8 +159,13 @@ final readonly class SpotifyMusicSource implements MusicSource
         try {
             return $this->api->send($method, $path, $body);
         } catch (SpotifyRefused $refused) {
-            throw \in_array($refused->status, [400, 403, 404], true) ? new ChangeRefused($refused->getMessage(), previous: $refused) : $refused;
+            throw self::asRefusedChange($refused);
         }
+    }
+
+    private static function asRefusedChange(SpotifyRefused $refused): ChangeRefused|SpotifyRefused
+    {
+        return \in_array($refused->status, [400, 403, 404], true) ? new ChangeRefused($refused->getMessage(), previous: $refused) : $refused;
     }
 
     /** @param array<string, mixed> $answer */

@@ -9,7 +9,7 @@ use Doctrine\Migrations\AbstractMigration;
 
 /**
  * Slice 2: recordings with their source references and key/BPM (global rows), and per user the playlist items, Liked
- * songs and found on. Data model and indexes: docs/plans/phase-1-interaction/02-architecture.md, Data.
+ * songs and found on. Data model and indexes: docs/plans/archive/phase-1-interaction/02-architecture.md, Data.
  */
 final class Version20261123000002 extends AbstractMigration
 {

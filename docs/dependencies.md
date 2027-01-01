@@ -46,7 +46,7 @@ Stryker) or a Composer constraint, with a comment in the plan, and remove the pi
 
 ## Licences and secrets: before going public
 
-Two checks, done once before the repository went public (results: `docs/plans/phase-2-spotify/slices/o3-checks.md`)
+Two checks, done once before the repository went public (results: `docs/plans/archive/phase-2-spotify/slices/o3-checks.md`)
 and worth repeating before a release that brings in new packages. Neither needs the stack, and nothing gets installed.
 
 **Licences.** Flowkey is AGPL-3.0-only, so every package, production and dev, must have a licence compatible with it:

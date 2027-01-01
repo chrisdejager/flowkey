@@ -26,7 +26,8 @@ harmonic key and BPM, sees which earlier sets a track was in, and inserts tracks
   workflow) with `full=true` it mutates all unit-tested code, e.g. at the end of a phase.
 - Pull requests: the label `preview` gives one a preview; its link is the commit status `deploy`, not something to write
   in the body.
-- Spec: `docs/spec.md`. Roadmap and phases: `docs/roadmap.md`. Plans and progress: `docs/plans/<phase>/`. At the
+- Spec: `docs/spec.md`. Roadmap and phases: `docs/roadmap.md`. Plans and progress: `docs/plans/<phase>/`,
+  finished ones in `docs/plans/archive/` (frozen: read them only for why something is as it is). At the
   start of a session, read `00-status.md` of the current phase and continue from there. Current phase:
   `docs/plans/phase-3-key-bpm/`.
 - Current architecture (after a phase is done): `docs/architecture.md`. Debugging: `docs/debugging.md`. Installing on a
@@ -62,8 +63,8 @@ harmonic key and BPM, sees which earlier sets a track was in, and inserts tracks
   run by a `worker` container (`messenger:consume`); every other command stays on the sync transport
   (2026-12-15, phase 2 Gate 2: reads start when the DJ asks, within seconds).
 - **Scheduled tasks**: symfony/scheduler, the one way Flowkey runs them, consumed by the same `worker`
-  (`messenger:consume library_reads scheduler_<name>`); each instance turns its tasks on through its environment (the
-  schedule `demo` is empty unless `FLOWKEY_DEMO=true`). No cron, on the host or in a container (2026-12-21).
+  (`messenger:consume library_reads scheduler_<name> …`); each instance turns its tasks on through its environment (the
+  schedule `demo` is empty unless `FLOWKEY_DEMO=true`, `nightly` unless `FLOWKEY_NIGHTLY_READ=true`). No cron, on the host or in a container (2026-12-21).
 - **Tests.** PHPUnit for nearly everything, including API tests through the real container. Behat (English,
   FriendsOfBehat SymfonyExtension in-process, one `api` suite) for the few scenarios the DJ reads. Playwright for a
   handful of critical flows. DB isolation: a small `TRUNCATE` hook. Frontend: Vitest unit tests for the store and

@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { LibraryReadStatus } from './types';
-import { limitedText, retryAtOf, waitingText } from './source-busy';
+import { limitedText, lookupText, retryAtOf, waitingText } from './source-busy';
 
 describe('retryAtOf', () => {
   it('is the moment a busy source named', () => {
@@ -99,5 +99,24 @@ describe('waitingText', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('lookupText', () => {
+  const now = new Date(2026, 11, 29, 12, 0);
+
+  it('says nothing while nothing is looked up', () => {
+    expect(lookupText({ state: 'idle', resumesAt: null }, now)).toBeNull();
+  });
+
+  it('says that key and BPM are looked up', () => {
+    expect(lookupText({ state: 'looking_up', resumesAt: null }, now)).toBe('looking up');
+    expect(lookupText({ state: 'looking_up', resumesAt: new Date(2026, 11, 29, 14, 30).toISOString() }, now)).toBe('looking up');
+  });
+
+  it('says when a lookup that waits goes on, with the date when not today', () => {
+    expect(lookupText({ state: 'waiting', resumesAt: new Date(2026, 11, 29, 14, 30).toISOString() }, now)).toBe('goes on at 14:30');
+    expect(lookupText({ state: 'waiting', resumesAt: new Date(2026, 11, 30, 2, 5).toISOString() }, now)).toBe('goes on at 02:05 on 30 Dec');
+    expect(lookupText({ state: 'waiting', resumesAt: 'soon' }, now)).toBe('looking up');
   });
 });

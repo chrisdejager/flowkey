@@ -68,7 +68,7 @@ sequenceDiagram
   Spotify and how long each answer took. A play that woke the DJ's idle app shows as three lines:
   `PUT /v1/me/player/play` `404` `NO_ACTIVE_DEVICE`, `GET /v1/me/player/devices`, `PUT /v1/me/player/play?device_id=…`
   `204`.
-- Library reads run in the `worker` container (`messenger:consume library_reads audio_lookups scheduler_demo`), not in php: `make worker-logs`
+- Library reads run in the `worker` container (`messenger:consume library_reads scheduler_nightly audio_lookups scheduler_demo`), not in php: `make worker-logs`
   follows it. A read is queued by the first login, "Refresh", or the login after a read stopped with `login_required` (`command queued` with `outcome: queued` in php's log),
   then the worker reads it (one exception, on fakes: `flowkey:fake-source:read-for-test-dj` after the seed, in `make
   fixtures` and a preview's first start, logs Test DJ in and handles their first read's steps itself, in the foreground,
@@ -338,6 +338,11 @@ normal requests and test runs pay nothing.
   `http://127.0.0.1:4300` (not `localhost`: the session cookie must come back to the host Spotify returns to). The
   tokens are sealed with `api/.env`'s fixed key, fine on your own machine. Your library and the fake one are kept
   apart by user; remove the lines to go back to fakes.
+- **The nightly read** (`FLOWKEY_NIGHTLY_READ=true`): `docker compose exec worker bin/console debug:scheduler` lists the schedule
+  `nightly` with its next run ("No recurring messages" where it is off). The worker logs `command handled` for
+  `ReadNightly`, and `library_read.done` with `trigger` `nightly` for each library.
+- **A key/BPM lookup that stands still**: 10 minutes after it last moved (or after `resumes_at` while it waits) the next
+  read, or opening a playlist that is refreshed, queues it anew (`AudioLookup::STALLS_AFTER_SECONDS`).
 - **The demo's reset** (`FLOWKEY_DEMO=true`): `docker compose exec php bin/console flowkey:demo:reset` does
   what the schedule `demo` does every night at 04:00 Finnish time in the demo's worker: every user of the fake source
   goes with all their rows (a browser that was logged in is logged out), the fake source becomes the made-up library

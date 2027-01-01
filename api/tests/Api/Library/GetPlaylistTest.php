@@ -36,11 +36,30 @@ final class GetPlaylistTest extends ApiTestCase
         self::assertCount(7, $playlist['items']);
         self::assertSame(
             ['position' => 5, 'sourcePosition' => 5, 'recordingId' => $this->recordingId('Copper Wire'), 'title' => 'Copper Wire', 'artists' => ['Nordvik Collective'], 'key' => '8A',
-                'bpm' => 112.11, 'bpmFactor' => 1, 'foundYear' => 2023, 'durationMs' => 218000, 'source' => 'fake', 'reference' => 'KcoOA5EFSjtqYbKw7wKboX', 'labels' => []],
+                'bpm' => 112.11, 'bpmFactor' => 1, 'keyBpmStatus' => 'found', 'foundYear' => 2023, 'durationMs' => 218000, 'source' => 'fake', 'reference' => 'KcoOA5EFSjtqYbKw7wKboX', 'labels' => []],
             $playlist['items'][5],
         );
         self::assertSame(range(0, 6), array_column($playlist['items'], 'position'));
         self::assertSame([], $playlist['otherEntries']);
+    }
+
+    #[Test]
+    public function a_track_says_whether_its_key_and_bpm_were_looked_up(): void
+    {
+        $this->givenTheSample();
+        $id = $this->playlistId('Perjantaitanssit 21.11.2026');
+        $this->client->request('GET', '/api/playlists/'.$id);
+        $recordings = array_column((array) $this->json()['items'], 'recordingId');
+        $connection = $this->service(Connection::class);
+        $connection->delete('audio_features', ['recording_id' => $recordings[0]]);
+        $connection->executeStatement("UPDATE audio_features SET status = 'not_found', camelot_key = NULL, bpm = NULL WHERE recording_id = :id",
+            ['id' => $recordings[1]]);
+
+        $this->client->request('GET', '/api/playlists/'.$id);
+
+        $items = (array) $this->json()['items'];
+        self::assertSame(['pending', 'not_found', 'found'], \array_slice(array_column($items, 'keyBpmStatus'), 0, 3));
+        self::assertSame([null, null], \array_slice(array_column($items, 'bpm'), 0, 2));
     }
 
     #[Test]

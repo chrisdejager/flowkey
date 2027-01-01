@@ -16,4 +16,7 @@ interface LikedSongStore
      * @param list<SourceTrack> $likedSongs
      */
     public function replace(UserId $user, array $likedSongs): void;
+
+    /** One more Liked song; its reference must be known already. One that is there stays as it is. */
+    public function add(UserId $user, SourceTrack $track): void;
 }

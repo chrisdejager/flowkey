@@ -6,6 +6,8 @@ namespace App\Library\Infrastructure\Dbal\Query;
 
 use App\Library\Application\Query\IndexStatusQuery;
 use App\Library\Application\Query\IndexStatusView;
+use App\Library\Application\Query\LookupStatusView;
+use App\Library\Domain\AudioLookup\AudioLookup;
 use App\Shared\Domain\UserId;
 use Doctrine\DBAL\Connection;
 
@@ -40,6 +42,24 @@ final readonly class DbalIndexStatusQuery implements IndexStatusQuery
         );
         \assert(false !== $row);
 
-        return new IndexStatusView((int) $row['tracks'], (int) $row['with_key_and_bpm']);
+        return new IndexStatusView((int) $row['tracks'], (int) $row['with_key_and_bpm'], $this->lookup());
+    }
+
+    private function lookup(): LookupStatusView
+    {
+        /** @var array{state: 'idle'|'looking_up'|'waiting', resumes_at: string|null}|false $row */
+        $row = $this->connection->fetchAssociative(
+            <<<'SQL'
+                SELECT CASE WHEN state = 'idle' OR coalesce(resumes_at, updated_at) < now() - make_interval(secs => :stalls_after) THEN 'idle'
+                            WHEN state = 'waiting' THEN 'waiting' ELSE 'looking_up' END AS state,
+                       CASE WHEN resumes_at >= now() - make_interval(secs => :stalls_after)
+                            THEN to_char(resumes_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') END AS resumes_at
+                FROM audio_lookup
+                SQL,
+            ['stalls_after' => AudioLookup::STALLS_AFTER_SECONDS],
+        );
+        \assert(false !== $row);
+
+        return new LookupStatusView($row['state'], $row['resumes_at']);
     }
 }

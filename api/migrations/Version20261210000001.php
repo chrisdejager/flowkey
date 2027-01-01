@@ -9,7 +9,7 @@ use Doctrine\Migrations\AbstractMigration;
 
 /**
  * Slice 14: the DJ's BPM corrections, a factor per recording (spec, US10). Data model:
- * docs/plans/phase-1-interaction/02-architecture.md.
+ * docs/plans/archive/phase-1-interaction/02-architecture.md.
  */
 final class Version20261210000001 extends AbstractMigration
 {

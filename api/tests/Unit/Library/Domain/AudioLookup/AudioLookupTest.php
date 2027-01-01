@@ -137,6 +137,32 @@ final class AudioLookupTest extends TestCase
         self::assertNull($lookup->waitReason());
     }
 
+    #[Test]
+    public function a_lookup_that_has_not_moved_for_ten_minutes_has_stalled_and_is_queued_anew(): void
+    {
+        $queued = AudioLookup::idle(self::at('10:00'));
+        $queued->queue(self::at('10:01'));
+        self::assertFalse($queued->queue(self::at('10:11')), 'ten minutes: not yet');
+        self::assertTrue($queued->queue(self::at('10:11')->modify('+1 second')));
+        self::assertFalse($queued->queue(self::at('10:12')), 'queued just now');
+
+        $running = self::running();
+        self::assertTrue($running->queue(self::at('10:13')));
+        self::assertSame(LookupState::Queued, $running->state());
+    }
+
+    #[Test]
+    public function a_waiting_lookup_stalls_only_ten_minutes_after_the_moment_it_was_to_go_on(): void
+    {
+        $lookup = self::running();
+        $lookup->waitUntil(self::at('10:30'), LookupWaitReason::SourceBusy, self::at('10:03'));
+
+        self::assertFalse($lookup->queue(self::at('10:40')));
+        self::assertTrue($lookup->queue(self::at('10:41')));
+        self::assertSame(LookupState::Queued, $lookup->state());
+        self::assertNull($lookup->resumesAt());
+    }
+
     private static function running(): AudioLookup
     {
         $lookup = AudioLookup::idle(self::at('10:00'));

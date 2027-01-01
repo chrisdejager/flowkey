@@ -43,7 +43,7 @@ The maintainer wants it off on `main` and on for every preview. compose-deploy c
 included, and the host nginx asks for a password whenever the instance's directory holds one (`bin/compose-deploy`;
 its `docs/reference.md`, *Configuration per app*: "every preview and environment of the repo asks for a password").
 The host name `flowkey` is a symlink to `flowkey--main`, so it gets the same file. Per-environment config is on
-compose-deploy's own list as "maybe later" (its `CLAUDE.md`). `docs/plans/environments/plan.md` item 10 said the same.
+compose-deploy's own list as "maybe later" (its `CLAUDE.md`). `docs/plans/archive/environments/plan.md` item 10 said the same.
 
 So the docs say what holds now (the htpasswd covers `main` too) and list the gap as step 4 before `main` leaves the
 fakes; no server config was made up.

@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component, inject, output } from '@angular/core';
+import { DecimalPipe } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, inject, output } from '@angular/core';
 import { LabelPalette } from '../labels/label-palette';
 import { SuggestionSort } from '../api/types';
 import { IndexStore } from '../index/index.store';
@@ -11,18 +12,31 @@ import { SetStore } from './set.store';
  * then one line that says how many matches are left and how they were chosen, with the sort choice.
  * A click on a match makes it the candidate without playing it; its play button plays it and makes it the candidate too.
  * While none of the DJ's tracks has a key and BPM (`IndexStore.noKeyOrBpm`) nothing can match: for a selected track a
- * notice says so instead, and `SetStore` asks for no suggestions. Before a selection nothing shows here, as always. The
+ * notice says so instead, and `SetStore` asks for no suggestions. So does one for a selected track without a key or BPM:
+ * not looked up yet, or not found. Before a selection nothing shows here, as always. The
  * matches scroll under the filters and that line.
  */
 @Component({
   selector: 'app-suggestions',
-  imports: [MatchRowComponent],
+  imports: [DecimalPipe, MatchRowComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (index.noKeyOrBpm() && store.selectedItem() !== null) {
       <p class="card notice" role="note">
         <!-- The space leads the span's text: Angular drops a text node of spaces only, between the two elements. -->
-        <strong>Suggestions by key and BPM are coming.</strong><span class="muted"> Your tracks have no key and BPM yet; the next update adds them. Until then, Playlists shows every earlier set this track was in.</span>
+        @if (index.lookingUp()) {
+          <strong>Key and BPM are being looked up.</strong><span class="muted"> None of your tracks has them yet; suggestions show as they come in, the tracks you added last first. Until then, Playlists shows every earlier set this track was in.</span>
+        } @else {
+          <strong>Your tracks have no key and BPM yet.</strong><span class="muted"> Suggestions need them. Playlists shows every earlier set this track was in.</span>
+        }
+      </p>
+    } @else if (unmatched(); as status) {
+      <p class="card notice" role="note">
+        @if (status === 'pending') {
+          <strong>This track has no key and BPM yet.</strong><span class="muted"> It has not been looked up; suggestions show once it has them. Until then, Playlists shows every earlier set it was in.</span>
+        } @else {
+          <strong>No key and BPM found for this track.</strong><span class="muted"> So it gets no suggestions. Playlists shows every earlier set it was in.</span>
+        }
       </p>
     } @else if (store.selectedItem(); as selected) {
       <div class="controls">
@@ -45,10 +59,14 @@ import { SetStore } from './set.store';
             </p>
           } @else if (store.suggestions(); as result) {
             <p class="summary muted sub">
-              @if (result.reason === 'no_key_or_bpm' || result.bpm === null || selected.key === null || selected.bpm === null) {
+              @if (result.bpm === null) {
                 No key or BPM known for this track, so no suggestions.
               } @else {
                 {{ summary(result.suggestions.length, result.bpm) }}
+                @let status = index.status();
+                @if (status && index.lookingUp()) {
+                  <br>From the {{ status.withKeyAndBpm | number }} of {{ status.tracks | number }} tracks with key and BPM so far.
+                }
               }
             </p>
           } @else {
@@ -62,7 +80,7 @@ import { SetStore } from './set.store';
         </div>
       </div>
       @let answer = store.suggestionsError() === null ? store.suggestions() : null;
-      @if (answer && answer.suggestions.length > 0 && selected.key !== null && selected.bpm !== null) {
+      @if (answer && answer.suggestions.length > 0) {
         <ul class="track-list scroll" role="list" aria-label="Suggestions">
           @for (suggestion of answer.suggestions; track suggestion.reference) {
             @let isCandidate = suggestion.reference === store.candidate()?.reference;
@@ -106,6 +124,11 @@ export class SuggestionsComponent {
   /** The DJ clicked a match, which is the candidate now. */
   readonly picked = output();
   protected readonly summary = matchSummary;
+  /** Why the selected track has no suggestions, when it lacks a key or BPM; null when it has both, or nothing is selected. */
+  protected readonly unmatched = computed(() => {
+    const item = this.store.selectedItem();
+    return item === null || (item.key !== null && item.bpm !== null) ? null : item.keyBpmStatus;
+  });
 
   protected chooseSort(event: Event): void {
     const chosen = this.sorts.find((sort) => sort.value === (event.target as HTMLSelectElement).value);

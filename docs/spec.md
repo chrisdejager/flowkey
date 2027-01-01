@@ -37,7 +37,7 @@ The phasing of this scope is in [`roadmap.md`](roadmap.md). Terms are defined in
 - Suggesting new label playlists during sync (e.g. "Flowing 2027" for the label Flowing)
 - Label groups (e.g. rhythm and energy, filtered with "or" inside a group and "and" across groups)
 - Building whole sets automatically
-- Copying tracks to Liked songs
+- Copying tracks to Liked songs, but for the one that plays (*Player bar*)
 - Dragging a suggestion into the source playlist, moving several tracks at once
 
 ## Terms
@@ -124,9 +124,11 @@ entries counted (2026-12-16).
 
 **Mode Suggestions** shows matches from the pool (see Matching rules). On top: a multi-select label filter and the
 sort order: newest found (default), newest release or closest BPM. Each match shows title, artist, key, BPM and labels,
-and where there is room (not on a phone) the year it was found and the release year. While none of the tracks in the DJ's library has a key and BPM (their real
-library until key and BPM arrive in phase 3), nothing can match: for the selected track mode Suggestions shows "Suggestions by key and
-BPM are coming" instead, and key and BPM show "–" everywhere, the player bar included.
+and where there is room (not on a phone) the year it was found and the release year. A track without a key and BPM gets
+no suggestions; a notice says whether it has not been looked up yet or was not found, and what Playlists still shows.
+While key and BPM are being looked up, a line under the count says from how many of the DJ's tracks the matches come, and
+the sidebar says so after its count ("· looking up", or "· goes on at 14:30" while the source asks to wait). Every night
+Flowkey can read the library by itself and look up the new tracks.
 
 **Mode Playlists:**
 
@@ -157,8 +159,8 @@ The DJ makes a track the candidate by clicking it or playing it. While there is 
 two dashed rows, "+ Insert here: <title>", directly above and directly below the selected track. Clicking one inserts
 the candidate at that spot. The lists on the right have no insert buttons.
 
-Mockups: [`plans/phase-1-interaction/mockups/`](plans/phase-1-interaction/mockups/), and for the look, the sidebar, a new
-playlist and a narrow screen [`plans/ui-refresh/mockups/app.html`](plans/ui-refresh/mockups/app.html).
+Mockups: [`plans/archive/phase-1-interaction/mockups/`](plans/archive/phase-1-interaction/mockups/), and for the look, the sidebar, a new
+playlist and a narrow screen [`plans/archive/ui-refresh/mockups/app.html`](plans/archive/ui-refresh/mockups/app.html).
 
 ## User stories
 
@@ -414,6 +416,13 @@ Scenario: A track not in the DJ's library
   When the app gets focus again
   Then the player bar shows "Sunday Bells" and "Ama Lindqvist · Not in your library" instead of key and BPM
   And play, pause, −10, +10 and the progress bar work
+
+Scenario: Add the playing track to my Liked songs
+  Given Spotify plays "Sunday Bells", which is not in my library
+  When I click the heart in the player bar
+  Then "Sunday Bells" is in my Liked songs in Spotify and in my library
+  And its key and BPM are looked up, so it can turn up in my matches
+  But when my login is from before Flowkey asked for this, I am asked to log in once more
 
 Scenario: Play on another device
   Given "Track A" is playing in Spotify on my laptop

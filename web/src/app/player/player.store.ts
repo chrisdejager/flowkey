@@ -3,6 +3,7 @@ import { FlowkeyApi } from '../api/flowkey-api';
 import { errorCodeOf, requestIdOf } from '../api/request-id';
 import { retryAtOf } from '../api/source-busy';
 import { BpmFactor, ListedDevice, PlayTrack, PlayableTrack, PlayerDevice, PlayerSnapshot, SyncReason, SyncedTrack } from '../api/types';
+import { IndexStore } from '../index/index.store';
 import { FocusService } from './focus.service';
 import { clampMs, elapsedMs } from './player-clock';
 
@@ -73,6 +74,7 @@ const AFTER_ITS_END_MS = 3_000;
 export class PlayerStore {
   private readonly api = inject(FlowkeyApi);
   private readonly focus = inject(FocusService);
+  private readonly index = inject(IndexStore);
 
   private readonly trackState = signal<PlayTrack | null>(null);
   private readonly stateState = signal<PlayerState>('stopped');
@@ -119,6 +121,14 @@ export class PlayerStore {
   readonly device = this.deviceState.asReadonly();
   /** The device menu's list, from the question asked when it opened last. */
   readonly devices = this.devicesState.asReadonly();
+  /** The track the DJ liked last from the bar; what plays is told as in the library by Spotify's next answer. */
+  private readonly likedState = signal<PlayTrack | null>(null);
+  /** Whether the track in the bar was just added to the DJ's Liked songs. */
+  readonly liked = computed(() => {
+    const track = this.trackState();
+    const liked = this.likedState();
+    return track !== null && liked !== null && isSameTrack(track, liked);
+  });
   /** The length of the track in the bar; what the clock stops at. */
   private readonly durationMs = signal(0);
   /**
@@ -183,6 +193,21 @@ export class PlayerStore {
     if (track?.inLibrary === true && track.recordingId === recordingId && track.bpm !== null) {
       this.trackState.set({ ...track, bpm: (track.bpm / track.bpmFactor) * factor, bpmFactor: factor });
     }
+  }
+
+  /**
+   * Adds the track in the bar to the DJ's Liked songs, so it is in their library and its key and BPM are looked up; then
+   * the sidebar's count is asked again. Nothing for a track that is there already, an episode or a local file.
+   */
+  async like(): Promise<void> {
+    const track = this.trackState();
+    if (track === null || track.inLibrary || track.reference === null || this.liked()) {
+      return;
+    }
+    await this.attempt(track, () => this.api.likeTrack({ source: track.source, reference: track.reference }), () => {
+      this.likedState.set(track);
+      void this.index.loadStatus();
+    });
   }
 
   /** Pauses and holds the position of the click. */

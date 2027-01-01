@@ -3,10 +3,11 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { IndexStatus, LibraryReadStatus } from '../api/types';
-import { IndexStore } from '../index/index.store';
+import { IndexStore, LOOKUP_POLL_MS } from '../index/index.store';
 import { LibraryStatusComponent } from './library-status.component';
+import { IDLE } from '../index/index.testing';
 
-const STATUS: IndexStatus = { tracks: 10083, withKeyAndBpm: 7412 };
+const STATUS: IndexStatus = { tracks: 10083, withKeyAndBpm: 7412, lookup: IDLE };
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
 
 describe('LibraryStatusComponent', () => {
@@ -63,6 +64,22 @@ describe('LibraryStatusComponent', () => {
     await render();
   }
 
+  it('says after the count that key and BPM are being looked up, or when that goes on, and asks again every minute', async () => {
+    vi.setSystemTime(new Date(2026, 11, 29, 12, 0));
+    await load(done, { ...STATUS, lookup: { state: 'looking_up', resumesAt: null } });
+    expect(text('.count')).toBe('7,412 of 10,083 tracks with key and BPM · looking up');
+
+    await vi.advanceTimersByTimeAsync(LOOKUP_POLL_MS);
+    http.expectOne('/api/index').flush({ ...STATUS, withKeyAndBpm: 7420, lookup: { state: 'waiting', resumesAt: new Date(2026, 11, 29, 14, 30).toISOString() } });
+    await render();
+    expect(text('.count')).toBe('7,420 of 10,083 tracks with key and BPM · goes on at 14:30');
+
+    await vi.advanceTimersByTimeAsync(LOOKUP_POLL_MS);
+    http.expectOne('/api/index').flush({ ...STATUS, withKeyAndBpm: 7440 });
+    await render();
+    expect(text('.count')).toBe('7,440 of 10,083 tracks with key and BPM');
+  });
+
   it('shows nothing but Refresh until the status is known', async () => {
     await render();
 
@@ -77,7 +94,7 @@ describe('LibraryStatusComponent', () => {
     expect(button().disabled).toBe(false);
 
     await refresh(done);
-    http.expectOne('/api/index').flush({ tracks: 10100, withKeyAndBpm: 7500 });
+    http.expectOne('/api/index').flush({ tracks: 10100, withKeyAndBpm: 7500, lookup: IDLE });
     await render();
 
     expect(text('.count')).toBe('7,500 of 10,100 tracks with key and BPM');
@@ -104,7 +121,7 @@ describe('LibraryStatusComponent', () => {
   });
 
   it('shows 0 of 0, and a full bar, for a library without playlists', async () => {
-    await load(done, { tracks: 0, withKeyAndBpm: 0 });
+    await load(done, { tracks: 0, withKeyAndBpm: 0, lookup: IDLE });
     await refresh(read({ playlistsTotal: 0 }));
 
     expect(text('.reading')).toBe('Reading 0 of 0 playlists');

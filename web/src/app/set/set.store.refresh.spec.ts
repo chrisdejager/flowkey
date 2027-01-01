@@ -7,6 +7,7 @@ import { FocusService } from '../player/focus.service';
 import { RecentPlaylists } from '../playlists/recent-playlists';
 import { SetStore } from './set.store';
 import { NO_RECENT, NOTHING_PLAYS, item, playlist, suggestion, suggestions } from './set.testing';
+import { IDLE } from '../index/index.testing';
 
 const NO_CONTENT = { status: 204, statusText: 'No Content' };
 
@@ -393,7 +394,7 @@ describe('SetStore, refresh', () => {
       await settled();
       http.expectOne('/api/sync').flush({ state: 'done', finishedAt: '2026-12-15T10:00:00Z', error: null });
       await settled();
-      http.expectOne('/api/index').flush({ tracks: 3, withKeyAndBpm: 3 });
+      http.expectOne('/api/index').flush({ tracks: 3, withKeyAndBpm: 3, lookup: IDLE });
       await settled();
       TestBed.tick();
       const flowing = { ...set(['Warm Field', 'Copper Wire', 'Kinetic Bloom'], 's1') };
@@ -419,7 +420,7 @@ describe('SetStore, refresh', () => {
       await settled();
       http.expectOne('/api/sync').flush({ state: 'done', finishedAt: '2026-12-15T10:00:00Z', error: null });
       await settled();
-      http.expectOne('/api/index').flush({ tracks: 3, withKeyAndBpm: 3 });
+      http.expectOne('/api/index').flush({ tracks: 3, withKeyAndBpm: 3, lookup: IDLE });
       await settled();
       TestBed.tick();
       http.expectOne('/api/playlists/p-1').flush(set(['Warm Field', 'Copper Wire', 'Kinetic Bloom'], 's1'));
@@ -447,7 +448,7 @@ describe('SetStore, refresh', () => {
       await settled();
       http.expectOne('/api/sync').flush({ state: 'done', finishedAt: '2026-12-15T10:00:00Z', error: null });
       await settled();
-      http.expectOne('/api/index').flush({ tracks: 3, withKeyAndBpm: 3 });
+      http.expectOne('/api/index').flush({ tracks: 3, withKeyAndBpm: 3, lookup: IDLE });
       await settled();
       TestBed.tick();
       http.expectOne('/api/playlists/p-1').flush(set(['Warm Field', 'Copper Wire', 'Kinetic Bloom'], 's1'));
@@ -464,7 +465,7 @@ describe('SetStore, refresh', () => {
     it('loads the suggestions once the read brings key and BPM to their tracks', async () => {
       const index = TestBed.inject(IndexStore);
       const loading = index.load();
-      http.expectOne('/api/index').flush({ tracks: 3, withKeyAndBpm: 0 });
+      http.expectOne('/api/index').flush({ tracks: 3, withKeyAndBpm: 0, lookup: IDLE });
       await settled();
       http.expectOne('/api/sync').flush({ state: 'done', finishedAt: '2026-12-15T10:00:00Z', error: null });
       await loading;
@@ -476,7 +477,7 @@ describe('SetStore, refresh', () => {
       await settled();
       http.expectOne('/api/sync').flush({ state: 'done', finishedAt: '2026-12-15T11:00:00Z', error: null });
       await settled();
-      http.expectOne('/api/index').flush({ tracks: 3, withKeyAndBpm: 3 });
+      http.expectOne('/api/index').flush({ tracks: 3, withKeyAndBpm: 3, lookup: IDLE });
       await settled();
       TestBed.tick();
       http.expectOne('/api/playlists/p-1').flush(set(['Warm Field', 'Copper Wire', 'Kinetic Bloom'], 's1'));

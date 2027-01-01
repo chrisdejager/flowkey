@@ -15,6 +15,7 @@ use App\Tests\Support\TestUser;
 use App\Tests\Integration\DatabaseTestCase;
 use App\Tests\Support\FakeSource;
 use App\Tests\Support\Worker;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 
 final class DbalIndexStatusQueryTest extends DatabaseTestCase
@@ -51,6 +52,29 @@ final class DbalIndexStatusQueryTest extends DatabaseTestCase
 
         self::assertSame(3, $status->tracks);
         self::assertSame(2, $status->withKeyAndBpm, 'a and c; b has no key');
+    }
+
+    /** @return iterable<string, array{string, string, ?string}> the row's SET, then the state and resumesAt shown */
+    public static function lookups(): iterable
+    {
+        yield 'idle' => ["state = 'idle'", 'idle', null];
+        yield 'queued' => ["state = 'queued', updated_at = now()", 'looking_up', null];
+        yield 'running' => ["state = 'running', updated_at = now()", 'looking_up', null];
+        yield 'waiting' => ["state = 'waiting', wait_reason = 'source_busy', resumes_at = '2099-01-01T14:30:00+02:00'", 'waiting', '2099-01-01T12:30:00Z'];
+        yield 'stalled' => ["state = 'running', updated_at = now() - interval '11 minutes'", 'idle', null];
+        yield 'stalled after its wait' => ["state = 'waiting', wait_reason = 'source_down', resumes_at = now() - interval '11 minutes'", 'idle', null];
+    }
+
+    #[Test]
+    #[DataProvider('lookups')]
+    public function says_where_the_key_and_bpm_lookup_is(string $set, string $state, ?string $resumesAt): void
+    {
+        $this->connection()->executeStatement("UPDATE audio_lookup SET $set");
+
+        $lookup = $this->indexStatus()->lookup;
+
+        self::assertSame($state, $lookup->state);
+        self::assertSame($resumesAt, $lookup->resumesAt);
     }
 
     private function indexStatus(): IndexStatusView

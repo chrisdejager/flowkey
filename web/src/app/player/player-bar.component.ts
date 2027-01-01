@@ -14,7 +14,8 @@ const SKIP_MS = 10_000;
 /**
  * The player bar across the bottom: title and artist, −10 s, play/pause, +10 s, the progress the DJ can click or drag,
  * and the time. A track of the DJ's library shows their key and BPM; one that is not (Spotify's title and artists, also
- * an episode or a local file) says "Not in your library" instead, and a stopped episode or local file cannot be played
+ * an episode or a local file) says "Not in your library" instead, with a heart on the right that adds it to the DJ's Liked
+ * songs (not for an episode or a local file), and a stopped episode or local file cannot be played
  * again (no reference). Under the artist line "from <playlist>" when Spotify said it plays from one of the DJ's playlists: a link
  * that opens it as the source playlist with the track selected (`?select=<source>:<reference>`). Grey and frozen while the app has no focus, and while it asks Spotify what plays after focus came back
  * ("Checking Spotify…"). Greyed out at the end of the track, which stays shown
@@ -44,6 +45,10 @@ const SKIP_MS = 10_000;
               That device is no longer there. Open the device list and choose another one.
             } @else if (failure.code === 'volume_not_allowed') {
               This device sets its own volume. Change it on the device.
+            } @else if (failure.code === 'permission_missing') {
+              Flowkey may not add to your Liked songs yet. <a href="/api/auth/login">Log in with Spotify once more</a> to allow it.
+            } @else if (failure.code === 'change_refused') {
+              Spotify did not add {{ failure.track?.title }} to your Liked songs.
             } @else {
               @if (failure.retryAt; as retryAt) {
                 {{ limited(retryAt) }}
@@ -77,7 +82,7 @@ const SKIP_MS = 10_000;
               @if (track.inLibrary) {
                 <div class="muted sub line"><span class="artists">{{ track.artists.join(', ') }}</span> · <app-key [code]="track.key" /> · <span><app-bpm [bpm]="track.bpm" [factor]="track.bpmFactor" /> BPM</span></div>
               } @else {
-                <div class="muted sub">{{ track.artists.length > 0 ? track.artists.join(', ') + ' · ' : '' }}Not in your library</div>
+                <div class="muted sub">{{ track.artists.length > 0 ? track.artists.join(', ') + ' · ' : '' }}{{ player.liked() ? 'Added to your Liked songs' : 'Not in your library' }}</div>
               }
               @if (track.playlistId && track.playlistName) {
                 <a class="from sub" [routerLink]="['/set', track.playlistId]" [queryParams]="track.reference === null ? {} : { select: track.source + ':' + track.reference }">from {{ track.playlistName }}</a>
@@ -97,6 +102,12 @@ const SKIP_MS = 10_000;
             <span class="state muted sub">{{ label }}</span>
           }
           <div class="tools">
+            @if (track && !track.inLibrary && track.reference !== null) {
+              <button type="button" class="btn icon like" [class.liked]="player.liked()" [attr.aria-label]="likeLabel()" [attr.title]="likeLabel()"
+                [attr.aria-disabled]="player.liked()" [disabled]="frozen() || player.busy()" (click)="player.like()">
+                <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-9-9.2C1.9 7.3 4.2 4.5 7.3 4.500c2 0 3.7 1.1 4.7 2.8 1-1.7 2.7-2.8 4.7-2.8 3.1 0 5.4 2.8 4.3 6.300C19.5 15.4 12 20 12 20z" /></svg>
+              </button>
+            }
             <app-device-menu #devices [disabled]="frozen()" />
             <app-volume-popup [disabled]="frozen()" (focusLost)="devices.focus()" />
           </div>
@@ -122,6 +133,9 @@ const SKIP_MS = 10_000;
     .prog input { flex: 1; min-width: 0; accent-color: var(--accent); }
     .time { min-width: 3ch; text-align: center; }
     .tools { display: flex; align-items: center; gap: var(--space-3); margin-left: auto; }
+    .like svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
+    .like.liked { color: var(--accent); cursor: default; }
+    .like.liked svg { fill: currentColor; }
     /* For a finger the link reaches over the line above it, which takes no tap. */
     @media (pointer: coarse) { .now .from { display: block; padding: 18px 0 4px; margin: -18px 0 -4px; } }
     /* A narrow screen: one low line, on a phone two, with each text on one line of its own, cut off with "…". */
@@ -158,6 +172,7 @@ export class PlayerBarComponent {
   protected readonly shown = computed(() => this.scrubbing() ?? this.player.positionMs());
   /** The main button pauses what plays; after the end it plays the track again from 0:00, and says so. */
   protected readonly mainLabel = computed(() => mainButtonLabel(this.player.state()));
+  protected readonly likeLabel = computed(() => (this.player.liked() ? 'Added to your Liked songs' : 'Add to your Liked songs'));
   protected readonly stateText = computed(() => stateText(this.player.state()));
   /** Frozen while the app has no focus and while it asks Spotify what plays: the look and the controls are the same. */
   protected readonly frozen = computed(() => this.player.state() === 'frozen' || this.player.state() === 'checking');

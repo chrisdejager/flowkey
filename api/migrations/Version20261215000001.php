@@ -11,7 +11,7 @@ use Doctrine\Migrations\AbstractMigration;
  * Phase 2, slice 1: users log in (app_user gets a name, source_account links a user to the account the DJ logs in with)
  * and library reads become runs (sync_run). The test data of phase 1 goes (Gate 1): the seeded user with everything
  * hanging on it, every row of the fake source, and the recordings left without a reference. Previews and local stacks
- * seed the fake source again at start. Data model: docs/plans/phase-2-spotify/02-architecture.md, Data.
+ * seed the fake source again at start. Data model: docs/plans/archive/phase-2-spotify/02-architecture.md, Data.
  */
 final class Version20261215000001 extends AbstractMigration
 {
