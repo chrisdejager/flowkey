@@ -46,6 +46,14 @@ final readonly class DbalSourceAccountRepository implements SourceAccountReposit
         return \is_string($user) ? UserId::fromString($user) : null;
     }
 
+    public function usersOf(string $source): array
+    {
+        /** @var list<string> $users */
+        $users = $this->connection->fetchFirstColumn('SELECT user_id FROM source_account WHERE source = :source ORDER BY user_id', ['source' => $source]);
+
+        return array_map(UserId::fromString(...), $users);
+    }
+
     public function forUser(UserId $user, string $source): ?SourceAccount
     {
         return $this->one(self::SELECT.' WHERE a.user_id = :user AND a.source = :source', ['user' => $user->toString(), 'source' => $source]);

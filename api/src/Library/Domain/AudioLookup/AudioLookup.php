@@ -9,12 +9,18 @@ namespace App\Library\Domain\AudioLookup;
  * user, so there is one lookup for every user's pool. A read queues it when it is idle; the worker then looks up one
  * batch per step (LookUpAudioFeaturesHandler), each step queueing the next, until no recording is missing one, and it
  * is idle again. When a key/BPM source is busy or down the lookup waits until a moment, with its next step sent for
- * then. While it is queued, running or waiting, exactly one step is on its way, so a second read queues nothing.
+ * then. While it is queued, running or waiting, exactly one step is on its way, so a second read queues nothing, except
+ * when it has stalled: not moved for STALLS_AFTER_SECONDS, or that long after the moment it was to go on. Its step is
+ * taken to be lost then, and the next read queues it anew. A step that comes after all (the worker was busy with a long
+ * read) makes a second chain of steps, which only shares the work and ends with the first.
  */
 final class AudioLookup
 {
     /** Its row in audio_lookup: there is no other. */
     public const int ID = 1;
+
+    /** Longer than a step, and than the 5 minutes after which the queue hands a step of a worker that died out again; as a library read's. */
+    public const int STALLS_AFTER_SECONDS = 600;
 
     private int $id = self::ID;
     /** Set exactly while it waits, in whole seconds, as the database keeps it. */
@@ -32,10 +38,10 @@ final class AudioLookup
         return new self(LookupState::Idle, $now);
     }
 
-    /** @return bool true when it was idle and is queued now: then its first step is to be sent, else one is on its way */
+    /** @return bool true when it was idle or had stalled and is queued now: then its first step is to be sent, else one is on its way */
     public function queue(\DateTimeImmutable $now): bool
     {
-        if (LookupState::Idle !== $this->state) {
+        if (LookupState::Idle !== $this->state && !$this->hasStalled($now)) {
             return false;
         }
         $this->moveTo(LookupState::Queued, $now);
@@ -87,6 +93,13 @@ final class AudioLookup
     public function done(\DateTimeImmutable $now): void
     {
         $this->moveTo(LookupState::Idle, $now);
+    }
+
+    private function hasStalled(\DateTimeImmutable $now): bool
+    {
+        $lastExpected = $this->resumesAt ?? $this->updatedAt;
+
+        return $now->getTimestamp() - $lastExpected->getTimestamp() > self::STALLS_AFTER_SECONDS;
     }
 
     public function id(): int

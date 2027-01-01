@@ -28,7 +28,7 @@ flowchart LR
     subgraph compose[docker compose, on the VPS and locally]
         web[web<br/>Angular 22]
         api[api<br/>nginx + PHP-FPM, Symfony 8.1]
-        worker[worker<br/>messenger:consume library_reads audio_lookups scheduler_demo]
+        worker[worker<br/>messenger:consume library_reads scheduler_nightly audio_lookups scheduler_demo]
         db[(db<br/>PostgreSQL 18)]
         analyser[analyser<br/>Python + Essentia,<br/>nothing stored]
     end
@@ -88,6 +88,10 @@ flowchart LR
   fakes, where the fake login lets anyone in as "Test DJ" on the made-up library; on `main` the Spotify login and
   Spotify's tester list are the way in. compose-deploy has one `htpasswd` per repo, so a password on the previews would
   have covered the demo too.
+- The nightly read: where `FLOWKEY_NIGHTLY_READ=true` the schedule `nightly` sends `ReadNightly` at
+  `FLOWKEY_NIGHTLY_READ_AT` (03:00, Finnish time) and `ReadNightlyHandler` queues a read (trigger `nightly`) for everyone
+  with an account at the instance's source, except one whose read is on its way; the key/BPM lookup follows as after any
+  read. The worker consumes `scheduler_nightly` before `audio_lookups`, as a lookup of hours would hold the read up.
 - The demo: `GET /api/me` answers `demo: true`, and the web shows the demo banner in
   place of the test-data one. The worker consumes the schedule `demo` (symfony/scheduler, the one way Flowkey runs
   scheduled tasks; transport `scheduler_demo`) next to its reads: on the demo only it sends `ResetDemo` every night at
@@ -456,7 +460,7 @@ erDiagram
     sync_run {
         uuid id PK
         uuid user_id FK "one queued, running or waiting per user"
-        text trigger "first_login or refresh"
+        text trigger "first_login, refresh or nightly"
         text state "queued, running, waiting, done or failed"
         timestamptz queued_at
         timestamptz started_at "nullable"

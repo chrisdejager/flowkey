@@ -75,13 +75,15 @@ services:
   # only: a step can outlast redeliver_timeout (waits for a busy Spotify), and a second worker would then take up the
   # same step and read the run twice (docs/architecture.md). After a read it looks up the key and BPM of the new
   # tracks (LookUpAudioFeatures, queue audio_lookups: after library_reads, so a read never waits behind lookups), one
-  # batch per step, each its own message. It also runs the scheduled tasks (symfony/scheduler): the
+  # batch per step, each its own message. It also runs the scheduled tasks (symfony/scheduler): the schedule `nightly`
+  # (scheduler_nightly) reads every DJ's library each night where FLOWKEY_NIGHTLY_READ=true (the instance file), and
+  # stands before the lookups, which can take hours; the
   # schedule `demo` (scheduler_demo) resets the demo every night at 04:00 Finnish time, and is empty unless
   # FLOWKEY_DEMO=true (the demo's instance file). One worker for both, so a reset never runs during a read.
   worker:
     image: ghcr.io/chrisdejager/flowkey-prod-php:${DEPLOY_SHA:-local}
     entrypoint: ["docker-php-entrypoint"]
-    command: ["bin/console", "messenger:consume", "library_reads", "audio_lookups", "scheduler_demo", "--time-limit=3600", "--memory-limit=128M", "-v"]
+    command: ["bin/console", "messenger:consume", "library_reads", "scheduler_nightly", "audio_lookups", "scheduler_demo", "--time-limit=3600", "--memory-limit=128M", "-v"]
     env_file: *instance-settings
     environment:
       <<: *php-environment

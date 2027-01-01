@@ -14,6 +14,9 @@ interface SourceAccountRepository
     /** Whose account this is, without its tokens: a login replaces them, so it never needs the old ones. */
     public function userOf(string $source, string $externalId): ?UserId;
 
+    /** @return list<UserId> everyone with an account at the source, without its tokens */
+    public function usersOf(string $source): array;
+
     /**
      * The DJ's account at the source, as it is now, without a lock.
      *

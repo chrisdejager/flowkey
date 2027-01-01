@@ -110,6 +110,16 @@ services:
             $state: '@cache.app'
     App\Account\UI\Schedule\ResetDemoHandler:
         tags: [{ name: messenger.message_handler, bus: command.bus }]
+    # The nightly read of every DJ's library, from the schedule `nightly` in the worker, where FLOWKEY_NIGHTLY_READ=true.
+    App\Account\UI\Schedule\NightlySchedule:
+        arguments:
+            $on: '%env(bool:FLOWKEY_NIGHTLY_READ)%'
+            $at: '%env(FLOWKEY_NIGHTLY_READ_AT)%'
+            $state: '@cache.app' # as DemoSchedule's
+    App\Account\UI\Schedule\ReadNightlyHandler:
+        arguments:
+            $source: '%env(FLOWKEY_SOURCE)%'
+        tags: [{ name: messenger.message_handler, bus: command.bus }]
     App\Account\UI\Http\MeController:
         arguments:
             $demo: '%env(bool:FLOWKEY_DEMO)%'

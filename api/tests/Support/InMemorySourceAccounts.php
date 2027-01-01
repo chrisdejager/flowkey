@@ -29,6 +29,13 @@ class InMemorySourceAccounts implements SourceAccountRepository
         return ($this->saved[$source.'/'.$externalId] ?? null)?->user();
     }
 
+    public function usersOf(string $source): array
+    {
+        $accounts = array_filter($this->saved, static fn (SourceAccount $account): bool => $account->source() === $source);
+
+        return array_values(array_map(static fn (SourceAccount $account): UserId => $account->user(), $accounts));
+    }
+
     public function forUser(UserId $user, string $source): ?SourceAccount
     {
         foreach ($this->saved as $account) {
