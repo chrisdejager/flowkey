@@ -8,7 +8,7 @@ import { matchSummary } from './matching';
 import { SetStore } from './set.store';
 
 /**
- * Mode Suggestions: the matches of the selected track, one row each, newest found first. On top the multi-select label filter,
+ * Mode Suggestions: the matches of the selected track, one row each, newest added first. On top the multi-select label filter,
  * then one line that says how many matches are left and how they were chosen, with the sort choice.
  * A click on a match makes it the candidate without playing it; its play button plays it and makes it the candidate too.
  * While none of the DJ's tracks has a key and BPM (`IndexStore.noKeyOrBpm`) nothing can match: for a selected track a
@@ -81,6 +81,7 @@ import { SetStore } from './set.store';
       </div>
       @let answer = store.suggestionsError() === null ? store.suggestions() : null;
       @if (answer && answer.suggestions.length > 0) {
+        <p class="column-head muted" aria-hidden="true">Released</p>
         <ul class="track-list scroll" role="list" aria-label="Suggestions">
           @for (suggestion of answer.suggestions; track suggestion.reference) {
             @let isCandidate = suggestion.reference === store.candidate()?.reference;
@@ -117,7 +118,7 @@ export class SuggestionsComponent {
   protected readonly index = inject(IndexStore);
   protected readonly palette = inject(LabelPalette);
   protected readonly sorts: readonly { readonly value: SuggestionSort; readonly label: string }[] = [
-    { value: 'found', label: 'Newest found' },
+    { value: 'found', label: 'Newest added' },
     { value: 'release', label: 'Newest release' },
     { value: 'bpm', label: 'Closest BPM' },
   ];

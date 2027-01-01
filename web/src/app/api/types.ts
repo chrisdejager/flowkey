@@ -79,7 +79,7 @@ export interface PlaylistItem {
 }
 
 /** GET /api/playlists/{id}/items/{position}/suggestions. */
-/** The sort of the suggestions: newest found (default), newest release or closest BPM. */
+/** The sort of the suggestions: newest added (`found`, default), newest release or closest BPM. */
 export type SuggestionSort = 'found' | 'release' | 'bpm';
 
 /** What the DJ chose for the suggestions: label ids (none: no filter, a track needs one of them) and the sort. */
@@ -108,7 +108,8 @@ export interface Suggestion {
   readonly bpm: number;
   readonly bpmFactor: BpmFactor;
   readonly foundYear: number | null;
-  readonly releaseYear: number | null;
+  /** As precise as the source gives it: "2019", "2019-03" or "2019-03-15"; null when unknown. */
+  readonly released: string | null;
   readonly durationMs: number;
   readonly source: string;
   readonly reference: string;

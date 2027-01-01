@@ -53,11 +53,6 @@ final readonly class ReleaseDate
         return \sprintf('%04d-%02d-%02d', $this->year, $this->month, $this->day);
     }
 
-    public function year(): int
-    {
-        return $this->year;
-    }
-
     /** As the source gave it. */
     public function toSourceString(): string
     {

@@ -13,6 +13,7 @@ final readonly class FoundTrackView
      * @param string|null  $key        Camelot code; null when unknown
      * @param float|null   $bpm        corrected by the DJ's factor (spec, US10); null when unknown
      * @param float        $bpmFactor  the DJ's BPM correction: 0.5 or 2, 1 when the DJ made none
+     * @param string|null  $released   as precise as the source gives it, as in a SuggestionView; null when unknown
      * @param list<string> $labels     the names of its labels, in the DJ's label order
      * @param bool         $inPlaylist whether the playlist the DJ searches for holds the recording, under any reference
      */
@@ -24,7 +25,7 @@ final readonly class FoundTrackView
         public ?float $bpm,
         public float $bpmFactor,
         public ?int $foundYear,
-        public ?int $releaseYear,
+        public ?string $released,
         public int $durationMs,
         public string $source,
         public string $reference,

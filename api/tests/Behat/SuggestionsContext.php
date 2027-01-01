@@ -199,8 +199,8 @@ final class SuggestionsContext implements Context
         Assert::assertLessThan(array_search($below, $titles, true), array_search($above, $titles, true));
     }
 
-    #[Then('":title" shows the year :year')]
-    public function showsTheYear(string $title, int $year): void
+    #[Then('":title" counts as found in :year')]
+    public function countsAsFoundIn(string $title, int $year): void
     {
         $shown = array_values(array_filter($this->suggestions(), static fn (array $suggestion): bool => $title === $suggestion['title']));
 

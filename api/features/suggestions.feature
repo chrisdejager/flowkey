@@ -11,11 +11,10 @@ Feature: US4 — Mode Suggestions
     Given "Track L" was found on 3 March 2026 and "Track M" on 12 October 2026
     And both match the selected track
     Then "Track M" is above "Track L"
-    And "Track M" shows the year 2026
 
   Scenario: A classic keeps the year it was found
     Given "Track N" was added to "Flowing 2023" in 2023 and to "Flowing 2026" in 2026
-    Then "Track N" shows the year 2023
+    Then "Track N" counts as found in 2023
 
   Scenario: Suggestions come from my whole library
     Given "Track H" matches but is in none of my playlists and not in my Liked songs

@@ -130,6 +130,9 @@ input::placeholder { color: var(--text-muted); opacity: 1; }
 
 /* A list of tracks, a rounded row each: .selected is the track the DJ works on, .candidate the one the DJ may insert. */
 .track-list { list-style: none; margin: 0; padding: 6px; }
+/* Names the last column of the MatchRowComponents under it, and goes where they leave the release date out. */
+.column-head { margin: 0; padding: 6px 10px 0; font-size: var(--text-sm); text-align: right; }
+@container (max-width: 480px) { @media (pointer: coarse) { .column-head { display: none; } } }
 .track-row { border-radius: var(--radius-row); padding: 3px 4px; }
 .track-row:hover { background: var(--surface-hover); }
 .track-row.selected, .track-row.candidate { --button-bg: var(--surface-raised); background: var(--accent-bg); box-shadow: inset 0 0 0 2px var(--accent); }

@@ -44,6 +44,7 @@ import { SetStore } from './set.store';
     </div>
     @if (search.found(); as found) {
       @if (found.tracks.length > 0) {
+        <p class="column-head muted" aria-hidden="true">Released</p>
         <ul #list class="track-list scroll" role="list" aria-label="Found tracks">
           @for (track of found.tracks; track track.recordingId) {
             @let candidate = isCandidate(track, store.candidate());

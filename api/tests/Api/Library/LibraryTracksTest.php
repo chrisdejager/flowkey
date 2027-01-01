@@ -39,14 +39,14 @@ final class LibraryTracksTest extends ApiTestCase
         $found = $this->tracks()[0];
         self::assertIsArray($found);
         self::assertSame(
-            ['recordingId', 'title', 'artists', 'key', 'bpm', 'bpmFactor', 'foundYear', 'releaseYear', 'durationMs', 'source', 'reference', 'labels', 'inPlaylist'],
+            ['recordingId', 'title', 'artists', 'key', 'bpm', 'bpmFactor', 'foundYear', 'released', 'durationMs', 'source', 'reference', 'labels', 'inPlaylist'],
             array_keys($found),
         );
         self::assertSame($this->recordingId('Red Clay Dance'), $found['recordingId']);
         self::assertSame(54.48, $found['bpm'], 'corrected');
         self::assertSame(0.5, $found['bpmFactor']);
         self::assertSame(2023, $found['foundYear']);
-        self::assertSame(2008, $found['releaseYear']);
+        self::assertSame('2008', $found['released']);
         self::assertSame('fake', $found['source']);
         self::assertSame(['Flowing'], $found['labels']);
         self::assertFalse($found['inPlaylist']);
@@ -135,7 +135,7 @@ final class LibraryTracksTest extends ApiTestCase
         self::assertNull($found['key']);
         self::assertNull($found['bpm']);
         self::assertSame(1, $found['bpmFactor']);
-        self::assertNull($found['releaseYear']);
+        self::assertNull($found['released']);
     }
 
     #[Test]

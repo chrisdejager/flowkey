@@ -20,9 +20,9 @@ final class ReleaseDateTest extends TestCase
         $month = ReleaseDate::fromSourceString('2019-03');
         $day = ReleaseDate::fromSourceString('2019-03-15');
 
-        self::assertSame([ReleasePrecision::Year, '2019-01-01', 2019, '2019'], [$year->precision, $year->date(), $year->year(), $year->toSourceString()]);
-        self::assertSame([ReleasePrecision::Month, '2019-03-01', 2019, '2019-03'], [$month->precision, $month->date(), $month->year(), $month->toSourceString()]);
-        self::assertSame([ReleasePrecision::Day, '2019-03-15', 2019, '2019-03-15'], [$day->precision, $day->date(), $day->year(), $day->toSourceString()]);
+        self::assertSame([ReleasePrecision::Year, '2019-01-01', '2019'], [$year->precision, $year->date(), $year->toSourceString()]);
+        self::assertSame([ReleasePrecision::Month, '2019-03-01', '2019-03'], [$month->precision, $month->date(), $month->toSourceString()]);
+        self::assertSame([ReleasePrecision::Day, '2019-03-15', '2019-03-15'], [$day->precision, $day->date(), $day->toSourceString()]);
     }
 
     #[Test]
